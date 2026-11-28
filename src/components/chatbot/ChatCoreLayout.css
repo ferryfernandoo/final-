@@ -3304,25 +3304,30 @@
   -webkit-overflow-scrolling: touch !important;
 }
 
-/* Modern AI Chat generation spacer & container layout */
+/* Modern AI Chat generation spacer & hard bottom scroll boundary */
 .messages-container,
 .messages-container.generating-active,
 .messages-container.prefill-space {
   padding-bottom: 40px !important;
+  overscroll-behavior-y: contain;
 }
 
+/* Collapsed to 0 when AI has finished answering so scrolling to bottom stops cleanly right under the last message (no blank white screen) */
 .chat-generating-spacer {
-  height: calc(100vh - 160px) !important;
-  min-height: calc(100vh - 160px) !important;
+  height: 0px !important;
+  min-height: 0px !important;
   width: 100%;
   pointer-events: none;
   flex-shrink: 0;
   display: block;
+  overflow: hidden;
+  transition: height 0.22s ease, min-height 0.22s ease;
 }
 
+/* Active breathing room ONLY while AI is actively streaming/generating */
 .chat-generating-spacer.is-active {
-  height: calc(100vh - 160px) !important;
-  min-height: calc(100vh - 160px) !important;
+  height: 36vh !important;
+  min-height: 220px !important;
 }
 
 @media (max-width: 768px) {
@@ -3330,17 +3335,18 @@
   .messages-container,
   .messages-container.generating-active,
   .messages-container.prefill-space {
-    padding-bottom: 24px !important;
+    padding-bottom: calc(118px + var(--keyboard-offset, 0px)) !important;
+    overscroll-behavior-y: contain !important;
   }
 
   .chat-generating-spacer {
-    height: calc(100dvh - 140px) !important;
-    min-height: calc(100dvh - 140px) !important;
+    height: 0px !important;
+    min-height: 0px !important;
   }
 
   .chat-generating-spacer.is-active {
-    height: calc(100dvh - 140px) !important;
-    min-height: calc(100dvh - 140px) !important;
+    height: 30dvh !important;
+    min-height: 170px !important;
   }
 }
 

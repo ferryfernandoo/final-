@@ -52,12 +52,56 @@ const ChatComposerCard = ({
 }) => {
   const cardRef = useRef(null);
   const [isFocused, setIsFocused] = useState(false);
+  const [isKeyboardReadyForExpand, setIsKeyboardReadyForExpand] = useState(false);
+  const expandDelayTimerRef = useRef(null);
+
+  const isMobileTouchViewport = () => {
+    if (typeof window === 'undefined') return false;
+    const ua = navigator?.userAgent || '';
+    return /Android|iPhone|iPad|iPod|Mobile/i.test(ua) || window.innerWidth <= 768;
+  };
+
+  const clearPendingExpandWait = useCallback(() => {
+    if (expandDelayTimerRef.current) {
+      clearTimeout(expandDelayTimerRef.current);
+      expandDelayTimerRef.current = null;
+    }
+  }, []);
+
+  // Wait for Android/mobile keyboard to fully settle before expanding the input bar
+  useEffect(() => {
+    if (!isFocused || isKeyboardReadyForExpand) return;
+    if (!isMobileTouchViewport()) {
+      setIsKeyboardReadyForExpand(true);
+      return;
+    }
+    if (document.body.classList.contains('mobile-keyboard-settled')) {
+      setIsKeyboardReadyForExpand(true);
+      return;
+    }
+
+    const onKeyboardSettled = () => {
+      clearPendingExpandWait();
+      setIsKeyboardReadyForExpand(true);
+    };
+
+    window.addEventListener('deepernova_keyboard_settled', onKeyboardSettled, { once: true });
+    // Safe fallback if device uses native adjustResize without visualViewport shrink (standard Android kb animation ~320ms)
+    expandDelayTimerRef.current = setTimeout(() => {
+      setIsKeyboardReadyForExpand(true);
+    }, 360);
+
+    return () => {
+      window.removeEventListener('deepernova_keyboard_settled', onKeyboardSettled);
+      clearPendingExpandWait();
+    };
+  }, [isFocused, isKeyboardReadyForExpand, clearPendingExpandWait]);
 
   const hasText = Boolean((inputValue || '').trim().length > 0 || textQueue.length > 0);
   const hasAttachments = uploadedFiles.length > 0 || uploadedImages.length > 0;
   const canSend = hasText || hasAttachments;
   const isExpanded = Boolean(
-    isFocused ||
+    (isFocused && (!isMobileTouchViewport() || isKeyboardReadyForExpand)) ||
     hasText ||
     hasAttachments ||
     showInputMenu ||
@@ -86,7 +130,9 @@ const ChatComposerCard = ({
   };
 
   const dismissKeyboardAfterSend = () => {
+    clearPendingExpandWait();
     setIsFocused(false);
+    setIsKeyboardReadyForExpand(false);
     setShowInputMenu(false);
     setShowModelMenu(false);
     setShowSlashMenu(false);
@@ -115,7 +161,9 @@ const ChatComposerCard = ({
     if (!isExpanded) return;
     const handleOutsidePointer = (e) => {
       if (cardRef.current && !cardRef.current.contains(e.target)) {
+        clearPendingExpandWait();
         setIsFocused(false);
+        setIsKeyboardReadyForExpand(false);
         setShowInputMenu(false);
         setShowModelMenu(false);
         setShowSlashMenu(false);
@@ -130,6 +178,11 @@ const ChatComposerCard = ({
 
   const handleFocusCapture = () => {
     setIsFocused(true);
+    if (!isMobileTouchViewport() || document.body.classList.contains('mobile-keyboard-settled')) {
+      setIsKeyboardReadyForExpand(true);
+    } else {
+      setIsKeyboardReadyForExpand(false);
+    }
   };
 
   const handleBlurCapture = (e) => {
@@ -142,7 +195,9 @@ const ChatComposerCard = ({
       if (cardRef.current && active && cardRef.current.contains(active)) {
         return;
       }
+      clearPendingExpandWait();
       setIsFocused(false);
+      setIsKeyboardReadyForExpand(false);
     });
   };
 

@@ -257,8 +257,11 @@ const ChatBot = ({ onLogout, onLoginRequest, user, isAuthenticated, isGuest, onN
   }, []);
 
   // Mobile virtual keyboard tracker: keeps the entire AI view fixed while lifting ONLY the input bar
+  // Also tracks when the Android/mobile soft keyboard has FULLY settled before allowing input morph/expansion
   useEffect(() => {
     if (typeof window === 'undefined') return;
+    let settleTimer = null;
+    let lastKbHeight = 0;
 
     const handleViewportChange = () => {
       if (!window.visualViewport) return;
@@ -271,9 +274,29 @@ const ChatBot = ({ onLogout, onLoginRequest, user, isAuthenticated, isGuest, onN
       if (keyboardHeight > 50 || isAndroidKb) {
         document.documentElement.style.setProperty('--keyboard-offset', `${Math.round(keyboardHeight)}px`);
         document.body.classList.add('mobile-keyboard-open');
+
+        // Wait until keyboard height stops animating/changing for 140ms before marking it fully emerged
+        if (Math.abs(keyboardHeight - lastKbHeight) > 4 || !document.body.classList.contains('mobile-keyboard-settled')) {
+          lastKbHeight = keyboardHeight;
+          if (settleTimer) clearTimeout(settleTimer);
+          settleTimer = setTimeout(() => {
+            if (document.body.classList.contains('mobile-keyboard-open')) {
+              document.body.classList.add('mobile-keyboard-settled');
+              window.dispatchEvent(new CustomEvent('deepernova_keyboard_settled', {
+                detail: { keyboardHeight: lastKbHeight }
+              }));
+            }
+          }, 140);
+        }
       } else {
+        lastKbHeight = 0;
+        if (settleTimer) {
+          clearTimeout(settleTimer);
+          settleTimer = null;
+        }
         document.documentElement.style.setProperty('--keyboard-offset', '0px');
         document.body.classList.remove('mobile-keyboard-open');
+        document.body.classList.remove('mobile-keyboard-settled');
       }
 
       // Ensure the window/body viewport itself never scrolls or gets pushed up
@@ -289,6 +312,7 @@ const ChatBot = ({ onLogout, onLoginRequest, user, isAuthenticated, isGuest, onN
     window.addEventListener('resize', handleViewportChange);
 
     return () => {
+      if (settleTimer) clearTimeout(settleTimer);
       if (window.visualViewport) {
         window.visualViewport.removeEventListener('resize', handleViewportChange);
         window.visualViewport.removeEventListener('scroll', handleViewportChange);
@@ -296,6 +320,7 @@ const ChatBot = ({ onLogout, onLoginRequest, user, isAuthenticated, isGuest, onN
       window.removeEventListener('resize', handleViewportChange);
       document.documentElement.style.removeProperty('--keyboard-offset');
       document.body.classList.remove('mobile-keyboard-open');
+      document.body.classList.remove('mobile-keyboard-settled');
     };
   }, []);
 
@@ -9881,9 +9906,9 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
             </div>
           )}
 
-          {/* Modern AI Chat spacer: maintains ample room below prompt & AI response so the user bubble stays anchored at the top without collapsing */}
+          {/* Dynamic generation spacer: ONLY expands while AI is actively generating; collapses to 0 when finished so bottom scroll has a crisp boundary */}
           {messages.length > 0 && (
-            <div className="chat-generating-spacer" aria-hidden="true" />
+            <div className={`chat-generating-spacer ${isGenerating ? 'is-active' : ''}`} aria-hidden="true" />
           )}
 
           <div ref={messagesEndRef} />
