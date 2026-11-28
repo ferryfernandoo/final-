@@ -2547,31 +2547,31 @@
   }
 }
 
-/* Modern Frosted Blur Typing Indicator (Thinking / Pre-stream phase) */
+/* Clean frameless minimal thinking indicator (zero pill clutter) */
 .typing-indicator {
-  display: flex !important;
-  gap: 8px !important;
-  padding: 8px 14px !important;
-  background: rgba(248, 250, 252, 0.88) !important;
-  backdrop-filter: blur(14px) !important;
-  -webkit-backdrop-filter: blur(14px) !important;
-  border-radius: 9999px !important;
-  border: 1px solid rgba(226, 232, 240, 0.85) !important;
-  box-shadow: 0 4px 14px -2px rgba(15, 23, 42, 0.06) !important;
+  display: inline-flex !important;
   align-items: center !important;
-  justify-content: flex-start !important;
-  width: fit-content !important;
-  transition: all 0.2s ease !important;
+  justify-content: center !important;
+  width: 16px !important;
+  height: 16px !important;
+  padding: 0 !important;
+  background: transparent !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border-radius: 50% !important;
+  border: none !important;
+  box-shadow: none !important;
+  flex-shrink: 0 !important;
 }
 
 [data-theme="dark"] .typing-indicator {
-  background: rgba(30, 41, 59, 0.75) !important;
-  border-color: rgba(255, 255, 255, 0.12) !important;
-  box-shadow: 0 4px 18px -2px rgba(0, 0, 0, 0.45) !important;
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
 }
 
 .typing-indicator span {
-  will-change: transform, opacity !important;
+  display: none !important;
 }
 
 /* 5. Right Agentic Panel Styling (Screenshots 3 & 5 style) */
@@ -4191,7 +4191,28 @@
 
 .contextual-waiting-text {
   display: inline-block;
-  animation: waitingPhraseFadeIn 0.25s ease-out;
+  font-size: 13.5px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  background: linear-gradient(90deg, #71717a 0%, #18181b 50%, #71717a 100%);
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: waitingPhraseFadeIn 0.25s ease-out, dpnTextShimmer 1.8s linear infinite;
+}
+
+[data-theme="dark"] .contextual-waiting-text {
+  background: linear-gradient(90deg, #71717a 0%, #f4f4f5 50%, #71717a 100%);
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+@keyframes dpnTextShimmer {
+  0% { background-position: 100% 0; }
+  100% { background-position: -100% 0; }
 }
 
 /* Browser Agent Live Card */

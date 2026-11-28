@@ -4461,75 +4461,50 @@
   }
 }
 
-/* Typing indicator animation */
+/* Ultra-clean minimalist smooth loader (replaces old 4-color bouncing dots) */
 .typing-indicator {
-  display: flex;
-  gap: 8px;
-  padding: 8px 0;
-  background-color: transparent;
-  border-radius: 0;
+  position: relative;
+  display: inline-flex;
   align-items: center;
-  justify-content: flex-start;
-  width: fit-content;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  margin-right: 2px;
+  background: transparent;
   border: none;
+  border-radius: 50%;
   box-shadow: none;
+  flex-shrink: 0;
 }
 
 .typing-indicator span {
-  width: 8px;
-  height: 8px;
+  display: none !important;
+}
+
+.typing-indicator::before {
+  content: '';
+  position: absolute;
+  inset: 0;
   border-radius: 50%;
-  background-color: #2563eb;
-  /* Deep Blue */
-  animation: typing-pattern 2.25s infinite ease-in-out;
-  box-shadow: 0 0 8px rgba(37, 99, 235, 0.45);
+  border: 2px solid rgba(24, 24, 27, 0.14);
+  border-top-color: #18181b;
+  animation: dpnSmoothSpin 0.85s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  will-change: transform;
 }
 
-.typing-indicator span:nth-child(1) {
-  animation-delay: 0s;
-  background-color: #2563eb;
-  box-shadow: 0 0 8px rgba(37, 99, 235, 0.45);
+[data-theme="dark"] .typing-indicator::before {
+  border-color: rgba(244, 244, 245, 0.16);
+  border-top-color: #f4f4f5;
 }
 
-.typing-indicator span:nth-child(2) {
-  animation-delay: 0.14s;
-  background-color: #f97316;
-  /* Vibrant Orange */
-  box-shadow: 0 0 8px rgba(249, 115, 22, 0.45);
-}
-
-.typing-indicator span:nth-child(3) {
-  animation-delay: 0.28s;
-  background-color: #a855f7;
-  /* Royal Purple */
-  box-shadow: 0 0 8px rgba(168, 85, 247, 0.45);
-}
-
-.typing-indicator span:nth-child(4) {
-  animation-delay: 0.42s;
-  background-color: #10b981;
-  /* Emerald Cyan */
-  box-shadow: 0 0 8px rgba(16, 185, 129, 0.45);
-}
-
-[data-theme="dark"] .typing-indicator span:nth-child(1) {
-  background-color: #60a5fa;
-  box-shadow: 0 0 10px rgba(96, 165, 250, 0.55);
-}
-
-[data-theme="dark"] .typing-indicator span:nth-child(2) {
-  background-color: #fb923c;
-  box-shadow: 0 0 10px rgba(251, 146, 60, 0.55);
-}
-
-[data-theme="dark"] .typing-indicator span:nth-child(3) {
-  background-color: #c084fc;
-  box-shadow: 0 0 10px rgba(192, 132, 252, 0.55);
-}
-
-[data-theme="dark"] .typing-indicator span:nth-child(4) {
-  background-color: #34d399;
-  box-shadow: 0 0 10px rgba(52, 211, 153, 0.55);
+@keyframes dpnSmoothSpin {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
 }
 
 @keyframes typing-pattern {
