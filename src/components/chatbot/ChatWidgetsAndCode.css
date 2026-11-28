@@ -804,15 +804,15 @@
 .scroll-to-bottom-btn.generating::after {
   content: '';
   position: absolute;
-  top: -3px;
-  left: -3px;
-  right: -3px;
-  bottom: -3px;
+  top: -4px;
+  left: -4px;
+  right: -4px;
+  bottom: -4px;
   border-radius: 50%;
-  border: 2px solid transparent;
-  border-top-color: rgba(255, 255, 255, 0.88);
-  border-right-color: rgba(255, 255, 255, 0.35);
-  border-bottom-color: rgba(255, 255, 255, 0.1);
+  border: 2.5px solid rgba(59, 130, 246, 0.18);
+  border-top-color: #2563eb;
+  border-right-color: #3b82f6;
+  filter: drop-shadow(0 0 4px rgba(37, 99, 235, 0.5));
   animation: spinRound 0.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
   pointer-events: none;
 }
