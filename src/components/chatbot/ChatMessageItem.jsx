@@ -145,9 +145,17 @@ const ChatMessageItemComponent = ({
                       {activeSearchStep && (
                         <div className="search-simple-indicator">
                           <span className="search-simple-spinner"></span>
-                          <span className="search-simple-text">
-                            {activeSearchStep.label || (userLanguage === 'id' ? `Mencari "${activeSearchStep.query}"...` : `Searching for "${activeSearchStep.query}"...`)}
-                          </span>
+                          <SmoothWaitingStatus
+                            userLanguage={userLanguage}
+                            mode={/peramban|browser|membaca|reading/i.test(activeSearchStep.label || '') ? 'browserReading' : 'searching'}
+                            pageCount={Array.isArray(message.browserPages) ? message.browserPages.length : 0}
+                            initialLabel={
+                              activeSearchStep.label ||
+                              (userLanguage === 'id'
+                                ? `Mencari "${activeSearchStep.query}"...`
+                                : `Searching for "${activeSearchStep.query}"...`)
+                            }
+                          />
                         </div>
                       )}
                       {mergedSources.length > 0 && (
@@ -169,9 +177,16 @@ const ChatMessageItemComponent = ({
                 {message.isSearching && (
                   <div className="search-simple-indicator">
                     <span className="search-simple-spinner"></span>
-                    <span className="search-simple-text">
-                      {userLanguage === 'id' ? `Mencari "${message.searchQuery}"...` : `Searching for "${message.searchQuery}"...`}
-                    </span>
+                    <SmoothWaitingStatus
+                      userLanguage={userLanguage}
+                      mode={Array.isArray(message.browserPages) && message.browserPages.length > 0 ? 'browserReading' : 'searching'}
+                      pageCount={Array.isArray(message.browserPages) ? message.browserPages.length : 0}
+                      initialLabel={
+                        userLanguage === 'id'
+                          ? `Mencari "${message.searchQuery}"...`
+                          : `Searching for "${message.searchQuery}"...`
+                      }
+                    />
                   </div>
                 )}
 
@@ -225,13 +240,21 @@ const ChatMessageItemComponent = ({
                 >
                   <span className="browser-agent-card-left">
                     <span className={`browser-agent-badge-dot ${message.isStreaming ? 'pulse' : ''}`}></span>
-                    <span>
-                      {userLanguage === 'zh'
-                        ? `浏览器代理已读取 ${message.browserPages.length} 个网页`
-                        : userLanguage === 'id'
-                          ? `Peramban Agent membaca ${message.browserPages.length} halaman web`
-                          : `Browser Agent read ${message.browserPages.length} web pages`}
-                    </span>
+                    {message.isStreaming && !message.text ? (
+                      <SmoothWaitingStatus
+                        userLanguage={userLanguage}
+                        mode="browserReading"
+                        pageCount={message.browserPages.length}
+                      />
+                    ) : (
+                      <span>
+                        {userLanguage === 'zh'
+                          ? `浏览器代理已读取 ${message.browserPages.length} 个网页`
+                          : userLanguage === 'id'
+                            ? `Peramban Agent membaca ${message.browserPages.length} halaman web`
+                            : `Browser Agent read ${message.browserPages.length} web pages`}
+                      </span>
+                    )}
                   </span>
                   <i className={`fa-solid fa-chevron-${isBrowserPanelOpen ? 'up' : 'down'}`} aria-hidden="true"></i>
                 </button>
@@ -313,8 +336,9 @@ const ChatMessageItemComponent = ({
                 </div>
                 <SmoothWaitingStatus
                   userLanguage={userLanguage}
-                  overrideText={loadingStatusMsg}
-                  startStep={2}
+                  mode={Array.isArray(message.browserPages) && message.browserPages.length > 0 ? 'browserReading' : 'default'}
+                  pageCount={Array.isArray(message.browserPages) ? message.browserPages.length : 0}
+                  startStep={Array.isArray(message.browserPages) && message.browserPages.length > 0 ? 1 : 2}
                   subtle
                 />
               </div>
