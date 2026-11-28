@@ -1823,84 +1823,124 @@ body.dark-mode .reasoning-drawer-inner {
 .table-container {
   width: 100%;
   overflow-x: auto;
-  margin: 1.5em 0;
-  border-radius: 8px;
-  background: white;
-  border: 2px solid #000;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-  transition: all 0.3s ease;
+  overflow-y: hidden;
+  max-width: 100%;
+  width: 100%;
+  margin: 14px 0;
+  border-radius: 12px;
+  background: #ffffff;
+  border: 1px solid #18181b;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
   -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(24, 24, 27, 0.25) transparent;
 }
 
-.table-container:hover {
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+.table-container::-webkit-scrollbar {
+  height: 6px;
+}
+
+.table-container::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.table-container::-webkit-scrollbar-thumb {
+  background: rgba(24, 24, 27, 0.24);
+  border-radius: 999px;
+}
+
+.table-container::-webkit-scrollbar-thumb:hover {
+  background: rgba(24, 24, 27, 0.42);
 }
 
 .markdown-table {
-  width: 100%;
+  width: max-content;
   min-width: 100%;
   border-collapse: collapse;
-  background-color: white;
+  background-color: #ffffff;
   font-size: 14px;
-  line-height: 1.6;
+  line-height: 1.55;
   table-layout: auto;
-  font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, 'Roboto', sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, sans-serif;
 }
 
 .markdown-table thead {
-  background: linear-gradient(135deg, #ffffff 0%, #fff5f0 100%);
-  position: sticky;
-  top: 0;
-  z-index: 10;
+  background: #ffffff;
 }
 
 .markdown-table th {
-  padding: 14px 16px;
-  text-align: center;
+  padding: 11px 16px;
+  text-align: left;
   font-weight: 600;
-  color: #333;
-  background: inherit;
-  border: 2px solid #000;
-  letter-spacing: 0.3px;
-  font-size: 13px;
-  text-transform: capitalize;
+  color: #09090b;
+  background: #ffffff;
+  border: none;
+  border-bottom: 1px solid #18181b;
+  border-right: 1px solid rgba(24, 24, 27, 0.14);
+  letter-spacing: -0.01em;
+  font-size: 13.5px;
   white-space: nowrap;
 }
 
+.markdown-table th:last-child {
+  border-right: none;
+}
+
 .markdown-table td {
-  padding: 12px 16px;
-  border: 2px solid #000;
-  color: #333;
+  padding: 10px 16px;
+  border: none;
+  border-bottom: 1px solid rgba(24, 24, 27, 0.14);
+  border-right: 1px solid rgba(24, 24, 27, 0.14);
+  color: #18181b;
   font-weight: 400;
   font-size: 14px;
-  text-align: center;
-  background: linear-gradient(135deg, #ffffff 0%, #fff5f0 100%);
+  text-align: left;
+  vertical-align: top;
+  background: #ffffff;
+  max-width: 320px;
+  word-break: break-word;
+}
+
+.markdown-table td:last-child {
+  border-right: none;
+}
+
+.markdown-table tbody tr:last-child td {
+  border-bottom: none;
 }
 
 .markdown-table tbody tr {
-  transition: background 0.2s ease;
-  position: relative;
-}
-
-.markdown-table tbody tr:nth-child(odd) {
-  background: linear-gradient(135deg, #ffffff 0%, #fff5f0 100%);
-}
-
-.markdown-table tbody tr:nth-child(even) {
-  background: linear-gradient(135deg, #ffffff 0%, #fff5f0 100%);
-}
-
-.markdown-table tbody tr:hover {
-  background: linear-gradient(135deg, #fffaf8 0%, #ffe8d9 100%);
+  background: #ffffff;
+  transition: background 0.15s ease;
 }
 
 .markdown-table tbody tr:hover td {
-  color: #1f2937;
-  font-weight: 500;
+  background: #fafafa;
+  color: #09090b;
 }
 
-.markdown-table tbody tr:first-child td {
-  border-top: 2px solid #000;
+[data-theme="dark"] .table-container {
+  background: #18181b;
+  border-color: rgba(255, 255, 255, 0.28);
+}
+
+[data-theme="dark"] .markdown-table,
+[data-theme="dark"] .markdown-table thead,
+[data-theme="dark"] .markdown-table th,
+[data-theme="dark"] .markdown-table td,
+[data-theme="dark"] .markdown-table tbody tr {
+  background: #18181b;
+  color: #f4f4f5;
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+[data-theme="dark"] .markdown-table th {
+  border-bottom-color: rgba(255, 255, 255, 0.28);
+}
+
+[data-theme="dark"] .markdown-table tbody tr:hover td {
+  background: #27272a;
 }
 
 /* HTML Editor Modal Styles */

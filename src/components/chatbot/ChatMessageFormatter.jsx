@@ -708,6 +708,20 @@ export const formatMessageContent = ({
       return <>{parts}</>;
     }
 
+    // Fast path for plain text cells (avoids mounting 50+ ReactMarkdown trees on every streaming frame!)
+    if (!/[*`\[\]$!<~_]/.test(cellText) && !/https?:\/\//i.test(cellText)) {
+      return cellText;
+    }
+
+    // Balance dangling unclosed bold/code markers while streaming so cells never break mid-word
+    let safeCellText = cellText;
+    if (isStreaming) {
+      const boldCount = (safeCellText.match(/\*\*/g) || []).length;
+      if (boldCount % 2 === 1) safeCellText += '**';
+      const tickCount = (safeCellText.match(/`/g) || []).length;
+      if (tickCount % 2 === 1) safeCellText += '`';
+    }
+
     return (
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
@@ -720,18 +734,39 @@ export const formatMessageContent = ({
           p: ({ children }) => <>{children}</>,
         }}
       >
-        {normalizeInlineMarkdownImages(cellText)}
+        {normalizeInlineMarkdownImages(safeCellText)}
       </ReactMarkdown>
     );
   };
 
+  const isPartialOrFullSeparator = (line) => {
+    const t = String(line || '').trim();
+    if (!t || !t.includes('-')) return false;
+    return /^[\s|:\-]+$/.test(t);
+  };
+
+  const splitTableRow = (line) => {
+    const trimmed = String(line || '').trim().replace(/^\|/, '').replace(/\|$/, '');
+    return trimmed.split(/(?<!\\)\|/).map(c => c.replace(/\\\|/g, '|').trim());
+  };
+
   const renderTableFromMarkdown = (tableText, key) => {
-    const lines = tableText.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 0);
-    if (lines.length < 2) return null;
-    const headerLine = lines[0].replace(/^\||\|$/g, '');
-    const headers = headerLine.split('|').map(h => h.trim());
-    const dataLines = lines.slice(2);
-    const rows = dataLines.map(line => line.replace(/^\||\|$/g, '').split('|').map(c => c.trim()));
+    const lines = String(tableText || '').split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 0);
+    if (lines.length < 1) return null;
+    const headers = splitTableRow(lines[0]).filter((h, idx, arr) => !(idx === arr.length - 1 && h === '' && arr.length > 1));
+    if (headers.length === 0) return null;
+
+    const hasSeparator = lines.length >= 2 && isPartialOrFullSeparator(lines[1]);
+    const rawDataLines = hasSeparator ? lines.slice(2) : (lines.length >= 2 ? lines.slice(1) : []);
+
+    // Filter out empty lone-pipe partial streaming lines (e.g. "|" or "| ") so ghost rows don't flicker
+    const dataLines = rawDataLines.filter(line => {
+      if (isPartialOrFullSeparator(line)) return false;
+      const stripped = line.replace(/\|/g, '').trim();
+      return stripped.length > 0;
+    });
+
+    const rows = dataLines.map(line => splitTableRow(line));
 
     return (
       <div key={key} className="table-container">
@@ -741,13 +776,15 @@ export const formatMessageContent = ({
               {headers.map((h, i) => <th key={i}>{renderCellContent(h)}</th>)}
             </tr>
           </thead>
-          <tbody>
-            {rows.map((r, ri) => (
-              <tr key={ri}>
-                {headers.map((_, ci) => <td key={ci}>{renderCellContent(r[ci] ?? '')}</td>)}
-              </tr>
-            ))}
-          </tbody>
+          {rows.length > 0 && (
+            <tbody>
+              {rows.map((r, ri) => (
+                <tr key={ri}>
+                  {headers.map((_, ci) => <td key={ci}>{renderCellContent(r[ci] ?? '')}</td>)}
+                </tr>
+              ))}
+            </tbody>
+          )}
         </table>
       </div>
     );
@@ -869,7 +906,8 @@ export const formatMessageContent = ({
     if (isTableLine) {
       if (!inTable) {
         const nextLine = tableLines[i + 1];
-        if (nextLine && isSeparatorLine(nextLine)) {
+        const isStreamingLastHeader = isStreaming && i === tableLines.length - 1 && /^\s*\|[^|]+\|/.test(line);
+        if ((nextLine && (isSeparatorLine(nextLine) || isPartialOrFullSeparator(nextLine))) || isStreamingLastHeader) {
           inTable = true;
           currentTableLines = [line];
         } else {

@@ -2543,52 +2543,48 @@
   color: #9ca3af;
 }
 
-/* Clean table styling for AI responses */
+/* Clean minimalist white table styling for AI responses */
 .message-content table {
-  width: 100%;
+  width: max-content;
+  min-width: 100%;
   border-collapse: collapse;
-  margin: 12px 0;
+  margin: 0;
   font-size: 14px;
-  background: white;
-  border-radius: 8px;
-  overflow: hidden;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
-  border: 1px solid #e5e7eb;
+  background: #ffffff;
+  border: none;
+  box-shadow: none;
 }
 
 .message-content th,
 .message-content td {
-  padding: 12px 14px;
+  padding: 10px 16px;
   text-align: left;
-  color: #374151;
+  color: #18181b;
 }
 
 .message-content th {
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  color: white;
+  background: #ffffff;
+  color: #09090b;
   font-weight: 600;
-  border: none;
-  letter-spacing: 0.3px;
+  border-bottom: 1px solid #18181b;
+  letter-spacing: -0.01em;
 }
 
 .message-content td {
-  border-bottom: 1px solid #f0f0f0;
+  border-bottom: 1px solid rgba(24, 24, 27, 0.14);
 }
 
-.message-content tbody tr:nth-child(odd) {
-  background: white;
+.message-content tbody tr:last-child td {
+  border-bottom: none;
 }
 
-.message-content tbody tr:nth-child(even) {
-  background: #f9fafb;
-}
-
-.message-content tbody tr:hover {
-  background: #f3f4ff;
+.message-content tbody tr {
+  background: #ffffff;
 }
 
 .message-content tbody tr:hover td {
-  color: #1f2937;
+  background: #fafafa;
+  color: #09090b;
 }
 
 /* Shorter spacing for conclusion bullets to keep them compact */
