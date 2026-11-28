@@ -499,60 +499,6 @@ export const ChatPrimaryModals = React.memo(function ChatPrimaryModals({ ctx }) 
             </div>
           </div>
 
-          {/* Latest Update & System Status Card */}
-          <div className="settings-group-card latest-update-card">
-            <div className="settings-group-title" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <span>{userLanguage === 'zh' ? '最新系统更新' : userLanguage === 'id' ? 'Info Pembaruan Terkini' : 'Latest System Update'}</span>
-              <span className="update-pulse-badge">
-                <span className="pulse-dot"></span>
-                {userLanguage === 'zh' ? '已是最新' : userLanguage === 'id' ? 'Terkini' : 'Up to Date'}
-              </span>
-            </div>
-
-            <div className="update-info-header">
-              <div className="update-version-row">
-                <span className="update-version-tag">v3.8.5 Enterprise</span>
-                <span className="update-date-text">
-                  📅 {new Intl.DateTimeFormat(userLanguage === 'zh' ? 'zh-CN' : userLanguage === 'id' ? 'id-ID' : 'en-US', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date())}
-                </span>
-              </div>
-              <div className="update-headline">
-                {userLanguage === 'zh' ? '今日系统发布' : userLanguage === 'id' ? 'Pembaruan Sistem Hari Ini' : "Today's System Release"}
-              </div>
-            </div>
-
-            <div className="update-features-list">
-              <div className="update-feature-item">
-                <span className="feature-icon">⚡</span>
-                <div className="feature-content">
-                  <div className="feature-title">Deepernova Synapse Ultra Engine</div>
-                  <div className="feature-desc">{userLanguage === 'zh' ? '超高速 AI 推理，毫秒级响应延迟 <300ms。' : userLanguage === 'id' ? 'Inferensi AI ultra-cepat dengan latensi respons instan <300ms.' : 'Ultra-fast AI inference with sub-300ms instant latency.'}</div>
-                </div>
-              </div>
-              <div className="update-feature-item">
-                <span className="feature-icon">📝</span>
-                <div className="feature-content">
-                  <div className="feature-title">Sub-Agent Dokumen Word, Excel &amp; PPT</div>
-                  <div className="feature-desc">{userLanguage === 'zh' ? '直接在聊天与 AI Agent 沙箱中生成并下载 .docx、.xlsx、.pptx 文档。' : userLanguage === 'id' ? 'Pembuatan & unduhan langsung berkas .docx, .xlsx, dan .pptx dari Chat & AI Agent.' : 'Direct generation & download of .docx, .xlsx, and .pptx files.'}</div>
-                </div>
-              </div>
-              <div className="update-feature-item">
-                <span className="feature-icon">💻</span>
-                <div className="feature-content">
-                  <div className="feature-title">AI Agent Autonomous Workspace</div>
-                  <div className="feature-desc">{userLanguage === 'zh' ? '自主多步推理 AI Agent 与集成云端代码沙箱。' : userLanguage === 'id' ? 'Autonomous multi-step reasoning AI Agent & code sandbox terintegrasi.' : 'Autonomous coding agent & live cloud terminal sandbox.'}</div>
-                </div>
-              </div>
-              <div className="update-feature-item">
-                <span className="feature-icon">⏱️</span>
-                <div className="feature-content">
-                  <div className="feature-title">Smart Redirect Countdown</div>
-                  <div className="feature-desc">{userLanguage === 'zh' ? '工作区平滑 5 秒过渡倒计时卡片。' : userLanguage === 'id' ? 'Kartu transisi halus 5 detik saat beralih workspace tanpa mengejutkan pengguna.' : 'Smooth 5s transition countdown card when switching workspaces.'}</div>
-                </div>
-              </div>
-            </div>
-          </div>
-
           {/* Danger Zone: Format Database Akun */}
           {isAuthenticated && !isGuest && (
             <div className="settings-group-card settings-danger-card">
