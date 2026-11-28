@@ -1664,13 +1664,14 @@ export async function executeInSandbox(sessionId, { language = 'node', code = ''
 /**
  * Parse agent tool tags sequentially from model response
  */
-export function extractSequentialActions(text) {
+export function extractSequentialActions(text, options = {}) {
   if (!text) return [];
+  const { allowMarkdownFallback = false } = options;
   const actions = [];
   const writtenPaths = new Set();
 
-  // Unified tag regex matching paired or self-closing action tags
-  const tagRegex = /<(thought|read_file|read|read_skill|search_skill|search_web|search|run_command|command|terminal|write_file|subagent_file|file|edit_file|patch_file|delete_file|remove_file|delete|test_file|validate_file|send_file|deliver_file|resend_file|list_files|dir|execute_code|run_code|check_file|verify_file|preview|screenshot|take_screenshot|grep_search|grep|revert_file|rollback_file|unzip_file|extract_zip|unzip|zip_project|zip_files|archive_zip)([^>]*)>([\s\S]*?)<\/\1>|<(read_file|read|read_skill|search_skill|search_web|search|delete_file|remove_file|delete|test_file|validate_file|send_file|deliver_file|resend_file|list_files|dir|check_file|verify_file|screenshot|take_screenshot|grep_search|grep|revert_file|rollback_file|unzip_file|extract_zip|unzip|zip_project|zip_files|archive_zip)\s*([^>]*?)\/?>/gi;
+  // Unified tag regex matching paired or self-closing action tags (including deep_search, browse_web, fetch_url, http_request, memory_search)
+  const tagRegex = /<(thought|read_file|read|read_skill|search_skill|search_web|search|deep_search|browse_web|fetch_url|read_webpage|http_request|fetch_api|memory_search|run_command|command|terminal|write_file|subagent_file|file|edit_file|patch_file|delete_file|remove_file|delete|test_file|validate_file|send_file|deliver_file|resend_file|list_files|dir|execute_code|run_code|check_file|verify_file|preview|screenshot|take_screenshot|grep_search|grep|revert_file|rollback_file|unzip_file|extract_zip|unzip|zip_project|zip_files|archive_zip)([^>]*)>([\s\S]*?)<\/\1>|<(read_file|read|read_skill|search_skill|search_web|search|deep_search|browse_web|fetch_url|read_webpage|http_request|fetch_api|memory_search|delete_file|remove_file|delete|test_file|validate_file|send_file|deliver_file|resend_file|list_files|dir|check_file|verify_file|screenshot|take_screenshot|grep_search|grep|revert_file|rollback_file|unzip_file|extract_zip|unzip|zip_project|zip_files|archive_zip)\s*([^>]*?)\/?>/gi;
 
   let match;
   while ((match = tagRegex.exec(text)) !== null) {
@@ -1704,6 +1705,27 @@ export function extractSequentialActions(text) {
       } else if (tagName === 'search_web' || tagName === 'search') {
         const query = getAttr('query') || getAttr('q') || body;
         actions.push({ type: 'search_web', query, rawMatch, index });
+      } else if (tagName === 'deep_search') {
+        const rawQueries = getAttr('queries') || getAttr('query') || body;
+        const queries = rawQueries
+          .split(/[|\n;]+/)
+          .map((q) => q.replace(/^[-*•\d.)\s]+/, '').trim())
+          .filter((q) => q.length >= 2)
+          .slice(0, 4);
+        actions.push({ type: 'deep_search', queries, rawMatch, index });
+      } else if (tagName === 'browse_web' || tagName === 'fetch_url' || tagName === 'read_webpage') {
+        const url = getAttr('url') || getAttr('href') || '';
+        const query = getAttr('query') || getAttr('q') || getAttr('topic') || body;
+        const maxPages = parseInt(getAttr('maxpages') || getAttr('max_pages') || '4', 10) || 4;
+        actions.push({ type: 'browse_web', url: url || (/^https?:\/\//i.test(query) ? query : ''), query, maxPages, rawMatch, index });
+      } else if (tagName === 'http_request' || tagName === 'fetch_api') {
+        const method = (getAttr('method') || 'GET').toUpperCase();
+        const url = getAttr('url') || getAttr('href') || body.split('\n')[0].trim();
+        const headers = getAttr('headers') || '';
+        actions.push({ type: 'http_request', method, url, headers, body: url === body ? '' : body, rawMatch, index });
+      } else if (tagName === 'memory_search') {
+        const query = getAttr('query') || getAttr('q') || body;
+        actions.push({ type: 'memory_search', query, rawMatch, index });
       } else if (tagName === 'run_command' || tagName === 'command' || tagName === 'terminal') {
         actions.push({ type: 'run_command', command: body, rawMatch, index });
       } else if (tagName === 'edit_file' || tagName === 'patch_file') {
@@ -1809,6 +1831,27 @@ export function extractSequentialActions(text) {
       } else if (tagName === 'search_web' || tagName === 'search') {
         const query = getAttr('query') || getAttr('q');
         actions.push({ type: 'search_web', query, rawMatch, index });
+      } else if (tagName === 'deep_search') {
+        const rawQueries = getAttr('queries') || getAttr('query') || '';
+        const queries = rawQueries
+          .split(/[|\n;]+/)
+          .map((q) => q.replace(/^[-*•\d.)\s]+/, '').trim())
+          .filter((q) => q.length >= 2)
+          .slice(0, 4);
+        actions.push({ type: 'deep_search', queries, rawMatch, index });
+      } else if (tagName === 'browse_web' || tagName === 'fetch_url' || tagName === 'read_webpage') {
+        const url = getAttr('url') || getAttr('href') || '';
+        const query = getAttr('query') || getAttr('q') || getAttr('topic') || url;
+        const maxPages = parseInt(getAttr('maxpages') || getAttr('max_pages') || '4', 10) || 4;
+        actions.push({ type: 'browse_web', url, query, maxPages, rawMatch, index });
+      } else if (tagName === 'http_request' || tagName === 'fetch_api') {
+        const method = (getAttr('method') || 'GET').toUpperCase();
+        const url = getAttr('url') || getAttr('href') || '';
+        const headers = getAttr('headers') || '';
+        actions.push({ type: 'http_request', method, url, headers, body: '', rawMatch, index });
+      } else if (tagName === 'memory_search') {
+        const query = getAttr('query') || getAttr('q');
+        actions.push({ type: 'memory_search', query, rawMatch, index });
       } else if (tagName === 'grep_search' || tagName === 'grep') {
         const query = getAttr('query') || getAttr('q');
         const includes = getAttr('includes') || getAttr('include') || '';
@@ -1843,44 +1886,46 @@ export function extractSequentialActions(text) {
     }
   }
 
-  // Fallback: Markdown code blocks if model didn't use XML tags for writing files
-  const codeBlockRegex = /```([a-zA-Z0-9_-]+)?(?::|\s+(?:file|filename|path)=["']?([^\s"'>\n]+)["']?)?\n([\s\S]*?)```/g;
-  while ((match = codeBlockRegex.exec(text)) !== null) {
-    const lang = (match[1] || '').toLowerCase();
-    let detectedPath = match[2] || '';
-    const codeContent = match[3] || '';
+  // Fallback: Markdown code blocks ONLY when explicitly opted-in (build mode) — NEVER turn normal answer code snippets into unwanted files!
+  if (allowMarkdownFallback) {
+    const codeBlockRegex = /```([a-zA-Z0-9_-]+)?(?::|\s+(?:file|filename|path)=["']?([^\s"'>\n]+)["']?)?\n([\s\S]*?)```/g;
+    while ((match = codeBlockRegex.exec(text)) !== null) {
+      const lang = (match[1] || '').toLowerCase();
+      let detectedPath = match[2] || '';
+      const codeContent = match[3] || '';
 
-    if (!detectedPath) {
-      const firstLine = (codeContent.trim().split('\n')[0] || '').trim();
-      const commentFileMatch = firstLine.match(/^(?:\/{2}|<!--|#|\/\*)\s*(?:file(?:name)?:\s*)?([a-zA-Z0-9_\-./\\]+\.[a-zA-Z0-9]+)\s*(?:-->|\*\/)?$/i);
-      if (commentFileMatch) {
-        detectedPath = commentFileMatch[1].trim();
+      if (!detectedPath) {
+        const firstLine = (codeContent.trim().split('\n')[0] || '').trim();
+        const commentFileMatch = firstLine.match(/^(?:\/{2}|<!--|#|\/\*)\s*(?:file(?:name)?:\s*)?([a-zA-Z0-9_\-./\\]+\.[a-zA-Z0-9]+)\s*(?:-->|\*\/)?$/i);
+        if (commentFileMatch) {
+          detectedPath = commentFileMatch[1].trim();
+        }
       }
-    }
 
-    if (!detectedPath && !writtenPaths.size && codeContent.trim().length > 30) {
-      if (lang === 'html' || codeContent.includes('<!DOCTYPE') || codeContent.includes('<html')) {
-        detectedPath = 'index.html';
-      } else if (lang === 'css' || codeContent.includes('margin:') || codeContent.includes('padding:')) {
-        detectedPath = 'style.css';
-      } else if (lang === 'js' || lang === 'javascript') {
-        detectedPath = 'app.js';
-      } else if (lang === 'py' || lang === 'python') {
-        detectedPath = 'main.py';
-      } else if (lang === 'json') {
-        detectedPath = 'data.json';
+      if (!detectedPath && !writtenPaths.size && codeContent.trim().length > 30) {
+        if (lang === 'html' || codeContent.includes('<!DOCTYPE') || codeContent.includes('<html')) {
+          detectedPath = 'index.html';
+        } else if (lang === 'css' || codeContent.includes('margin:') || codeContent.includes('padding:')) {
+          detectedPath = 'style.css';
+        } else if (lang === 'js' || lang === 'javascript') {
+          detectedPath = 'app.js';
+        } else if (lang === 'py' || lang === 'python') {
+          detectedPath = 'main.py';
+        } else if (lang === 'json') {
+          detectedPath = 'data.json';
+        }
       }
-    }
 
-    if (detectedPath && !writtenPaths.has(detectedPath.toLowerCase())) {
-      actions.push({
-        type: 'write_file',
-        path: detectedPath,
-        content: codeContent.trim(),
-        rawMatch: match[0],
-        index: match.index
-      });
-      writtenPaths.add(detectedPath.toLowerCase());
+      if (detectedPath && !writtenPaths.has(detectedPath.toLowerCase())) {
+        actions.push({
+          type: 'write_file',
+          path: detectedPath,
+          content: codeContent.trim(),
+          rawMatch: match[0],
+          index: match.index
+        });
+        writtenPaths.add(detectedPath.toLowerCase());
+      }
     }
   }
 

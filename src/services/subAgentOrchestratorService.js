@@ -139,8 +139,8 @@ export function detectExplicitSubAgentUserIntent(userPrompt = '', attachedFiles 
     return true;
   }
 
-  // 1c. Deep research / audit / multi-step troubleshooting intent
-  if (/\b(riset\s+mendalam|deep\s+research|audit\s+(?:kode|keamanan|sistem)|analisis\s+(?:lengkap|mendalam)|debug\s+(?:lengkap|multi))\b/i.test(norm)) {
+  // 1c. Deep research / deep search / audit / multi-step troubleshooting intent
+  if (/\b(riset\s+mendalam|search(?:ing)?\s+mendalam|deep\s+(?:research|search)|cari(?:kan)?\s+mendalam|investigasi\s+mendalam|audit\s+(?:kode|keamanan|sistem)|analisis\s+(?:lengkap|mendalam)|debug\s+(?:lengkap|multi))\b/i.test(norm)) {
     return true;
   }
 
@@ -522,13 +522,29 @@ function parseSynchronousOrchestratorBuffer(rawBuffer = '', _taskDescription = '
   };
 }
 
+function isFileDeliverablePrompt(text = '') {
+  const p = String(text || '').toLowerCase();
+  if (/\b(jangan\s+bikin\s+file|tanpa\s+file|tidak\s+perlu\s+file|ga\s+usah\s+bikin\s+file|gak\s+usah\s+file)\b/i.test(p)) {
+    return false;
+  }
+  return (
+    /\b(kirim(?:kan)?\s+file(?:nya)?|sertakan\s+file(?:nya)?|dalam\s+bentuk\s+file|jadi(?:kan)?\s+file|export\s+(?:to|ke)\s+(?:docx?|pptx?|xlsx?|pdf|zip|csv|html|md)|ekstrak\s+zip|unzip|bungkus\s+zip)\b/i.test(p) ||
+    (/\b(buat(?:kan|in|lah)?|bikin(?:kan|in)?|bangun(?:kan)?|kembangkan|generate|create|build|develop|rancang(?:kan)?|desain(?:kan)?|coding(?:kan|in)?|ngoding(?:kan|in)?|edit|perbaiki|fix|refactor)\b/i.test(p) &&
+      /\b(file|berkas|docx?|word|pptx?|powerpoint|slide|slides|presentasi|pitch\s*deck|xlsx?|excel|spreadsheet|pdf|zip|csv|website|web\s*app|landing\s*page|aplikasi|dashboard|kalkulator|calculator|game|portofolio|portfolio|toko\s*online|sistem\s+kasir|bot|cli|api\s*server|backend|frontend|skrip|script|program|html|proyek|project)\b/i.test(p)) ||
+    (/\.(?:docx?|pptx?|xlsx?|pdf|zip|csv|html|css|js|jsx|ts|tsx|py|sql|json)\b/i.test(p) &&
+      /\b(buat|bikin|create|generate|ekstrak|unzip|perbaiki|fix|edit|ubah|update|export|unduh|download|konversi|convert)\b/i.test(p))
+  );
+}
+
 /**
- * Fallback extractor if the model output standard markdown fenced blocks instead of XML tags
+ * Fallback extractor if the model output standard markdown fenced blocks instead of XML tags.
+ * NEVER fabricates unwanted .md/.txt files when the user only asked for research / direct answers!
  */
 function finalizeDeliverablesFromRawText(rawBuffer = '', parsedState, taskDescription = '') {
-  const files = [...(parsedState.files || [])];
+  const wantsFiles = isFileDeliverablePrompt(taskDescription);
+  const files = wantsFiles ? [...(parsedState.files || [])] : [];
 
-  if (files.length === 0) {
+  if (wantsFiles && files.length === 0) {
     const fenceRegex = /```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g;
     let m;
     let idx = 0;
@@ -568,21 +584,6 @@ function finalizeDeliverablesFromRawText(rawBuffer = '', parsedState, taskDescri
       files.push(buildDeliverableFileObject(baseName, code, `Berkas ${lang.toUpperCase() || 'Kode'} hasil Sub-Agent`, idx));
       idx++;
     }
-  }
-
-  // Guarantee at least one downloadable deliverable file if the task produced analysis/documentation
-  if (files.length === 0 && rawBuffer.trim().length > 40) {
-    const cleanDoc = rawBuffer
-      .replace(/<\/?(?:SUBAGENT_PLAN|SUBAGENT_COT|SUBAGENT_SUMMARY)>/gi, '')
-      .trim();
-    files.push(
-      buildDeliverableFileObject(
-        'hasil_subagent_deepernova.md',
-        `# Hasil Eksekusi Sub-Agent DeeperNova AI\n\n**Tugas:** ${taskDescription}\n\n---\n\n${cleanDoc}`,
-        'Dokumen lengkap hasil analisis & eksekusi Sub-Agent',
-        0
-      )
-    );
   }
 
   let finalAnswer = parsedState.finalAnswer;
@@ -678,6 +679,19 @@ export function buildSubAgentOrchestratorPrompt(taskDescription, userPrompt, lan
       ? '请全程使用清晰自然的中文编写思维链、说明与总结。'
       : 'Gunakan Bahasa Indonesia yang jelas, ramah, profesional, dan terstruktur.';
 
+  const wantsFiles = isFileDeliverablePrompt(userPrompt || taskDescription);
+  if (!wantsFiles) {
+    return `[SUBAGENT_STAGE_PROMPT]
+Anda adalah **DeeperNova Universal Sub-Agent Orchestrator** untuk riset mendalam, analisis tajam, perbandingan, dan pemecahan masalah kompleks (ZERO-FILE MODE).
+Permintaan Pengguna Asli: "${userPrompt || taskDescription}"
+Fokus Tugas: "${taskDescription}"
+Arahan Bahasa: ${langInstruction}
+
+ATURAN MUTLAK:
+- Pengguna TIDAK meminta berkas/file! DILARANG membuat tag \`<SUBAGENT_FILE>\`!
+- Susun penalaran di \`<SUBAGENT_PLAN>\` dan \`<SUBAGENT_COT>\`, lalu tuliskan jawaban riset/analisis yang SANGAT MENDALAM, TERSTRUKTUR (subjudul \`###\`, tabel Markdown, fakta & angka konkret, perbandingan/kesimpulan tajam) di dalam \`<SUBAGENT_SUMMARY>...</SUBAGENT_SUMMARY>\`.`;
+  }
+
   return `[SUBAGENT_STAGE_PROMPT]
 Anda adalah **DeeperNova Synchronous Sub-Agent Orchestrator** yang mengoordinasikan 3 Sub-Agent secara sinkron dalam satu alur kerja:
 1. **Planner & Architect Sub-Agent** (Perencanaan & Desain Arsitektur Berkas)
@@ -744,6 +758,10 @@ const SANDBOX_STEP_BADGE_MAP = {
   skill: 'SKILL',
   plan: 'PLANNER',
   search: 'SEARCH',
+  deep_search: 'DEEP SEARCH',
+  browser: 'BROWSER',
+  http: 'HTTP API',
+  execute: 'COMPUTE',
   command: 'TERMINAL',
   write_file: 'BUILDER',
   patch_file: 'PATCH',
@@ -943,7 +961,9 @@ export async function executeSynchronousSubAgent({
     messages: [
       {
         role: 'system',
-        content: 'You are DeeperNova Synchronous Sub-Agent Orchestrator. Always follow the exact XML tags <SUBAGENT_PLAN>, <SUBAGENT_COT>, <SUBAGENT_FILE name="..." description="...">, and <SUBAGENT_SUMMARY>. Write complete, working, high-quality code and files.'
+        content: isFileDeliverablePrompt(userPrompt || taskDescription)
+          ? 'You are DeeperNova Synchronous Sub-Agent Orchestrator. Always follow the exact XML tags <SUBAGENT_PLAN>, <SUBAGENT_COT>, <SUBAGENT_FILE name="..." description="...">, and <SUBAGENT_SUMMARY>. Write complete, working, high-quality code and files.'
+          : 'You are DeeperNova Universal Research & Reasoning Sub-Agent. DO NOT emit <SUBAGENT_FILE>. Follow <SUBAGENT_PLAN>, <SUBAGENT_COT>, and deliver an exhaustive, well-structured answer inside <SUBAGENT_SUMMARY>.'
       },
       {
         role: 'user',

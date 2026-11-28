@@ -1617,6 +1617,8 @@ async function executeJobInBackground(job, params) {
                 ? deps.buildEnrichedSandboxFiles(sandboxSessionId, rawFiles)
                 : rawFiles;
               currentFiles = enriched.map((f, idx) => mapSandboxFileServer(f, idx));
+            } else {
+              currentFiles = [];
             }
             if (typeof data.content === 'string' && data.content.trim()) {
               finalAnswer = data.content.trim();

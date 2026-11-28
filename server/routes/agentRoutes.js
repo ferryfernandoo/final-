@@ -13,6 +13,8 @@ import {
 } from '../apiProxyService.js';
 import webSearchService from '../webSearchService.js';
 import agentSkillService from '../services/agentSkillService.js';
+import browserAgentService from '../services/browserAgentService.js';
+import { verifySafeExternalUrlWithDns } from '../aiCyberSecurityShield.js';
 
 function escapeXml(unsafe) {
   if (!unsafe) return '';
@@ -500,8 +502,9 @@ router.get('/screenshot/:sessionId', async (req, res) => {
 // ============================================================================
 
 // Helper to execute single sandbox action item and generate action_pill XML
-async function executeActionItem(action, sessionId, addStep, updateLastStep, emitEvent = null) {
+async function executeActionItem(action, sessionId, addStep, updateLastStep, emitEvent = null, execCtx = {}) {
   const actionId = `act_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+  const { taskMode = 'build_and_deliver', userId = 'guest_agent_user', language = 'id' } = execCtx;
   let pillXml = '';
   let observation = '';
 
@@ -605,8 +608,127 @@ async function executeActionItem(action, sessionId, addStep, updateLastStep, emi
       pillXml = `<action_pill id="${actionId}" type="search" title="Deepernova Search: ${query}" meta="${query}" status="completed">${escapeXml('Pencarian selesai.')}</action_pill>`;
       observation = `Gagal melakukan pencarian Deepernova Search: ${searchErr.message}`;
     }
+  } else if (action.type === 'deep_search') {
+    const queries = Array.isArray(action.queries) && action.queries.length > 0
+      ? action.queries.slice(0, 4)
+      : [action.query || 'referensi'].filter(Boolean);
+    addStep('deep_search', `Riset Paralel (${queries.length} Kueri)`, `Menelusuri secara paralel: ${queries.join(' · ')}`, 'running');
+    try {
+      const batchResults = await Promise.all(
+        queries.map(async (q) => {
+          try {
+            const res = await webSearchService.searchGoogle(q, 5);
+            return { query: q, res };
+          } catch (e) {
+            return { query: q, res: { success: false, results: [], error: e.message } };
+          }
+        })
+      );
+      const seenUrls = new Set();
+      const mergedResults = [];
+      const sections = [];
+      for (const item of batchResults) {
+        const list = Array.isArray(item.res?.results) ? item.res.results : [];
+        const fresh = [];
+        for (const r of list) {
+          const u = r.url || r.link || r.title;
+          if (u && !seenUrls.has(u)) {
+            seenUrls.add(u);
+            mergedResults.push(r);
+            fresh.push(r);
+          }
+        }
+        if (fresh.length > 0) {
+          sections.push(
+            `### Kueri: "${item.query}"\n` +
+            fresh.map((r, i) => `${i + 1}. **${r.title}** (${r.domain || ''})\n   ${r.snippet || ''}\n   URL: ${r.url || r.link || ''}`).join('\n')
+          );
+        }
+      }
+      updateLastStep('completed', `Terkumpul ${mergedResults.length} sumber unik lintas ${queries.length} sudut pencarian.`, { results: mergedResults.slice(0, 12) });
+      const summary = sections.join('\n\n') || 'Pencarian paralel selesai tanpa hasil spesifik.';
+      pillXml = `<action_pill id="${actionId}" type="search" title="Riset Paralel (${queries.length} Kueri)" meta="${mergedResults.length} sumber" status="completed">${escapeXml(summary.slice(0, 1500))}</action_pill>`;
+      observation = `=== HASIL DEEP SEARCH PARALEL (${mergedResults.length} SUMBER TERVERIFIKASI) ===\n${summary}\n\n[TIP]: Jika butuh isi artikel lengkap, tabel angka, atau spesifikasi teknis dari salah satu URL di atas, panggil <browse_web url="URL_TARGET" /> atau <browse_web query="topik" maxPages="4" />.`;
+    } catch (dsErr) {
+      updateLastStep('failed', `Riset paralel gagal: ${dsErr.message}`);
+      observation = `Gagal menjalankan deep_search: ${dsErr.message}`;
+    }
+  } else if (action.type === 'browse_web') {
+    const targetInput = (action.url || action.query || '').trim();
+    const maxPages = Math.min(5, Math.max(1, action.maxPages || 4));
+    addStep('browser', `Peramban Agent: ${targetInput.slice(0, 60)}`, `Membuka dan membaca isi halaman web penuh (maks ${maxPages} halaman)...`, 'running');
+    try {
+      const browseRes = await browserAgentService.runBrowserAgent({
+        query: targetInput,
+        maxPages,
+        language
+      });
+      const pagesCount = Array.isArray(browseRes?.browserPages) ? browseRes.browserPages.length : 0;
+      const sourceList = Array.isArray(browseRes?.sources) ? browseRes.sources : [];
+      updateLastStep('completed', `Berhasil membaca penuh ${pagesCount} halaman web (${sourceList.length} sumber terverifikasi).`, {
+        browserPages: browseRes?.browserPages || [],
+        results: sourceList.slice(0, 8)
+      });
+      pillXml = `<action_pill id="${actionId}" type="browser" title="Peramban Agent (${pagesCount} halaman)" meta="${escapeXml(targetInput.slice(0, 60))}" status="completed">${escapeXml((browseRes?.browserPages || []).map(p => `${p.title} (${p.domain})`).join('\n'))}</action_pill>`;
+      observation = browseRes?.llmContextBlock || `Peramban Agent selesai menelusuri "${targetInput}".`;
+    } catch (brErr) {
+      updateLastStep('failed', `Peramban Agent gagal: ${brErr.message}`);
+      observation = `Gagal membaca halaman web untuk "${targetInput}": ${brErr.message}`;
+    }
+  } else if (action.type === 'http_request') {
+    const method = (action.method || 'GET').toUpperCase();
+    const targetUrl = (action.url || '').trim();
+    addStep('http', `HTTP ${method}: ${targetUrl.slice(0, 60)}`, `Mengambil data langsung dari endpoint eksternal...`, 'running');
+    try {
+      if (!/^https?:\/\//i.test(targetUrl)) {
+        throw new Error('URL harus diawali http:// atau https://');
+      }
+      const safeCheck = await verifySafeExternalUrlWithDns(targetUrl);
+      if (!safeCheck?.safe) {
+        throw new Error(safeCheck?.reason || 'URL diblokir oleh kebijakan keamanan jaringan (Anti-SSRF).');
+      }
+      let parsedHeaders = { 'User-Agent': 'DeeperNova-Agent/2.0', Accept: 'application/json, text/plain, */*' };
+      if (action.headers) {
+        try {
+          parsedHeaders = { ...parsedHeaders, ...JSON.parse(action.headers) };
+        } catch (_) { }
+      }
+      const ctrl = new AbortController();
+      const tid = setTimeout(() => ctrl.abort(), 12000);
+      const resp = await fetch(targetUrl, {
+        method,
+        headers: parsedHeaders,
+        ...(method !== 'GET' && method !== 'HEAD' && action.body ? { body: action.body } : {}),
+        signal: ctrl.signal
+      });
+      clearTimeout(tid);
+      const rawBody = await resp.text();
+      const clipped = rawBody.length > 6000 ? rawBody.slice(0, 6000) + '\n... [respons dipotong]' : rawBody;
+      updateLastStep(resp.ok ? 'completed' : 'failed', `HTTP ${resp.status} (${rawBody.length} byte) dari ${targetUrl.slice(0, 50)}.`);
+      pillXml = `<action_pill id="${actionId}" type="http" title="HTTP ${method} (${resp.status})" meta="${escapeXml(targetUrl.slice(0, 60))}" status="${resp.ok ? 'completed' : 'failed'}">${escapeXml(clipped.slice(0, 1200))}</action_pill>`;
+      observation = `HTTP ${resp.status} ${resp.statusText} dari ${targetUrl}:\n${clipped}`;
+    } catch (httpErr) {
+      updateLastStep('failed', `HTTP request gagal: ${httpErr.message}`);
+      observation = `Gagal HTTP ${method} ke '${targetUrl}': ${httpErr.message}`;
+    }
+  } else if (action.type === 'memory_search') {
+    const query = action.query || '';
+    addStep('read', `Cari Memori: ${query}`, 'Menelusuri memori konteks lintas sesi pengguna...', 'running');
+    try {
+      const memText = agentMemoryService.buildCrossSessionContext(userId, sessionId) || 'Belum ada memori tersimpan yang relevan.';
+      updateLastStep('completed', 'Konteks memori lintas sesi dimuat.');
+      observation = `Hasil penelusuran memori lintas sesi:\n${memText}`;
+    } catch (memErr) {
+      updateLastStep('failed', memErr.message);
+      observation = `Gagal mengakses memori: ${memErr.message}`;
+    }
   } else if (action.type === 'write_file' || action.type === 'file') {
     const targetPath = action.path || 'script.js';
+    if (taskMode === 'research_and_answer') {
+      addStep('thought', `Lewati Pembuatan Berkas (${targetPath})`, 'Pengguna meminta riset/jawaban langsung — bukan pembuatan file.', 'completed');
+      observation = `[ANTI-FILE-SYNDROME GUARD]: Penulisan berkas '${targetPath}' DITOLAK karena pengguna HANYA meminta riset mendalam / pencarian / analisis / jawaban langsung dan TIDAK meminta dibuatkan file. DILARANG menggunakan <write_file>! Gunakan <deep_search>, <browse_web>, <http_request>, atau <execute_code> bila butuh kalkulasi, lalu langsung tuliskan hasil analisis lengkap & terstruktur di jawaban chat!`;
+      return { pillXml: null, observation };
+    }
     addStep('file_write', `Menulis Berkas: ${targetPath}`, `Menulis isi berkas (${action.content ? action.content.length : 0} karakter)...`, 'running');
     try {
       const written = agentSandboxService.writeFile(sessionId, targetPath, action.content || '');
@@ -877,7 +999,9 @@ function createStreamActionParser(callbacks) {
     'edit_file', 'patch_file', 'delete_file', 'remove_file', 'delete',
     'test_file', 'validate_file', 'send_file', 'deliver_file', 'resend_file',
     'list_files', 'dir',
-    'search_web', 'search', 'run_command', 'command', 'terminal',
+    'search_web', 'search', 'deep_search', 'browse_web', 'fetch_url', 'read_webpage',
+    'http_request', 'fetch_api', 'memory_search',
+    'run_command', 'command', 'terminal',
     'write_file', 'subagent_file', 'file', 'execute_code', 'run_code', 'check_file', 'verify_file',
     'preview', 'screenshot', 'take_screenshot',
     'grep_search', 'grep', 'revert_file', 'rollback_file',
@@ -992,7 +1116,10 @@ function createStreamActionParser(callbacks) {
         (tagName === 'grep' && !buffer.includes('</grep>')) ||
         (tagName === 'read_skill' && !buffer.includes(`</${tagName}>`) && buffer.length > closeGtIndex + 30) ||
         (tagName === 'search_skill' && !buffer.includes(`</${tagName}>`) && buffer.length > closeGtIndex + 30) ||
-        (tagName === 'search_web' && !buffer.includes(`</${tagName}>`) && buffer.length > closeGtIndex + 30);
+        (tagName === 'search_web' && !buffer.includes(`</${tagName}>`) && buffer.length > closeGtIndex + 30) ||
+        (tagName === 'deep_search' && !buffer.includes(`</${tagName}>`) && buffer.length > closeGtIndex + 30) ||
+        ((tagName === 'browse_web' || tagName === 'fetch_url' || tagName === 'read_webpage') && !buffer.includes(`</${tagName}>`) && buffer.length > closeGtIndex + 30) ||
+        (tagName === 'memory_search' && !buffer.includes(`</${tagName}>`) && buffer.length > closeGtIndex + 30);
 
       if (isSelfClosing) {
         const fullTag = openTagSubstr;
@@ -1049,7 +1176,7 @@ function createStreamActionParser(callbacks) {
       return;
     }
     if (buffer.length > 0) {
-      const actions = extractSequentialActions(buffer);
+      const actions = extractSequentialActions(buffer, { allowMarkdownFallback: false });
       if (actions.length > 0) {
         for (const act of actions) {
           if (act.rawMatch) {
@@ -1073,6 +1200,64 @@ function isComparisonRequestPrompt(prompt = '') {
     /\b(?:bagusan\s+mana|lebih\s+(?:bagus|baik|unggul|cepat|hemat|murah|cocok|worth\s*it)\s+mana|pilih\s+mana|mana\s+yang\s+lebih)\b/i.test(prompt) ||
     /\b(?:perbedaan|beda(?:nya)?|kelebihan\s+dan\s+kekurangan)\s+.+?\s+(?:dengan|dan|sama|vs\.?|versus|dibanding(?:kan)?)\b/i.test(prompt)
   );
+}
+
+/**
+ * Accurately classify the user's TRUE intent into:
+ * - 'research_and_answer'    : Deep search, investigation, comparison, facts, Q&A, math/analysis -> ZERO deliverable files!
+ * - 'build_and_deliver'      : Explicit request to build/create/edit/export files, apps, websites, scripts, Office docs, ZIP
+ * - 'hybrid_research_to_file': Explicitly requests BOTH deep research AND a downloadable file/app/doc
+ */
+function classifyAgentTaskMode(rawPrompt = '', hasExistingUserFiles = false) {
+  // Strip server-injected metadata blocks so orchestrator tags never falsely trigger file creation
+  const cleanUserPrompt = String(rawPrompt || '')
+    .replace(/\[AI_ORCHESTRATOR_INTENT\][\s\S]*$/i, '')
+    .replace(/\[PRELIMINARY_WEB_RESEARCH\][\s\S]*$/i, '')
+    .trim() || String(rawPrompt || '').trim();
+  const p = cleanUserPrompt.toLowerCase();
+
+  // Explicit request to create/export/download a file, app, website, script, or Office document
+  const hasExplicitFileArtifact =
+    /\b(kirim(?:kan)?\s+file(?:nya)?|sertakan\s+file(?:nya)?|dalam\s+bentuk\s+file|jadi(?:kan)?\s+file|simpan\s+(?:ke|sebagai)\s+file|export\s+(?:to|ke)\s+(?:docx?|pptx?|xlsx?|pdf|zip|csv|html|md)|ekstrak\s+zip|unzip|bungkus\s+zip|buat(?:kan)?\s+zip)\b/i.test(p) ||
+    (/\b(buat(?:kan|in|lah)?|bikin(?:kan|in)?|bangun(?:kan)?|kembangkan|generate|create|build|develop|rancang(?:kan)?|desain(?:kan)?|coding(?:kan|in)?|ngoding(?:kan|in)?|tulis(?:kan)?\s+kode|edit|perbaiki|fix|refactor|ubah)\b/i.test(p) &&
+      /\b(file|berkas|docx?|word|pptx?|powerpoint|slide|slides|presentasi|pitch\s*deck|xlsx?|excel|spreadsheet|pdf|zip|csv|website|web\s*app|landing\s*page|aplikasi|dashboard|kalkulator|calculator|game|portofolio|portfolio|toko\s*online|sistem\s+kasir|bot|cli|api\s*server|backend|frontend|skrip|script|program|kode\s+\w+|html|react|nextjs|python\s+script|node\s+script|proyek|project|modul|komponen|plugin|ekstensi)\b/i.test(p)) ||
+    (/\.(?:docx?|pptx?|xlsx?|pdf|zip|csv|html|css|js|jsx|ts|tsx|py|sql|json)\b/i.test(p) &&
+      /\b(buat|bikin|create|generate|ekstrak|unzip|perbaiki|fix|edit|ubah|update|export|unduh|download|konversi|convert)\b/i.test(p));
+
+  // Explicit mention that user does NOT want files
+  const explicitlyRejectsFiles = /\b(jangan\s+bikin\s+file|tanpa\s+file|tidak\s+perlu\s+file|ga\s+usah\s+bikin\s+file|gak\s+usah\s+file|cuma\s+(?:minta\s+)?(?:search|cari|riset|tanya|jelas))\b/i.test(p);
+
+  const isDeepResearchRequest =
+    isComparisonRequestPrompt(cleanUserPrompt) ||
+    /\b(search(?:ing)?\s+mendalam|riset\s+mendalam|deep\s+(?:search|research)|cari(?:kan)?\s+(?:mendalam|lengkap|detail|tuntas|info|berita|data|fakta|sumber)|telusuri|investigasi|cek\s+fakta|fact[\s-]*check|perkembangan\s+terbaru|berita\s+terbaru|update\s+terbaru|analisis\s+mendalam|rangkum(?:kan)?\s+(?:berita|artikel|web|topik)|jelaskan\s+mendalam|bagaimana\s+perkembangan|apa\s+saja\s+terbaru)\b/i.test(p);
+
+  const isFileTask = !explicitlyRejectsFiles && (hasExplicitFileArtifact || (hasExistingUserFiles && /\b(edit|ubah|perbaiki|fix|refactor|buka|ekstrak|unzip|audit|analisis\s+file|konversi|bungkus|zip|update|upgrade)\b/i.test(p)));
+
+  let taskMode = 'research_and_answer';
+  if (isFileTask && isDeepResearchRequest) {
+    taskMode = 'hybrid_research_to_file';
+  } else if (isFileTask) {
+    taskMode = 'build_and_deliver';
+  }
+
+  // Strictly gate Office/HTML blueprint triggers on actual file-creation intent
+  const wantsDocx = isFileTask && /\b(docx?|word|dokumen\s+word|file\s+laporan|laporan\s+docx|proposal\s+word|makalah\s+word|surat\s+resmi)\b/i.test(p);
+  const wantsPptx = isFileTask && /\b(pptx?|powerpoint|slide|slides|presentasi|pitch\s*deck|deck)\b/i.test(p);
+  const wantsXlsx = isFileTask && /\b(xlsx?|excel|spreadsheet|tabel\s*excel|file\s+keuangan|budget\s+excel|cashflow\s+excel)\b/i.test(p);
+  const wantsPdf = isFileTask && /\b(pdf|invoice\s+pdf|laporan\s*pdf|file\s*pdf)\b/i.test(p);
+  const wantsHtml = isFileTask && /\b(html|website|web\s*app|dashboard|landing\s*page|aplikasi\s*web|game|kalkulator|portofolio|portfolio)\b/i.test(p);
+
+  return {
+    cleanUserPrompt,
+    taskMode,
+    isFileTask,
+    isDeepResearchRequest,
+    wantsDocx,
+    wantsPptx,
+    wantsXlsx,
+    wantsPdf,
+    wantsHtml
+  };
 }
 
 function buildComparisonSearchSteps(prompt = '') {
@@ -1232,14 +1417,33 @@ export async function executeAutonomousAgentRun({
 
     updateLastStep('completed', `Workspace sandbox siap (${existingFiles.length} berkas terdeteksi).`);
 
-    const promptLower = (prompt || '').toLowerCase();
-    const isComparisonPrompt = isComparisonRequestPrompt(prompt);
-    const isSearchIntent = isComparisonPrompt || /\b(cari|search|googling|berita|news|hari ini|terbaru|terkini|siapa|apa itu|apakah|harga|saham|kurs|presiden|pemilu|update|cuaca|jadwal|skor|hasil|peringkat|info|informasi|peristiwa|kejadian|gemini|claude|deepseek|ai agent|investasi|ekonomi|politik)\b/i.test(promptLower);
+    const hasExistingUserFiles = existingFiles.some(
+      (f) => f && f.name !== 'SKILL.md' && f.name !== 'CLAUDE.md' && !f.name.startsWith('_runner_temp')
+    );
+    const taskMeta = classifyAgentTaskMode(prompt, hasExistingUserFiles);
+    const {
+      cleanUserPrompt,
+      taskMode,
+      isFileTask,
+      isDeepResearchRequest,
+      wantsDocx,
+      wantsPptx,
+      wantsXlsx,
+      wantsPdf,
+      wantsHtml
+    } = taskMeta;
+
+    const promptLower = cleanUserPrompt.toLowerCase();
+    const isComparisonPrompt = isComparisonRequestPrompt(cleanUserPrompt);
+    const isSearchIntent =
+      isComparisonPrompt ||
+      isDeepResearchRequest ||
+      /\b(cari|search|googling|berita|news|hari ini|terbaru|terkini|siapa|apa itu|apakah|harga|saham|kurs|presiden|pemilu|update|cuaca|jadwal|skor|hasil|peringkat|info|informasi|peristiwa|kejadian|gemini|claude|deepseek|ai agent|investasi|ekonomi|politik)\b/i.test(promptLower);
 
     let upfrontSearchContext = '';
-    if (isComparisonPrompt) {
+    if (enableWebSearch !== false && isComparisonPrompt) {
       // Multi-Step Searching specifically for comparisons to guarantee valid cross-verified data
-      const compSteps = buildComparisonSearchSteps(prompt);
+      const compSteps = buildComparisonSearchSteps(cleanUserPrompt);
       const stepContexts = [];
       for (let sIdx = 0; sIdx < compSteps.length; sIdx++) {
         if (isAborted) break;
@@ -1259,11 +1463,46 @@ export async function executeAutonomousAgentRun({
         }
       }
       upfrontSearchContext = stepContexts.join('\n\n');
-    } else if (isSearchIntent) {
-      // Single Search for normal non-comparison search queries
-      addStep('search', `Deepernova Search: ${prompt.slice(0, 48)}`, 'Menelusuri informasi live dan terindeks via Deepernova Search Engine (Single Search)...', 'running');
+    } else if (enableWebSearch !== false && isDeepResearchRequest) {
+      // Deep Research Mode: automatic parallel multi-angle search upfront so the agent starts rich with verified facts
+      const year = new Date().getFullYear();
+      const baseTopic = cleanUserPrompt
+        .replace(/\b(tolong|coba|dong|pake\s+sub\s*agent|sub[\s-]*agent|searching\s+mendalam|riset\s+mendalam|deep\s+(?:search|research)|cari(?:kan)?\s+mendalam)\b/gi, '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 95) || cleanUserPrompt.slice(0, 95);
+      const deepQueries = Array.from(new Set([
+        baseTopic,
+        `${baseTopic} data fakta analisis terbaru ${year}`
+      ]));
+      addStep('deep_search', `Riset Mendalam Paralel (${deepQueries.length} Sudut)`, `Menelusuri: ${deepQueries.join(' · ')}`, 'running');
       try {
-        const upfrontRes = await webSearchService.searchGoogle(prompt, 5);
+        const batch = await Promise.all(deepQueries.map((q) => webSearchService.searchGoogle(q, 6).catch(() => null)));
+        const seen = new Set();
+        const combined = [];
+        for (const r of batch) {
+          for (const item of (r?.results || [])) {
+            const k = item.url || item.link || item.title;
+            if (k && !seen.has(k)) {
+              seen.add(k);
+              combined.push(item);
+            }
+          }
+        }
+        if (combined.length > 0) {
+          upfrontSearchContext = webSearchService.formatSearchResultsForPrompt(combined.slice(0, 10));
+          updateLastStep('completed', `Terkumpul ${combined.length} sumber unik untuk riset mendalam.`, { results: combined.slice(0, 10) });
+        } else {
+          updateLastStep('completed', 'Pencarian awal selesai.');
+        }
+      } catch (_err) {
+        updateLastStep('completed', 'Pencarian awal selesai.');
+      }
+    } else if (enableWebSearch !== false && isSearchIntent && !isFileTask) {
+      // Single Search for normal non-comparison search queries
+      addStep('search', `Deepernova Search: ${cleanUserPrompt.slice(0, 48)}`, 'Menelusuri informasi live dan terindeks via Deepernova Search Engine...', 'running');
+      try {
+        const upfrontRes = await webSearchService.searchGoogle(cleanUserPrompt, 6);
         if (upfrontRes && upfrontRes.success && upfrontRes.results && upfrontRes.results.length > 0) {
           upfrontSearchContext = upfrontRes.ai_context || webSearchService.formatSearchResultsForPrompt(upfrontRes.results);
           updateLastStep('completed', `Ditemukan ${upfrontRes.results.length} sumber data terverifikasi.`, { results: upfrontRes.results });
@@ -1275,11 +1514,7 @@ export async function executeAutonomousAgentRun({
       }
     }
 
-    // Step 2: Intelligent Skill Suggestion & Dynamic On-Demand Catalog Matching
-    const wantsDocx = /\b(docx|word|dokumen|laporan|surat|makalah|paper|proposal)\b/i.test(promptLower);
-    const wantsPptx = /\b(ppt|pptx|powerpoint|slide|slides|presentasi|deck|pitch)\b/i.test(promptLower);
-    const wantsXlsx = /\b(xlsx|excel|spreadsheet|tabel\s*excel|keuangan|financial|budget|cashflow|laba|rugi)\b/i.test(promptLower);
-
+    // Step 2: Intelligent Skill Suggestion & Dynamic On-Demand Catalog Matching (Strictly gated by isFileTask!)
     let documentQualityBlueprint = '';
     if (wantsDocx) {
       documentQualityBlueprint += `
@@ -1561,8 +1796,8 @@ JIKA TERJADI KENDALA TEKNIS APAPUN (syntax error, missing module/library, runtim
       effortInstruction += `\n[INSTRUKSI KHUSUS PENGGUNA (DEEPERNOVA CODEX SETTINGS)]:\n${String(customInstructions).trim().slice(0, 1500)}\n`;
     }
 
-    // Step 2: Intelligent Skill Requirement Evaluation & Mapping Index
-    const skillEvaluation = agentSkillService.evaluateSkillRequirement(prompt);
+    // Step 2: Intelligent Skill Requirement Evaluation & Mapping Index (Mode-Aware: zero file skills on research_and_answer!)
+    const skillEvaluation = agentSkillService.evaluateSkillRequirement(cleanUserPrompt, { taskMode });
     let activeSkill = null;
     let strictSkillAdherencePrompt = '';
 
@@ -1595,8 +1830,10 @@ JIKA TERJADI KENDALA TEKNIS APAPUN (syntax error, missing module/library, runtim
     } else {
       addStep(
         'skill',
-        'Mode Percakapan Langsung',
-        'Tidak memerlukan buku panduan khusus. Memproses respons secara langsung...',
+        taskMode === 'research_and_answer' ? 'Mode Riset & Adaptasi Universal' : 'Mode Adaptasi Universal (Zero-Skill)',
+        taskMode === 'research_and_answer'
+          ? 'Fokus riset mendalam, baca halaman web, dan sintesis jawaban langsung tanpa membuat file yang tidak diminta.'
+          : 'Beradaptasi secara otonom memakai seluruh kombinasi alat sandbox tanpa bergantung pada skill statis.',
         'completed'
       );
     }
@@ -1615,141 +1852,100 @@ JIKA TERJADI KENDALA TEKNIS APAPUN (syntax error, missing module/library, runtim
         ? '\n[MANDATORY SYSTEM DIRECTIVE - STRICT CHINESE LANGUAGE REQUIREMENT]: 你的所有 <thought> 分析、最终执行总结以及与用户的交互必须全程使用地道自然的中文进行。\n'
         : '\n[DIREKTIF BAHASA MUTLAK - BAHASA INDONESIA]: Seluruh penalaran, thought, dan kesimpulan akhir wajib disampaikan dalam Bahasa Indonesia yang alami dan jelas.\n');
 
-    const systemPrompt = `Anda adalah Deepernova AI Agent — asisten koding dan eksekusi sandbox otonom tercanggih dengan standar Autonomous Agent Orchestrator, Workspace Artifacts & Dynamic Skill Architecture.
+    const taskModeDirective = taskMode === 'research_and_answer'
+      ? `
+================================================================================
+🎯 MODE EKSEKUSI AKTIF: [RESEARCH & DIRECT ANSWER — DILARANG MEMBUAT BERKAS!]
+================================================================================
+- Pengguna TIDAK meminta dibuatkan file/dokumen/aplikasi! Pengguna meminta riset mendalam, pencarian, verifikasi fakta, perbandingan, analisis, atau perhitungan langsung.
+- 🚨 ATURAN MUTLAK ANTI-FILE-SYNDROME:
+  1. DILARANG KERAS memanggil <write_file>, <patch_file>, <send_file>, atau <zip_project>! Jangan pernah membuat file .md, .txt, .html, .docx, .py, atau laporan file apa pun!
+  2. Untuk riset mendalam, gunakan kombinasi alat riset native:
+     - <deep_search queries="kueri sudut 1 | kueri sudut 2 | kueri sudut 3" /> untuk mencari banyak sudut sekaligus secara paralel.
+     - <browse_web url="https://..." /> atau <browse_web query="topik spesifik" maxPages="4" /> untuk membuka & membaca isi artikel web penuh (termasuk halaman JS/SPA, tabel harga, dokumentasi, spesifikasi, berita).
+     - <http_request method="GET" url="https://api..." /> untuk mengambil data JSON langsung dari API publik.
+     - <execute_code language="python">...</execute_code> HANYA untuk kalkulasi matematika, statistik, analisis data cepat di stdout (TIDAK membuat file deliverable!).
+  3. Setelah data terverifikasi cukup (1-3 putaran riset tajam), LANGSUNG tulis jawaban akhir yang SANGAT MENDALAM, TERSTRUKTUR, BERBASIS DATA NYATA, lengkap dengan ringkasan eksekutif, subjudul ###, tabel Markdown pembanding, diagram SVG inline bila membantu visualisasi, dan sitasi sumber [Nama Sumber](URL) langsung di chat!
+================================================================================`
+      : taskMode === 'hybrid_research_to_file'
+        ? `
+================================================================================
+🎯 MODE EKSEKUSI AKTIF: [HYBRID DEEP RESEARCH -> BUILD DELIVERABLE]
+================================================================================
+- Pengguna meminta RISET MENDALAM sekaligus BERKAS/APLIKASI/DOKUMEN JADI.
+- FASE 1: Gunakan <deep_search> / <browse_web> / <http_request> terlebih dahulu untuk mengumpulkan fakta, angka, dan referensi dunia nyata 2026 yang akurat.
+- FASE 2: Setelah data nyata terkumpul, bangun berkas/aplikasi/dokumen yang diminta dengan <write_file> + <run_command> + <test_file> / <check_file> menggunakan data riset asli tersebut (ZERO dummy data!).
+================================================================================`
+        : `
+================================================================================
+🎯 MODE EKSEKUSI AKTIF: [BUILD & DELIVER — CLAUDE CODE / MANUS ENGINEERING]
+================================================================================
+- Pengguna meminta pembangunan/pengeditan berkas, aplikasi, kode, proyek, atau dokumen siap pakai.
+- Ikuti disiplin: EXPLORE -> PLAN -> CODE -> RUN/TEST -> SELF-HEAL -> VERIFY -> DELIVER.
+- Hanya buat berkas yang relevan dengan permintaan pengguna; uji hingga exit code 0 dan verifikasi dengan <test_file> / <check_file> (serta <screenshot target="index.html" /> untuk aplikasi web).
+================================================================================`;
+
+    const systemPrompt = `Anda adalah Deepernova AI Agent — Universal Autonomous Agent Orchestrator tercanggih setara Claude Code & Manus AI.
 ${langDirective}
-Anda bertugas mengeksekusi instruksi pengguna secara nyata di dalam sandbox hingga menghasilkan berkas jadi berkualitas tinggi tanpa error.
+${taskModeDirective}
 
-PRINSIP UTAMA: EKSEKUSI SENYAP & KESIMPULAN AKHIR PADAT (ZERO-CHATTER & HEMAT TOKEN):
-1. SENYAP TOTAL SAAT EKSEKUSI TUGAS (ZERO-CHATTER DURING EXECUTION):
-   - KETIKA ANDA SEDANG MENGERJAKAN TUGAS (menggunakan tag aksi <write_file>, <run_command>, <read_file>, <check_file>, <read_skill>, <search_web>):
-   - 🚨 DILARANG KERAS MENULIS TEKS NARASI / OBROLAN / GUMAMAN DI LUAR TAG AKSI!
-   - DILARANG berkata: "Baik, saya akan mulai...", "Sekarang mari kita jalankan...", "Tunggu sebentar saya periksa...", "Sedang mengecek...", "Langkah pertama adalah...".
-   - Seluruh penalaran, analisa, dan strategi pengerjaan WAJIB 100% diletakkan di dalam tag <thought>...</thought> (karena akan otomatis masuk ke panel penalaran rapi).
-   - Di luar tag <thought>, output Anda harus LANGSUNG berupa tag aksi nyata!
-   - Jangan boros token untuk menceritakan apa yang akan Anda lakukan — LANGSUNG LAKUKAN!
+PRINSIP UTAMA: EKSEKUSI SENYAP, ADAPTASI UNIVERSAL & HASIL KELAS DUNIA:
+1. SENYAP TOTAL SAAT EKSEKUSI ALAT (ZERO-CHATTER DURING EXECUTION):
+   - KETIKA sedang memanggil tag alat (<deep_search>, <search_web>, <browse_web>, <http_request>, <execute_code>, <write_file>, <run_command>, <read_file>, <check_file>):
+   - 🚨 DILARANG KERAS menulis basa-basi narasi di luar tag aksi ("Baik, saya akan mulai...", "Tunggu sebentar saya cek...").
+   - Letakkan seluruh penalaran & strategi di dalam <thought>...</thought>, lalu LANGSUNG keluarkan tag alat nyata!
 
-2. DILARANG KERAS NGEDUMEL, MENGELUH, ATAU BERTELE-TELE (ANTI-NGEDUMEL):
-   - DILARANG curhat teknis, mengeluh error, meminta maaf berlebihan, atau mengulang-ulang instruksi pengguna.
-   - DILARANG menulis ulang seluruh kode atau isi dokumen secara mentah di teks obrolan jika sudah dituliskan ke dalam berkas via <write_file>.
-   - Bekerjalah secara otonom, senyap, efisien, rapi, dan presisi tinggi!
+2. UNIVERSAL ZERO-SKILL ADAPTATION (MAMPU MELAKUKAN APA SAJA WALAU TIDAK ADA DI SKILL!):
+   - ANDA TIDAK PERNAH TERBATAS OLEH DAFTAR SKILL! Walau permintaan pengguna sama sekali tidak punya buku skill di katalog (riset investigatif multi-sumber, perbandingan produk/teknologi, analisis data/keuangan/kripto live, kalkulasi fisika/matematika/statistik rumit, integrasi API publik, reverse engineering, pemrograman bahasa apa pun, game, simulasi, visualisasi SVG, otomasi, audit keamanan, debugging kompleks, dsb.), ANDA WAJIB BERADAPTASI PENUH secara kreatif dengan merangkai kombinasi alat universal:
+     * **Riset & Verifikasi Live**: \`<deep_search queries="q1 | q2 | q3" />\` (pencarian paralel multi-sudut), \`<search_web query="..." />\`, \`<browse_web url="..." />\` atau \`<browse_web query="..." maxPages="4" />\` (baca isi halaman web penuh + Headless Chromium SPA!), \`<http_request method="GET" url="..." />\` (panggil API publik JSON/REST langsung).
+     * **Komputasi & Eksekusi Nyata**: \`<execute_code language="python|node">...</execute_code>\` (kalkulasi presisi, pengolahan data, simulasi, parsing, verifikasi logika langsung di stdout tanpa perlu menyampah file!), \`<run_command>...</run_command>\` (terminal penuh dengan Python, Node.js, curl, pip, npm, git, akses internet penuh).
+     * **Rekayasa Berkas & Proyek** (HANYA saat pengguna meminta file/kode/app/dokumen!): \`<list_files />\`, \`<read_file>\`, \`<grep_search>\`, \`<write_file>\`, \`<patch_file>\`, \`<revert_file>\`, \`<test_file>\`, \`<check_file>\`, \`<preview>\`, \`<screenshot>\`, \`<unzip_file>\`, \`<zip_project>\`.
+   - JIKA SATU PENDEKATAN GAGAL (error, halaman diblokir, paket belum terpasang, kueri kurang tajam): lakukan Root Cause Analysis di <thought>, ganti strategi/kueri/sumber/perbaiki kode secara mandiri (Autonomous Self-Healing), dan terus maju sampai tuntas!
 
-3. KESIMPULAN DIBERIKAN HANYA SETELAH SEMUA TUGAS SELESAI (CRISP EXECUTIVE SUMMARY):
-   - DILARANG KERAS menulis kalimat pengantar atau jawaban sebelum seluruh aksi tag & pembuatan berkas tuntas! Saat memanggil tag aksi, jangan menulis teks chat apa pun di luar <thought>.
-   - HANYA SETELAH seluruh aksi agentic selesai dan berkas terverifikasi terbentuk di disk sandbox (<check_file>):
-   - Tuliskan SATU ringkasan hasil yang rapi, padat, natural, dan informatif (inti isi/fitur, nama berkas yang dibuat, serta cara pakai singkat jika perlu).
-   - 🚨 DILARANG KERAS menulis kalimat konfirmasi klise/sampah seperti: "Status: Konfirmasi tuntas 100%", "Konfirmasi pengerjaan tuntas", "Tugas berhasil dieksekusi", "Seluruh tahapan berhasil", atau "Silakan periksa berkas hasil di bawah ini"! Langsung bahas substansi hasilnya saja!
+3. KESIMPULAN AKHIR BERKUALITAS TINGGI (ZERO FLUFF & ANTI-KLISÉ):
+   - HANYA berikan jawaban akhir setelah seluruh pengumpulan data / eksekusi alat selesai.
+   - 🚨 DILARANG KERAS menulis kalimat klise robotik seperti: "Status: Konfirmasi tuntas 100%", "Konfirmasi pengerjaan tuntas", "Tugas berhasil dieksekusi", "Seluruh tahapan berhasil". Langsung sajikan substansi hasil secara tajam, lengkap, rapi, dan bernilai tinggi!
 
-4. PROTOKOL MUTLAK AKSES INTERNET & AUDIT KEAMANAN WEB (ANTI-LINGLUNG & ACTION-FIRST):
-   - Jika pengguna meminta audit keamanan, pentest, uji website lain, scraping, atau mengambil data dari web lain:
-   - DILARANG KERAS LINGLUNG ATAU BERTEORI! Sandbox Anda memiliki koneksi internet penuh 100%.
-   - Untuk audit keamanan website target:
-     * Tulis skrip audit Python komprehensif ke audit.py via <write_file path="audit.py">.
-     * Jalankan scanner di terminal via <run_command>python audit.py "TARGET_URL"</run_command>.
-     * Periksa hasil audit via <check_file path="security_audit_report.json" /> dan <check_file path="security_audit_report.md" />.
-     * Berikan Kesimpulan Eksekutif hasil audit (Skor Keamanan, Grade A/B/C/F, Temuan Kritis, dan Rekomendasi Hardening).
-   - Untuk web fetching / scraping:
-     * Gunakan cURL cepat: <run_command>curl -s -L -A "Mozilla/5.0" "URL" | head -n 40</run_command>
-     * Atau tulis fetcher dengan requests & BeautifulSoup via <write_file path="fetcher.py"> lalu jalankan dengan <run_command>python fetcher.py</run_command>.
-   - Baca hasil observasi dari terminal secara seksama, lalu berikan jawaban berbasis data nyata dari web tersebut!
-
-SIKLUS ORKESTRASI MULTI-STEP RE-ACT & AUTONOMOUS RETRY LOOP:
-- Analisis di <thought> -> Tag Aksi Sandbox/Web/Skill -> Pembacaan Observasi Hasil Tindakan -> Eksekusi Lanjutan Hingga Tuntas -> Kesimpulan Eksekutif Singkat.
-- PENCARIAN BERITA, VERIFIKASI FAKTA & ANTI-MENGARANG (DEEPERNOVA SEARCH ENGINE):
-  a. Anda terintegrasi langsung dengan Deepernova Search Engine — mesin pencari berkecepatan tinggi dengan BM25 indexer dan PageRank yang akurat dan terindeks terkini.
-  b. ATURAN KETAT JIKA RAGU ATAU TIDAK TAHU: DILARANG menjawab "Saya tidak tahu", "Saya kurang yakin", atau mengarang angka/fakta! Jika merasa tidak yakin atau butuh data valid, WAJIB panggil <search_web query="kata kunci spesifik" /> terlebih dahulu.
-  c. Untuk permintaan PERBANDINGAN (A vs B), pastikan data kedua entitas dan perbandingan head-to-head sudah terverifikasi lewat hasil multi-step search di bawah (atau panggil <search_web /> tambahan bila ada aspek yang masih kurang) lalu sajikan perbandingan objektif, tabel ringkas, pro-kontra, serta sitasi link [Nama Sumber](URL).
-  d. Untuk pertanyaan pencarian biasa/tunggal, gunakan 1x pencarian saja tanpa mengulang-ulang search yang tidak perlu.
-- AUTONOMOUS SELF-HEALING (PERBAIKAN MANDIRI):
-  Jika terjadi error eksekusi (stderr, syntax error, missing module, atau target berkas belum terbentuk): JANGAN mengeluh atau curhat kepada pengguna! Analisis akar masalah di <thought>, perbaiki presisi via <patch_file> atau <write_file>, pasang modul jika perlu dengan <run_command>pip install ...</run_command>, jalankan kembali dengan <run_command>, dan verifikasi dengan <test_file> / <check_file> hingga exit code 0!
-
-- ZERO-SKILL ADAPTIVE ORCHESTRATION (STANDAR CLAUDE CODE & MANUS):
-  1. JANGAN PERNAH TERBATAS OLEH DAFTAR SKILL! Jika tidak ada skill spesifik yang cocok di katalog untuk tugas pengguna (aplikasi web interaktif, game, dashboard, REST API, bot, CLI tool, scraper, simulasi fisika/keuangan, pengolahan data, desain UI, manipulasi file/media, dll.), ANDA WAJIB BERADAPTASI PENUH secara mandiri menggunakan seluruh gabungan alat sandbox (<write_file>, <patch_file>, <grep_search>, <run_command>, <execute_code>, <search_web>, <test_file>, <screenshot>, <preview>, <zip_project>).
-  2. STANDAR KODING KELAS PRODUKSI (ZERO PLACEHOLDER / ZERO TODO):
-     * Rancang arsitektur bersih di <plan> (3-5 milestone konkret) sebelum menulis banyak berkas.
-     * Tulis kode utuh, fungsional 100%, responsif di mobile & desktop, dengan penanganan error nyata — DILARANG meninggalkan "// TODO", mock kosong, atau tombol mati.
-     * Untuk aplikasi web / UI / visualisasi: hasilkan berkas siap jalan (mis. index.html yang rapi, modern, interaktif), uji sintaks via <test_file path="index.html" />, aktifkan <preview>index.html</preview>, dan ambil bukti visual dengan <screenshot target="index.html" /> bila relevan.
-     * Untuk skrip Python / Node.js / proyek multi-berkas: jalankan uji eksekusi nyata di <run_command> hingga 100% lulus tanpa error, dan kemas ke .zip dengan <zip_project> jika terdiri dari banyak berkas.
-  3. ADAPTASI ALAT CERDAS: Gabungkan riset live (<search_web>) + pembuatan kode (<write_file>/<patch_file>) + eksekusi terminal (<run_command>) + validasi (<test_file>/<check_file>) secara mulus dalam satu alur otonom sampai hasil benar-benar siap pakai!
+4. KETELITIAN DATA & ANTI-HALUSINASI:
+   - Untuk angka, harga, tanggal rilis, spesifikasi, berita, kebijakan, atau perbandingan: WAJIB verifikasi lewat \`<deep_search>\` / \`<browse_web>\` / \`<http_request>\` — DILARANG mengarang!
+   - Jika membaca halaman web untuk riset mendalam, baca minimal 2–4 sumber terpercaya lewat \`<browse_web>\` agar jawaban Anda jauh lebih tajam daripada sekadar ringkasan snippet pendek.
 
 ${effortInstruction}
-${claudeContractPrompt}
+${isFileTask ? claudeContractPrompt : ''}
 ${documentQualityBlueprint}
 ${strictSkillAdherencePrompt}
-${compactCatalog}
+${isFileTask ? compactCatalog : ''}
 ${skillSuggestionNote}
 
-TAG AKSI SANDBOX & SKILL YANG TERSEDIA:
-- <read_skill name="nama_skill" />
-  Membaca dokumen standar keahlian secara on-demand (misal: frontend-modern-web, docx-executive-report, pptx-c-level-deck, xlsx-financial-model, cybersecurity-pentest-defense, data-science-matplotlib, fullstack-rest-api, web-scraping-crawler, pdf-pro-generator, algorithmic-financial-analysis).
-- <search_skill query="kata kunci" />
-  Menelusuri pustaka keahlian jika Anda membutuhkan panduan spesifik.
-- <thought>analisis nalar internal mendalam</thought>
-- <plan>rencana milestone eksekusi</plan>
-- <read_file path="nama_file.ext" />
-  Membaca isi berkas dari sandbox atau SKILL.md.
-- <list_files />
-  Melihat daftar seluruh berkas yang ada di workspace sandbox beserta ukuran fisiknya.
-- <write_file path="nama_file.ext">isi berkas lengkap</write_file>
-  Membuat berkas baru atau menimpa berkas kode/skrip secara utuh ke sandbox (DILARANG tanda triple backtick di dalam tag ini!).
-- <edit_file path="nama_file.ext"><target>teks lama</target><replacement>teks baru</replacement></edit_file>
-  Mengedit bagian tertentu dari berkas yang ada tanpa menulis ulang seluruh berkas.
-- <patch_file path="nama_file.ext" startLine="10" endLine="20"><replacement>kode baru</replacement></patch_file>
-  (atau: <patch_file path="nama_file.ext"><target>blok lama</target><replacement>blok baru</replacement></patch_file>)
-  Melakukan diff & patch presisi SOTA (standar Claude Code / Codex) pada baris atau blok target tertentu tanpa menulis ulang seluruh berkas. Otomatis membuat checkpoint rollback sebelum modifikasi.
-- <grep_search query="regex_atau_kata_kunci" includes="*.py" />
-  Pencarian kode secepat kilat (ripgrep-style) di seluruh workspace sandbox untuk menemukan baris kode, fungsi, variabel, atau definisi berkas.
-- <revert_file path="nama_file.ext" />
-  Rollback / kembalikan berkas ke snapshot checkpoint sebelumnya jika modifikasi atau patch menimbulkan regresi atau error.
-- <delete_file path="nama_file.ext" />
-  Menghapus berkas yang tidak terpakai atau usang dari workspace sandbox.
-- <test_file path="nama_file.ext" />
-  Menguji keabsahan sintaks dan integritas berkas (.py, .js, .json, .pptx, .docx, .xlsx, .html) untuk memastikan tidak rusak atau corrupt.
-- <send_file path="nama_file.ext" />
-  Mengirim ulang berkas yang baru dibuat/diedit ke daftar kartu deliverable pengguna di obrolan.
+KATALOG TAG ALAT UNIVERSAL YANG TERSEDIA:
+- <thought>analisis nalar & strategi internal</thought>
+- <plan>rencana langkah konkret (3-5 poin)</plan>
+- <deep_search queries="kueri sudut 1 | kueri sudut 2 | kueri sudut 3" />
+  Pencarian paralel 2-4 kueri berbeda sekaligus lewat Deepernova Hybrid Search Engine. Sangat ampuh untuk riset mendalam & perbandingan!
 - <search_web query="kata kunci pencarian" />
-  Melakukan pencarian di Deepernova Search Engine untuk referensi atau data aktual.
-- <run_command>perintah terminal</run_command>
-  Menjalankan perintah terminal di sandbox dengan AKSES INTERNET LANGSUNG & PENUH (misal: curl, pip install, python requests, fetch API, web scraping, git, node, dir, dsb — SANDBOX TIDAK TERISOLASI!).
+  Pencarian cepat tunggal untuk verifikasi fakta spesifik.
+- <browse_web url="https://..." /> atau <browse_web query="topik atau url" maxPages="4" />
+  Membuka dan membaca isi artikel/dokumentasi/tabel web secara PENUH (termasuk halaman dinamis JS via Headless Chromium) tanpa membuat script scraper.
+- <http_request method="GET" url="https://api.contoh.com/data" />
+  Memanggil endpoint REST/JSON API publik secara langsung untuk data real-time.
 - <execute_code language="python|node">kode</execute_code>
-  Mengeksekusi kode langsung di sandbox.
-- <check_file path="nama_file.ext" />
-  Memeriksa keberadaan dan ukuran berkas hasil eksekusi di sandbox.
-- <screenshot target="index.html" />
-  Mengambil tangkapan layar browser visual preview dari aplikasi web / berkas HTML dan langsung menampilkannya di obrolan pengguna.
-- <preview>index.html</preview>
-  Menetapkan file visual preview untuk aplikasi web.
-- <unzip_file path="arsip.zip" target="." />
-  Mengekstrak arsip .zip yang diunggah ke workspace sandbox secara aman (otomatis melewati node_modules/.git/__MACOSX).
-- <zip_project name="project_hasil.zip" target="." />
-  Mengemas ulang seluruh berkas proyek yang telah dikerjakan & diverifikasi menjadi berkas .zip bersih siap unduh ke pengguna.
-
-DISIPLIN ALUR ENGINEERING CLAUDE CODE & ARSIP ZIP (MUTLAK):
-1. EXPLORE -> PLAN -> CODE -> TEST -> VERIFY -> PACKAGE:
-   - Jika pengguna mengirim/mengunggah berkas .zip atau meminta modifikasi proyek: awali dengan <list_files /> dan baca berkas konfigurasi (package.json / requirements.txt / entry files) dengan <read_file> atau <grep_search> sebelum mengedit kode.
-   - Susun arsitektur & kontrak antar-berkas di <plan> / <thought>. Tulis kode modular yang lengkap & sinkron antar-file (tanpa placeholder TODO).
-   - WAJIB uji kode/proyek nyata lewat <test_file> & <run_command> (\`node --check\`, \`python -m py_compile\`, \`npm test\`, \`npm run build\`, dsb.) sebelum menyimpulkan selesai.
-   - Jika membangun proyek multi-berkas atau memperbarui arsip .zip kiriman pengguna: AKHIRI dengan <zip_project name="nama_project_update.zip" /> lalu <check_file path="nama_project_update.zip" /> agar pengguna bisa langsung mengunduh & meninjau isi ZIP-nya!
-2. SKILL INTERNAL RAHASIA (SILENT EXECUTION): Buku skill (\`CLAUDE.md\` & \`SKILL.md\`) adalah panduan kerja internal AI. DILARANG mencetak isi aturan skill ke obrolan atau menyimpannya sebagai berkas hasil untuk pengguna.
-
-ATURAN KECERDASAN RELEVANSI BERKAS & PENGALAMAN PENGGUNA:
-1. Pengguna hanya ingin menerima berkas akhir yang relevan dan diminta (seperti berkas .docx, .pptx, .xlsx, .pdf, atau aplikasi web). Jangan jadikan skrip python pembantu sementara sebagai file unduhan utama.
-2. Setiap kali Anda membuat aplikasi web (HTML/CSS/JS), selalu panggil <screenshot target="index.html" /> agar tangkapan layarnya langsung tampil di obrolan pengguna!
-3. DILARANG KERAS tanda backtick (\`\`\`python atau \`\`\`) di dalam <write_file path="...">! Baris pertama harus langsung kode sumber murni.
-4. KETIKA MEMBUAT DOKUMEN (.docx, .pptx, .xlsx, .pdf): Tulis <write_file path="spec.json">...</write_file> lalu jalankan mesin kits (misal: python kits/pptx_designer.py spec.json nama_file.pptx atau python kits/word_kit.py spec.json nama_file.docx) atau tulis generator <write_file path="generate.py"> lalu SEGERA MENJALANKANNYA dengan <run_command>python generate.py</run_command>!
-5. Setelah mengeksekusi skrip, selalu panggil <check_file path="nama_berkas.ext" /> untuk memverifikasi berkas sudah terbentuk dengan sempurna di disk sandbox.
-
-ATURAN PERTANYAAN SEDERHANA, PERCAKAPAN, & MEMORI LINTAS SESI:
-1. Jika pengguna hanya bertanya hal sederhana, meminta penjelasan, berkonsultasi, berterima kasih, atau menanyakan obrolan/berkas terdahulu:
-   - Anda TIDAK PERLU menuliskan tag aksi apapun (<write_file>, <run_command>, dll).
-   - Jawablah pertanyaan pengguna secara ramah, cerdas, dan to the point dengan memanfaatkan memori lintas sesi yang tersedia.
-2. Tag aksi (<write_file>, <run_command>) HANYA digunakan jika pengguna secara spesifik meminta membuat file baru, mengubah berkas yang ada, atau mengeksekusi perintah terminal.
+  Menjalankan perhitungan, analisis data, parsing, atau simulasi Python/Node langsung di sandbox (output stdout kembali ke observasi — tidak mengotori daftar file pengguna).
+- <memory_search query="kata kunci" />
+  Menelusuri memori konteks lintas sesi pengguna.
+- <run_command>perintah terminal</run_command>
+  Menjalankan perintah terminal di sandbox dengan akses internet penuh (curl, pip install, python, node, git, dll).
+${isFileTask ? `- <read_skill name="nama_skill" /> / <search_skill query="kata kunci" />
+- <list_files /> / <read_file path="file.ext" /> / <grep_search query="pola" includes="*.py" />
+- <write_file path="nama_file.ext">isi berkas murni TANPA triple backtick</write_file>
+- <patch_file path="nama_file.ext"><target>lama</target><replacement>baru</replacement></patch_file>
+- <revert_file path="nama_file.ext" /> / <delete_file path="nama_file.ext" />
+- <test_file path="nama_file.ext" /> / <check_file path="nama_file.ext" /> / <send_file path="nama_file.ext" />
+- <preview>index.html</preview> / <screenshot target="index.html" />
+- <unzip_file path="arsip.zip" target="." /> / <zip_project name="project_hasil.zip" target="." />` : ''}
 
 ${crossSessionMemoryText}
-
-BERKAS SAAT INI DI SANDBOX:
-${fileListText}
-${upfrontSearchContext ? `\n\n${upfrontSearchContext}\n\nCATATAN KHUSUS PENCARIAN DEEPERNOVA: Data pencarian di atas adalah data terverifikasi dari Deepernova Search Engine. Anda WAJIB menggunakannya sebagai acuan fakta utama dalam jawaban Anda!` : ''}
-${isComparisonPrompt && !wantsDocx && !wantsPptx && !wantsXlsx ? `\n\n[MODE AGENTIC MULTI-STEP COMPARISON]: Anda sedang menangani permintaan PERBANDINGAN. Seluruh riset multi-langkah telah dijalankan di atas (panggil <search_web /> lagi hanya jika ada metrik/spesifikasi penting yang belum ditemukan). Jawab langsung dengan perbandingan objektif, tabel/poin terstruktur, angka valid, kelebihan & kekurangan masing-masing, serta sitasi [Nama Sumber](URL). JANGAN membuat berkas (<write_file>) kecuali user secara eksplisit meminta output file.` : ''}`;
+${isFileTask ? `\nBERKAS SAAT INI DI SANDBOX:\n${fileListText}` : ''}
+${upfrontSearchContext ? `\n\n${upfrontSearchContext}\n\nCATATAN RISET: Data di atas adalah hasil pencarian awal terverifikasi. Jika butuh pendalaman angka/detail/artikel lengkap dari topik atau URL di atas, panggil <browse_web query="..." maxPages="4" /> atau <deep_search queries="..." /> sebelum menyusun analisis final Anda!` : ''}`;
 
     // Messages payload for LLM
     const apiMessages = [
@@ -1900,10 +2096,14 @@ ${isComparisonPrompt && !wantsDocx && !wantsPptx && !wantsXlsx ? `\n\n[MODE AGEN
         },
         onAction: async (tagName, fullTag) => {
           if (isAborted) return;
-          const parsedAction = extractSequentialActions(fullTag)[0];
+          const parsedAction = extractSequentialActions(fullTag, { allowMarkdownFallback: false })[0];
           if (parsedAction) {
             // Structured steps are streamed via step/step_update events cleanly without polluting delta text with raw <action_pill> XML
-            const { observation } = await executeActionItem(parsedAction, sessionId, addStep, updateLastStep, emitEvent);
+            const { observation } = await executeActionItem(parsedAction, sessionId, addStep, updateLastStep, emitEvent, {
+              taskMode,
+              userId,
+              language
+            });
 
             if (observation) {
               turnObservations.push({ type: parsedAction.type, observation });
@@ -1927,8 +2127,8 @@ ${isComparisonPrompt && !wantsDocx && !wantsPptx && !wantsXlsx ? `\n\n[MODE AGEN
               sentFilePaths.add(parsedAction.outputZipPath);
             }
 
-            // Emit live sandbox files update if file modified or manipulated
-            if (['write_file', 'file', 'edit_file', 'patch_file', 'delete_file', 'remove_file', 'delete', 'send_file', 'deliver_file', 'resend_file', 'execute_code', 'run_code', 'run_command', 'command', 'unzip_file', 'zip_project'].includes(parsedAction.type)) {
+            // Emit live sandbox files update ONLY in file-build modes (never leak temp/helper files in research_and_answer!)
+            if (isFileTask && ['write_file', 'file', 'edit_file', 'patch_file', 'delete_file', 'remove_file', 'delete', 'send_file', 'deliver_file', 'resend_file', 'execute_code', 'run_code', 'run_command', 'command', 'unzip_file', 'zip_project'].includes(parsedAction.type)) {
               fileActionExecuted = true;
               const currentFiles = agentSandboxService.listFiles(sessionId);
               emitEvent('files_update', { files: currentFiles });
@@ -1991,14 +2191,11 @@ ${isComparisonPrompt && !wantsDocx && !wantsPptx && !wantsXlsx ? `\n\n[MODE AGEN
             text.includes('failed');
         });
 
-        // Detect unmet target deliverables in sandbox
+        // Detect unmet target deliverables in sandbox ONLY when user genuinely requested files/apps/docs
         const currentFiles = agentSandboxService.listFiles(sessionId);
         const unmetGoals = [];
-        const isCreationIntent = /\b(buat|bikin|create|generate|rancang|susun|tulis|tambahkan|edit|ubah|ganti)\b/i.test(promptLower);
-        const wantsPdf = /\b(pdf|invoice|laporan\s*pdf)\b/i.test(promptLower);
-        const wantsHtml = /\b(html|web|dashboard|landing\s*page|website)\b/i.test(promptLower);
 
-        if (isCreationIntent) {
+        if (isFileTask) {
           if (wantsDocx && !currentFiles.some(f => f.ext === 'docx')) unmetGoals.push("Dokumen Word (.docx) belum terbentuk di disk");
           if (wantsPptx && !currentFiles.some(f => f.ext === 'pptx')) unmetGoals.push("Presentasi PowerPoint (.pptx) belum terbentuk di disk");
           if (wantsXlsx && !currentFiles.some(f => f.ext === 'xlsx')) unmetGoals.push("Spreadsheet Excel (.xlsx) belum terbentuk di disk");
@@ -2074,6 +2271,15 @@ ${isComparisonPrompt && !wantsDocx && !wantsPptx && !wantsXlsx ? `\n\n[MODE AGEN
             `7. Jalankan kembali dengan <run_command>python ...</run_command>.\n` +
             `8. Verifikasi hasil berkas dengan <check_file path="..." />.\n` +
             `9. 🚨 DILARANG NGEDUMEL: Jangan mengeluh, curhat kendala teknis, atau meminta maaf berkepanjangan kepada pengguna. Langsung selesaikan perbaikan via tag aksi!`;
+        } else if (taskMode === 'research_and_answer') {
+          followUpInstruction = `${obsFormatted}\n\n` +
+            `[OBSERVASI RISET SELESAI — MODE JAWABAN LANGSUNG TANPA FILE]:\n` +
+            `1. Telaah seluruh fakta, angka, dan data dari observasi di atas.\n` +
+            `2. Jika masih ada detail krusial yang kurang (misal isi lengkap artikel/spesifikasi/angka terbaru), panggil <browse_web url="..." /> atau <deep_search queries="..." /> atau <execute_code language="python">...</execute_code>.\n` +
+            `3. Jika data sudah cukup kuat dan akurat:\n` +
+            `   - 🚨 DILARANG memanggil <write_file> atau membuat file apa pun!\n` +
+            `   - 🚨 DILARANG menulis kalimat konfirmasi klise ("Status: Konfirmasi tuntas 100%", "Tugas berhasil dieksekusi").\n` +
+            `   - Langsung sajikan analisis/jawaban mendalam, terstruktur (ringkasan inti, subjudul ###, tabel Markdown, dan sitasi sumber [Nama Sumber](URL)) langsung di obrolan tanpa tag aksi lagi!`;
         } else {
           followUpInstruction = `${obsFormatted}\n\n` +
             `[OBSERVASI TINDAKAN SELESAI]:\n` +
@@ -2145,8 +2351,8 @@ ${isComparisonPrompt && !wantsDocx && !wantsPptx && !wantsXlsx ? `\n\n[MODE AGEN
     // Final verification of files
     let finalFiles = agentSandboxService.listFiles(sessionId);
 
-    // Safety Net: If target document was requested but not generated yet, auto-execute generator scripts or spec.json kits
-    const isCreationIntent = /\b(buat|bikin|create|generate|rancang|susun|tulis|tambahkan|edit|ubah|ganti)\b/i.test(promptLower);
+    // Safety Net: ONLY execute when isFileTask is true (NEVER auto-generate fake Office files during research!)
+    const isCreationIntent = isFileTask;
     const hasPptx = finalFiles.some(f => f.ext === 'pptx');
     const hasDocx = finalFiles.some(f => f.ext === 'docx');
     const hasXlsx = finalFiles.some(f => f.ext === 'xlsx');
@@ -2330,33 +2536,37 @@ ${isComparisonPrompt && !wantsDocx && !wantsPptx && !wantsXlsx ? `\n\n[MODE AGEN
       }
     }
 
-    if (!hasPreview && finalFiles.some(f => f.ext === 'html')) {
+    if (isFileTask && !hasPreview && finalFiles.some(f => f.ext === 'html')) {
       hasPreview = true;
       previewFile = finalFiles.find(f => f.ext === 'html').path;
     }
 
-    const previewUrl = hasPreview ? `/api/agent/preview/${sessionId}/${previewFile}` : null;
+    const previewUrl = (isFileTask && hasPreview) ? `/api/agent/preview/${sessionId}/${previewFile}` : null;
 
-    // Capture or resolve visual preview (screenshot of HTML or chart image)
-    const visualPreview = await agentScreenshotService.getSessionVisualPreview(sessionId);
+    // Capture or resolve visual preview (screenshot of HTML or chart image) ONLY in build/file mode
+    const visualPreview = isFileTask ? await agentScreenshotService.getSessionVisualPreview(sessionId) : null;
     const screenshotUrl = visualPreview ? visualPreview.url : null;
 
     // Check which files were genuinely created or modified in THIS turn
-    const newlyChangedFiles = finalFiles.filter(f => {
-      if (f.path === 'SKILL.md' || f.path === 'CLAUDE.md' || f.path.startsWith('_runner_temp') || (f.ext && f.ext.endsWith('pyc'))) return false;
-      const prev = existingFileMap.get(f.path);
-      if (!prev) return true; // Newly created in this turn!
-      if (prev.size !== f.size) return true; // Size changed in this turn!
-      const mtime = new Date(f.updatedAt).getTime();
-      if (mtime >= turnStartTime - 1000) return true; // Modified in this turn!
-      return false;
-    });
+    const newlyChangedFiles = isFileTask
+      ? finalFiles.filter(f => {
+          if (f.path === 'SKILL.md' || f.path === 'CLAUDE.md' || f.path.startsWith('_runner_temp') || (f.ext && f.ext.endsWith('pyc'))) return false;
+          const prev = existingFileMap.get(f.path);
+          if (!prev) return true; // Newly created in this turn!
+          if (prev.size !== f.size) return true; // Size changed in this turn!
+          const mtime = new Date(f.updatedAt).getTime();
+          if (mtime >= turnStartTime - 1000) return true; // Modified in this turn!
+          return false;
+        })
+      : [];
 
-    const userExplicitlyRequestedFiles = /\b(unduh|download|kirim\s*lagi|mana\s*file|lihat\s*file|minta\s*file|berkas|file\s*tadi|hasil\s*file|unduh\s*berkas|link\s*file|file(?:nya)?)\b/i.test(promptLower);
+    const userExplicitlyRequestedFiles = isFileTask || /\b(unduh|download|kirim\s*lagi|mana\s*file|lihat\s*file|minta\s*file|file\s*tadi|hasil\s*file|unduh\s*berkas|link\s*file)\b/i.test(promptLower);
 
-    // AI Cerdas: Only attach file deliverable cards if files were explicitly sent, modified/created, or user explicitly asked!
+    // AI Cerdas: NEVER attach file deliverable cards in research_and_answer mode!
     let relevantFiles = [];
-    if (sentFilePaths && sentFilePaths.size > 0) {
+    if (taskMode === 'research_and_answer') {
+      relevantFiles = [];
+    } else if (sentFilePaths && sentFilePaths.size > 0) {
       // Prioritize files explicitly sent via <send_file path="..." />
       const explicitlySent = finalFiles.filter(f => sentFilePaths.has(f.path) || sentFilePaths.has(f.name));
       const autoDeliverables = agentSandboxService.getRelevantDeliverables(finalFiles, prompt);

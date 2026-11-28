@@ -4202,9 +4202,9 @@ app.post(['/api/chat', '/api/upstream/chat', '/api/subagent/orchestrate'], async
             '\n\n[MODE DARURAT PENALARAN MAKSIMAL - GROK 4.6]: Anda berada pada model penalaran maksimal darurat (mendukung teks dan analisis gambar/vision). DILARANG KERAS mengaktifkan, meminta, atau mendelegasikan tugas ke Sub-Agent maupun menuliskan tag [SUBAGENT_ORCHESTRATE]. Jawab dan selesaikan permasalahan secara langsung dengan penalaran logis terdalam dan terstruktur.';
         } else if (!isSearchConclusion && !hasImagesInPayload && looksAgenticSubAgentTask) {
           finalSystemPrompt +=
-            '\n\n[DIREKTIF WAJIB SISTEM - AKTIVASI SUB-AGENT ORCHESTRATOR SINKRON]: Permintaan pengguna saat ini membutuhkan eksekusi Sub-Agent Orchestrator (pembuatan berkas/aplikasi/website/kode atau mode sub-agent). Kamu WAJIB:\n' +
+            '\n\n[DIREKTIF WAJIB SISTEM - AKTIVASI SUB-AGENT ORCHESTRATOR SINKRON]: Permintaan pengguna saat ini membutuhkan eksekusi Sub-Agent Orchestrator (riset mendalam, komparasi multi-sumber, komputasi/analisis, pembuatan berkas/aplikasi/website/kode, atau mode sub-agent). Kamu WAJIB:\n' +
             '1. JANGAN menulis teks pembuka, pengantar, konfirmasi, atau draf jawaban sebelum tugas Sub-Agent selesai.\n' +
-            '2. Keluarkan HANYA flag aktivasi pada baris pertama: [SUBAGENT_ORCHESTRATE: <deskripsi jelas tugas dan daftar file yang harus dibuat>]\n' +
+            '2. Keluarkan HANYA flag aktivasi pada baris pertama: [SUBAGENT_ORCHESTRATE: <deskripsi jelas dan spesifik tugas pengguna; JANGAN sebut/minta pembuatan file jika pengguna hanya meminta riset/searching/analisis>]\n' +
             '3. Langsung BERHENTI tepat setelah tanda kurung siku tutup `]`.';
           console.log('[CHAT] 🤖 Agentic Sub-Agent task detected → instructing silent [SUBAGENT_ORCHESTRATE: ...] handoff');
         } else if (!isSearchConclusion && !hasImagesInPayload && looksFactual) {

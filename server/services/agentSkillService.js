@@ -165,11 +165,20 @@ class AgentSkillService {
    * - Casual chit-chat / simple questions -> requiresSkill: false
    * - Any task, coding, document, analysis, creation -> requiresSkill: true (with best matching skill)
    */
-  evaluateSkillRequirement(userPrompt = '') {
+  evaluateSkillRequirement(userPrompt = '', options = {}) {
     if (!this.isLoaded) this.loadSkills();
     const prompt = (userPrompt || '').trim();
     if (!prompt) {
       return { requiresSkill: false, reason: 'Pesan kosong' };
+    }
+
+    // Pure deep research / searching / comparison / Q&A mode must NOT load file-generator skills
+    if (options.taskMode === 'research_and_answer') {
+      return {
+        requiresSkill: false,
+        selectedSkill: null,
+        reason: 'Mode Riset & Jawaban Langsung (Universal Adaptive Agent tanpa paksaan pembuatan berkas).'
+      };
     }
 
     const pLower = prompt.toLowerCase();
