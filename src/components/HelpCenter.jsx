@@ -708,39 +708,64 @@ export default function HelpCenter({ onNavigate }) {
         </section>
       </main>
 
-      {/* CEO Profile Modal */}
+      {/* CEO Profile Modal — Ultra-Modern Animated Executive Card */}
       {showCeoModal && (
-        <div className="help-modal-overlay" onClick={() => setShowCeoModal(false)}>
-          <div className="help-modal-card" onClick={(e) => e.stopPropagation()}>
-            <button className="help-modal-close" onClick={() => setShowCeoModal(false)}>
+        <div className="ceo-exec-overlay" onClick={() => setShowCeoModal(false)} role="dialog" aria-modal="true" aria-label="Profil CEO Deepernova">
+          <div className="ceo-exec-card" onClick={(e) => e.stopPropagation()}>
+            <button type="button" className="ceo-exec-close" onClick={() => setShowCeoModal(false)} aria-label="Tutup">
               <i className="fa-solid fa-xmark" />
             </button>
-            <div className="modal-avatar-header">
-              <img src="/ceo.jpg" alt="Ferry Fernando" className="modal-avatar-large" />
-              <div className="modal-header-meta">
-                <h2>Ferry Fernando (FF)</h2>
-                <p className="modal-role">Founder &amp; Chief Executive Officer (CEO)</p>
-                <span className="modal-corp-tag">Deepernova Corp • Kebumen, Jawa Tengah</span>
+
+            <div className="ceo-exec-banner">
+              <div className="ceo-exec-banner-glow" aria-hidden="true" />
+              <div className="ceo-exec-avatar-ring">
+                <img src="/ceo.jpg" alt="Ferry Fernando" className="ceo-exec-avatar" />
+                <span className="ceo-exec-verified" title="Terverifikasi">
+                  <i className="fa-solid fa-check" />
+                </span>
               </div>
+              <h2 className="ceo-exec-name">Ferry Fernando</h2>
+              <p className="ceo-exec-role">Founder &amp; Chief Executive Officer</p>
+              <span className="ceo-exec-loc">Deepernova Corp · Kebumen, Indonesia</span>
             </div>
-            <div className="modal-body-content">
-              <h4>Ikrar Misi Pengabdian</h4>
-              <p className="manifesto-text">
-                "Deepernova adalah bentuk pengabdian kami kepada negara untuk misi membantu mencerdaskan anak bangsa, dan berupaya tetap memberikan AI gratis selamanya."
+
+            <div className="ceo-exec-body">
+              <blockquote className="ceo-exec-quote">
+                “Deepernova adalah bentuk pengabdian kami kepada negara untuk membantu mencerdaskan anak bangsa, dan berupaya menghadirkan AI gratis yang dapat diakses semua orang.”
+              </blockquote>
+
+              <div className="ceo-exec-stats">
+                <div className="ceo-exec-stat">
+                  <strong>DeeperNova AI</strong>
+                  <span>Core Platform</span>
+                </div>
+                <div className="ceo-exec-stat">
+                  <strong>DPN Search</strong>
+                  <span>Live Engine</span>
+                </div>
+                <div className="ceo-exec-stat">
+                  <strong>Codex Agent</strong>
+                  <span>Autonomous AI</span>
+                </div>
+              </div>
+
+              <p className="ceo-exec-bio">
+                Memimpin riset dan arsitektur teknologi Deepernova AI, mesin pencari mandiri, serta sistem otomasi AI Agent bersama Co-Founder &amp; Vice CEO Anju Malinton Pakpahan untuk menghadirkan kedaulatan teknologi AI kelas dunia bagi masyarakat Indonesia.
               </p>
-              <h4>Tentang Pendiri &amp; Kepemimpinan</h4>
-              <p>
-                Ferry Fernando memimpin riset dan perancangan arsitektur teknologi Deepernova AI, serta sistem otonom Vibe Coding dan otomasi dokumen AI Agent. Berkolaborasi erat dengan Co-Founder &amp; Vice CEO Anju Malinton Pakpahan, Deepernova Corp bertekad menghadirkan kedaulatan teknologi kecerdasan buatan kelas dunia yang dapat diakses oleh seluruh lapisan masyarakat Indonesia.
-              </p>
-              <div className="modal-social-links">
+
+              <div className="ceo-exec-actions">
                 <a
                   href="https://instagram.com/ferryfernandoo_"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="modal-ig-btn"
+                  className="ceo-exec-ig-btn"
                 >
-                  <i className="fa-brands fa-instagram" /> Ikuti di Instagram @ferryfernandoo_
+                  <i className="fa-brands fa-instagram" />
+                  <span>@ferryfernandoo_</span>
                 </a>
+                <button type="button" className="ceo-exec-close-secondary" onClick={() => setShowCeoModal(false)}>
+                  Tutup
+                </button>
               </div>
             </div>
           </div>

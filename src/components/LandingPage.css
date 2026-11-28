@@ -843,8 +843,47 @@ body[data-view="landing"] #root {
 }
 
 @media (max-width: 640px) {
+  .lp-nav-inner {
+    padding: 0 12px;
+    gap: 8px;
+    height: 56px;
+  }
+
+  .lp-brand {
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .lp-brand-icon {
+    width: 24px;
+    height: 24px;
+  }
+
+  .lp-brand-name {
+    font-size: 14.5px;
+  }
+
+  .lp-nav-actions {
+    gap: 5px;
+    flex-shrink: 0;
+  }
+
+  .lp-lang-btn {
+    height: 32px;
+    padding: 0 7px;
+    font-size: 12px;
+    gap: 4px;
+  }
+
+  .lp-nav-actions .lp-btn {
+    height: 32px;
+    padding: 0 10px;
+    font-size: 12.5px;
+    border-radius: 8px;
+  }
+
   .lp-hero {
-    padding: 52px 0 40px;
+    padding: 48px 0 36px;
   }
 
   .lp-section {
@@ -899,6 +938,7 @@ body[data-view="landing"] #root {
   position: relative;
   width: 100%;
   overflow: hidden;
+  contain: layout style paint;
   -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 8%, #000 92%, transparent 100%);
   mask-image: linear-gradient(to right, transparent 0%, #000 8%, #000 92%, transparent 100%);
 }
@@ -907,8 +947,12 @@ body[data-view="landing"] #root {
   display: flex;
   align-items: center;
   gap: 40px;
+  padding-right: 40px;
   width: max-content;
   will-change: transform;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  transform: translate3d(0, 0, 0);
 }
 
 .lp-marquee-left {

@@ -381,11 +381,18 @@ const ApiMarketplace = ({ onLogout, onNavigate, user, isAuthenticated, onLoginRe
           <div className="nav-right-cluster">
             <div className="api-nav-actions">
               <button
+                className="btn-back-home"
+                onClick={() => onNavigate?.('chat')}
+                title="Kembali ke DeeperNova AI Chat"
+              >
+                ← Chat AI
+              </button>
+              <button
                 className="btn-back-home desktop-only-btn"
                 onClick={() => onNavigate?.('landing')}
                 title="Kembali ke Beranda Utama"
               >
-                ← Beranda
+                Beranda
               </button>
               {apiKeys.length > 0 ? (
                 <button className="btn-get-started" onClick={() => { setShowCreateKeyModal(true); setNavOpen(false); }}>
@@ -444,9 +451,15 @@ const ApiMarketplace = ({ onLogout, onNavigate, user, isAuthenticated, onLoginRe
             <div className="mobile-menu-divider"></div>
             <button
               className="api-nav-btn mobile-back-home-btn"
+              onClick={() => { onNavigate?.('chat'); setNavOpen(false); }}
+            >
+              ← Kembali ke DeeperNova AI Chat
+            </button>
+            <button
+              className="api-nav-btn mobile-back-home-btn"
               onClick={() => { onNavigate?.('landing'); setNavOpen(false); }}
             >
-              ⬅️ Kembali ke Beranda Utama
+              Beranda Utama
             </button>
             {user && (
               <div className="mobile-user-status">
@@ -534,56 +547,100 @@ const ApiMarketplace = ({ onLogout, onNavigate, user, isAuthenticated, onLoginRe
               </div>
             </header>
 
-            {/* Live Interactive Code Preview */}
+            {/* Developer-Friendly Interactive Quickstart */}
             <section className="preview-section">
               <div className="preview-header">
-                <h3>Integrasi Instan dalam 3 Baris Kode</h3>
-                <p>Langsung tembak endpoint Cloudflare DeeperNova menggunakan <code>fetch()</code> atau HTTP client pilihan Anda.</p>
+                <h3>Integrasi Instan (Copy-Paste Siap Jalan)</h3>
+                <p>Pilih bahasa, model, dan mode akses — langsung jalankan ke <code>{publicApiBaseUrl}/v1/chat/completions</code> tanpa konfigurasi rumit.</p>
               </div>
 
-              <div className="code-box-wrapper">
-                <div className="code-box-header">
-                  <div className="window-dots">
-                    <span></span><span></span><span></span>
+              {(() => {
+                const useKeyHeader = searchAuthMode === 'with-key';
+                const endpoint = `${publicApiBaseUrl}/v1/chat/completions`;
+                const snippets = {
+                  curl: useKeyHeader
+                    ? `curl -X POST "${endpoint}" \\\n  -H "Content-Type: application/json" \\\n  -H "Authorization: Bearer YOUR_API_KEY" \\\n  -d '{"model":"${testModel}","messages":[{"role":"user","content":"Halo!"}]}'`
+                    : `curl -X POST "${endpoint}" \\\n  -H "Content-Type: application/json" \\\n  -d '{"model":"${testModel}","messages":[{"role":"user","content":"Halo!"}]}'`,
+                  javascript: useKeyHeader
+                    ? `const res = await fetch("${endpoint}", {\n  method: "POST",\n  headers: {\n    "Content-Type": "application/json",\n    "Authorization": "Bearer YOUR_API_KEY"\n  },\n  body: JSON.stringify({\n    model: "${testModel}",\n    messages: [{ role: "user", content: "Halo!" }]\n  })\n});\nconst data = await res.json();\nconsole.log(data.choices[0].message.content);`
+                    : `const res = await fetch("${endpoint}", {\n  method: "POST",\n  headers: { "Content-Type": "application/json" },\n  body: JSON.stringify({\n    model: "${testModel}",\n    messages: [{ role: "user", content: "Halo!" }]\n  })\n});\nconst data = await res.json();\nconsole.log(data.choices[0].message.content);`,
+                  python: useKeyHeader
+                    ? `import requests\n\nres = requests.post(\n    "${endpoint}",\n    headers={"Authorization": "Bearer YOUR_API_KEY"},\n    json={"model": "${testModel}", "messages": [{"role": "user", "content": "Halo!"}]}\n)\nprint(res.json()["choices"][0]["message"]["content"])`
+                    : `import requests\n\nres = requests.post(\n    "${endpoint}",\n    json={"model": "${testModel}", "messages": [{"role": "user", "content": "Halo!"}]}\n)\nprint(res.json()["choices"][0]["message"]["content"])`,
+                  openai: `import OpenAI from "openai";\n\nconst client = new OpenAI({\n  baseURL: "${publicApiBaseUrl}/v1",\n  apiKey: ${useKeyHeader ? '"YOUR_API_KEY"' : '"public"'} // ${useKeyHeader ? 'Unlimited token + 60 req/m' : 'Bisa langsung jalan tanpa key'}\n});\n\nconst out = await client.chat.completions.create({\n  model: "${testModel}",\n  messages: [{ role: "user", content: "Halo!" }]\n});\nconsole.log(out.choices[0].message.content);`
+                };
+                const activeLang = snippets[codeLanguage] ? codeLanguage : 'javascript';
+                const activeSnippet = snippets[activeLang];
+
+                return (
+                  <div className="dev-quickstart-box">
+                    <div className="dev-quickstart-controls">
+                      <div className="dev-qs-tabs">
+                        {[
+                          { id: 'javascript', label: 'JavaScript' },
+                          { id: 'curl', label: 'cURL' },
+                          { id: 'python', label: 'Python' },
+                          { id: 'openai', label: 'OpenAI SDK' }
+                        ].map((tab) => (
+                          <button
+                            key={tab.id}
+                            type="button"
+                            className={`lang-tab-btn ${activeLang === tab.id ? 'active' : ''}`}
+                            onClick={() => setCodeLanguage(tab.id)}
+                          >
+                            {tab.label}
+                          </button>
+                        ))}
+                      </div>
+
+                      <div className="dev-qs-selectors">
+                        <select
+                          className="form-select dev-qs-select"
+                          value={testModel}
+                          onChange={(e) => setTestModel(e.target.value)}
+                          aria-label="Model"
+                        >
+                          <option value="deepernova-altern">deepernova-altern (27B MoE)</option>
+                          <option value="qwen2.5-vl-72b">qwen2.5-vl-72b</option>
+                          <option value="nemotron-3-ultra-550b">nemotron-3-ultra-550b</option>
+                          <option value="north-mini-code">north-mini-code</option>
+                          <option value="free-router">free-router</option>
+                        </select>
+                        <button
+                          type="button"
+                          className={`lang-tab-btn ${!useKeyHeader ? 'active' : ''}`}
+                          onClick={() => setSearchAuthMode('no-key')}
+                        >
+                          Tanpa Key
+                        </button>
+                        <button
+                          type="button"
+                          className={`lang-tab-btn ${useKeyHeader ? 'active' : ''}`}
+                          onClick={() => setSearchAuthMode('with-key')}
+                        >
+                          Dengan Key
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="code-box-wrapper">
+                      <div className="code-box-header">
+                        <span className="code-box-title">POST {endpoint}</span>
+                        <button
+                          type="button"
+                          className="copy-btn-snippet"
+                          onClick={() => copyToClipboard(activeSnippet, 'quick-snippet')}
+                        >
+                          {copiedText === 'quick-snippet' ? '✓ Tersalin' : 'Salin Kode'}
+                        </button>
+                      </div>
+                      <pre className="code-snippet-pre">
+                        <code>{activeSnippet}</code>
+                      </pre>
+                    </div>
                   </div>
-                  <span className="code-box-title">Direct Cloudflare REST API (JavaScript / Fetch)</span>
-                  <button
-                    className="copy-btn-snippet"
-                    onClick={() => copyToClipboard(`const response = await fetch("${publicApiBaseUrl}/v1/chat/completions", {
-  method: "POST",
-  headers: {
-    "Content-Type": "application/json",
-    "Authorization": "Bearer YOUR_DEEPERNOVA_API_KEY"
-  },
-  body: JSON.stringify({
-    model: "qwen2.5-vl-72b",
-    messages: [{ role: "user", content: "Halo, perkenalkan model ini singkat saja." }]
-  })
-});
-
-const data = await response.json();
-console.log(data.choices[0].message.content);`, 'quick-snippet')}
-                  >
-                    {copiedText === 'quick-snippet' ? '✓ Tersalin' : 'Salin Kode'}
-                  </button>
-                </div>
-                <pre className="code-snippet-pre">
-                  <code>{`const response = await fetch("${publicApiBaseUrl}/v1/chat/completions", {
-  method: "POST",
-  headers: {
-    "Content-Type": "application/json",
-    "Authorization": "Bearer YOUR_DEEPERNOVA_API_KEY"
-  },
-  body: JSON.stringify({
-    model: "qwen2.5-vl-72b",
-    messages: [{ role: "user", content: "Halo, perkenalkan model ini singkat saja." }]
-  })
-});
-
-const data = await response.json();
-console.log(data.choices[0].message.content);`}</code>
-                </pre>
-              </div>
+                );
+              })()}
             </section>
           </div>
         )}

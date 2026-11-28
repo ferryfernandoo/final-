@@ -1,7 +1,7 @@
 // ============================================================
 // Deepernova AI ChatBot — Memoized Single Message Component
 // ============================================================
-import React, { lazy, Suspense, useState } from 'react';
+import React, { lazy, Suspense, useState, useEffect } from 'react';
 import ReminderCard from '../ReminderCard';
 import {
   getFileBadgeInfo,
@@ -54,13 +54,50 @@ const ChatMessageItemComponent = ({
   const isBot = message.sender === 'bot' || message.role === 'assistant';
   const [isPromptExpanded, setIsPromptExpanded] = useState(false);
   const [isBrowserPanelOpen, setIsBrowserPanelOpen] = useState(false);
+  const [waitingStep, setWaitingStep] = useState(0);
+
+  const isWaitingForFirstToken = Boolean(
+    isBot && (message.isStreaming || message.isThinking) && !message.text
+  );
+
+  useEffect(() => {
+    if (!isWaitingForFirstToken) {
+      setWaitingStep(0);
+      return;
+    }
+    const timer = setInterval(() => {
+      setWaitingStep((prev) => (prev < 4 ? prev + 1 : 4));
+    }, 2400);
+    return () => clearInterval(timer);
+  }, [isWaitingForFirstToken]);
 
   const effectiveWaitingText = (() => {
     if (loadingStatusMsg && loadingStatusMsg.trim()) return loadingStatusMsg;
-    const phaseKey = message.isSearching
-      ? 'search'
-      : (message.subAgentData ? 'agentic' : (loadingPhase === 'sending' ? 'thinking' : 'thinking'));
-    return buildContextualWaitingMessage(latestUserPromptText || message?.userPrompt || '', 0, userLanguage, phaseKey);
+    const phrases = {
+      id: [
+        'Memahami pertanyaan...',
+        'Menganalisis konteks...',
+        'Menyusun jawaban terbaik...',
+        'Memperhalus detail...',
+        'Merespons sedikit lebih lama, mohon tunggu...'
+      ],
+      en: [
+        'Understanding your question...',
+        'Analyzing context...',
+        'Composing response...',
+        'Refining details...',
+        'Taking a bit longer than usual...'
+      ],
+      zh: [
+        '正在理解您的问题...',
+        '正在分析上下文...',
+        '正在组织回答...',
+        '正在完善细节...',
+        '响应稍慢，请稍候...'
+      ]
+    };
+    const langKey = userLanguage === 'zh' ? 'zh' : (userLanguage === 'en' ? 'en' : 'id');
+    return phrases[langKey][Math.min(waitingStep, phrases[langKey].length - 1)];
   })();
 
   return (
@@ -280,7 +317,7 @@ const ChatMessageItemComponent = ({
                   <span></span>
                   <span></span>
                 </div>
-                <span className="slow-processing-text contextual-waiting-text">
+                <span key={`wait_${waitingStep}`} className="slow-processing-text contextual-waiting-text">
                   {localModelProgress?.isLoading ? (
                     <span style={{ color: '#ea580c', fontWeight: 600 }}>
                       ⚡ {localModelProgress.statusText || `Memuat Engine AI (${localModelProgress.pct}%)...`}

@@ -2453,3 +2453,62 @@ textarea::-moz-placeholder {
 .chart-bar-fill {
   background: #09090b !important;
 }
+
+
+/* Developer-Friendly Quickstart & Navbar Back-to-Chat Button */
+.btn-back-home {
+  background: #ffffff !important;
+  color: #09090b !important;
+  border: 1px solid #d4d4d8 !important;
+  border-radius: 8px !important;
+  padding: 7px 12px !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  cursor: pointer !important;
+  white-space: nowrap !important;
+  transition: background 0.15s ease, border-color 0.15s ease !important;
+}
+
+.btn-back-home:hover {
+  background: #f4f4f5 !important;
+  border-color: #09090b !important;
+}
+
+.dev-quickstart-box {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.dev-quickstart-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.dev-qs-tabs,
+.dev-qs-selectors {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.dev-qs-select {
+  height: 34px !important;
+  padding: 0 10px !important;
+  font-size: 12.5px !important;
+  font-weight: 600 !important;
+  min-width: 195px;
+}
+
+.lang-tab-btn {
+  height: 34px !important;
+  padding: 0 12px !important;
+  font-size: 12.5px !important;
+  font-weight: 600 !important;
+  cursor: pointer !important;
+  white-space: nowrap !important;
+}

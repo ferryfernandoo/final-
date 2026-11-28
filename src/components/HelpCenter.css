@@ -1080,3 +1080,257 @@
     justify-content: center;
   }
 }
+
+
+/* ==========================================================================
+   ULTRA-MODERN ANIMATED CEO EXECUTIVE PROFILE MODAL
+   ========================================================================== */
+.ceo-exec-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100000;
+  background: rgba(9, 9, 11, 0.65);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  animation: ceoOverlayFade 0.22s ease-out;
+}
+
+@keyframes ceoOverlayFade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.ceo-exec-card {
+  position: relative;
+  width: 100%;
+  max-width: 440px;
+  max-height: 90dvh;
+  overflow-y: auto;
+  background: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 22px;
+  box-shadow: 0 32px 72px -12px rgba(0, 0, 0, 0.45);
+  animation: ceoCardSpring 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+  font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, sans-serif;
+}
+
+@keyframes ceoCardSpring {
+  0% {
+    opacity: 0;
+    transform: translateY(22px) scale(0.94);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.ceo-exec-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 10;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(24, 24, 27, 0.55);
+  backdrop-filter: blur(8px);
+  color: #ffffff;
+  font-size: 14px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.18s ease, transform 0.18s ease;
+}
+
+.ceo-exec-close:hover {
+  background: rgba(255, 255, 255, 0.22);
+  transform: rotate(90deg);
+}
+
+.ceo-exec-banner {
+  position: relative;
+  padding: 34px 24px 24px;
+  background: linear-gradient(160deg, #09090b 0%, #18181b 55%, #27272a 100%);
+  color: #ffffff;
+  text-align: center;
+  overflow: hidden;
+}
+
+.ceo-exec-banner-glow {
+  position: absolute;
+  top: -60px;
+  left: 50%;
+  width: 260px;
+  height: 180px;
+  transform: translateX(-50%);
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.16) 0%, transparent 70%);
+  pointer-events: none;
+  animation: ceoGlowPulse 4s ease-in-out infinite alternate;
+}
+
+@keyframes ceoGlowPulse {
+  from { opacity: 0.5; transform: translateX(-50%) scale(0.95); }
+  to { opacity: 1; transform: translateX(-50%) scale(1.12); }
+}
+
+.ceo-exec-avatar-ring {
+  position: relative;
+  width: 104px;
+  height: 104px;
+  margin: 0 auto 14px;
+  padding: 3px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #ffffff 0%, #71717a 50%, #ffffff 100%);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+}
+
+.ceo-exec-avatar {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+  display: block;
+  border: 2px solid #09090b;
+}
+
+.ceo-exec-verified {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #ffffff;
+  color: #09090b;
+  border: 2px solid #09090b;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+}
+
+.ceo-exec-name {
+  margin: 0;
+  font-size: 21px;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  color: #ffffff;
+}
+
+.ceo-exec-role {
+  margin: 4px 0 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #d4d4d8;
+}
+
+.ceo-exec-loc {
+  display: inline-block;
+  font-size: 11.5px;
+  color: #a1a1aa;
+  letter-spacing: 0.01em;
+}
+
+.ceo-exec-body {
+  padding: 22px 24px 24px;
+  background: #ffffff;
+  color: #18181b;
+}
+
+.ceo-exec-quote {
+  margin: 0 0 16px;
+  padding: 12px 14px;
+  background: #fafafa;
+  border-left: 3px solid #09090b;
+  border-radius: 0 10px 10px 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: #27272a;
+  font-style: italic;
+}
+
+.ceo-exec-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.ceo-exec-stat {
+  background: #fafafa;
+  border: 1px solid #e4e4e7;
+  border-radius: 10px;
+  padding: 9px 8px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ceo-exec-stat strong {
+  font-size: 12px;
+  font-weight: 700;
+  color: #09090b;
+}
+
+.ceo-exec-stat span {
+  font-size: 10.5px;
+  color: #71717a;
+}
+
+.ceo-exec-bio {
+  margin: 0 0 18px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: #52525b;
+}
+
+.ceo-exec-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ceo-exec-ig-btn {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 40px;
+  border-radius: 10px;
+  background: #09090b;
+  color: #ffffff;
+  text-decoration: none;
+  font-size: 13px;
+  font-weight: 600;
+  transition: background 0.15s ease, transform 0.12s ease;
+}
+
+.ceo-exec-ig-btn:hover {
+  background: #27272a;
+  transform: translateY(-1px);
+}
+
+.ceo-exec-close-secondary {
+  height: 40px;
+  padding: 0 16px;
+  border-radius: 10px;
+  border: 1px solid #d4d4d8;
+  background: #ffffff;
+  color: #09090b;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ceo-exec-close-secondary:hover {
+  background: #f4f4f5;
+}

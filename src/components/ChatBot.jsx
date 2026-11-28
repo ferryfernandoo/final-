@@ -9914,21 +9914,6 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
         )}
 
         <div className={`messages-container ${isGenerating ? 'generating-active prefill-space' : ''}${messages.length === 0 ? ' empty-hero-active' : ''}`}>
-          {compactView && messages.length > 1 && !inputValue.trim() && (
-            <div className="show-previous-wrapper">
-              <button
-                type="button"
-                className="show-previous-btn-modern"
-                onClick={handleShowPreviousMessages}
-                title={userLanguage === 'zh' ? '查看历史消息' : userLanguage === 'id' ? 'Lihat pesan sebelumnya' : 'View previous messages'}
-              >
-                <svg className="show-previous-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                  <polyline points="18 15 12 9 6 15"></polyline>
-                </svg>
-                <span>{userLanguage === 'zh' ? '查看更早消息' : userLanguage === 'id' ? 'Lihat Pesan Sebelumnya' : 'View Previous Messages'}</span>
-              </button>
-            </div>
-          )}
 
           {foundSources.length > 0 && messages.length > 0 && (
             <div className="source-strip sources-above-output" onClick={() => setShowFoundSourcesPanel(true)}>

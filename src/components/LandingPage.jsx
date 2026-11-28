@@ -515,7 +515,10 @@ const LandingPage = ({
                     src={item.img}
                     alt={item.name}
                     className="lp-marquee-img"
-                    loading="lazy"
+                    width="38"
+                    height="38"
+                    loading="eager"
+                    decoding="async"
                     onError={(e) => { e.currentTarget.src = '/logo192.png'; }}
                   />
                 );
