@@ -12,6 +12,7 @@ import {
   VisualGenerationSkeleton,
   SmoothGeneratedImage
 } from './ChatSubComponents';
+import InlineSvgDiagramCard from './InlineSvgDiagramCard';
 
 const ChartGenerator = lazy(() => import('../ChartGenerator'));
 import {
@@ -1132,6 +1133,16 @@ export const formatMessageContent = ({
               const rawCode = String(children || '').replace(/\n$/, '');
               if (!inline && (match || rawCode.includes('\n'))) {
                 const lang = match ? match[1] : 'plaintext';
+                const trimmedRaw = rawCode.trim();
+                if (lang === 'svg' || lang === 'diagram' || /^<svg[\s>]/i.test(trimmedRaw)) {
+                  return (
+                    <InlineSvgDiagramCard
+                      code={rawCode}
+                      isStreaming={isStreaming}
+                      userLanguage={userLanguage}
+                    />
+                  );
+                }
                 return (
                   <CodeBlockHolder
                     code={cleanCodeBlock(rawCode, lang)}
@@ -1204,6 +1215,26 @@ export const formatMessageContent = ({
         const cleanedCode = cleanCodeBlock(block.code, language === 'plaintext' ? 'plaintext' : language);
         const codeBlockId = `code-${codeMatch[1]}`;
         const isIncomplete = block.incomplete === true;
+
+        // Live SVG & Diagram execution: render ```svg / ```diagram or <svg...> directly as smooth live SVG!
+        const trimmedSvgCheck = cleanedCode.trim();
+        const isSvgDiagramBlock =
+          language === 'svg' ||
+          language === 'diagram' ||
+          /^<svg[\s>]/i.test(trimmedSvgCheck) ||
+          (language === 'xml' && /<svg[\s>]/i.test(trimmedSvgCheck));
+
+        if (isSvgDiagramBlock) {
+          result.push(
+            <InlineSvgDiagramCard
+              key={`svg-${codeBlockId}`}
+              code={cleanedCode}
+              isStreaming={isStreaming || isIncomplete}
+              userLanguage={userLanguage}
+            />
+          );
+          continue;
+        }
 
         result.push(
           <CodeBlockHolder

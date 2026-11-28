@@ -1943,6 +1943,209 @@ body.dark-mode .reasoning-drawer-inner {
   background: #27272a;
 }
 
+/* ============================================================
+   INLINE LIVE SVG & DIAGRAM CARD (Clean, Simple, Click-to-Act)
+   ============================================================ */
+.svg-diagram-card {
+  position: relative;
+  width: 100%;
+  max-width: 100%;
+  margin: 14px auto;
+  background: #ffffff;
+  border: 1px solid #e4e4e7;
+  border-radius: 14px;
+  overflow: hidden;
+  cursor: pointer;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.04);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  box-sizing: border-box;
+}
+
+.svg-diagram-card:hover,
+.svg-diagram-card.actions-open {
+  border-color: #cbd5e1;
+  box-shadow: 0 6px 20px -6px rgba(15, 23, 42, 0.08);
+}
+
+.svg-diagram-stage {
+  width: 100%;
+  padding: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.svg-diagram-render {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.svg-diagram-render svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  border-radius: 8px;
+}
+
+/* Smooth element reveal while SVG is streaming live */
+.svg-diagram-card.is-streaming .svg-diagram-render svg > * {
+  animation: svgElementFadeIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes svgElementFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.svg-diagram-loading {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 18px 12px;
+  font-size: 13px;
+  color: #64748b;
+  font-weight: 500;
+}
+
+.svg-loading-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #2563eb;
+  animation: svgDotPulse 1s ease-in-out infinite;
+}
+
+@keyframes svgDotPulse {
+  0%, 100% { opacity: 0.35; transform: scale(0.85); }
+  50% { opacity: 1; transform: scale(1.1); }
+}
+
+/* Floating top-right action bar (Download / View Code) */
+.svg-diagram-actions {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 12;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px;
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  border-radius: 10px;
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.12);
+  animation: svgActionsPop 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes svgActionsPop {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.svg-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 7px;
+  border: none;
+  background: transparent;
+  color: #18181b;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+  white-space: nowrap;
+}
+
+.svg-action-btn:hover {
+  background: #f4f4f5;
+}
+
+.svg-action-btn.is-primary {
+  background: #18181b;
+  color: #ffffff;
+}
+
+.svg-action-btn.is-primary:hover {
+  background: #27272a;
+}
+
+.svg-action-btn i {
+  font-size: 11px;
+}
+
+.svg-diagram-code-view {
+  width: 100%;
+  padding: 48px 16px 16px 16px;
+  background: #fafafa;
+  cursor: default;
+  overflow-x: auto;
+  max-height: 360px;
+  overflow-y: auto;
+  box-sizing: border-box;
+}
+
+.svg-diagram-code-view pre {
+  margin: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: #18181b;
+  white-space: pre;
+}
+
+[data-theme="dark"] .svg-diagram-card {
+  background: #18181b;
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+[data-theme="dark"] .svg-diagram-actions {
+  background: rgba(24, 24, 27, 0.92);
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+[data-theme="dark"] .svg-action-btn {
+  color: #f4f4f5;
+}
+
+[data-theme="dark"] .svg-action-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+[data-theme="dark"] .svg-action-btn.is-primary {
+  background: #f4f4f5;
+  color: #18181b;
+}
+
+[data-theme="dark"] .svg-diagram-code-view {
+  background: #0f1115;
+}
+
+[data-theme="dark"] .svg-diagram-code-view pre {
+  color: #e4e4e7;
+}
+
 /* HTML Editor Modal Styles */
 .html-editor-modal {
   max-width: 800px !important;
