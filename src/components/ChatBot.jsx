@@ -5237,12 +5237,108 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
     }
   };
 
+  // Dynamically size .chat-generating-spacer = Math.max(0, availableViewport - lastTurnHeight)
+  // so:
+  // 1) During searching/generating OR when the AI answer is short, the latest user ask bubble stays cleanly anchored at the top.
+  // 2) Scrolling up and back down to the bottom NEVER goes offside into blank white space (exact 1-screen stop for short answers, 0px spacer for long answers).
+  const syncDynamicBottomSpacer = useCallback(() => {
+    try {
+      const container = document.querySelector('.messages-container');
+      if (!container) return;
+      const spacer = container.querySelector('.chat-generating-spacer');
+      if (!spacer) return;
+
+      const userMessages = container.querySelectorAll('.message.user');
+      if (!userMessages || userMessages.length === 0) {
+        spacer.style.height = '0px';
+        spacer.style.minHeight = '0px';
+        return;
+      }
+
+      const lastUserMsg = userMessages[userMessages.length - 1];
+      const topClearance = window.innerWidth <= 768 ? 72 : 10;
+
+      // If this is the very first message at the top of a fresh chat (nothing above to scroll past),
+      // no extra bottom spacer is needed—keeps scrollbar clean with zero offside.
+      const containerRect = container.getBoundingClientRect();
+      const userRect = lastUserMsg.getBoundingClientRect();
+      const userContentTop = container.scrollTop + (userRect.top - containerRect.top);
+      if (userMessages.length === 1 && userContentTop <= topClearance + 32) {
+        spacer.style.height = '0px';
+        spacer.style.minHeight = '0px';
+        return;
+      }
+
+      const spacerRect = spacer.getBoundingClientRect();
+      const turnHeight = Math.max(0, spacerRect.top - userRect.top);
+      const cs = window.getComputedStyle(container);
+      const padBottom = parseFloat(cs.paddingBottom) || 0;
+      const availableHeight = Math.max(0, container.clientHeight - topClearance - padBottom);
+      const targetSpacer = Math.max(0, Math.floor(availableHeight - turnHeight));
+
+      const px = `${targetSpacer}px`;
+      if (spacer.style.height !== px) {
+        spacer.style.height = px;
+        spacer.style.minHeight = px;
+      }
+    } catch (_e) { }
+  }, []);
+
+  // Keep dynamic bottom spacer continuously synced as searching bubbles, streaming text, or viewport height changes
+  useEffect(() => {
+    if (messages.length === 0) return;
+    let rafId = null;
+    const scheduleSync = () => {
+      if (rafId !== null) return;
+      rafId = requestAnimationFrame(() => {
+        rafId = null;
+        syncDynamicBottomSpacer();
+      });
+    };
+
+    scheduleSync();
+
+    const container = document.querySelector('.messages-container');
+    let ro = null;
+    let mo = null;
+    if (container && typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(scheduleSync);
+      ro.observe(container);
+      // Observe the last few children (last user bubble, searching/loading row, last bot answer)
+      const children = container.children;
+      for (let i = Math.max(0, children.length - 4); i < children.length; i++) {
+        if (!children[i].classList?.contains('chat-generating-spacer')) {
+          ro.observe(children[i]);
+        }
+      }
+    }
+    if (container && typeof MutationObserver !== 'undefined') {
+      mo = new MutationObserver(scheduleSync);
+      mo.observe(container, { childList: true, subtree: true });
+    }
+    window.addEventListener('resize', scheduleSync);
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', scheduleSync);
+    }
+
+    return () => {
+      if (rafId !== null) cancelAnimationFrame(rafId);
+      if (ro) ro.disconnect();
+      if (mo) mo.disconnect();
+      window.removeEventListener('resize', scheduleSync);
+      if (window.visualViewport) {
+        window.visualViewport.removeEventListener('resize', scheduleSync);
+      }
+    };
+  }, [messages.length, isGenerating, loading, activeConversationId, syncDynamicBottomSpacer]);
+
   // Rock-solid lock: keeps user ask bubble anchored cleanly at the top
   const lockUserAskToTop = (isImmediate = false) => {
     if (holdScrollRef.current) return;
     const el = document.querySelector('.messages-container');
     if (!el) return;
 
+    syncDynamicBottomSpacer();
     const target = getLastUserMessageTargetTop(el);
     if (target === null || isNaN(target)) return;
 

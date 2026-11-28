@@ -3312,23 +3312,18 @@
   overscroll-behavior-y: contain;
 }
 
-/* Collapsed to 0 when AI has finished answering so scrolling to bottom stops cleanly right under the last message (no blank white screen) */
+/* Dynamic turn-aware bottom spacer:
+   Height is computed dynamically in ChatBot.jsx as Math.max(0, availableViewport - lastTurnHeight)
+   so the latest user ask bubble stays cleanly anchored at the top for short answers & during searching,
+   while strictly preventing offside overscroll into blank white space! */
 .chat-generating-spacer {
-  height: 0px !important;
-  min-height: 0px !important;
+  height: 0px;
+  min-height: 0px;
   width: 100%;
   pointer-events: none;
   flex-shrink: 0;
   display: block;
   overflow: hidden;
-  transition: height 0.22s ease, min-height 0.22s ease;
-}
-
-/* Full viewport breathing room while user sends & AI is generating so the user ask bubble rises cleanly all the way to the top */
-.chat-generating-spacer.is-active {
-  height: calc(100vh - 160px) !important;
-  min-height: calc(100vh - 160px) !important;
-  transition: none !important;
 }
 
 @media (max-width: 768px) {
@@ -3341,14 +3336,8 @@
   }
 
   .chat-generating-spacer {
-    height: 0px !important;
-    min-height: 0px !important;
-  }
-
-  .chat-generating-spacer.is-active {
-    height: calc(100dvh - 140px) !important;
-    min-height: calc(100dvh - 140px) !important;
-    transition: none !important;
+    height: 0px;
+    min-height: 0px;
   }
 }
 
