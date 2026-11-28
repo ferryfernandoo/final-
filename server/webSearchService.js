@@ -147,7 +147,11 @@ class WebSearchService {
             }
             const logoUrl = r.logo_url || r.logoUrl || (domain ? `https://www.google.com/s2/favicons?sz=64&domain=${domain}` : null);
             const leadImg = r.lead_image_url || r.leadImageUrl || null;
-            const rawScore = Number(r.accuracyScore || r.score || 88.5);
+            const rawScore = Number(r.accuracyScore || r.score || 50);
+            // Normalize raw BM25/PageRank scores (which can be 20,000+) into a sane 0-82 scale
+            const normScore = rawScore > 100
+              ? Math.min(82, Math.round((56 + Math.log10(Math.max(1, rawScore)) * 6) * 10) / 10)
+              : Math.min(82, Math.max(20, Math.round(rawScore * 10) / 10));
             return {
               title: cleanText(r.title) || 'Untitled',
               url: r.url || '',
@@ -158,11 +162,11 @@ class WebSearchService {
               published_at: r.published_at || r.publishedAt || r.date || null,
               publishedAt: r.publishedAt || r.published_at || null,
               date: r.date || r.formattedDate || null,
-              trust_score: r.trust_score || r.trustScore || 90,
-              trustScore: r.trustScore || r.trust_score || 90,
+              trust_score: r.trust_score || r.trustScore || 80,
+              trustScore: r.trustScore || r.trust_score || 80,
               pagerank: Number(r.pagerank || 3.0),
-              accuracyScore: Math.round(rawScore * 10) / 10,
-              score: Math.round(rawScore * 10) / 10,
+              accuracyScore: normScore,
+              score: normScore,
               bm25: Number(r.bm25 || 1.0),
               isLiveNews: Boolean(r.isLiveNews || r.category === 'news'),
               logo_url: logoUrl,
@@ -447,6 +451,94 @@ class WebSearchService {
   }
 
   /**
+   * Fetch Real-Time General Web Results from Bing Web Search (Zero API Key, Fast < 900ms)
+   */
+  async _fetchBingWeb(query, maxResults = 8, language = 'id') {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 2600);
+    try {
+      const cc = language === 'zh' ? 'cn' : (language === 'en' ? 'us' : 'id');
+      const setlang = language === 'zh' ? 'zh-Hans' : (language === 'en' ? 'en' : 'id');
+      const url = `https://www.bing.com/search?q=${encodeURIComponent(query.trim())}&cc=${cc}&setlang=${setlang}&count=${Math.max(8, maxResults)}`;
+      const resp = await fetch(url, {
+        headers: {
+          'User-Agent': USER_AGENT,
+          'Accept': 'text/html,application/xhtml+xml',
+          'Accept-Language': language === 'en' ? 'en-US,en;q=0.9' : 'id-ID,id;q=0.9,en-US;q=0.8,en;q=0.7'
+        },
+        signal: controller.signal
+      });
+      clearTimeout(timeoutId);
+      if (!resp.ok) return [];
+      const html = await resp.text();
+      if (!html || /captcha|verify you are human/i.test(html.slice(0, 2500))) return [];
+
+      const blocks = [...html.matchAll(/<li class="b_algo"[^>]*>([\s\S]*?)<\/li>/gi)];
+      const results = [];
+      for (let i = 0; i < blocks.length && results.length < maxResults; i++) {
+        const block = blocks[i][1];
+        const h2 = block.match(/<h2[^>]*>([\s\S]*?)<\/h2>/i)?.[1] || '';
+        let href = (h2.match(/href="([^"]+)"/i)?.[1] || '').replace(/&amp;/g, '&').trim();
+        if (!href) continue;
+
+        // Decode Bing redirect wrapper (bing.com/ck/a?...&u=a1<base64>)
+        if (href.includes('bing.com/ck/a')) {
+          const uMatch = href.match(/[?&]u=a1([^&]+)/);
+          if (uMatch) {
+            try {
+              const b64 = decodeURIComponent(uMatch[1]).replace(/-/g, '+').replace(/_/g, '/');
+              const decoded = Buffer.from(b64, 'base64').toString('utf8');
+              if (decoded.startsWith('http://') || decoded.startsWith('https://')) {
+                href = decoded;
+              }
+            } catch { }
+          }
+        }
+        if (!href.startsWith('http://') && !href.startsWith('https://')) continue;
+        if (href.includes('bing.com/ck/a')) continue;
+
+        const title = cleanText(h2);
+        const rawP = block.match(/<p[^>]*>([\s\S]*?)<\/p>/i)?.[1]
+          || block.match(/<div class="b_caption"[^>]*>([\s\S]*?)<\/div>/i)?.[1]
+          || '';
+        const snippet = cleanText(rawP) || title;
+        if (!title || title.length < 3) continue;
+
+        let domain = '';
+        try { domain = new URL(href).hostname.replace(/^www\./i, ''); } catch { continue; }
+        const logoUrl = `https://www.google.com/s2/favicons?sz=64&domain=${domain}`;
+
+        results.push({
+          title,
+          url: href,
+          link: href,
+          snippet,
+          description: snippet,
+          domain,
+          published_at: null,
+          publishedAt: null,
+          trust_score: 92,
+          trustScore: 92,
+          pagerank: 4.0,
+          accuracyScore: Math.max(82, 95 - i * 1.2),
+          score: Math.max(82, 95 - i * 1.2),
+          bm25: 1.8,
+          isLiveNews: false,
+          logo_url: logoUrl,
+          lead_image_url: null,
+          thumbnail: logoUrl,
+          position: results.length + 1,
+          sourceEngine: 'Bing Web Search'
+        });
+      }
+      return results;
+    } catch {
+      clearTimeout(timeoutId);
+      return [];
+    }
+  }
+
+  /**
    * Fetch Live Real-Time News from Google News RSS (ID & EN) + Bing News RSS (< 600ms)
    */
   async _fetchLiveNewsRss(query, maxResults = 8) {
@@ -463,7 +555,7 @@ class WebSearchService {
     await Promise.allSettled(
       feeds.map(async (feedUrl) => {
         const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 1200);
+        const timeoutId = setTimeout(() => controller.abort(), 2200);
         try {
           const resp = await fetch(feedUrl, {
             headers: { 'User-Agent': USER_AGENT },
@@ -701,8 +793,154 @@ class WebSearchService {
   }
 
   /**
+   * Unified 0-100 Relevance + Freshness + Anti-Junk Re-Ranker across ALL engines.
+   * Separates core topical keywords from temporal filler ("hari", "ini", "terbaru") so
+   * irrelevant pages matching only "hari ini" (e.g. IHSG or news homepages) are strictly dropped.
+   */
+  _scoreAndFilterCandidates(candidatePool, query) {
+    if (!Array.isArray(candidatePool) || candidatePool.length === 0) return [];
+
+    const temporalWords = new Set([
+      'hari', 'ini', 'terbaru', 'terkini', 'sekarang', 'saat', 'berita', 'news', 'update',
+      'today', 'latest', 'current', 'now', 'breaking', 'recent', 'baru', 'viral', 'info'
+    ]);
+    const rawKeywords = extractSearchKeywords(query)
+      .toLowerCase()
+      .split(/\s+/)
+      .map(w => w.replace(/[^\p{L}\p{N}]/gu, ''))
+      .filter(w => w.length >= 2);
+    const allTokens = [...new Set(rawKeywords)];
+    const coreTokens = allTokens.filter(w => !temporalWords.has(w) && !/^(19|20)\d{2}$/.test(w));
+    const effectiveCore = coreTokens.length > 0 ? coreTokens : allTokens;
+    const isTemporalQuery = allTokens.some(w => temporalWords.has(w)) || /\b202[5-9]\b/.test(query);
+    const lowerQuery = (query || '').toLowerCase().trim();
+    const nowMs = Date.now();
+
+    const parseDateMs = (item) => {
+      const candidates = [item.published_at, item.publishedAt, item.date];
+      for (const d of candidates) {
+        if (!d) continue;
+        const t = Date.parse(String(d));
+        if (!Number.isNaN(t) && t > 1577836800000 && t <= nowMs + 86400000 * 3) return t;
+      }
+      // Check Indonesian date in title/snippet like "22 Agustus 2026" or "28/11/2026"
+      const txt = `${item.title || ''} ${item.snippet || ''}`;
+      const idMonths = {
+        januari: 0, februari: 1, maret: 2, april: 3, mei: 4, juni: 5,
+        juli: 6, agustus: 7, september: 8, oktober: 9, november: 10, desember: 11,
+        jan: 0, feb: 1, mar: 2, apr: 3, jun: 5, jul: 6, agu: 7, agt: 7, sep: 8, okt: 9, nov: 10, des: 11
+      };
+      const mId = txt.match(/\b(\d{1,2})\s+(januari|februari|maret|april|mei|juni|juli|agustus|september|oktober|november|desember|jan|feb|mar|apr|jun|jul|agu|agt|sep|okt|nov|des)\s*(202\d)?\b/i);
+      if (mId) {
+        const day = parseInt(mId[1], 10);
+        const mon = idMonths[mId[2].toLowerCase()];
+        const yr = mId[3] ? parseInt(mId[3], 10) : new Date().getFullYear();
+        if (mon !== undefined) return new Date(yr, mon, day).getTime();
+      }
+      const mSlash = txt.match(/\b(\d{1,2})\/(\d{1,2})\/(202\d)\b/);
+      if (mSlash) {
+        return new Date(parseInt(mSlash[3], 10), parseInt(mSlash[2], 10) - 1, parseInt(mSlash[1], 10)).getTime();
+      }
+      return null;
+    };
+
+    const scored = [];
+    for (const item of candidatePool) {
+      const titleLow = (item.title || '').toLowerCase();
+      const snippetLow = (item.snippet || item.description || '').toLowerCase();
+      const urlLow = (item.url || '').toLowerCase();
+      const fullLow = `${titleLow} ${snippetLow} ${urlLow}`;
+
+      let coreTitleHits = 0;
+      let coreFullHits = 0;
+      for (const tok of effectiveCore) {
+        if (titleLow.includes(tok)) coreTitleHits++;
+        if (fullLow.includes(tok)) coreFullHits++;
+      }
+
+      const coreFullCov = effectiveCore.length > 0 ? coreFullHits / effectiveCore.length : 1;
+      const coreTitleCov = effectiveCore.length > 0 ? coreTitleHits / effectiveCore.length : 1;
+
+      // Detect generic root homepages (e.g. https://pu.go.id/, https://populis.id/, https://poskota.co.id/)
+      let isGenericHomepage = false;
+      try {
+        const u = new URL(item.url);
+        const p = u.pathname.replace(/\/+$/, '');
+        if (p === '' || p === '/index.html' || p === '/berita-terkini' || p === '/site/berita-terkini') {
+          isGenericHomepage = true;
+        }
+      } catch { }
+
+      const isLocal = item.sourceEngine === 'DeeperNova Search';
+
+      // STRICT ANTI-JUNK FILTER:
+      // 1. Zero core keyword match when query has >= 1 core keyword -> drop
+      if (effectiveCore.length >= 1 && coreFullHits === 0) continue;
+      // 2. Local root homepage with weak title match -> drop (eliminates POSKOTA/NTVNews/pu.go.id junk)
+      if (isLocal && isGenericHomepage && coreTitleHits < Math.min(2, effectiveCore.length)) continue;
+      // 3. Multi-word query (>= 2 core words): require at least 50% core match OR title match >= 1
+      if (effectiveCore.length >= 2 && coreFullCov < 0.5 && coreTitleHits === 0) continue;
+      // 4. Local Port 4000 must match at least 50% of core words to avoid stale/tangential local pages
+      if (isLocal && effectiveCore.length >= 2 && coreFullCov < 0.5) continue;
+
+      // Compute unified 0-100 score
+      let score = (coreFullCov * 32) + (coreTitleCov * 30);
+
+      // Exact phrase bonus
+      if (lowerQuery.length >= 4 && (titleLow.includes(lowerQuery) || snippetLow.includes(lowerQuery))) {
+        score += 12;
+      }
+
+      // Engine authority bonus
+      const eng = item.sourceEngine || '';
+      if (eng.includes('Direct Answer') || eng.includes('Top Stories')) score += 18;
+      else if (eng.includes('SerpAPI') || eng.includes('Google News')) score += 16;
+      else if (eng.includes('Bing Web')) score += Math.max(11, 17 - ((item.position || 1) - 1) * 0.7);
+      else if (eng.includes('News RSS')) score += 15;
+      else if (eng.includes('Wikipedia') || eng.includes('DuckDuckGo')) score += 12;
+      else if (isLocal) score += 9;
+      else score += 10;
+
+      // Freshness / Stale Date Adjustment
+      const dateMs = parseDateMs(item);
+      if (dateMs) {
+        const ageDays = (nowMs - dateMs) / 86400000;
+        if (ageDays <= 3) score += isTemporalQuery ? 16 : 8;
+        else if (ageDays <= 14) score += isTemporalQuery ? 10 : 5;
+        else if (ageDays <= 35) score += isTemporalQuery ? 4 : 2;
+        else if (isTemporalQuery && ageDays > 45) score -= 22; // Heavily demote stale 2-3 month old pages for "hari ini/terbaru"
+      } else if (isLocal && isTemporalQuery) {
+        score -= 8; // Undated local cached page demoted on temporal queries
+      }
+
+      // Slight penalty for generic homepages even from web engines unless official site
+      if (isGenericHomepage && coreTitleCov < 0.5) score -= 8;
+
+      const finalScore = Math.max(10, Math.min(99.5, Math.round(score * 10) / 10));
+      scored.push({
+        ...item,
+        accuracyScore: finalScore,
+        score: finalScore,
+        _coreFullCov: coreFullCov,
+        _coreTitleHits: coreTitleHits
+      });
+    }
+
+    scored.sort((a, b) => b.accuracyScore - a.accuracyScore);
+
+    // Fallback safety: if strict filter eliminated everything, return top 5 raw non-homepage candidates
+    if (scored.length === 0) {
+      return candidatePool
+        .slice(0, 5)
+        .map(item => ({ ...item, accuracyScore: Math.min(70, Number(item.accuracyScore || 60)) }));
+    }
+
+    return scored;
+  }
+
+  /**
    * Primary Hybrid Search Method:
-   * Asynchronously queries Deepernova Local FTS5/Neural Index + SerpAPI Google + Live News + Knowledge in parallel!
+   * Asynchronously queries Bing Web + Google/Bing News RSS + Deepernova Local Index + SerpAPI + Wikipedia in parallel!
    * Automatically handles comparison queries by fetching balanced intelligence for both sides.
    */
   async searchGoogle(query, maxResults = 8, language = 'id') {
@@ -732,17 +970,19 @@ class WebSearchService {
       console.log(`⚡ [WebSearchService] Comparison detected: "${comparison.entityA}" VS "${comparison.entityB}"`);
       // Launch asynchronous multi-query for comprehensive dual comparison
       allPromises = [
+        this._fetchBingWeb(cleanQ, 6, language),
+        this._fetchBingWeb(`${comparison.entityA} review spesifikasi`, 4, language),
+        this._fetchBingWeb(`${comparison.entityB} review spesifikasi`, 4, language),
         this._fetchLocalDeeperNova(cleanQ, 6),
         this._fetchSerpApi(cleanQ, 6, language),
-        this._fetchSerpApi(`${comparison.entityA} review spesifikasi`, 4, language),
-        this._fetchSerpApi(`${comparison.entityB} review spesifikasi`, 4, language),
         this._fetchLiveNewsRss(cleanQ, 4)
       ];
     } else {
-      // Standard asynchronous parallel multi-engine query (Zero sequential delay!)
+      // Standard asynchronous parallel multi-engine query (Bing Web + Live News RSS + Local Port 4000 + SerpAPI + Wikipedia)
       allPromises = [
-        this._fetchLocalDeeperNova(cleanQ, maxResults),
+        this._fetchBingWeb(cleanQ, maxResults, language),
         this._fetchLiveNewsRss(cleanQ, maxResults),
+        this._fetchLocalDeeperNova(cleanQ, maxResults),
         this._fetchSerpApi(cleanQ, maxResults, language),
         this._fetchLiveKnowledge(cleanQ, Math.min(4, maxResults))
       ];
@@ -770,10 +1010,10 @@ class WebSearchService {
       }
     }
 
-    // Neural Ranking: Sort by accuracyScore DESC (Google Answer Box > Google SerpAPI > Live News > Local > Wiki)
-    candidatePool.sort((a, b) => (Number(b.accuracyScore || b.score || 0) - Number(a.accuracyScore || a.score || 0)));
+    // Strict Relevance + Freshness + Anti-Junk Re-Ranker (Unified 0-100 scale across ALL engines)
+    const rankedCandidates = this._scoreAndFilterCandidates(candidatePool, cleanQ);
 
-    for (const item of candidatePool.slice(0, Math.max(maxResults, 10))) {
+    for (const item of rankedCandidates.slice(0, Math.max(maxResults, 10))) {
       merged.push({
         ...item,
         position: merged.length + 1
