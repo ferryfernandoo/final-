@@ -63,6 +63,7 @@ import ChatSidebar from './chatbot/ChatSidebar';
 import ChatEmptyHero from './chatbot/ChatEmptyHero';
 import ChatComposerBar from './chatbot/ChatComposerBar';
 import { ChatPrimaryModals, ChatSecondaryModals, ChatAgenticRightPanel } from './chatbot/ChatModals';
+import ClaudeArtifactsPanel from './chatbot/ClaudeArtifactsPanel';
 import {
   parseSubAgentFlag,
   detectExplicitSubAgentUserIntent,
@@ -10205,14 +10206,20 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
         )}
       </div>
 
-      <ChatAgenticRightPanel
-        showAgenticPanel={showAgenticPanel}
-        setShowAgenticPanel={setShowAgenticPanel}
-        agenticActiveTab={agenticActiveTab}
-        setAgenticActiveTab={setAgenticActiveTab}
-        agenticSteps={agenticSteps}
-        activeSources={activeSources}
+      <ClaudeArtifactsPanel
+        isOpen={showAgenticPanel}
+        onClose={() => setShowAgenticPanel(false)}
+        messages={messages}
+        conversations={conversations}
+        currentConversationId={currentConversationId}
+        activeConvTitle={activeConvTitle}
         userLanguage={userLanguage}
+        onQuickPrompt={(promptText) => {
+          setInputValue(promptText);
+          setTimeout(() => {
+            if (textareaElementRef.current) textareaElementRef.current.focus();
+          }, 80);
+        }}
       />
     </div>
   );
