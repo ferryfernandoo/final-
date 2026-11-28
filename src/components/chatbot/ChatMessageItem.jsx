@@ -16,6 +16,7 @@ import {
   SmoothGeneratedImage
 } from './ChatSubComponents';
 import { FormattedMessageBody } from './ChatMessageFormatter';
+import SmoothWaitingStatus from './SmoothWaitingStatus';
 import { downloadFromUrl } from '../../services/universalDownloadService';
 
 const SubAgentOrchestratorCard = lazy(() => import('./SubAgentOrchestratorCard'));
@@ -54,51 +55,6 @@ const ChatMessageItemComponent = ({
   const isBot = message.sender === 'bot' || message.role === 'assistant';
   const [isPromptExpanded, setIsPromptExpanded] = useState(false);
   const [isBrowserPanelOpen, setIsBrowserPanelOpen] = useState(false);
-  const [waitingStep, setWaitingStep] = useState(0);
-
-  const isWaitingForFirstToken = Boolean(
-    isBot && (message.isStreaming || message.isThinking) && !message.text
-  );
-
-  useEffect(() => {
-    if (!isWaitingForFirstToken) {
-      setWaitingStep(0);
-      return;
-    }
-    const timer = setInterval(() => {
-      setWaitingStep((prev) => (prev < 4 ? prev + 1 : 4));
-    }, 2400);
-    return () => clearInterval(timer);
-  }, [isWaitingForFirstToken]);
-
-  const effectiveWaitingText = (() => {
-    if (loadingStatusMsg && loadingStatusMsg.trim()) return loadingStatusMsg;
-    const phrases = {
-      id: [
-        'Memahami pertanyaan...',
-        'Menganalisis konteks...',
-        'Menyusun jawaban terbaik...',
-        'Memperhalus detail...',
-        'Merespons sedikit lebih lama, mohon tunggu...'
-      ],
-      en: [
-        'Understanding your question...',
-        'Analyzing context...',
-        'Composing response...',
-        'Refining details...',
-        'Taking a bit longer than usual...'
-      ],
-      zh: [
-        '正在理解您的问题...',
-        '正在分析上下文...',
-        '正在组织回答...',
-        '正在完善细节...',
-        '响应稍慢，请稍候...'
-      ]
-    };
-    const langKey = userLanguage === 'zh' ? 'zh' : (userLanguage === 'en' ? 'en' : 'id');
-    return phrases[langKey][Math.min(waitingStep, phrases[langKey].length - 1)];
-  })();
 
   return (
     <div
@@ -317,43 +273,50 @@ const ChatMessageItemComponent = ({
                   <span></span>
                   <span></span>
                 </div>
-                <span key={`wait_${waitingStep}`} className="slow-processing-text contextual-waiting-text">
-                  {localModelProgress?.isLoading ? (
-                    <span style={{ color: '#ea580c', fontWeight: 600 }}>
-                      ⚡ {localModelProgress.statusText || `Memuat Engine AI (${localModelProgress.pct}%)...`}
-                    </span>
-                  ) : (
-                    effectiveWaitingText
-                  )}
-                </span>
+                {localModelProgress?.isLoading ? (
+                  <span style={{ color: '#ea580c', fontWeight: 600, fontSize: '13.5px' }}>
+                    ⚡ {localModelProgress.statusText || `Memuat Engine AI (${localModelProgress.pct}%)...`}
+                  </span>
+                ) : (
+                  <SmoothWaitingStatus
+                    userLanguage={userLanguage}
+                    overrideText={loadingStatusMsg}
+                  />
+                )}
               </div>
             )}
 
             {message.isStreaming && message.reasoningText && !message.text && !message.isReasoning && (
-              <div className="typing-indicator-row" style={{ marginTop: '8px', opacity: 0.85 }}>
+              <div className="typing-indicator-row" style={{ marginTop: '8px', opacity: 0.9 }}>
                 <div className="typing-indicator">
                   <span></span>
                   <span></span>
                   <span></span>
                   <span></span>
                 </div>
-                <span className="slow-processing-text contextual-waiting-text" style={{ fontStyle: 'italic', fontSize: '13px' }}>
-                  {loadingStatusMsg || (userLanguage === 'id' ? 'Menyusun jawaban terbaik...' : 'Composing best response...')}
-                </span>
+                <SmoothWaitingStatus
+                  userLanguage={userLanguage}
+                  overrideText={loadingStatusMsg}
+                  startStep={3}
+                  subtle
+                />
               </div>
             )}
 
             {((message.isStreaming || message.isThinking) && !message.text && !message.isSearching && (message.searchSteps && message.searchSteps.length > 0) && !message.isReasoning) && (
-              <div className="typing-indicator-row" style={{ marginTop: '8px', opacity: 0.85 }}>
+              <div className="typing-indicator-row" style={{ marginTop: '8px', opacity: 0.9 }}>
                 <div className="typing-indicator">
                   <span></span>
                   <span></span>
                   <span></span>
                   <span></span>
                 </div>
-                <span className="slow-processing-text contextual-waiting-text" style={{ fontStyle: 'italic', fontSize: '13px' }}>
-                  {loadingStatusMsg || effectiveWaitingText}
-                </span>
+                <SmoothWaitingStatus
+                  userLanguage={userLanguage}
+                  overrideText={loadingStatusMsg}
+                  startStep={2}
+                  subtle
+                />
               </div>
             )}
 

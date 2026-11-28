@@ -64,6 +64,7 @@ import ChatEmptyHero from './chatbot/ChatEmptyHero';
 import ChatComposerBar from './chatbot/ChatComposerBar';
 import { ChatPrimaryModals, ChatSecondaryModals, ChatAgenticRightPanel } from './chatbot/ChatModals';
 import ClaudeArtifactsPanel from './chatbot/ClaudeArtifactsPanel';
+import SmoothWaitingStatus from './chatbot/SmoothWaitingStatus';
 import {
   parseSubAgentFlag,
   detectExplicitSubAgentUserIntent,
@@ -7042,25 +7043,30 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
     const activeWaitingPrompt = cleanUserText || fullMessage;
     activeAgentPhaseRef.current = upfrontSearchQuery ? 'search' : 'thinking';
     setLoadingStatusMsg(
-      buildContextualWaitingMessage(activeWaitingPrompt, 0, userLanguage, activeAgentPhaseRef.current)
+      upfrontSearchQuery
+        ? buildContextualWaitingMessage(activeWaitingPrompt, 0, userLanguage, 'search')
+        : ''
     );
 
     if (statusUpdateIntervalRef.current) {
       clearInterval(statusUpdateIntervalRef.current);
+      statusUpdateIntervalRef.current = null;
     }
 
-    statusUpdateIntervalRef.current = setInterval(() => {
-      if (streamingStartTimeRef.current) {
-        const elapsed = Date.now() - streamingStartTimeRef.current;
-        const contextualMsg = buildContextualWaitingMessage(
-          activeWaitingPrompt,
-          elapsed,
-          userLanguage,
-          activeAgentPhaseRef.current
-        );
-        setLoadingStatusMsg(contextualMsg);
-      }
-    }, 1800);
+    if (upfrontSearchQuery) {
+      statusUpdateIntervalRef.current = setInterval(() => {
+        if (streamingStartTimeRef.current && activeAgentPhaseRef.current === 'search') {
+          const elapsed = Date.now() - streamingStartTimeRef.current;
+          const contextualMsg = buildContextualWaitingMessage(
+            activeWaitingPrompt,
+            elapsed,
+            userLanguage,
+            'search'
+          );
+          setLoadingStatusMsg(contextualMsg);
+        }
+      }, 2200);
+    }
 
     isProcessingRef.current = true;
     setConvLoading(true);
@@ -10051,15 +10057,16 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
                     <span></span>
                     <span></span>
                   </div>
-                  <span className="slow-processing-text contextual-waiting-text">
-                    {localModelProgress.isLoading ? (
-                      <span style={{ color: '#ea580c', fontWeight: 600 }}>
-                        ⚡ {localModelProgress.statusText || `Memuat Engine AI (${localModelProgress.pct}%)...`}
-                      </span>
-                    ) : (
-                      loadingStatusMsg || buildContextualWaitingMessage(lastSentUserInputTextRef.current, 0, userLanguage, activeAgentPhaseRef.current)
-                    )}
-                  </span>
+                  {localModelProgress.isLoading ? (
+                    <span style={{ color: '#ea580c', fontWeight: 600, fontSize: '13.5px' }}>
+                      ⚡ {localModelProgress.statusText || `Memuat Engine AI (${localModelProgress.pct}%)...`}
+                    </span>
+                  ) : (
+                    <SmoothWaitingStatus
+                      userLanguage={userLanguage}
+                      overrideText={loadingStatusMsg}
+                    />
+                  )}
                 </div>
               </div>
             </div>
