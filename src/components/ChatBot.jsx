@@ -5330,7 +5330,7 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
         window.visualViewport.removeEventListener('resize', scheduleSync);
       }
     };
-  }, [messages.length, isGenerating, loading, activeConversationId, syncDynamicBottomSpacer]);
+  }, [messages.length, isGenerating, loading, currentConversationId, syncDynamicBottomSpacer]);
 
   // Rock-solid lock: keeps user ask bubble anchored cleanly at the top
   const lockUserAskToTop = (isImmediate = false) => {
