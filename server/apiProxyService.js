@@ -12,6 +12,7 @@ import { apiKeyDb, userDb, apiLogDb } from './database.js';
 import { apiKeyManager } from './apiKeyManager.js';
 import { v4 as uuidv4 } from 'uuid';
 import { Readable } from 'stream';
+import { applyJitSvgMasterPrompt } from './services/svgMasterPrompt.js';
 
 import dotenv from 'dotenv';
 import path from 'path';
@@ -278,6 +279,8 @@ export async function dispatchFreeLlmRequest({
   }
 
   const plan = getUpstreamModelPlan(requestedModel, { hasImages, enableReasoning });
+  // Zero-token-waste JIT SVG Spatial Mastercraft injection: activates ONLY on SVG/diagram prompts for ALL models!
+  const effectiveMessages = applyJitSvgMasterPrompt(messages);
   const deadTargets = new Set();
   let lastError = null;
   // Allow healthy upstream TTFB while staying comfortably inside proxy/Edge streaming limits
@@ -326,7 +329,7 @@ export async function dispatchFreeLlmRequest({
           : max_tokens;
         const bodyPayload = {
           model: modelToTry,
-          messages,
+          messages: effectiveMessages,
           temperature,
           max_tokens: effectiveMaxTokens,
           stream: Boolean(stream)

@@ -1993,19 +1993,17 @@ body.dark-mode .reasoning-drawer-inner {
   border-radius: 8px;
 }
 
-/* Smooth element reveal while SVG is streaming live */
+/* Smooth opacity-only reveal while SVG is streaming live (NEVER animate CSS transform on svg > * because CSS transform overrides SVG transform="translate(x,y)" attributes and teleports objects to top-left 0,0!) */
 .svg-diagram-card.is-streaming .svg-diagram-render svg > * {
-  animation: svgElementFadeIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: svgElementFadeIn 0.24s ease-out both;
 }
 
 @keyframes svgElementFadeIn {
   from {
     opacity: 0;
-    transform: translateY(3px);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
   }
 }
 
