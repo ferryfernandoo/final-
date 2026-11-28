@@ -881,6 +881,22 @@ export const formatMessageContent = ({
   let currentTableLines = [];
   const newLines = [];
 
+  const isTableHeaderCandidate = (line) => {
+    const t = String(line || '').trim();
+    if (!t || !t.includes('|')) return false;
+    if (/^[\s|:\-]+$/.test(t)) return false;
+    const pipeCount = (t.match(/\|/g) || []).length;
+    if (pipeCount >= 2) return true;
+    if (pipeCount === 1 && /^[^|]+\|[^|]+$/.test(t)) return true;
+    return false;
+  };
+
+  const isPartialSeparatorOrEmpty = (line) => {
+    const t = String(line || '').trim();
+    if (!t) return true;
+    return /^[\s|:\-]+$/.test(t);
+  };
+
   for (let i = 0; i < tableLines.length; i++) {
     const line = tableLines[i];
 
@@ -906,8 +922,16 @@ export const formatMessageContent = ({
     if (isTableLine) {
       if (!inTable) {
         const nextLine = tableLines[i + 1];
-        const isStreamingLastHeader = isStreaming && i === tableLines.length - 1 && /^\s*\|[^|]+\|/.test(line);
-        if ((nextLine && (isSeparatorLine(nextLine) || isPartialOrFullSeparator(nextLine))) || isStreamingLastHeader) {
+        const hasRealSeparator = Boolean(nextLine && (isSeparatorLine(nextLine) || isPartialOrFullSeparator(nextLine)));
+        const isStreamingHeader = Boolean(
+          isStreaming &&
+          isTableHeaderCandidate(line) &&
+          (
+            i === tableLines.length - 1 ||
+            (i === tableLines.length - 2 && isPartialSeparatorOrEmpty(nextLine))
+          )
+        );
+        if (hasRealSeparator || isStreamingHeader) {
           inTable = true;
           currentTableLines = [line];
         } else {
@@ -918,6 +942,10 @@ export const formatMessageContent = ({
       }
     } else {
       if (inTable) {
+        // While streaming, ignore a trailing empty newline at the very end of the text
+        if (isStreaming && i === tableLines.length - 1 && line.trim() === '') {
+          continue;
+        }
         const tableIndex = tableBlocks.length;
         tableBlocks.push(currentTableLines.join('\n'));
         newLines.push(`__TABLE_BLOCK_${tableIndex}__`);

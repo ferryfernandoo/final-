@@ -4067,13 +4067,13 @@
   padding: 0 !important;
 }
 
-/* Remove margins for tables to give them more space */
+/* Keep tables cleanly centered within the message column (no negative margin overflow on mobile) */
 .message-content .table-container {
-  margin-left: -40px;
-  margin-right: -40px;
-  padding-left: 40px;
-  padding-right: 40px;
-  width: calc(100% + 80px);
+  margin: 14px auto;
+  padding: 0;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 @keyframes textReveal {
