@@ -6793,3 +6793,129 @@ pre.code-block code {
   background: #f4f4f5;
   color: #09090b;
 }
+
+
+/* Clean Steps & Sources Modal Drawer (opened from Room Name dropdown -> Lihat Langkah) */
+.steps-drawer-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 98000;
+  background: rgba(9, 9, 11, 0.45);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.steps-drawer-card {
+  width: 100%;
+  max-width: 480px;
+  max-height: 82dvh;
+  background: #ffffff;
+  border: 1px solid #e4e4e7;
+  border-radius: 16px;
+  box-shadow: 0 24px 56px -12px rgba(9, 9, 11, 0.25);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  animation: modelSpecPopIn 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.steps-drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+  border-bottom: 1px solid #e4e4e7;
+  background: #fafafa;
+  flex-shrink: 0;
+}
+
+.steps-drawer-tabs {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.steps-drawer-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid #e4e4e7;
+  background: #ffffff;
+  color: #52525b;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.steps-drawer-tab.active {
+  background: #09090b;
+  border-color: #09090b;
+  color: #ffffff;
+}
+
+.steps-drawer-count {
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.steps-drawer-close {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  border: 1px solid #d4d4d8;
+  background: #ffffff;
+  color: #09090b;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.steps-drawer-close:hover {
+  background: #09090b;
+  border-color: #09090b;
+  color: #ffffff;
+}
+
+.steps-drawer-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.steps-drawer-body .agentic-right-panel {
+  position: static !important;
+  width: 100% !important;
+  height: auto !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+.steps-drawer-body .agentic-panel-header {
+  display: none !important;
+}
+
+[data-theme="dark"] .steps-drawer-card {
+  background: #18181b;
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+[data-theme="dark"] .steps-drawer-head {
+  background: #27272a;
+  border-bottom-color: rgba(255, 255, 255, 0.12);
+}
+
+[data-theme="dark"] .steps-drawer-close {
+  background: #18181b;
+  border-color: rgba(255, 255, 255, 0.16);
+  color: #f4f4f5;
+}

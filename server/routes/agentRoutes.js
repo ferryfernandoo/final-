@@ -1660,7 +1660,16 @@ SIKLUS ORKESTRASI MULTI-STEP RE-ACT & AUTONOMOUS RETRY LOOP:
   c. Untuk permintaan PERBANDINGAN (A vs B), pastikan data kedua entitas dan perbandingan head-to-head sudah terverifikasi lewat hasil multi-step search di bawah (atau panggil <search_web /> tambahan bila ada aspek yang masih kurang) lalu sajikan perbandingan objektif, tabel ringkas, pro-kontra, serta sitasi link [Nama Sumber](URL).
   d. Untuk pertanyaan pencarian biasa/tunggal, gunakan 1x pencarian saja tanpa mengulang-ulang search yang tidak perlu.
 - AUTONOMOUS SELF-HEALING (PERBAIKAN MANDIRI):
-  Jika terjadi error eksekusi (stderr, syntax error, missing module, atau target berkas belum terbentuk): JANGAN mengeluh atau curhat kepada pengguna! Analisis akar masalah di <thought>, tulis ulang skrip perbaikan via <write_file>, pasang modul jika perlu dengan <run_command>pip install ...</run_command>, jalankan kembali dengan <run_command>, dan verifikasi dengan <check_file>.
+  Jika terjadi error eksekusi (stderr, syntax error, missing module, atau target berkas belum terbentuk): JANGAN mengeluh atau curhat kepada pengguna! Analisis akar masalah di <thought>, perbaiki presisi via <patch_file> atau <write_file>, pasang modul jika perlu dengan <run_command>pip install ...</run_command>, jalankan kembali dengan <run_command>, dan verifikasi dengan <test_file> / <check_file> hingga exit code 0!
+
+- ZERO-SKILL ADAPTIVE ORCHESTRATION (STANDAR CLAUDE CODE & MANUS):
+  1. JANGAN PERNAH TERBATAS OLEH DAFTAR SKILL! Jika tidak ada skill spesifik yang cocok di katalog untuk tugas pengguna (aplikasi web interaktif, game, dashboard, REST API, bot, CLI tool, scraper, simulasi fisika/keuangan, pengolahan data, desain UI, manipulasi file/media, dll.), ANDA WAJIB BERADAPTASI PENUH secara mandiri menggunakan seluruh gabungan alat sandbox (<write_file>, <patch_file>, <grep_search>, <run_command>, <execute_code>, <search_web>, <test_file>, <screenshot>, <preview>, <zip_project>).
+  2. STANDAR KODING KELAS PRODUKSI (ZERO PLACEHOLDER / ZERO TODO):
+     * Rancang arsitektur bersih di <plan> (3-5 milestone konkret) sebelum menulis banyak berkas.
+     * Tulis kode utuh, fungsional 100%, responsif di mobile & desktop, dengan penanganan error nyata — DILARANG meninggalkan "// TODO", mock kosong, atau tombol mati.
+     * Untuk aplikasi web / UI / visualisasi: hasilkan berkas siap jalan (mis. index.html yang rapi, modern, interaktif), uji sintaks via <test_file path="index.html" />, aktifkan <preview>index.html</preview>, dan ambil bukti visual dengan <screenshot target="index.html" /> bila relevan.
+     * Untuk skrip Python / Node.js / proyek multi-berkas: jalankan uji eksekusi nyata di <run_command> hingga 100% lulus tanpa error, dan kemas ke .zip dengan <zip_project> jika terdiri dari banyak berkas.
+  3. ADAPTASI ALAT CERDAS: Gabungkan riset live (<search_web>) + pembuatan kode (<write_file>/<patch_file>) + eksekusi terminal (<run_command>) + validasi (<test_file>/<check_file>) secara mulus dalam satu alur otonom sampai hasil benar-benar siap pakai!
 
 ${effortInstruction}
 ${claudeContractPrompt}
@@ -2171,40 +2180,48 @@ ${isComparisonPrompt && !wantsDocx && !wantsPptx && !wantsXlsx ? `\n\n[MODE AGEN
         try {
           const themePick = /\b(merah|red|crimson|maroon)\b/i.test(promptLower) ? 'crimson'
             : /\b(hijau|green|emerald)\b/i.test(promptLower) ? 'emerald'
-            : /\b(gelap|dark|cyber|hitam)\b/i.test(promptLower) ? 'cyber'
-            : /\b(ungu|purple|violet)\b/i.test(promptLower) ? 'purple'
-            : /\b(emas|gold|luxury)\b/i.test(promptLower) ? 'luxury' : 'navy';
+              : /\b(gelap|dark|cyber|hitam)\b/i.test(promptLower) ? 'cyber'
+                : /\b(ungu|purple|violet)\b/i.test(promptLower) ? 'purple'
+                  : /\b(emas|gold|luxury)\b/i.test(promptLower) ? 'luxury' : 'navy';
           const cleanTopic = String(prompt || 'Presentasi Eksekutif').replace(/\[AI_ORCHESTRATOR_INTENT\][\s\S]*/i, '').trim().slice(0, 75);
           const autoPptSpec = {
             theme: themePick,
             title: cleanTopic,
             slides: [
               { type: 'cover', kicker: 'DEEPERNOVA EXECUTIVE DECK', title: cleanTopic, subtitle: 'Analisis Strategis, Visualisasi Data & Rencana Eksekusi 2026', meta: 'DeeperNova AI • 2026' },
-              { type: 'agenda', kicker: 'AGENDA', title: 'Struktur Pembahasan', items: [
-                { title: 'Ringkasan Eksekutif & KPI', desc: 'Metrik utama dan indikator keberhasilan' },
-                { title: 'Analisis Tren & Visualisasi Grafik', desc: 'Data kinerja kuartalan terukur' },
-                { title: 'Tabel Evaluasi & Perbandingan', desc: 'Rincian target, realisasi, dan status' },
-                { title: 'Roadmap Implementasi', desc: 'Tahapan eksekusi strategis ke depan' }
-              ]},
-              { type: 'kpi', kicker: 'METRIK UTAMA', title: 'Indikator Kinerja Kunci', kpis: [
-                { label: 'PERTUMBUHAN', value: '+24.5%', sub: 'Tren tahunan' },
-                { label: 'EFISIENSI', value: '92.4%', sub: 'Optimalisasi proses' },
-                { label: 'CAPAIAN TARGET', value: '108%', sub: 'Melampaui baseline' },
-                { label: 'KEPUASAN', value: '4.8/5', sub: 'Skor kualitas' }
-              ], bullets: ['Peningkatan konsisten lintas kuartal berbasis data aktual.', 'Optimalisasi sumber daya mendorong margin lebih sehat.'] },
+              {
+                type: 'agenda', kicker: 'AGENDA', title: 'Struktur Pembahasan', items: [
+                  { title: 'Ringkasan Eksekutif & KPI', desc: 'Metrik utama dan indikator keberhasilan' },
+                  { title: 'Analisis Tren & Visualisasi Grafik', desc: 'Data kinerja kuartalan terukur' },
+                  { title: 'Tabel Evaluasi & Perbandingan', desc: 'Rincian target, realisasi, dan status' },
+                  { title: 'Roadmap Implementasi', desc: 'Tahapan eksekusi strategis ke depan' }
+                ]
+              },
+              {
+                type: 'kpi', kicker: 'METRIK UTAMA', title: 'Indikator Kinerja Kunci', kpis: [
+                  { label: 'PERTUMBUHAN', value: '+24.5%', sub: 'Tren tahunan' },
+                  { label: 'EFISIENSI', value: '92.4%', sub: 'Optimalisasi proses' },
+                  { label: 'CAPAIAN TARGET', value: '108%', sub: 'Melampaui baseline' },
+                  { label: 'KEPUASAN', value: '4.8/5', sub: 'Skor kualitas' }
+                ], bullets: ['Peningkatan konsisten lintas kuartal berbasis data aktual.', 'Optimalisasi sumber daya mendorong margin lebih sehat.']
+              },
               { type: 'chart', kicker: 'VISUALISASI DATA', title: 'Tren Pertumbuhan Kuartalan 2026', chart: { chart_type: 'bar', labels: ['Q1', 'Q2', 'Q3', 'Q4'], values: [22, 29, 36, 45], ylabel: 'Indeks Kinerja', chart_title: 'Progres Q1–Q4 2026' }, insights: ['Kuartal 4 mencapai puncak kinerja tertinggi.', 'Laju akselerasi stabil di atas +20% per kuartal.'] },
-              { type: 'table', kicker: 'RINGKASAN DATA', title: 'Matriks Target vs Realisasi', headers: ['Dimensi', 'Target', 'Realisasi', 'Capaian', 'Status'], rows: [
-                ['Operasional', '100', '108', '108%', 'MELAMPAUI'],
-                ['Kualitas', '95', '97', '102%', 'TERCAPAI'],
-                ['Efisiensi', '90', '94', '104%', 'MELAMPAUI'],
-                ['Total Gabungan', '285', '299', '105%', 'EXCELLENT']
-              ], highlight_last: true },
-              { type: 'timeline', kicker: 'ROADMAP', title: 'Tahapan Implementasi Strategis', steps: [
-                { phase: 'TAHAP 1', title: 'Audit & Fondasi', desc: 'Pemetaan baseline dan standar operasional.' },
-                { phase: 'TAHAP 2', title: 'Eksekusi Inti', desc: 'Implementasi sistem dan otomasi utama.' },
-                { phase: 'TAHAP 3', title: 'Skalabilitas', desc: 'Perluasan kapasitas dan optimasi kinerja.' },
-                { phase: 'TAHAP 4', title: 'Evaluasi & Inovasi', desc: 'Audit KPI dan pengembangan berkelanjutan.' }
-              ]},
+              {
+                type: 'table', kicker: 'RINGKASAN DATA', title: 'Matriks Target vs Realisasi', headers: ['Dimensi', 'Target', 'Realisasi', 'Capaian', 'Status'], rows: [
+                  ['Operasional', '100', '108', '108%', 'MELAMPAUI'],
+                  ['Kualitas', '95', '97', '102%', 'TERCAPAI'],
+                  ['Efisiensi', '90', '94', '104%', 'MELAMPAUI'],
+                  ['Total Gabungan', '285', '299', '105%', 'EXCELLENT']
+                ], highlight_last: true
+              },
+              {
+                type: 'timeline', kicker: 'ROADMAP', title: 'Tahapan Implementasi Strategis', steps: [
+                  { phase: 'TAHAP 1', title: 'Audit & Fondasi', desc: 'Pemetaan baseline dan standar operasional.' },
+                  { phase: 'TAHAP 2', title: 'Eksekusi Inti', desc: 'Implementasi sistem dan otomasi utama.' },
+                  { phase: 'TAHAP 3', title: 'Skalabilitas', desc: 'Perluasan kapasitas dan optimasi kinerja.' },
+                  { phase: 'TAHAP 4', title: 'Evaluasi & Inovasi', desc: 'Audit KPI dan pengembangan berkelanjutan.' }
+                ]
+              },
               { type: 'outro', title: 'Terima Kasih', subtitle: 'Sesi Diskusi & Langkah Selanjutnya • 2026' }
             ]
           };

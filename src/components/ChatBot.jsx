@@ -236,6 +236,7 @@ const ChatBot = ({ onLogout, onLoginRequest, user, isAuthenticated, isGuest, onN
     return true;
   });
   const [agenticActiveTab, setAgenticActiveTab] = useState('langkah'); // 'langkah' | 'sumber'
+  const [showStepsModal, setShowStepsModal] = useState(false);
   const [showConvMenu, setShowConvMenu] = useState(false);
 
   // Keyboard Shortcuts: Ctrl+Shift+O (New Chat), Ctrl+K (Search)
@@ -9925,7 +9926,19 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
                     onClick={handleExportConv}
                   >
                     <i className="fa-solid fa-download"></i>
-                    <span>{userLanguage === 'zh' ? '导出对话 (.md)' : userLanguage === 'id' ? 'Ekspor Obrolan (.md)' : 'Export Chat'}</span>
+                    <span>{userLanguage === 'zh' ? '导出对话 (.md)' : userLanguage === 'id' ? 'Ekspor Obrolan (.md)' : 'Export Chat (.md)'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="dropdown-menu-item"
+                    onClick={() => {
+                      setShowConvMenu(false);
+                      setAgenticActiveTab('langkah');
+                      setShowStepsModal(true);
+                    }}
+                  >
+                    <i className="fa-solid fa-list-check"></i>
+                    <span>{userLanguage === 'zh' ? '查看步骤' : userLanguage === 'id' ? 'Lihat Langkah' : 'View Steps'}</span>
                   </button>
                   <div className="dropdown-divider"></div>
                   <button
@@ -9938,26 +9951,6 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
                   </button>
                 </div>
               )}
-            </div>
-          )}
-
-          {messages.length > 0 && (
-            <div className="header-right-actions">
-              <button
-                type="button"
-                className={`header-agentic-btn ${showAgenticPanel ? 'active' : ''}`}
-                onClick={() => {
-                  setShowAgenticPanel(!showAgenticPanel);
-                  if (!showAgenticPanel) setAgenticActiveTab('langkah');
-                }}
-                title={userLanguage === 'zh' ? '查看 AI 执行步骤与来源' : userLanguage === 'id' ? 'Buka Langkah & Sumber AI' : 'Agent Steps & Sources'}
-              >
-                <i className="fa-solid fa-list-check"></i>
-                <span className="agentic-btn-label">{userLanguage === 'zh' ? '步骤' : userLanguage === 'id' ? 'Langkah' : 'Steps'}</span>
-                {agenticSteps.length > 0 && (
-                  <span className="agentic-steps-badge">{agenticSteps.length}</span>
-                )}
-              </button>
             </div>
           )}
 
@@ -10221,6 +10214,59 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
           }, 80);
         }}
       />
+
+      {showStepsModal && (
+        <div
+          className="steps-drawer-overlay"
+          onClick={() => setShowStepsModal(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Langkah & Sumber AI"
+        >
+          <div className="steps-drawer-card" onClick={(e) => e.stopPropagation()}>
+            <div className="steps-drawer-head">
+              <div className="steps-drawer-tabs">
+                <button
+                  type="button"
+                  className={`steps-drawer-tab ${agenticActiveTab === 'langkah' ? 'active' : ''}`}
+                  onClick={() => setAgenticActiveTab('langkah')}
+                >
+                  {userLanguage === 'zh' ? '执行步骤' : userLanguage === 'id' ? 'Langkah' : 'Steps'}
+                  {agenticSteps.length > 0 && <span className="steps-drawer-count">{agenticSteps.length}</span>}
+                </button>
+                <button
+                  type="button"
+                  className={`steps-drawer-tab ${agenticActiveTab === 'sumber' ? 'active' : ''}`}
+                  onClick={() => setAgenticActiveTab('sumber')}
+                >
+                  {userLanguage === 'zh' ? '参考来源' : userLanguage === 'id' ? 'Sumber' : 'Sources'}
+                  {activeSources.length > 0 && <span className="steps-drawer-count">{activeSources.length}</span>}
+                </button>
+              </div>
+              <button
+                type="button"
+                className="steps-drawer-close"
+                onClick={() => setShowStepsModal(false)}
+                aria-label="Tutup"
+                title="Tutup"
+              >
+                ✕
+              </button>
+            </div>
+            <div className="steps-drawer-body">
+              <ChatAgenticRightPanel
+                showAgenticPanel={true}
+                setShowAgenticPanel={setShowStepsModal}
+                agenticActiveTab={agenticActiveTab}
+                setAgenticActiveTab={setAgenticActiveTab}
+                agenticSteps={agenticSteps}
+                activeSources={activeSources}
+                userLanguage={userLanguage}
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
