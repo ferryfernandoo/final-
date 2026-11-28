@@ -2181,3 +2181,275 @@ textarea::-moz-placeholder {
   }
 }
 
+
+
+/* ==========================================================================
+   MINIMALIST MONOCHROME BLACK & WHITE REDESIGN — DEEPERNOVA API PLATFORM
+   Clean, professional Vercel / Anthropic / OpenAI Developer Console aesthetic
+   ========================================================================== */
+.api-marketplace {
+  background: #ffffff !important;
+  color: #09090b !important;
+  font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, sans-serif !important;
+}
+
+.api-navbar {
+  background: rgba(255, 255, 255, 0.92) !important;
+  backdrop-filter: blur(12px) !important;
+  -webkit-backdrop-filter: blur(12px) !important;
+  border-bottom: 1px solid #e4e4e7 !important;
+  box-shadow: none !important;
+}
+
+.api-logo-text,
+.api-nav-brand,
+.api-brand-title {
+  color: #09090b !important;
+  background: none !important;
+  -webkit-text-fill-color: #09090b !important;
+}
+
+.api-nav-btn {
+  background: transparent !important;
+  color: #52525b !important;
+  border: 1px solid transparent !important;
+  border-radius: 8px !important;
+  font-weight: 500 !important;
+  box-shadow: none !important;
+}
+
+.api-nav-btn:hover {
+  background: #f4f4f5 !important;
+  color: #09090b !important;
+}
+
+.api-nav-btn.active {
+  background: #09090b !important;
+  color: #ffffff !important;
+  border-color: #09090b !important;
+}
+
+.token-welcome-ribbon {
+  background: #fafafa !important;
+  color: #18181b !important;
+  border-bottom: 1px solid #e4e4e7 !important;
+  box-shadow: none !important;
+  font-size: 13px !important;
+}
+
+.token-welcome-ribbon strong {
+  color: #09090b !important;
+}
+
+.api-container {
+  max-width: 1080px !important;
+}
+
+.hero-section {
+  background: #ffffff !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 56px 0 36px !important;
+}
+
+.hero-title {
+  color: #09090b !important;
+  font-weight: 800 !important;
+  letter-spacing: -0.03em !important;
+}
+
+.hero-title .gradient-text {
+  background: none !important;
+  -webkit-background-clip: unset !important;
+  -webkit-text-fill-color: #52525b !important;
+  color: #52525b !important;
+}
+
+.hero-subtitle {
+  color: #52525b !important;
+  max-width: 680px !important;
+}
+
+.btn-primary-large,
+.btn-primary,
+.btn-hit-test,
+.btn-pillar {
+  background: #09090b !important;
+  color: #ffffff !important;
+  border: 1px solid #09090b !important;
+  border-radius: 10px !important;
+  box-shadow: none !important;
+  font-weight: 600 !important;
+  transition: background 0.15s ease, transform 0.12s ease !important;
+}
+
+.btn-primary-large:hover,
+.btn-primary:hover,
+.btn-hit-test:hover,
+.btn-pillar:hover {
+  background: #27272a !important;
+  border-color: #27272a !important;
+  box-shadow: none !important;
+}
+
+.btn-secondary-large,
+.btn-secondary {
+  background: #ffffff !important;
+  color: #09090b !important;
+  border: 1px solid #d4d4d8 !important;
+  border-radius: 10px !important;
+  box-shadow: none !important;
+  font-weight: 600 !important;
+}
+
+.btn-secondary-large:hover,
+.btn-secondary:hover {
+  background: #fafafa !important;
+  border-color: #09090b !important;
+}
+
+.pillar-card,
+.preview-section,
+.live-tester-card,
+.keys-section-card,
+.model-catalog-card,
+.metric-card,
+.chart-card-wrapper,
+.logs-table-card,
+.docs-section,
+.base-url-card,
+.cors-banner-box,
+.dashboard-hero {
+  background: #ffffff !important;
+  border: 1px solid #e4e4e7 !important;
+  border-radius: 14px !important;
+  box-shadow: none !important;
+  color: #09090b !important;
+}
+
+.pillar-card:hover,
+.model-catalog-card:hover {
+  border-color: #09090b !important;
+  transform: none !important;
+  box-shadow: 0 8px 24px -10px rgba(9, 9, 11, 0.12) !important;
+}
+
+.pillar-card h3,
+.model-catalog-card h4,
+.live-tester-card h3,
+.keys-section-card h3,
+.dashboard-hero h2,
+.docs-section h3,
+.preview-header h3 {
+  color: #09090b !important;
+  letter-spacing: -0.02em !important;
+}
+
+.pillar-card p,
+.pillar-list li,
+.model-catalog-card p,
+.live-tester-subtitle,
+.section-subtitle,
+.dashboard-hero p,
+.tester-note,
+.docs-section p {
+  color: #52525b !important;
+}
+
+.pillar-icon {
+  display: none !important;
+}
+
+.form-select,
+.form-textarea,
+.form-input {
+  background: #ffffff !important;
+  color: #09090b !important;
+  border: 1px solid #d4d4d8 !important;
+  border-radius: 9px !important;
+  box-shadow: none !important;
+}
+
+.form-select:focus,
+.form-textarea:focus,
+.form-input:focus {
+  border-color: #09090b !important;
+  outline: none !important;
+  box-shadow: 0 0 0 2px rgba(9, 9, 11, 0.08) !important;
+}
+
+.api-marketplace pre,
+.code-preview-box,
+.code-block-container pre {
+  background: #09090b !important;
+  color: #f4f4f5 !important;
+  border: 1px solid #27272a !important;
+  border-radius: 10px !important;
+}
+
+.api-marketplace code {
+  background: #f4f4f5 !important;
+  color: #09090b !important;
+  border: 1px solid #e4e4e7 !important;
+  border-radius: 5px !important;
+  padding: 1px 6px !important;
+}
+
+.api-marketplace pre code {
+  background: transparent !important;
+  color: #f4f4f5 !important;
+  border: none !important;
+  padding: 0 !important;
+}
+
+.test-result-box.success {
+  background: #fafafa !important;
+  border: 1px solid #09090b !important;
+  color: #09090b !important;
+}
+
+.test-result-box.error {
+  background: #fafafa !important;
+  border: 1px solid #18181b !important;
+  color: #09090b !important;
+}
+
+.result-content-body {
+  background: #ffffff !important;
+  border: 1px solid #e4e4e7 !important;
+  color: #09090b !important;
+  border-radius: 10px !important;
+  padding: 14px !important;
+}
+
+.status-pill.ok {
+  background: #09090b !important;
+  color: #ffffff !important;
+}
+
+.status-pill.err {
+  background: #f4f4f5 !important;
+  color: #09090b !important;
+  border: 1px solid #09090b !important;
+}
+
+.docs-sidebar-btn,
+.docs-tab-btn,
+.lang-tab-btn {
+  background: #ffffff !important;
+  color: #52525b !important;
+  border: 1px solid #e4e4e7 !important;
+  border-radius: 8px !important;
+}
+
+.docs-sidebar-btn.active,
+.docs-tab-btn.active,
+.lang-tab-btn.active {
+  background: #09090b !important;
+  color: #ffffff !important;
+  border-color: #09090b !important;
+}
+
+.chart-bar-fill {
+  background: #09090b !important;
+}

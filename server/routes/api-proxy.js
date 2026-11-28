@@ -10,46 +10,151 @@ import { userDb, apiKeyDb, apiLogDb } from '../database.js';
 
 const router = express.Router();
 
-/**
- * Handle CORS preflight requests
- */
-router.options('*', (req, res) => {
+// Global CORS middleware for public & authenticated API access from any origin
+router.use((req, res, next) => {
   res.header('Access-Control-Allow-Origin', req.headers.origin || '*');
   res.header('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
-  res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Api-Key');
+  res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Api-Key, X-Deepernova-Key, Api-Key');
   res.header('Access-Control-Allow-Credentials', 'true');
-  res.sendStatus(200);
+  if (req.method === 'OPTIONS') return res.sendStatus(200);
+  next();
 });
 
-/**
- * Middleware: Extract API key from headers, body, query, or active session
- */
-const apiKeyMiddleware = (req, res, next) => {
+// In-memory 2-tier rate limiter & anonymous daily token cap
+const rateBuckets = new Map(); // key -> { count, resetAt }
+const anonDailyTokens = new Map(); // ip -> { used, resetAt }
+const ANON_RPM_LIMIT = 8;
+const AUTH_RPM_LIMIT = 60;
+const ANON_DAILY_TOKEN_CAP = 15000;
+const ANON_MAX_TOKENS_PER_REQ = 1024;
+
+function getClientIp(req) {
+  const xff = req.headers['x-forwarded-for'];
+  if (xff) return String(xff).split(',')[0].trim();
+  return req.ip || req.socket?.remoteAddress || 'unknown';
+}
+
+function checkRateLimit(bucketKey, limitPerMin) {
+  const now = Date.now();
+  let b = rateBuckets.get(bucketKey);
+  if (!b || now > b.resetAt) {
+    b = { count: 0, resetAt: now + 60_000 };
+    rateBuckets.set(bucketKey, b);
+  }
+  b.count += 1;
+  if (rateBuckets.size > 5000) {
+    for (const [k, v] of rateBuckets.entries()) {
+      if (now > v.resetAt) rateBuckets.delete(k);
+    }
+  }
+  return {
+    allowed: b.count <= limitPerMin,
+    remaining: Math.max(0, limitPerMin - b.count),
+    resetInSec: Math.max(1, Math.ceil((b.resetAt - now) / 1000))
+  };
+}
+
+function getAnonTokenUsage(ip) {
+  const now = Date.now();
+  let rec = anonDailyTokens.get(ip);
+  if (!rec || now > rec.resetAt) {
+    rec = { used: 0, resetAt: now + 24 * 60 * 60 * 1000 };
+    anonDailyTokens.set(ip, rec);
+  }
+  return rec;
+}
+
+function extractOptionalApiKey(req) {
   const authHeader = req.headers.authorization;
   const xApiKey = req.headers['x-api-key'] || req.headers['api-key'] || req.headers['x-deepernova-key'];
 
   if (authHeader) {
     const trimmedAuth = authHeader.trim();
-    if (/^bearer\s+/i.test(trimmedAuth)) {
-      req.apiKey = trimmedAuth.replace(/^bearer\s+/i, '').trim();
-    } else {
-      req.apiKey = trimmedAuth;
-    }
+    const cleaned = /^bearer\s+/i.test(trimmedAuth)
+      ? trimmedAuth.replace(/^bearer\s+/i, '').trim()
+      : trimmedAuth;
+    if (cleaned && !/^(null|undefined|none|anonymous|public)$/i.test(cleaned)) return cleaned;
   } else if (xApiKey) {
-    req.apiKey = String(xApiKey).trim();
+    const cleaned = String(xApiKey).trim();
+    if (cleaned && !/^(null|undefined|none|anonymous|public)$/i.test(cleaned)) return cleaned;
   } else if (req.body && (req.body.api_key || req.body.apiKey)) {
-    req.apiKey = String(req.body.api_key || req.body.apiKey).trim();
+    return String(req.body.api_key || req.body.apiKey).trim();
   } else if (req.query && (req.query.api_key || req.query.apiKey)) {
-    req.apiKey = String(req.query.api_key || req.query.apiKey).trim();
+    return String(req.query.api_key || req.query.apiKey).trim();
   } else if (req.isAuthenticated && req.isAuthenticated() && req.user) {
-    // Session authenticated fallback
     const keys = apiKeyDb.findByUserId(req.user.id);
-    if (keys && keys.length > 0) {
-      req.apiKey = keys[0].key;
+    if (keys && keys.length > 0) return keys[0].key;
+  }
+  return null;
+}
+
+/**
+ * Optional API Key middleware for public-hittable endpoints (/chat/completions, /models)
+ * - With API Key: 60 req/min + UNLIMITED tokens
+ * - Without API Key: 8 req/min + 15,000 tokens/day + max 1024 tokens/req
+ */
+const optionalApiKeyMiddleware = (req, res, next) => {
+  const key = extractOptionalApiKey(req);
+  const ip = getClientIp(req);
+  if (key) {
+    req.apiKey = key;
+    req.isAnonymous = false;
+    const rl = checkRateLimit(`auth:${key.slice(0, 24)}`, AUTH_RPM_LIMIT);
+    res.setHeader('X-RateLimit-Tier', 'authenticated-unlimited');
+    res.setHeader('X-RateLimit-Limit', String(AUTH_RPM_LIMIT));
+    res.setHeader('X-RateLimit-Remaining', String(rl.remaining));
+    res.setHeader('X-Token-Quota', 'unlimited');
+    if (!rl.allowed) {
+      return res.status(429).json({
+        error: {
+          message: `Rate limit exceeded (${AUTH_RPM_LIMIT} req/min). Retry in ${rl.resetInSec}s.`,
+          type: 'rate_limit_error',
+          code: 'RATE_LIMIT_EXCEEDED'
+        }
+      });
+    }
+  } else {
+    req.apiKey = '__PUBLIC_ANONYMOUS__';
+    req.isAnonymous = true;
+    const rl = checkRateLimit(`anon:${ip}`, ANON_RPM_LIMIT);
+    const tokRec = getAnonTokenUsage(ip);
+    res.setHeader('X-RateLimit-Tier', 'public-anonymous');
+    res.setHeader('X-RateLimit-Limit', String(ANON_RPM_LIMIT));
+    res.setHeader('X-RateLimit-Remaining', String(rl.remaining));
+    res.setHeader('X-Token-Quota', String(ANON_DAILY_TOKEN_CAP));
+    res.setHeader('X-Token-Quota-Remaining', String(Math.max(0, ANON_DAILY_TOKEN_CAP - tokRec.used)));
+    if (!rl.allowed) {
+      return res.status(429).json({
+        error: {
+          message: `Public anonymous rate limit exceeded (${ANON_RPM_LIMIT} req/min). Sign up for a free DeeperNova API Key to unlock ${AUTH_RPM_LIMIT} req/min & UNLIMITED tokens.`,
+          type: 'rate_limit_error',
+          code: 'ANONYMOUS_RATE_LIMIT'
+        }
+      });
+    }
+    if (req.method === 'POST' && tokRec.used >= ANON_DAILY_TOKEN_CAP) {
+      return res.status(429).json({
+        error: {
+          message: `Public anonymous daily token cap (${ANON_DAILY_TOKEN_CAP.toLocaleString()} tokens) reached. Create a free DeeperNova API Key for UNLIMITED tokens.`,
+          type: 'rate_limit_error',
+          code: 'ANONYMOUS_TOKEN_LIMIT'
+        }
+      });
+    }
+    if (req.method === 'POST' && req.body) {
+      const requestedMax = Number(req.body.max_tokens || ANON_MAX_TOKENS_PER_REQ);
+      req.body.max_tokens = Math.min(Math.max(64, requestedMax), ANON_MAX_TOKENS_PER_REQ);
     }
   }
+  next();
+};
 
-  if (!req.apiKey) {
+/**
+ * Strict Middleware: Requires API Key or active session (for /balance, /usage, /admin/stats)
+ */
+const apiKeyMiddleware = (req, res, next) => {
+  const key = extractOptionalApiKey(req);
+  if (!key) {
     return res.status(401).json({
       error: {
         message: 'Missing or invalid Authorization header. Pass Bearer <API_KEY> in the Authorization header or x-api-key.',
@@ -58,6 +163,7 @@ const apiKeyMiddleware = (req, res, next) => {
       }
     });
   }
+  req.apiKey = key;
   next();
 };
 
@@ -65,7 +171,7 @@ const apiKeyMiddleware = (req, res, next) => {
  * POST /chat/completions (and /v1/chat/completions)
  * OpenAI compatible chat completion endpoint
  */
-router.post('/chat/completions', apiKeyMiddleware, async (req, res) => {
+router.post('/chat/completions', optionalApiKeyMiddleware, async (req, res) => {
   try {
     const { stream } = req.body;
 
@@ -173,6 +279,13 @@ router.post('/chat/completions', apiKeyMiddleware, async (req, res) => {
     } else {
       // Non-streaming response
       const result = await apiProxyService.chatCompletions(req.apiKey, req.body);
+      if (req.isAnonymous) {
+        const ip = getClientIp(req);
+        const rec = getAnonTokenUsage(ip);
+        const usedNow = Number(result?.usage?.total_tokens || 120);
+        rec.used += usedNow;
+        res.setHeader('X-Token-Quota-Remaining', String(Math.max(0, ANON_DAILY_TOKEN_CAP - rec.used)));
+      }
       res.json(result);
     }
   } catch (error) {
@@ -191,7 +304,7 @@ router.post('/chat/completions', apiKeyMiddleware, async (req, res) => {
  * GET /models
  * OpenAI compatible models endpoint
  */
-router.get('/models', apiKeyMiddleware, async (req, res) => {
+router.get('/models', optionalApiKeyMiddleware, async (req, res) => {
   try {
     const models = await apiProxyService.listModels(req.apiKey);
     res.json(models);

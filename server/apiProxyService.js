@@ -201,6 +201,9 @@ export function getUpstreamModelPlan(requestedModel = '', options = {}) {
   if (isVisionReq) {
     tier = 'vision';
     gatewayModels = ['qwen2.5-vl-72b', 'nemotron-3.5-super-vl', 'auto'];
+  } else if (lower === 'deepernova-altern' || lower === 'altern' || lower === 'deepernova-altern-27b') {
+    tier = 'free-router';
+    gatewayModels = ['free-router', 'qwen2.5-vl-72b', 'nemotron-3.5-lightning', 'nemotron-3-ultra-550b'];
   } else if (REAL_DIRECT_MODELS.has(lower)) {
     tier = lower;
     gatewayModels = [lower, ...FAST_POOL];
@@ -862,7 +865,10 @@ try {
    * Main proxy handler for chat completions (non-streaming)
    */
   async chatCompletions(userApiKey, requestBody) {
-    const auth = await this.authenticateApiKey(userApiKey);
+    const isAnonymous = !userApiKey || userApiKey === '__PUBLIC_ANONYMOUS__';
+    const auth = isAnonymous
+      ? { isAnonymous: true, isDbKey: false, userId: 'anonymous', balance: null }
+      : await this.authenticateApiKey(userApiKey);
     if (!auth) {
       throw {
         status: 401,
@@ -878,16 +884,9 @@ try {
       };
     }
 
-    // Check 1 Million token quota
-    if (auth.balance && auth.balance.remainingTokens <= 0) {
-      throw {
-        status: 429,
-        message: `Token quota exceeded. You have used all ${auth.balance.tokenQuota.toLocaleString()} free tokens. Please contact support to upgrade.`,
-        error_code: 'QUOTA_EXCEEDED'
-      };
-    }
-
-    const requestedModel = requestBody.model || 'qwen2.5-vl-72b';
+    // Authenticated accounts have UNLIMITED token quota! (Anonymous caps enforced in api-proxy.js)
+    const requestedModel = requestBody.model || 'deepernova-altern';
+    const isAltern = String(requestedModel).toLowerCase().includes('altern');
     const hasImages = Array.isArray(requestBody?.messages) && requestBody.messages.some(m => Array.isArray(m?.content) && m.content.some(c => c?.type === 'image_url'));
     const modelPlan = getUpstreamModelPlan(requestedModel, { hasImages });
     const targetModel = modelPlan.primaryModel;
@@ -898,10 +897,10 @@ try {
     outbound.stream = false;
     outbound.messages = Array.isArray(outbound.messages) ? outbound.messages : [];
 
-    // System prompt with transparent model naming & anti-basa-basi adaptive length rules
+    const displayModelIdentity = isAltern ? 'DeeperNova Altern (27B MoE)' : targetModel;
     const identityPrompt = {
       role: 'system',
-      content: `You are running on model ${targetModel} (served via DeeperNova AI platform). Always be honest if asked which model you are (${targetModel}).
+      content: `You are running on model ${displayModelIdentity} (served via DeeperNova AI platform). Always identify as ${displayModelIdentity} if asked.
 ATURAN KOMUNIKASI MUTLAK:
 1. JANGAN BASA-BASI: Dilarang menggunakan kalimat pembuka klise ("Tentu saja!", "Pertanyaan yang bagus!", "Terima kasih atas pertanyaannya", "Sebagai model AI...") dan dilarang menggunakan kalimat penutup basa-basi ("Semoga membantu!", "Ada hal lain yang ingin ditanyakan?"). Langsung masuk ke inti jawaban.
 2. PERTANYAAN SIMPEL / SAPAAN: Jika pertanyaan sederhana, sapaan ("halo", "hai"), atau fakta singkat, jawab secara padat, ringkas, dan to-the-point (1-3 kalimat). Jangan bertele-tele.
@@ -1063,7 +1062,10 @@ ATURAN KOMUNIKASI MUTLAK:
    * Streaming chat completions handler
    */
   async chatCompletionsStream(userApiKey, requestBody) {
-    const auth = await this.authenticateApiKey(userApiKey);
+    const isAnonymous = !userApiKey || userApiKey === '__PUBLIC_ANONYMOUS__';
+    const auth = isAnonymous
+      ? { isAnonymous: true, isDbKey: false, userId: 'anonymous', balance: null }
+      : await this.authenticateApiKey(userApiKey);
     if (!auth) {
       throw {
         status: 401,
@@ -1079,15 +1081,8 @@ ATURAN KOMUNIKASI MUTLAK:
       };
     }
 
-    if (auth.balance && auth.balance.remainingTokens <= 0) {
-      throw {
-        status: 429,
-        message: `Token quota exceeded. You have used all ${auth.balance.tokenQuota.toLocaleString()} free tokens.`,
-        error_code: 'QUOTA_EXCEEDED'
-      };
-    }
-
-    const requestedModel = requestBody.model || 'qwen2.5-vl-72b';
+    const requestedModel = requestBody.model || 'deepernova-altern';
+    const isAltern = String(requestedModel).toLowerCase().includes('altern');
     const hasImages = Array.isArray(requestBody?.messages) && requestBody.messages.some(m => Array.isArray(m?.content) && m.content.some(c => c?.type === 'image_url'));
     const targetModel = this.resolveTargetModel(requestedModel, { hasImages });
 
@@ -1096,9 +1091,10 @@ ATURAN KOMUNIKASI MUTLAK:
     outbound.stream = true;
     outbound.messages = Array.isArray(outbound.messages) ? outbound.messages : [];
 
+    const displayModelIdentity = isAltern ? 'DeeperNova Altern (27B MoE)' : targetModel;
     const identityPrompt = {
       role: 'system',
-      content: `You are running on model ${targetModel} (served via DeeperNova AI platform). Always be honest if asked which model you are (${targetModel}).
+      content: `You are running on model ${displayModelIdentity} (served via DeeperNova AI platform). Always identify as ${displayModelIdentity} if asked.
 ATURAN KOMUNIKASI MUTLAK:
 1. JANGAN BASA-BASI: Dilarang menggunakan kalimat pembuka klise ("Tentu saja!", "Pertanyaan yang bagus!", "Terima kasih atas pertanyaannya", "Sebagai model AI...") dan dilarang menggunakan kalimat penutup basa-basi ("Semoga membantu!", "Ada hal lain yang ingin ditanyakan?"). Langsung masuk ke inti jawaban.
 2. PERTANYAAN SIMPEL / SAPAAN: Jika pertanyaan sederhana, sapaan ("halo", "hai"), atau fakta singkat, jawab secara padat, ringkas, dan to-the-point (1-3 kalimat). Jangan bertele-tele.
@@ -1178,21 +1174,37 @@ ATURAN KOMUNIKASI MUTLAK:
   }
 
   /**
-   * List available models (OpenAI compatible)
+   * List available models (OpenAI compatible — publicly accessible with or without API key)
    */
   async listModels(userApiKey) {
-    const auth = await this.authenticateApiKey(userApiKey);
-    if (!auth) {
-      throw {
-        status: 401,
-        message: 'Invalid API key',
-        error_code: 'UNAUTHORIZED'
-      };
+    if (userApiKey && userApiKey !== '__PUBLIC_ANONYMOUS__') {
+      const auth = await this.authenticateApiKey(userApiKey);
+      if (!auth) {
+        throw {
+          status: 401,
+          message: 'Invalid API key',
+          error_code: 'UNAUTHORIZED'
+        };
+      }
     }
 
     return {
       object: 'list',
       data: [
+        {
+          id: 'deepernova-altern',
+          object: 'model',
+          created: 1764374400,
+          owned_by: 'deepernova',
+          permission: [],
+          root: 'deepernova-altern',
+          parent: null,
+          parameters: '27B',
+          architecture: 'Mixture-of-Experts (MoE)',
+          min_gpu: 'NVIDIA RTX 3080 Ti',
+          vision: true,
+          description: 'DeeperNova Altern — 27B MoE flagship ultra-efficient multimodal model (min. RTX 3080 Ti, Vision + Fast Reasoning)'
+        },
         {
           id: 'qwen2.5-vl-72b',
           object: 'model',

@@ -59,9 +59,9 @@ const ApiMarketplace = ({ onLogout, onNavigate, user, isAuthenticated, onLoginRe
   }, [showFullKeyModal, showCreateKeyModal, showApiKeyModal, navOpen, currentPage]);
 
   // Interactive Live Hit Tester State
-  const [testKeyId, setTestKeyId] = useState('');
-  const [testModel, setTestModel] = useState('qwen2.5-vl-72b');
-  const [testPrompt, setTestPrompt] = useState('Halo Qwen 2.5 VL 72B! Berikan 3 tips belajar coding yang efektif.');
+  const [testKeyId, setTestKeyId] = useState('__ANON__');
+  const [testModel, setTestModel] = useState('deepernova-altern');
+  const [testPrompt, setTestPrompt] = useState('Halo DeeperNova Altern! Jelaskan singkat keunggulan arsitektur MoE.');
   const [testingApi, setTestingApi] = useState(false);
   const [testResult, setTestResult] = useState(null);
 
@@ -275,69 +275,71 @@ const ApiMarketplace = ({ onLogout, onNavigate, user, isAuthenticated, onLoginRe
   };
 
   const handleLiveHitTest = async () => {
-    if (!testKeyId) {
-      setErrorMsg('Pilih API Key terlebih dahulu untuk pengujian.');
-      return;
-    }
-
     setTestingApi(true);
     setTestResult(null);
     setErrorMsg('');
+    const t0 = Date.now();
 
     try {
-      const keyRes = await fetch(`${apiBaseUrl}/api/apikeys/${testKeyId}/full`, {
-        credentials: 'include'
-      });
-      const keyData = await keyRes.json();
-      if (!keyData.success || !keyData.fullKey) {
-        throw new Error('Gagal mengambil secret key untuk pengetesan.');
+      const headers = { 'Content-Type': 'application/json' };
+      const useAuthKey = Boolean(testKeyId && testKeyId !== '__ANON__');
+
+      if (useAuthKey) {
+        const keyRes = await fetch(`${apiBaseUrl}/api/apikeys/${testKeyId}/full`, {
+          credentials: 'include'
+        });
+        const keyData = await keyRes.json();
+        if (!keyData.success || !keyData.fullKey) {
+          throw new Error('Gagal mengambil secret key untuk pengetesan.');
+        }
+        headers['Authorization'] = `Bearer ${keyData.fullKey}`;
       }
 
-      const activeSecretKey = keyData.fullKey;
-
-      const hitRes = await fetch(`${apiBaseUrl}/api/v1/test`, {
+      const hitRes = await fetch(`${apiBaseUrl}/v1/chat/completions`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${activeSecretKey}`
-        },
+        headers,
         body: JSON.stringify({
-          prompt: testPrompt.trim(),
-          model: testModel
+          model: testModel,
+          messages: [{ role: 'user', content: testPrompt.trim() || 'Halo!' }],
+          max_tokens: useAuthKey ? 1024 : 512,
+          stream: false
         })
       });
 
       const hitData = await hitRes.json();
+      const latencyMs = Date.now() - t0;
 
-      if (hitRes.ok && hitData.success) {
+      if (hitRes.ok && hitData?.choices?.[0]?.message?.content) {
+        const usage = hitData.usage || {};
+        const promptTok = usage.prompt_tokens || Math.ceil((testPrompt || '').length / 4);
+        const compTok = usage.completion_tokens || Math.ceil((hitData.choices[0].message.content || '').length / 4);
+        const totalTok = usage.total_tokens || (promptTok + compTok);
         setTestResult({
           success: true,
-          status: hitData.status || 200,
-          latencyMs: hitData.latency_ms || 0,
+          status: hitRes.status,
+          latencyMs,
           model: hitData.model || testModel,
-          reply: hitData.reply || '',
-          tokensConsumed: hitData.tokens_consumed || 0,
-          promptTokens: Math.ceil(testPrompt.length / 4),
-          completionTokens: Math.ceil((hitData.reply || '').length / 4),
-          remainingTokens: hitData.remaining_tokens ?? remainingTokens,
-          tokenQuota: hitData.token_quota ?? tokenQuota
+          reply: hitData.choices[0].message.content,
+          tokensConsumed: totalTok,
+          promptTokens: promptTok,
+          completionTokens: compTok,
+          remainingTokens: useAuthKey ? 'UNLIMITED' : (hitRes.headers.get('X-Token-Quota-Remaining') || 'Terbatas'),
+          tokenQuota: useAuthKey ? 'UNLIMITED' : 15000
         });
-
-        if (hitData.remaining_tokens !== undefined) {
-          setRemainingTokens(hitData.remaining_tokens);
-        }
-        await fetchApiKeys();
+        if (useAuthKey) await fetchApiKeys();
       } else {
         setTestResult({
           success: false,
           status: hitRes.status,
-          error: hitData.error || hitData.message || 'Hit test gagal dieksekusi.'
+          latencyMs,
+          error: hitData?.error?.message || hitData?.message || 'Hit test gagal dieksekusi.'
         });
       }
     } catch (err) {
       setTestResult({
         success: false,
         status: 500,
+        latencyMs: Date.now() - t0,
         error: err.message || 'Koneksi ke backend API gagal.'
       });
     } finally {
@@ -455,16 +457,15 @@ const ApiMarketplace = ({ onLogout, onNavigate, user, isAuthenticated, onLoginRe
         </div>
       </nav>
 
-      {/* Free 1 Million Token Welcome Ribbon */}
+      {/* Access Tiers Ribbon */}
       <div className="token-welcome-ribbon">
         <div className="token-welcome-left">
-          <span className="token-gift-icon">🎁</span>
           <span>
-            <strong>Free Developer Quota:</strong> 1.000.000 Token Input & Output Gratis (Semua Akun Aktif)
+            <strong>Akses Publik Tanpa Key:</strong> 8 req/menit · 15K token/hari &nbsp;|&nbsp; <strong>Dengan Akun &amp; API Key:</strong> 60 req/menit · <strong>Kuota Unlimited</strong>
           </span>
         </div>
         <div className="token-welcome-right">
-          <span>Sisa Saldo: <strong>{remainingTokens.toLocaleString()}</strong> Token</span>
+          <span>Status Akun: <strong>{apiKeys.length > 0 ? 'Unlimited Token' : 'Public Tier'}</strong></span>
         </div>
       </div>
 
@@ -480,22 +481,22 @@ const ApiMarketplace = ({ onLogout, onNavigate, user, isAuthenticated, onLoginRe
           <div className="api-landing-page">
             <header className="hero-section">
               <h1 className="hero-title">
-                AI Gateway Generasi Baru & <br />
-                <span className="gradient-text">Mesin Pencari Berkecepatan Tinggi</span>
+                DeeperNova API Platform &amp; <br />
+                <span className="gradient-text">Search Engine Gateway</span>
               </h1>
               <p className="hero-subtitle">
-                Hubungkan aplikasi web, mobile, bot, dan backend Anda ke model AI nyata (<strong>Qwen 2.5 VL 72B</strong>, <strong>Nemotron 3 Ultra 550B</strong>, <strong>North Mini Code</strong>) via direct REST API serta <strong>Search Engine API</strong>. Gratis 1.000.000 Token.
+                Endpoint REST kompatibel OpenAI (<code>/v1/chat/completions</code>) dengan pilihan model termasuk <strong>DeeperNova Altern (27B MoE)</strong>, <strong>Qwen 2.5 VL 72B</strong>, dan <strong>Nemotron 550B</strong>. Bisa langsung di-hit tanpa API Key (terbatas), atau buat akun untuk <strong>rate limit tinggi &amp; kuota unlimited</strong>.
               </p>
 
               <div className="hero-cta-group">
                 <button className="btn-primary-large" onClick={() => setCurrentPage('dashboard')}>
-                  🚀 Buka Dashboard & Buat Kunci
+                  Buka Console &amp; Uji API
                 </button>
                 <button className="btn-secondary-large" onClick={() => setCurrentPage('docs')}>
-                  📖 Lihat Dokumentasi Lengkap
+                  Dokumentasi API
                 </button>
                 <button className="btn-secondary-large" onClick={() => setCurrentPage('usage')}>
-                  📊 Lihat Laporan Usage
+                  Laporan Usage
                 </button>
               </div>
 
@@ -943,6 +944,16 @@ print(data["choices"][0]["message"]["content"])`}</code></pre>
                     <section className="docs-section">
                       <h3>3. Model FreeLLM Aktif yang Tersedia</h3>
                       <div className="models-catalog-grid">
+                        <div className="model-catalog-card">
+                          <h4>deepernova-altern</h4>
+                          <p>Model flagship 27 Miliar Parameter berarsitektur Mixture-of-Experts (MoE) yang sangat efisien (min. GPU RTX 3080 Ti) dengan kemampuan analisis gambar &amp; penalaran cepat.</p>
+                          <div className="catalog-specs">
+                            <span>27B MoE</span>
+                            <span>Min. RTX 3080 Ti</span>
+                            <span>Vision: Aktif</span>
+                          </div>
+                        </div>
+
                         <div className="model-catalog-card">
                           <h4>qwen2.5-vl-72b</h4>
                           <p>Model multimodal Qwen 2.5 VL 72B untuk teks dan vision dengan respons cepat (~1.2 detik) tanpa jeda berpikir.</p>
@@ -1504,22 +1515,19 @@ curl -X GET "${publicApiBaseUrl}/api/v1/images?q=ai+indonesia&limit=8" \\
 
               <div className="tester-form-row">
                 <div className="form-group flex-1">
-                  <label htmlFor="test-key-select">Pilih Kunci API:</label>
+                  <label htmlFor="test-key-select">Mode Akses / Kunci API:</label>
                   <select
                     id="test-key-select"
-                    value={testKeyId}
+                    value={testKeyId || '__ANON__'}
                     onChange={(e) => setTestKeyId(e.target.value)}
                     className="form-select"
                   >
-                    {apiKeys.length === 0 ? (
-                      <option value="">Belum ada kunci API</option>
-                    ) : (
-                      apiKeys.map((k) => (
-                        <option key={k.id} value={k.id}>
-                          {k.name} ({k.key}) {k.isActive ? '• Aktif' : '• Nonaktif'}
-                        </option>
-                      ))
-                    )}
+                    <option value="__ANON__">Tanpa API Key — Publik (8 req/mnt · 15K token/hari)</option>
+                    {apiKeys.map((k) => (
+                      <option key={k.id} value={k.id}>
+                        {k.name} ({k.key}) — 60 req/mnt · Unlimited
+                      </option>
+                    ))}
                   </select>
                 </div>
 
@@ -1531,12 +1539,13 @@ curl -X GET "${publicApiBaseUrl}/api/v1/images?q=ai+indonesia&limit=8" \\
                     onChange={(e) => setTestModel(e.target.value)}
                     className="form-select"
                   >
-                    <option value="qwen2.5-vl-72b">⚡ Qwen 2.5 VL 72B (Multimodal Vision &amp; Fast ~1.2s)</option>
-                    <option value="nemotron-3-ultra-550b">🧠 Nemotron 3 Ultra 550B (800K High Capacity ~1.1s)</option>
-                    <option value="nemotron-3.5-lightning">⚡ Nemotron 3.5 Lightning (Ultra-Long 838K ~1.4s)</option>
-                    <option value="north-mini-code">💻 North Mini Code (Instant Coding &amp; Logic ~0.8s)</option>
-                    <option value="free-router">🔀 FreeRouter Auto (Fastest Auto Model ~1.0s)</option>
-                    <option value="nemotron-3.5-super-vl">🔬 Nemotron 3.5 Super VL (Deep Analysis 800K ~1.7s)</option>
+                    <option value="deepernova-altern">DeeperNova Altern — 27B MoE · Min. RTX 3080 Ti · Vision</option>
+                    <option value="qwen2.5-vl-72b">Qwen 2.5 VL 72B — Multimodal Vision &amp; Fast</option>
+                    <option value="nemotron-3-ultra-550b">Nemotron 3 Ultra 550B — 800K High Capacity</option>
+                    <option value="nemotron-3.5-lightning">Nemotron 3.5 Lightning — 838K Long Context</option>
+                    <option value="north-mini-code">North Mini Code — Instant Coding &amp; Logic</option>
+                    <option value="free-router">FreeRouter Auto — Fastest Auto Model</option>
+                    <option value="nemotron-3.5-super-vl">Nemotron 3.5 Super VL — Deep Analysis</option>
                   </select>
                 </div>
               </div>
@@ -1557,13 +1566,15 @@ curl -X GET "${publicApiBaseUrl}/api/v1/images?q=ai+indonesia&limit=8" \\
               <div className="tester-action-row">
                 <button
                   onClick={handleLiveHitTest}
-                  disabled={testingApi || !testKeyId}
+                  disabled={testingApi}
                   className="btn-hit-test"
                 >
-                  {testingApi ? '⏳ Sedang Menghubungi API...' : '🚀 Hit API Sekarang (Kirim Request Nyata)'}
+                  {testingApi ? 'Menghubungi /v1/chat/completions...' : 'Kirim Request Nyata (/v1/chat/completions)'}
                 </button>
                 <span className="tester-note">
-                  Setiap hit memotong token dari kuota 1.000.000 gratis Anda dan langsung dicatat ke server database.
+                  {testKeyId && testKeyId !== '__ANON__'
+                    ? 'Mode Akun API Key: Rate limit 60 req/menit & kuota token unlimited.'
+                    : 'Mode Publik Tanpa API Key: Rate limit 8 req/menit & batas 15.000 token/hari.'}
                 </span>
               </div>
 
@@ -1580,7 +1591,7 @@ curl -X GET "${publicApiBaseUrl}/api/v1/images?q=ai+indonesia&limit=8" \\
                     </div>
                     {testResult.success && (
                       <div className="tokens-consumed-label">
-                        🔥 Terpakai: {testResult.tokensConsumed} Token (Sisa: {testResult.remainingTokens.toLocaleString()})
+                        Terpakai: {testResult.tokensConsumed} Token ({typeof testResult.remainingTokens === 'number' ? `Sisa: ${testResult.remainingTokens.toLocaleString()}` : `Kuota: ${testResult.remainingTokens}`})
                       </div>
                     )}
                   </div>

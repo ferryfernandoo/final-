@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { DEEPERNOVA_MODELS } from './chatConstants';
 
 const noop = () => { };
@@ -53,7 +54,17 @@ const ChatComposerCard = ({
   const cardRef = useRef(null);
   const [isFocused, setIsFocused] = useState(false);
   const [isKeyboardReadyForExpand, setIsKeyboardReadyForExpand] = useState(false);
+  const [specModalModel, setSpecModalModel] = useState(null);
   const expandDelayTimerRef = useRef(null);
+
+  useEffect(() => {
+    if (!specModalModel) return;
+    const onKey = (e) => {
+      if (e.key === 'Escape') setSpecModalModel(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [specModalModel]);
 
   const isMobileTouchViewport = () => {
     if (typeof window === 'undefined') return false;
@@ -616,12 +627,15 @@ const ChatComposerCard = ({
                         localStorage.setItem('deepernova_selected_model', m.id);
                       } catch (_e) { }
                       setShowModelMenu(false);
+                      setSpecModalModel(m);
                     }}
                   >
                     <div className="model-option-info">
                       <div className="model-option-name-row">
                         <span className="model-option-name">{m.name}</span>
-                        <span className="model-option-pill">{userLanguage === 'id' ? m.tag : m.tagEn}</span>
+                        <span className="model-option-pill">
+                          {userLanguage === 'zh' ? (m.tagZh || m.tagEn) : (userLanguage === 'en' ? m.tagEn : m.tag)}
+                        </span>
                         {selectedModel === m.id && (
                           <span className="model-check-icon" aria-hidden="true">
                             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
@@ -631,7 +645,7 @@ const ChatComposerCard = ({
                         )}
                       </div>
                       <span className="model-option-sub">
-                        {userLanguage === 'id' ? (m.sub || m.desc) : (m.subEn || m.descEn)}
+                        {userLanguage === 'zh' ? (m.subZh || m.subEn || m.descEn) : (userLanguage === 'en' ? (m.subEn || m.descEn) : (m.sub || m.desc))}
                       </span>
                     </div>
                   </button>
@@ -662,6 +676,133 @@ const ChatComposerCard = ({
             })}
           </div>
         </div>
+      )}
+
+      {specModalModel && typeof document !== 'undefined' && createPortal(
+        (() => {
+          const lang = userLanguage === 'zh' ? 'zh' : (userLanguage === 'en' ? 'en' : 'id');
+          const pick = (obj, fallback) => (obj && (obj[lang] || obj.en || obj.id)) || fallback;
+          const sp = specModalModel.specs || {};
+          const ui = {
+            id: {
+              title: 'Spesifikasi Model',
+              params: 'Parameter',
+              arch: 'Arsitektur',
+              gpu: 'GPU Minimum',
+              vision: 'Analisis Gambar',
+              context: 'Konteks',
+              efficiency: 'Efisiensi & Keunggulan',
+              visionYes: 'Aktif (Multimodal)',
+              visionNo: 'Teks Saja',
+              activeLabel: 'Model Aktif Dipilih',
+              close: 'Tutup'
+            },
+            en: {
+              title: 'Model Specifications',
+              params: 'Parameters',
+              arch: 'Architecture',
+              gpu: 'Minimum GPU',
+              vision: 'Image Analysis',
+              context: 'Context Window',
+              efficiency: 'Efficiency & Capabilities',
+              visionYes: 'Enabled (Multimodal)',
+              visionNo: 'Text Only',
+              activeLabel: 'Active Model Selected',
+              close: 'Close'
+            },
+            zh: {
+              title: '模型规格参数',
+              params: '参数规模',
+              arch: '模型架构',
+              gpu: '最低显卡要求',
+              vision: '图像分析能力',
+              context: '上下文窗口',
+              efficiency: '高效特性与优势',
+              visionYes: '支持（多模态视觉）',
+              visionNo: '仅文本',
+              activeLabel: '已切换为当前模型',
+              close: '关闭'
+            }
+          }[lang];
+
+          const fallbackParams = specModalModel.badge || 'Cloud AI';
+          const fallbackArch = specModalModel.id.includes('nemotron') ? 'Hybrid Mamba-Transformer' : 'Transformer';
+          const fallbackGpu = 'Cloud GPU Cluster';
+          const fallbackCtx = specModalModel.tag?.includes('800K') ? '800K' : (specModalModel.tag?.includes('838K') ? '838K' : '128K');
+          const fallbackDesc = lang === 'zh'
+            ? (specModalModel.subZh || specModalModel.subEn || specModalModel.descEn)
+            : (lang === 'en' ? (specModalModel.subEn || specModalModel.descEn) : (specModalModel.sub || specModalModel.desc));
+
+          return (
+            <div
+              className="model-spec-modal-overlay"
+              onClick={() => setSpecModalModel(null)}
+              role="dialog"
+              aria-modal="true"
+              aria-label={specModalModel.name}
+            >
+              <div className="model-spec-modal-card" onClick={(e) => e.stopPropagation()}>
+                <div className="model-spec-modal-head">
+                  <div>
+                    <div className="model-spec-modal-eyebrow">{ui.title}</div>
+                    <h3 className="model-spec-modal-title">{specModalModel.name}</h3>
+                    <code className="model-spec-modal-id">{specModalModel.id}</code>
+                  </div>
+                  <button
+                    type="button"
+                    className="model-spec-close-btn"
+                    onClick={() => setSpecModalModel(null)}
+                    aria-label={ui.close}
+                    title={ui.close}
+                  >
+                    ✕
+                  </button>
+                </div>
+
+                <div className="model-spec-grid">
+                  <div className="model-spec-cell">
+                    <span className="model-spec-label">{ui.params}</span>
+                    <strong className="model-spec-val">{pick(sp.parameters, fallbackParams)}</strong>
+                  </div>
+                  <div className="model-spec-cell">
+                    <span className="model-spec-label">{ui.arch}</span>
+                    <strong className="model-spec-val">{pick(sp.architecture, fallbackArch)}</strong>
+                  </div>
+                  <div className="model-spec-cell">
+                    <span className="model-spec-label">{ui.gpu}</span>
+                    <strong className="model-spec-val">{pick(sp.minGpu, fallbackGpu)}</strong>
+                  </div>
+                  <div className="model-spec-cell">
+                    <span className="model-spec-label">{ui.vision}</span>
+                    <strong className="model-spec-val">
+                      {pick(sp.vision, specModalModel.supportsVision ? ui.visionYes : ui.visionNo)}
+                    </strong>
+                  </div>
+                </div>
+
+                <div className={`model-spec-highlight ${specModalModel.isAlternFlagship ? 'is-flagship' : ''}`}>
+                  <div className="model-spec-highlight-head">
+                    <span>{ui.efficiency}</span>
+                    <span className="model-spec-ctx">{ui.context}: {pick(sp.context, fallbackCtx)}</span>
+                  </div>
+                  <p>{pick(sp.efficiency, fallbackDesc)}</p>
+                </div>
+
+                <div className="model-spec-footer">
+                  <span className="model-spec-status">✓ {ui.activeLabel}</span>
+                  <button
+                    type="button"
+                    className="model-spec-done-btn"
+                    onClick={() => setSpecModalModel(null)}
+                  >
+                    {ui.close}
+                  </button>
+                </div>
+              </div>
+            </div>
+          );
+        })(),
+        document.body
       )}
     </div>
   );

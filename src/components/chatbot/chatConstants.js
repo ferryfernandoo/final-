@@ -175,11 +175,47 @@ export const DEFAULT_PERSONALITY = 'friendly';
 
 export const DEEPERNOVA_MODELS = [
   {
+    id: 'deepernova-altern',
+    name: 'DeeperNova Altern',
+    shortName: 'Altern 27B',
+    tag: '27B MoE • Vision',
+    tagEn: '27B MoE • Vision',
+    tagZh: '27B MoE • 视觉',
+    speed: '~0.9s • MoE',
+    speedEn: '~0.9s • MoE',
+    icon: 'fa-solid fa-layer-group',
+    color: '#18181b',
+    bgColor: 'rgba(24, 24, 27, 0.08)',
+    badge: '27B MoE',
+    sub: 'Model flagship 27B MoE ultra-efisien (min. RTX 3080 Ti) dengan analisis gambar',
+    subEn: 'Ultra-efficient 27B MoE flagship (min. RTX 3080 Ti) with image analysis',
+    subZh: '270亿参数 MoE 极致高效旗舰模型（仅需 RTX 3080 Ti），支持图像分析',
+    desc: 'Model flagship 27B MoE ultra-efisien (min. RTX 3080 Ti) dengan analisis gambar',
+    descEn: 'Ultra-efficient 27B MoE flagship (min. RTX 3080 Ti) with image analysis',
+    supportsVision: true,
+    supportsReasoning: true,
+    isLocalOffline: false,
+    isAlternFlagship: true,
+    specs: {
+      parameters: { id: '27 Miliar Parameter (27B)', en: '27 Billion Parameters (27B)', zh: '270 亿参数 (27B)' },
+      architecture: { id: 'Mixture-of-Experts (MoE)', en: 'Mixture-of-Experts (MoE)', zh: '混合专家架构 (MoE)' },
+      minGpu: { id: 'NVIDIA RTX 3080 Ti (12GB)', en: 'NVIDIA RTX 3080 Ti (12GB)', zh: 'NVIDIA RTX 3080 Ti (12GB)' },
+      vision: { id: 'Analisis Gambar & Multimodal', en: 'Image Analysis & Multimodal', zh: '图像分析与多模态视觉' },
+      context: { id: '128K Token', en: '128K Tokens', zh: '128K 上下文' },
+      efficiency: {
+        id: 'Dirancang dengan arsitektur sparse Mixture-of-Experts (MoE) generasi baru sehingga hanya mengaktifkan sebagian kecil parameter per token. Mampu berjalan sangat efisien bahkan pada GPU minimal kelas RTX 3080 Ti dengan kecepatan respons tinggi dan akurasi analisis gambar tajam.',
+        en: 'Engineered with next-gen sparse Mixture-of-Experts (MoE) routing that activates only a fraction of weights per token. Runs with remarkable efficiency on minimal GPU hardware (RTX 3080 Ti) while delivering crisp reasoning and multimodal image analysis.',
+        zh: '采用新一代稀疏混合专家 (MoE) 路由架构，每个 Token 仅激活少量参数，最低仅需 RTX 3080 Ti 级别显卡即可极致高效运行，兼顾高速推理与精准图像分析能力。'
+      }
+    }
+  },
+  {
     id: 'qwen2.5-vl-72b',
     name: 'Qwen 2.5 VL 72B',
     shortName: 'Qwen 2.5 72B',
     tag: '72B • Vision',
     tagEn: '72B • Vision',
+    tagZh: '72B • 视觉',
     speed: '~1.2s • Vision',
     speedEn: '~1.2s • Vision',
     icon: 'fa-solid fa-bolt',
@@ -188,11 +224,24 @@ export const DEEPERNOVA_MODELS = [
     badge: 'QWEN 72B',
     sub: 'Multimodal teks & gambar 72B super cepat tanpa jeda',
     subEn: 'Ultra-fast 72B multimodal text & vision',
+    subZh: '72B 超高速多模态文本与视觉模型',
     desc: 'Multimodal teks & gambar 72B super cepat tanpa jeda',
     descEn: 'Ultra-fast 72B multimodal text & vision',
     supportsVision: true,
     supportsReasoning: false,
-    isLocalOffline: false
+    isLocalOffline: false,
+    specs: {
+      parameters: { id: '72 Miliar Parameter (72B)', en: '72 Billion Parameters (72B)', zh: '720 亿参数 (72B)' },
+      architecture: { id: 'Dense Vision-Language Transformer', en: 'Dense Vision-Language Transformer', zh: '稠密视觉语言 Transformer' },
+      minGpu: { id: 'Cluster Multi-GPU H100 / A100', en: 'Multi-GPU H100 / A100 Cluster', zh: '多卡 H100 / A100 集群' },
+      vision: { id: 'Analisis Gambar & OCR Presisi', en: 'Image Analysis & Precision OCR', zh: '高精度图像分析与 OCR' },
+      context: { id: '128K Token', en: '128K Tokens', zh: '128K 上下文' },
+      efficiency: {
+        id: 'Optimal untuk pembacaan dokumen visual, grafik, dan jawaban instan berkecepatan tinggi.',
+        en: 'Optimized for visual document reading, chart understanding, and low-latency responses.',
+        zh: '专为视觉文档阅读、图表理解与低延迟响应优化。'
+      }
+    }
   },
   {
     id: 'nemotron-3-ultra-550b',
