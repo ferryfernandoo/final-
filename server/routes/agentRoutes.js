@@ -1096,6 +1096,7 @@ function createStreamActionParser(callbacks) {
       }
 
       const openTagSubstr = buffer.slice(0, closeGtIndex + 1);
+      const hasInlineAttrs = openTagSubstr.includes('=');
       const isSelfClosing = openTagSubstr.endsWith('/>') ||
         openTagSubstr.includes('/>') ||
         tagName === 'check_file' ||
@@ -1112,14 +1113,14 @@ function createStreamActionParser(callbacks) {
         tagName === 'dir' ||
         tagName === 'revert_file' ||
         tagName === 'rollback_file' ||
-        (tagName === 'grep_search' && !buffer.includes('</grep_search>')) ||
-        (tagName === 'grep' && !buffer.includes('</grep>')) ||
-        (tagName === 'read_skill' && !buffer.includes(`</${tagName}>`) && buffer.length > closeGtIndex + 30) ||
-        (tagName === 'search_skill' && !buffer.includes(`</${tagName}>`) && buffer.length > closeGtIndex + 30) ||
-        (tagName === 'search_web' && !buffer.includes(`</${tagName}>`) && buffer.length > closeGtIndex + 30) ||
-        (tagName === 'deep_search' && !buffer.includes(`</${tagName}>`) && buffer.length > closeGtIndex + 30) ||
-        ((tagName === 'browse_web' || tagName === 'fetch_url' || tagName === 'read_webpage') && !buffer.includes(`</${tagName}>`) && buffer.length > closeGtIndex + 30) ||
-        (tagName === 'memory_search' && !buffer.includes(`</${tagName}>`) && buffer.length > closeGtIndex + 30);
+        (hasInlineAttrs && tagName === 'grep_search' && !buffer.includes('</grep_search>')) ||
+        (hasInlineAttrs && tagName === 'grep' && !buffer.includes('</grep>')) ||
+        (hasInlineAttrs && tagName === 'read_skill' && !buffer.includes(`</${tagName}>`) && buffer.length > closeGtIndex + 30) ||
+        (hasInlineAttrs && tagName === 'search_skill' && !buffer.includes(`</${tagName}>`) && buffer.length > closeGtIndex + 30) ||
+        (hasInlineAttrs && tagName === 'search_web' && !buffer.includes(`</${tagName}>`) && buffer.length > closeGtIndex + 30) ||
+        (hasInlineAttrs && tagName === 'deep_search' && !buffer.includes(`</${tagName}>`) && buffer.length > closeGtIndex + 30) ||
+        (hasInlineAttrs && (tagName === 'browse_web' || tagName === 'fetch_url' || tagName === 'read_webpage') && !buffer.includes(`</${tagName}>`) && buffer.length > closeGtIndex + 30) ||
+        (hasInlineAttrs && tagName === 'memory_search' && !buffer.includes(`</${tagName}>`) && buffer.length > closeGtIndex + 30);
 
       if (isSelfClosing) {
         const fullTag = openTagSubstr;
@@ -1971,10 +1972,12 @@ ${upfrontSearchContext ? `\n\n${upfrontSearchContext}\n\nCATATAN RISET: Data di 
     let stepIteration = 0;
     let continueAutonomousLoop = true;
     let isSelfHealingActive = false;
+    let lastTurnHadActions = false;
     const sentFilePaths = new Set();
 
     while (continueAutonomousLoop && stepIteration < MAX_AGENT_STEPS && !isAborted) {
       stepIteration++;
+      lastTurnHadActions = false;
       let turnActionExecuted = false;
       let turnObservations = [];
       let turnRawContent = '';
@@ -2108,11 +2111,10 @@ ${upfrontSearchContext ? `\n\n${upfrontSearchContext}\n\nCATATAN RISET: Data di 
             if (observation) {
               turnObservations.push({ type: parsedAction.type, observation });
               turnActionExecuted = true;
+              lastTurnHadActions = true;
               lastActionEndRawLen = turnRawContent.length;
-              // Discard pre-action chatter when deferred so only post-action response counts
-              if (deferDeltaUntilDone) {
-                turnAnswerText = '';
-              }
+              // Discard pre-action chatter so only the real post-tool answer survives
+              turnAnswerText = '';
             }
 
             if (parsedAction.type === 'preview') {
@@ -2244,7 +2246,12 @@ ${upfrontSearchContext ? `\n\n${upfrontSearchContext}\n\nCATATAN RISET: Data di 
         const obsFormatted = turnObservations.map((o, idx) => `[HASIL OBSERVASI ${idx + 1} (${o.type})]:\n${trimObservation(o.observation)}`).join('\n\n---\n\n');
         let followUpInstruction = '';
 
-        if (needsSelfHealing) {
+        const isNextTurnFinal = stepIteration + 1 >= MAX_AGENT_STEPS;
+        if (isNextTurnFinal && !needsSelfHealing) {
+          followUpInstruction = `${obsFormatted}\n\n` +
+            `[PUTARAN SINTESIS FINAL — JANGAN PANGGIL TAG ALAT LAGI!]:\n` +
+            `Seluruh riset & eksekusi alat telah selesai. Sekarang langsung tulis JAWABAN AKHIR yang sangat mendalam, terstruktur rapi (ringkasan inti, subjudul ###, tabel Markdown, angka/fakta terverifikasi, dan sitasi [Nama Sumber](URL)) dalam bahasa pengguna. DILARANG memanggil tag alat apa pun lagi (<deep_search>, <search_web>, <browse_web>, <write_file>, dll.)!`;
+        } else if (needsSelfHealing) {
           isSelfHealingActive = true;
           addStep('healing', `Mendeteksi Kendala & Memulai Perbaikan Mandiri (Percobaan #${stepIteration})`, `Menganalisis penyebab kegagalan dan merancang kode perbaikan baru...`, 'running');
 
@@ -2318,7 +2325,7 @@ ${upfrontSearchContext ? `\n\n${upfrontSearchContext}\n\nCATATAN RISET: Data di 
 
         continueAutonomousLoop = true;
       } else {
-        if (deferDeltaUntilDone && turnAnswerText.trim()) {
+        if (turnAnswerText.trim()) {
           accumulatedAnswer = turnAnswerText.trim();
         }
         if (isSelfHealingActive) {
@@ -2329,15 +2336,62 @@ ${upfrontSearchContext ? `\n\n${upfrontSearchContext}\n\nCATATAN RISET: Data di 
       }
     }
 
+    // Guaranteed Final Synthesis Pass: if the loop ended right after a tool call (hit MAX_AGENT_STEPS while still searching)
+    // or accumulatedAnswer only has short intermediate chatter, run 1 clean synthesis call with ZERO tool tags!
+    const needsGuaranteedSynthesis = !isAborted && (
+      lastTurnHadActions ||
+      !accumulatedAnswer ||
+      accumulatedAnswer.replace(/<[^>]+>/g, '').trim().length < 60
+    );
+    if (needsGuaranteedSynthesis) {
+      addStep('thought', 'Menyusun Sintesis Jawaban Akhir', 'Menggabungkan seluruh fakta, observasi, dan data terverifikasi menjadi jawaban komprehensif...', 'running');
+      const synthMessages = [
+        ...apiMessages,
+        {
+          role: 'user',
+          content: `[SINTESIS FINAL WAJIB — TANPA TAG ALAT]:
+Semua pengumpulan data dan langkah eksekusi sudah selesai. JANGAN panggil tag XML/alat apa pun lagi (<search_web>, <deep_search>, <browse_web>, <write_file>, <thought>, dll.).
+Langsung tulis jawaban final yang LENGKAP, MENDALAM, TERSTRUKTUR RAPI (ringkasan eksekutif, subjudul ###, tabel perbandingan Markdown bila relevan, poin kunci dengan fakta & angka nyata dari hasil observasi, serta sitasi sumber) dalam bahasa permintaan pengguna (${reqLang === 'en' ? 'English' : reqLang === 'zh' ? 'Chinese' : 'Bahasa Indonesia'}).`
+        }
+      ];
+      try {
+        const synthDispatch = await dispatchFreeLlmRequest({
+          requestedModel: model || 'nemotron-3.5-lightning',
+          messages: synthMessages,
+          temperature: 0.4,
+          max_tokens: 4096,
+          stream: false,
+          hasImages: false,
+          enableReasoning: false,
+          signal: upstreamAbortController.signal,
+          timeoutMs: 32000
+        });
+        if (synthDispatch.response && synthDispatch.response.ok) {
+          const synthJson = await synthDispatch.response.json().catch(() => null);
+          const synthText = synthJson?.choices?.[0]?.message?.content || '';
+          if (synthText && synthText.trim().length > 30) {
+            accumulatedAnswer = synthText.trim();
+            if (!deferDeltaUntilDone) {
+              emitEvent('delta', { content: accumulatedAnswer });
+            }
+          }
+        }
+        updateLastStep('completed', 'Sintesis jawaban akhir selesai disusun.');
+      } catch (_synthErr) {
+        updateLastStep('completed', 'Sintesis jawaban selesai.');
+      }
+    }
+
     if (isAborted) {
       endStream();
       return;
     }
 
-    // Clean accumulated answer: strip reasoning, action pills, subagent tags, and confirmation clutter
+    // Clean accumulated answer: strip reasoning, orphaned closing tags, action pills, subagent tags, and confirmation clutter
     accumulatedAnswer = accumulatedAnswer
       .replace(/<(?:think|thought|thinking|reasoning|plan)[^>]*>[\s\S]*?<\/(?:think|thought|thinking|reasoning|plan)>/gi, '')
       .replace(/<(?:think|thought|thinking|reasoning|plan)[^>]*>[\s\S]*/gi, '')
+      .replace(/<\/(?:think|thought|thinking|reasoning|plan)>/gi, '')
       .replace(/<\/?(?:SUBAGENT_PLAN|SUBAGENT_COT|SUBAGENT_FILE|SUBAGENT_SUMMARY)\b[^>]*>/gi, '')
       .replace(/<action_pill\b[^>]*>[\s\S]*?<\/action_pill>/gi, '')
       .replace(/<\/?action_pill\b[^>]*>/gi, '')
