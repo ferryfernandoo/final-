@@ -3766,16 +3766,94 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
     }
   };
 
-  const handleExportConv = () => {
+  const handleExportConv = async (e) => {
+    if (e) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
     setShowConvMenu(false);
-    if (!messages || messages.length === 0) {
+
+    // Pull full room messages (prefer live state, fallback to saved conversation record)
+    const activeConvObj = conversations.find((c) => c.id === currentConversationId);
+    const roomMessages = (Array.isArray(messages) && messages.length > 0)
+      ? messages
+      : (Array.isArray(activeConvObj?.messages) ? activeConvObj.messages : []);
+
+    if (!roomMessages || roomMessages.length === 0) {
       showAlert(userLanguage === 'id' ? 'Belum ada pesan untuk diekspor' : 'No messages to export', 'warning', 3000);
       return;
     }
-    const textData = messages.map(m => `[${m.sender === 'user' ? 'Anda' : 'Deepernova AI'}]:\n${m.text || m.content || ''}\n\n`).join('---\n\n');
-    const mdFilename = `${(activeConvTitle || 'obrolan').toLowerCase().replace(/[^a-z0-9]/g, '_')}.md`;
-    downloadText(textData, mdFilename, 'text/markdown;charset=utf-8');
-    showAlert(userLanguage === 'id' ? '📥 Obrolan berhasil diekspor!' : '📥 Chat exported successfully!', 'success', 3000);
+
+    const titleClean = (activeConvTitle || activeConvObj?.title || 'DeeperNova Chat').trim();
+    const exportedAt = new Date().toLocaleString(userLanguage === 'id' ? 'id-ID' : 'en-US', {
+      dateStyle: 'full',
+      timeStyle: 'short'
+    });
+
+    const headerLines = [
+      `# ${titleClean}`,
+      '',
+      `> **Source:** DeeperNova AI Chat Export (AI Context & Knowledge Ready)`,
+      `> **Exported:** ${exportedAt}`,
+      `> **Total Messages:** ${roomMessages.length}`,
+      `> **Usage:** Unggah atau tempel file Markdown ini ke AI mana pun sebagai konteks pengetahuan lanjutan.`,
+      '',
+      '---',
+      ''
+    ];
+
+    const bodySections = roomMessages.map((m, idx) => {
+      const isUserMsg = m.sender === 'user' || m.role === 'user';
+      const roleLabel = isUserMsg ? 'User' : 'Assistant (DeeperNova AI)';
+      const ts = m.timestamp ? ` · ${new Date(m.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : '';
+      const rawContent = String(m.text || m.content || '').trim();
+      const attachedList = Array.isArray(m.attachedFiles) && m.attachedFiles.length > 0
+        ? `\n\n_Lampiran: ${m.attachedFiles.map(f => f.name || f).join(', ')}_`
+        : '';
+      const sourcesList = Array.isArray(m.searchSources) && m.searchSources.length > 0
+        ? `\n\n**Referensi:**\n${m.searchSources.slice(0, 8).map((s, si) => `${si + 1}. [${s.title || s.domain || 'Sumber'}](${s.url || s.link || '#'})`).join('\n')}`
+        : '';
+      return `## ${idx + 1}. ${roleLabel}${ts}\n\n${rawContent}${attachedList}${sourcesList}`;
+    });
+
+    const markdownContent = headerLines.join('\n') + bodySections.join('\n\n---\n\n') + '\n';
+    const slug = titleClean.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 48) || 'obrolan_deepernova';
+    const mdFilename = `${slug}_context.md`;
+
+    try {
+      // Direct synchronous browser Blob download (works reliably inside mobile & desktop click gesture)
+      const isCapacitorNative = Boolean(window?.Capacitor?.isNativePlatform?.());
+      if (isCapacitorNative) {
+        await downloadText(markdownContent, mdFilename, 'text/markdown;charset=utf-8');
+      } else {
+        const blob = new Blob([markdownContent], { type: 'text/markdown;charset=utf-8' });
+        const blobUrl = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = blobUrl;
+        a.download = mdFilename;
+        a.style.display = 'none';
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(() => {
+          try { document.body.removeChild(a); } catch { }
+          try { URL.revokeObjectURL(blobUrl); } catch { }
+        }, 1500);
+      }
+      showAlert(
+        userLanguage === 'id'
+          ? `Obrolan diekspor ke ${mdFilename}`
+          : `Chat exported to ${mdFilename}`,
+        'success',
+        3200
+      );
+    } catch (err) {
+      try {
+        await downloadText(markdownContent, mdFilename, 'text/markdown;charset=utf-8');
+        showAlert(userLanguage === 'id' ? `Obrolan diekspor ke ${mdFilename}` : `Chat exported to ${mdFilename}`, 'success', 3200);
+      } catch (_e2) {
+        showAlert(userLanguage === 'id' ? 'Gagal mengekspor obrolan (.md)' : 'Failed to export chat (.md)', 'error', 3200);
+      }
+    }
   };
 
   const handleDeleteActiveConv = () => {
@@ -9834,7 +9912,12 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
               </div>
 
               {showConvMenu && (
-                <div className="header-conv-dropdown" onClick={(e) => e.stopPropagation()}>
+                <div
+                  className="header-conv-dropdown"
+                  style={{ pointerEvents: 'auto', zIndex: 9999 }}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={(e) => e.stopPropagation()}
+                >
                   <button
                     type="button"
                     className="dropdown-menu-item"
