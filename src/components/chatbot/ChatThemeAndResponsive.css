@@ -2858,7 +2858,7 @@
     margin: 0 auto !important;
     background: #ffffff !important;
     border: 1px solid rgba(15, 23, 42, 0.085) !important;
-    border-radius: 9999px !important;
+    border-radius: 26px !important;
     min-height: 52px !important;
     box-shadow:
       0 6px 22px -4px rgba(15, 23, 42, 0.08),
@@ -2866,20 +2866,21 @@
     padding: 7px 10px !important;
     box-sizing: border-box !important;
     transform: translateZ(0) !important;
+    backface-visibility: hidden !important;
     will-change: width, min-height, padding, border-radius !important;
     transition:
-      width 0.32s cubic-bezier(0.22, 1, 0.36, 1),
-      border-radius 0.32s cubic-bezier(0.22, 1, 0.36, 1),
-      padding 0.32s cubic-bezier(0.22, 1, 0.36, 1),
-      min-height 0.32s cubic-bezier(0.22, 1, 0.36, 1),
-      box-shadow 0.28s ease,
-      border-color 0.22s ease !important;
+      width 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+      border-radius 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+      padding 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+      min-height 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+      box-shadow 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+      border-color 0.28s ease !important;
   }
 
   .input-container.claude-style.minimal-morph.collapsed {
     width: 92% !important;
     max-width: 600px !important;
-    border-radius: 9999px !important;
+    border-radius: 26px !important;
     min-height: 52px !important;
     padding: 7px 10px !important;
   }
@@ -2923,6 +2924,9 @@
     min-height: 34px !important;
     padding: 6px 82px 6px 42px !important;
     align-items: flex-start !important;
+    transition:
+      padding 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+      min-height 0.38s cubic-bezier(0.22, 1, 0.36, 1) !important;
   }
 
   .input-container.claude-style.minimal-morph.expanded .textarea-wrapper {
@@ -2942,7 +2946,9 @@
     caret-color: #18181b !important;
     letter-spacing: -0.01em !important;
     overflow: hidden !important;
-    transition: min-height 0.32s cubic-bezier(0.22, 1, 0.36, 1) !important;
+    transition:
+      min-height 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+      max-height 0.38s cubic-bezier(0.22, 1, 0.36, 1) !important;
   }
 
   .input-container.claude-style.minimal-morph.expanded .message-input {
@@ -2972,6 +2978,10 @@
     margin-top: 0 !important;
     padding-top: 0 !important;
     pointer-events: none !important;
+    transition:
+      left 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+      right 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+      bottom 0.38s cubic-bezier(0.22, 1, 0.36, 1) !important;
   }
 
   .input-container.claude-style.minimal-morph.expanded .input-card-toolbar {
@@ -4082,6 +4092,7 @@
     opacity: 0;
     transform: translate3d(0, 18px, 0) scale(0.97);
   }
+
   100% {
     opacity: 1;
     transform: translate3d(0, 0, 0) scale(1);
@@ -4171,6 +4182,7 @@
     opacity: 0.4;
     transform: translateY(2px);
   }
+
   to {
     opacity: 1;
     transform: translateY(0);
@@ -4232,8 +4244,17 @@
 }
 
 @keyframes pulseBadge {
-  0%, 100% { transform: scale(1); opacity: 0.85; }
-  50% { transform: scale(1.35); opacity: 1; }
+
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.85;
+  }
+
+  50% {
+    transform: scale(1.35);
+    opacity: 1;
+  }
 }
 
 .browser-agent-pages-list {
