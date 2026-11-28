@@ -29,15 +29,15 @@ const PURE_PHOTO_IMAGE_GEN_RE = /\b(foto\s+realistis|photorealistic|uhd|4k\s+pho
  * floating limbs, flat stick-figures, and clipped viewBoxes.
  */
 export const SVG_ILLUSTRATION_MASTER_PROMPT = `[SVG SPATIAL MASTERCRAFT — STRICT GEOMETRY RULES]
-Output a single clean \`\`\`svg code block using viewBox="0 0 800 500" (xmlns="http://www.w3.org/2000/svg").
-1. CENTERING & FRAMING: Keep the entire main subject centered around (400, 260), occupying 60%–78% of the canvas (x: 130..670, y: 65..435). NEVER cram shapes into the top-left corner (0..250). Always put a full-canvas background <rect x="0" y="0" width="800" height="500" .../> first.
+Output a single complete, valid \`\`\`svg block using viewBox="0 0 800 500" (xmlns="http://www.w3.org/2000/svg").
+1. CENTERING & FRAMING: Keep the entire main subject centered around (400, 260), occupying 60%–78% of the canvas (x: 130..670, y: 65..435). NEVER cram shapes into the top-left corner (0..250). Start with a full-canvas background <rect x="0" y="0" width="800" height="500" .../>.
 2. SHARED JOINT COORDINATES (ZERO FLOATING PARTS): Anchor every physical contact point mathematically before drawing curves:
    - Ground plane first (e.g. y=415) with a soft contact shadow ellipse under the subject.
    - Wheels/feet MUST touch ground (wheel cy + r = ground_y; e.g. cy=355, r=60).
    - Multi-part structures/vehicles MUST share exact joint coordinates (e.g. bicycle: rear axle (285,355), crank/BB (390,360), seat post (355,265), head tube (485,255), front axle (525,355) joined into true triangles + spokes, chain, handlebars, pedals).
    - Riders/characters MUST physically connect to objects (pelvis on saddle, legs bent smoothly to pedals, hands/wings gripping handlebars, smooth S-curve neck bridging torso to head).
-3. PAINTER'S LAYER ORDER (BACK TO FRONT): Group cleanly with <g>: (a) sky/backdrop & ground -> (b) far-side wheels/limbs -> (c) frame/chassis/props -> (d) main body/torso -> (e) head/distinctive silhouette features (e.g. iconic curved beak + large pouch, expressive eye with specular highlight, layered feathers/fins/details) -> (f) near-side limbs/wings/foreground accents.
-4. STUDIO VECTOR POLISH: Define 2–4 harmonious <linearGradient>s in <defs>, use smooth cubic Béziers (C/Q), stroke-linecap="round", stroke-linejoin="round", subtle depth shading, and clean recognizable silhouettes. Zero raw prose inside SVG.`;
+3. PAINTER'S LAYER ORDER (BACK TO FRONT): Group cleanly with <g>: (a) sky/ground -> (b) far-side wheels/limbs -> (c) frame/chassis/props -> (d) main body/torso -> (e) head & iconic silhouette (e.g. long curved beak + large gular pouch, expressive eye with white highlight, layered wing feathers) -> (f) near-side limbs/wings/foreground accents.
+4. TOKEN-EFFICIENT STUDIO POLISH: Keep <defs> ultra-short (MAX 1–2 gradients, <= 6 lines total) and use rich solid flat-vector hex colors with smooth cubic Béziers (C/Q), stroke-linecap="round", stroke-linejoin="round". Always write valid XML attributes (key="value"), keep total SVG compact (45–90 lines), and ALWAYS finish cleanly with </svg>.`;
 
 /**
  * Compact, high-leverage blueprint for technical SVG diagrams/flowcharts (~165 tokens).
