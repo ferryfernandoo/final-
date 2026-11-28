@@ -3324,10 +3324,11 @@
   transition: height 0.22s ease, min-height 0.22s ease;
 }
 
-/* Active breathing room ONLY while AI is actively streaming/generating */
+/* Full viewport breathing room while user sends & AI is generating so the user ask bubble rises cleanly all the way to the top */
 .chat-generating-spacer.is-active {
-  height: 36vh !important;
-  min-height: 220px !important;
+  height: calc(100vh - 160px) !important;
+  min-height: calc(100vh - 160px) !important;
+  transition: none !important;
 }
 
 @media (max-width: 768px) {
@@ -3345,8 +3346,9 @@
   }
 
   .chat-generating-spacer.is-active {
-    height: 30dvh !important;
-    min-height: 170px !important;
+    height: calc(100dvh - 140px) !important;
+    min-height: calc(100dvh - 140px) !important;
+    transition: none !important;
   }
 }
 
@@ -4652,6 +4654,7 @@
     opacity: 0;
     transform: translateY(6px) scale(0.97);
   }
+
   to {
     opacity: 1;
     transform: translateY(0) scale(1);

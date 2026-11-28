@@ -5226,8 +5226,9 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
       if (!userBubble) return null;
       const bubbleRect = userBubble.getBoundingClientRect();
 
-      // Position the user ask bubble cleanly at the top of the container (~8px breathing space below header)
-      const targetTop = container.scrollTop + (bubbleRect.top - containerRect.top) - 8;
+      // Position the user ask bubble cleanly at the very top (accounting for overlay header on mobile)
+      const topClearance = window.innerWidth <= 768 ? 72 : 10;
+      const targetTop = container.scrollTop + (bubbleRect.top - containerRect.top) - topClearance;
       const maxScroll = Math.max(0, container.scrollHeight - container.clientHeight);
 
       return Math.max(0, Math.min(targetTop, maxScroll));
