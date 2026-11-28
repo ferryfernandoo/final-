@@ -131,8 +131,8 @@ export const ChatPrimaryModals = React.memo(function ChatPrimaryModals({ ctx }) 
               {userLanguage === 'zh'
                 ? '隐私对话不会保存到您的账户历史或长期记忆中。刷新页面后所有消息将自动清除。'
                 : userLanguage === 'id'
-                ? 'Obrolan privat tidak akan disimpan ke riwayat akun atau memori jangka panjang. Semua pesan akan langsung terhapus saat halaman di-refresh.'
-                : 'Private chats are not saved to your account history or long-term memory. All messages will be automatically cleared when you refresh the page.'}
+                  ? 'Obrolan privat tidak akan disimpan ke riwayat akun atau memori jangka panjang. Semua pesan akan langsung terhapus saat halaman di-refresh.'
+                  : 'Private chats are not saved to your account history or long-term memory. All messages will be automatically cleared when you refresh the page.'}
             </p>
 
             <div className="private-modal-chips-grid">
@@ -241,8 +241,8 @@ export const ChatPrimaryModals = React.memo(function ChatPrimaryModals({ ctx }) 
                 {userLanguage === 'zh'
                   ? '选择您喜欢的个性设定，改变 Deepernova AI 的交流风格'
                   : userLanguage === 'id'
-                  ? 'Pilih kepribadian yang Anda sukai untuk mengubah gaya percakapan Deepernova AI'
-                  : 'Choose a personality to change how Deepernova AI communicates with you'}
+                    ? 'Pilih kepribadian yang Anda sukai untuk mengubah gaya percakapan Deepernova AI'
+                    : 'Choose a personality to change how Deepernova AI communicates with you'}
               </p>
               <div className="personality-modal-grid">
                 {Object.values(PERSONALITIES).map((personality) => (
@@ -253,7 +253,7 @@ export const ChatPrimaryModals = React.memo(function ChatPrimaryModals({ ctx }) 
                       setSelectedPersonality(personality.id);
                       try {
                         localStorage.setItem('deepernova_selected_personality', personality.id);
-                      } catch (_) {}
+                      } catch (_) { }
                       setShowPersonalityModal(false);
                     }}
                   >
@@ -269,7 +269,7 @@ export const ChatPrimaryModals = React.memo(function ChatPrimaryModals({ ctx }) 
       )}
 
       {showNameSetupModal && (
-        <div className="modal-overlay" onClick={() => {}}>
+        <div className="modal-overlay" onClick={() => { }}>
           <div className="modal-content" onClick={(e) => e.stopPropagation()}>
             <button
               className="modal-close"
@@ -510,8 +510,8 @@ export const ChatPrimaryModals = React.memo(function ChatPrimaryModals({ ctx }) 
                 {userLanguage === 'zh'
                   ? '完全重置您的账户数据库至初始全新状态。清除所有对话记录、文档文件、图像及 AI 记忆，并恢复 1,000,000 Token 初始额度。'
                   : userLanguage === 'id'
-                  ? 'Format total database akun Anda agar kembali fresh seperti akun baru. Seluruh riwayat chat, file dokumen, gambar, dan memori AI dibersihkan, dan kuota 1.000.000 token dipulihkan.'
-                  : 'Completely format your account database to a 100% fresh state. Wipes chats, documents, images, and AI memories while restoring 1,000,000 token quota.'}
+                    ? 'Format total database akun Anda agar kembali fresh seperti akun baru. Seluruh riwayat chat, file dokumen, gambar, dan memori AI dibersihkan, dan kuota 1.000.000 token dipulihkan.'
+                    : 'Completely format your account database to a 100% fresh state. Wipes chats, documents, images, and AI memories while restoring 1,000,000 token quota.'}
               </p>
               <button
                 type="button"
@@ -590,7 +590,7 @@ export const ChatPrimaryModals = React.memo(function ChatPrimaryModals({ ctx }) 
 
               <div className="html-preview-info">
                 <svg className="info-icon" viewBox="0 0 24 24" fill="currentColor">
-                  <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/>
+                  <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z" />
                 </svg>
                 <span>{userLanguage === 'zh' ? '预览将在新标签页中打开（适用于 HTML）' : userLanguage === 'id' ? 'Preview akan terbuka di tab baru (untuk HTML)' : 'Preview opens in new tab (for HTML)'}</span>
               </div>
@@ -644,15 +644,15 @@ export const ChatPrimaryModals = React.memo(function ChatPrimaryModals({ ctx }) 
                 {userLanguage === 'zh'
                   ? '您将退出此账户。当前会话将结束，您需要重新登录才能继续。'
                   : userLanguage === 'id'
-                  ? 'Anda akan keluar dari akun ini. Semua session akan berakhir dan Anda harus login lagi untuk melanjutkan.'
-                  : 'You will be logged out from this account. Your session will end and you will need to log in again to continue.'}
+                    ? 'Anda akan keluar dari akun ini. Semua session akan berakhir dan Anda harus login lagi untuk melanjutkan.'
+                    : 'You will be logged out from this account. Your session will end and you will need to log in again to continue.'}
               </p>
               <p>
                 {userLanguage === 'zh'
                   ? '您确定现在退出登录吗？'
                   : userLanguage === 'id'
-                  ? 'Apakah Anda yakin ingin logout sekarang?'
-                  : 'Are you sure you want to logout now?'}
+                    ? 'Apakah Anda yakin ingin logout sekarang?'
+                    : 'Are you sure you want to logout now?'}
               </p>
             </div>
             <div className="modal-footer">
@@ -690,8 +690,8 @@ export const ChatPrimaryModals = React.memo(function ChatPrimaryModals({ ctx }) 
                   {userLanguage === 'zh'
                     ? '将账户恢复至全新初始状态'
                     : userLanguage === 'id'
-                    ? 'Kembalikan akun ke kondisi 100% fresh seperti baru'
-                    : 'Restore account back to 100% fresh state'}
+                      ? 'Kembalikan akun ke kondisi 100% fresh seperti baru'
+                      : 'Restore account back to 100% fresh state'}
                 </p>
               </div>
             </div>
@@ -718,8 +718,8 @@ export const ChatPrimaryModals = React.memo(function ChatPrimaryModals({ ctx }) 
                   {userLanguage === 'zh'
                     ? '1. 复制下方安全验证文本：'
                     : userLanguage === 'id'
-                    ? '1. Salin teks verifikasi keamanan di bawah ini:'
-                    : '1. Copy the security verification text below:'}
+                      ? '1. Salin teks verifikasi keamanan di bawah ini:'
+                      : '1. Copy the security verification text below:'}
                 </label>
                 <div className="format-db-copy-box">
                   <code className="format-db-keyword">HAPUS DATA SAYA</code>
@@ -744,8 +744,8 @@ export const ChatPrimaryModals = React.memo(function ChatPrimaryModals({ ctx }) 
                   {userLanguage === 'zh'
                     ? '2. 在此粘贴或输入验证文本：'
                     : userLanguage === 'id'
-                    ? '2. Tempel atau ketik teks verifikasi di sini:'
-                    : '2. Paste or type verification text here:'}
+                      ? '2. Tempel atau ketik teks verifikasi di sini:'
+                      : '2. Paste or type verification text here:'}
                 </label>
                 <input
                   type="text"
@@ -766,8 +766,8 @@ export const ChatPrimaryModals = React.memo(function ChatPrimaryModals({ ctx }) 
                   {userLanguage === 'zh'
                     ? '3. 输入您的账户密码进行验证：'
                     : userLanguage === 'id'
-                    ? '3. Masukkan kata sandi akun Anda untuk verifikasi:'
-                    : '3. Enter your account password for verification:'}
+                      ? '3. Masukkan kata sandi akun Anda untuk verifikasi:'
+                      : '3. Enter your account password for verification:'}
                 </label>
                 <div className="format-db-password-wrap">
                   <input
@@ -903,15 +903,15 @@ export const ChatPrimaryModals = React.memo(function ChatPrimaryModals({ ctx }) 
                     {userLanguage === 'zh'
                       ? '当前对话暂无数据来源'
                       : userLanguage === 'id'
-                      ? 'Belum ada sumber data untuk percakapan ini'
-                      : 'No data sources available for this conversation'}
+                        ? 'Belum ada sumber data untuk percakapan ini'
+                        : 'No data sources available for this conversation'}
                   </p>
                   <p className="sources-hint">
                     {userLanguage === 'zh'
                       ? '尝试询问有关经济、市场或最新资讯的问题'
                       : userLanguage === 'id'
-                      ? 'Coba tanyakan tentang ekonomi, pasar, atau berita terbaru'
-                      : 'Try asking about economy, markets, or latest news'}
+                        ? 'Coba tanyakan tentang ekonomi, pasar, atau berita terbaru'
+                        : 'Try asking about economy, markets, or latest news'}
                   </p>
                 </div>
               ) : (
@@ -1041,8 +1041,8 @@ export const ChatPrimaryModals = React.memo(function ChatPrimaryModals({ ctx }) 
               userLanguage === 'zh'
                 ? `⚡ 已消耗 Token: ${tokenUsage.usedTokens.toLocaleString('zh-CN')} / ${MAX_TOKEN_LIMIT.toLocaleString('zh-CN')}。（生成图片 = 30,000 Token）。${tokenUsage.resetTime ? ` 重置倒计时: ${countdownText}` : ''}`
                 : userLanguage === 'id'
-                ? `⚡ Token terpakai: ${tokenUsage.usedTokens.toLocaleString('id-ID')} / ${MAX_TOKEN_LIMIT.toLocaleString('id-ID')}. (Gambar = 30.000 token).${tokenUsage.resetTime ? ` Reset dalam: ${countdownText}` : ''}`
-                : `⚡ Token usage: ${tokenUsage.usedTokens.toLocaleString('en-US')} / ${MAX_TOKEN_LIMIT.toLocaleString('en-US')}. (Image = 30,000 tokens).${tokenUsage.resetTime ? ` Reset in: ${countdownText}` : ''}`,
+                  ? `⚡ Token terpakai: ${tokenUsage.usedTokens.toLocaleString('id-ID')} / ${MAX_TOKEN_LIMIT.toLocaleString('id-ID')}. (Gambar = 30.000 token).${tokenUsage.resetTime ? ` Reset dalam: ${countdownText}` : ''}`
+                  : `⚡ Token usage: ${tokenUsage.usedTokens.toLocaleString('en-US')} / ${MAX_TOKEN_LIMIT.toLocaleString('en-US')}. (Image = 30,000 tokens).${tokenUsage.resetTime ? ` Reset in: ${countdownText}` : ''}`,
               tokenUsage.resetTime ? 'warning' : 'info',
               4000
             );
@@ -1051,8 +1051,8 @@ export const ChatPrimaryModals = React.memo(function ChatPrimaryModals({ ctx }) 
             userLanguage === 'zh'
               ? `Token 消耗统计: ${tokenUsage.usedTokens.toLocaleString('zh-CN')} / ${MAX_TOKEN_LIMIT.toLocaleString('zh-CN')}`
               : userLanguage === 'id'
-              ? `Penggunaan Token: ${tokenUsage.usedTokens.toLocaleString('id-ID')} / ${MAX_TOKEN_LIMIT.toLocaleString('id-ID')}`
-              : `Token Usage: ${tokenUsage.usedTokens.toLocaleString('en-US')} / ${MAX_TOKEN_LIMIT.toLocaleString('en-US')}`
+                ? `Penggunaan Token: ${tokenUsage.usedTokens.toLocaleString('id-ID')} / ${MAX_TOKEN_LIMIT.toLocaleString('id-ID')}`
+                : `Token Usage: ${tokenUsage.usedTokens.toLocaleString('en-US')} / ${MAX_TOKEN_LIMIT.toLocaleString('en-US')}`
           }
         >
           <span className="token-icon">{tokenUsage.resetTime ? '⏳' : '⚡'}</span>
@@ -1300,8 +1300,8 @@ export const ChatSecondaryModals = React.memo(function ChatSecondaryModals({ ctx
               {userLanguage === 'zh'
                 ? '抱歉，实时语音对话功能目前正在开发中，暂未开放。敬请期待后续更新。'
                 : userLanguage === 'id'
-                ? 'Maaf, fitur obrolan suara saat ini belum tersedia dan sedang dalam tahap pengembangan. Silakan coba kembali di lain waktu.'
-                : 'Sorry, the real-time voice chat feature is currently in development and not yet available. Please try again later.'}
+                  ? 'Maaf, fitur obrolan suara saat ini belum tersedia dan sedang dalam tahap pengembangan. Silakan coba kembali di lain waktu.'
+                  : 'Sorry, the real-time voice chat feature is currently in development and not yet available. Please try again later.'}
             </p>
 
             <div className="feature-modal-actions">
@@ -1691,8 +1691,8 @@ export const ChatSecondaryModals = React.memo(function ChatSecondaryModals({ ctx
                 {userLanguage === 'zh'
                   ? '使用命令 `/buatfile [名称]` 或在下方选择文件开始自动编辑。'
                   : userLanguage === 'id'
-                  ? 'Gunakan perintah `/buatfile [nama]` atau pilih salah satu berkas di bawah untuk mulai menyunting secara otomatis.'
-                  : 'Use `/buatfile [name]` or select a file below to start editing.'}
+                    ? 'Gunakan perintah `/buatfile [nama]` atau pilih salah satu berkas di bawah untuk mulai menyunting secara otomatis.'
+                    : 'Use `/buatfile [name]` or select a file below to start editing.'}
               </span>
             </div>
           )}
