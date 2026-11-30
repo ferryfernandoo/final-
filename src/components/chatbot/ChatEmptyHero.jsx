@@ -22,6 +22,9 @@ export const ChatEmptyHero = React.memo(({
   setInputValue,
   scheduleTextareaResize,
   textQueue = [],
+  setTextQueue,
+  handleTextQueueItemClick,
+  handleRemoveTextItem,
   handleSendMessage,
   handlePaste,
   handleImageUpload,
@@ -143,6 +146,71 @@ export const ChatEmptyHero = React.memo(({
                 </div>
               ))}
             </div>
+          )}
+        </div>
+      )}
+
+      {textQueue.length > 0 && (
+        <div className="dpn-paste-strip">
+          {textQueue.map((item) => {
+            const txt = String(item.content || '');
+            const lineCount = txt ? txt.split(/\r?\n/).length : 0;
+            const snippet = txt.replace(/\s+/g, ' ').trim();
+            return (
+              <div
+                key={item.id}
+                className="dpn-paste-card"
+                onClick={() => handleTextQueueItemClick?.(item)}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    handleTextQueueItemClick?.(item);
+                  }
+                }}
+                title={userLanguage === 'id' ? 'Klik untuk melihat & mengedit salinan teks' : 'Click to preview & edit pasted text'}
+              >
+                <div className="dpn-paste-card-head">
+                  <span className="dpn-paste-badge">
+                    {userLanguage === 'zh' ? '粘贴文本' : userLanguage === 'id' ? 'Salinan' : 'Pasted'}
+                  </span>
+                  <span className="dpn-paste-meta">
+                    {lineCount} {userLanguage === 'id' ? 'baris' : 'lines'} · {txt.length} {userLanguage === 'id' ? 'kar' : 'ch'}
+                  </span>
+                  <div className="dpn-paste-actions" onClick={(e) => e.stopPropagation()}>
+                    <button
+                      type="button"
+                      className="dpn-paste-btn"
+                      onClick={() => handleTextQueueItemClick?.(item)}
+                      title={userLanguage === 'id' ? 'Edit salinan' : 'Edit text'}
+                    >
+                      <i className="fa-regular fa-pen-to-square" />
+                    </button>
+                    <button
+                      type="button"
+                      className="dpn-paste-btn is-remove"
+                      onClick={() => handleRemoveTextItem?.(item.id)}
+                      title={userLanguage === 'id' ? 'Hapus' : 'Remove'}
+                    >
+                      ✕
+                    </button>
+                  </div>
+                </div>
+                <div className="dpn-paste-snippet">
+                  {snippet.slice(0, 110)}{snippet.length > 110 ? '…' : ''}
+                </div>
+              </div>
+            );
+          })}
+          {textQueue.length > 1 && (
+            <button
+              type="button"
+              className="dpn-paste-clear-all"
+              onClick={() => setTextQueue?.([])}
+            >
+              {userLanguage === 'id' ? 'Hapus semua' : 'Clear all'}
+            </button>
           )}
         </div>
       )}

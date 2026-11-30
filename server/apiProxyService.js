@@ -201,7 +201,7 @@ export function getUpstreamModelPlan(requestedModel = '', options = {}) {
   let gatewayModels;
   if (isVisionReq) {
     tier = 'vision';
-    gatewayModels = ['qwen2.5-vl-72b', 'nemotron-3.5-super-vl', 'auto'];
+    gatewayModels = ['qwen2.5-vl-72b', 'nemotron-3.5-super-vl'];
   } else if (lower === 'deepernova-altern' || lower === 'altern' || lower === 'deepernova-altern-27b') {
     tier = 'free-router';
     gatewayModels = ['free-router', 'qwen2.5-vl-72b', 'nemotron-3.5-lightning', 'nemotron-3-ultra-550b'];
@@ -238,12 +238,16 @@ export function getUpstreamModelPlan(requestedModel = '', options = {}) {
     groq: isVisionReq
       ? ['meta-llama/llama-4-maverick-17b-128e-instruct', 'meta-llama/llama-4-scout-17b-16e-instruct']
       : ['llama-3.1-8b-instant', 'llama-3.3-70b-versatile'],
-    gemini: isSmart ? ['gemini-2.5-flash'] : ['gemini-2.5-flash-lite', 'gemini-2.5-flash'],
-    openrouter: ['openrouter/free', 'meta-llama/llama-3.3-70b-instruct:free'],
-    cerebras: isSmart ? ['llama-3.3-70b'] : ['llama3.1-8b', 'llama-3.3-70b'],
-    mistral: isSmart ? ['mistral-large-latest', 'mistral-small-latest'] : ['mistral-small-latest'],
+    gemini: isVisionReq
+      ? ['gemini-2.5-flash']
+      : (isSmart ? ['gemini-2.5-flash'] : ['gemini-2.5-flash-lite', 'gemini-2.5-flash']),
+    openrouter: isVisionReq
+      ? ['google/gemini-2.0-flash-exp:free', 'meta-llama/llama-3.2-11b-vision-instruct:free']
+      : ['openrouter/free', 'meta-llama/llama-3.3-70b-instruct:free'],
+    cerebras: isVisionReq ? [] : (isSmart ? ['llama-3.3-70b'] : ['llama3.1-8b', 'llama-3.3-70b']),
+    mistral: isVisionReq ? ['pixtral-12b-2409'] : (isSmart ? ['mistral-large-latest', 'mistral-small-latest'] : ['mistral-small-latest']),
     nvidia: isVisionReq ? ['meta/llama-3.2-90b-vision-instruct'] : ['meta/llama-3.3-70b-instruct'],
-    github: isSmart ? ['gpt-4o', 'gpt-4o-mini'] : ['gpt-4o-mini']
+    github: isVisionReq ? ['gpt-4o', 'gpt-4o-mini'] : (isSmart ? ['gpt-4o', 'gpt-4o-mini'] : ['gpt-4o-mini'])
   };
 
   return {
@@ -278,7 +282,13 @@ export async function dispatchFreeLlmRequest({
     };
   }
 
-  const plan = getUpstreamModelPlan(requestedModel, { hasImages, enableReasoning });
+  // Auto-detect multimodal images directly from messages so NO caller can accidentally route photos to text-only models!
+  const detectedImagesInMessages = Array.isArray(messages) && messages.some(
+    (m) => Array.isArray(m?.content) && m.content.some((part) => part && (part.type === 'image_url' || part.image_url))
+  );
+  const effectiveHasImages = Boolean(hasImages || detectedImagesInMessages);
+
+  const plan = getUpstreamModelPlan(requestedModel, { hasImages: effectiveHasImages, enableReasoning });
   // Zero-token-waste JIT SVG Spatial Mastercraft injection: activates ONLY on SVG/diagram prompts for ALL models!
   const effectiveMessages = applyJitSvgMasterPrompt(messages);
   const deadTargets = new Set();

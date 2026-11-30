@@ -35,6 +35,8 @@ import agentRoutes, {
   executeAutonomousAgentRun,
   buildEnrichedSandboxFiles
 } from './routes/agentRoutes.js';
+import roomWorkspaceService from './services/roomWorkspaceService.js';
+import sessionContextIndexService from './services/sessionContextIndexService.js';
 import {
   apiProxyService,
   getEffectiveFreeLlmKeys,
@@ -3332,16 +3334,37 @@ function prepareServerChatMessages(reqBody, rawMessages) {
     }
   }
 
-  const isSearchConclusion = reqBody?.enableWebSearch === false || reqBody?.skipWebSearch === true || messages.some(m => {
+  const isSearchConclusion = reqBody?.skipWebSearch === true || messages.some(m => {
     const c = normalizeContent(m.content);
     return c.includes('DATA HASIL PENCARIAN') || c.includes('HASIL PENCARIAN WEB') || c.includes('Hasil Penelusuran Web Teratas') || c.includes('Sumber Berita Berbagai Media') || c.includes('[INSTRUKSI SISTEM:');
   });
 
-  const hasImagesInPayload = !isSearchConclusion && (
-    (Array.isArray(reqBody?.uploadedImages) && reqBody.uploadedImages.length > 0) ||
-    messages.some(m => Array.isArray(m.content) && m.content.some(c => c && (c.type === 'image_url' || c.image_url)))
-  );
+  const roomId = reqBody?.sessionId || reqBody?.conversationId || null;
 
+  // Compute current-session turn metadata index (Turn #1..#N with labels & compact map)
+  const sessionMeta = sessionContextIndexService.buildSessionContextMetadata({
+    sessionId: roomId,
+    messages,
+    recentTurnWindow: 6
+  });
+
+  // Normalize ALL existing image_url parts in messages into inline base64 data URIs so cloud vision models NEVER fail on /uploads/... paths
+  for (const m of messages) {
+    if (Array.isArray(m?.content)) {
+      for (const part of m.content) {
+        if (part && (part.type === 'image_url' || part.image_url)) {
+          const rawUrl = typeof part.image_url === 'string' ? part.image_url : part.image_url?.url;
+          const inlineUrl = roomWorkspaceService.ensureInlineVisionDataUrl(rawUrl);
+          if (inlineUrl) {
+            part.type = 'image_url';
+            part.image_url = { url: inlineUrl };
+          }
+        }
+      }
+    }
+  }
+
+  // Attach any reqBody.uploadedImages cleanly as inline base64 data URIs
   if (!isSearchConclusion && Array.isArray(reqBody?.uploadedImages) && reqBody.uploadedImages.length > 0) {
     for (let i = messages.length - 1; i >= 0; i--) {
       if (messages[i].role === 'user') {
@@ -3353,13 +3376,53 @@ function prepareServerChatMessages(reqBody, rawMessages) {
           contentArray.push(...currentContent);
         }
         for (const img of reqBody.uploadedImages) {
-          const imgUrl = typeof img === 'string' ? img : (img.dataUrl || img.publicUrl || img.imageUrl || img.url);
-          if (imgUrl && !contentArray.some(c => c?.image_url?.url === imgUrl)) {
-            contentArray.push({ type: 'image_url', image_url: { url: imgUrl } });
+          const rawImgUrl = typeof img === 'string' ? img : (img.dataUrl || img.publicUrl || img.imageUrl || img.url);
+          const inlineUrl = roomWorkspaceService.ensureInlineVisionDataUrl(rawImgUrl);
+          if (inlineUrl && !contentArray.some(c => c?.image_url?.url === inlineUrl)) {
+            contentArray.push({ type: 'image_url', image_url: { url: inlineUrl } });
           }
         }
         messages[i].content = contentArray;
         break;
+      }
+    }
+  }
+
+  // Persist current turn's images into the persistent per-room laptop sandbox (`room_<id>/uploads/photo_tN_idx.ext`)
+  if (roomId && !isSearchConclusion) {
+    try {
+      roomWorkspaceService.persistTurnImagesToRoomSandbox(roomId, {
+        uploadedImages: reqBody?.uploadedImages || [],
+        messages,
+        turnNumber: sessionMeta.currentTurnNumber,
+        promptHint: userQuery
+      });
+    } catch (persistErr) {
+      console.warn('[RoomWorkspace] Image persist warning:', persistErr.message);
+    }
+  }
+
+  let hasImagesInPayload = !isSearchConclusion && (
+    (Array.isArray(reqBody?.uploadedImages) && reqBody.uploadedImages.length > 0) ||
+    messages.some(m => Array.isArray(m.content) && m.content.some(c => c && (c.type === 'image_url' || c.image_url)))
+  );
+
+  // Agent Instinct on Turn 2+: If user references an earlier photo without re-uploading, auto-reattach from persistent room sandbox!
+  const referencesEarlierPhoto = /\b(foto\s*(?:tadi|itu|tersebut|sebelumnya|di\s*atas|yang\s*barusan)|gambar\s*(?:tadi|itu|tersebut|sebelumnya|di\s*atas|yang\s*barusan)|screenshot\s*(?:tadi|itu)|lihat\s*(?:lagi|ulang)\s*(?:foto|gambar)|baca\s*(?:lagi|ulang)?\s*(?:tulisan\s*(?:di\s*)?)?(?:foto|gambar)|di\s*(?:foto|gambar)\s*(?:tadi|itu)|the\s+(?:photo|image|picture)\s+(?:above|earlier|before))\b/i.test(userQuery);
+  if (roomId && !isSearchConclusion && !hasImagesInPayload && referencesEarlierPhoto) {
+    const savedImgs = roomWorkspaceService.getLatestRoomImagesAsDataUrls(roomId, 1);
+    if (savedImgs.length > 0) {
+      for (let i = messages.length - 1; i >= 0; i--) {
+        if (messages[i].role === 'user') {
+          const cur = messages[i].content;
+          const arr = typeof cur === 'string' ? [{ type: 'text', text: cur }] : (Array.isArray(cur) ? [...cur] : []);
+          for (const si of savedImgs) {
+            arr.push({ type: 'image_url', image_url: { url: si.dataUrl } });
+          }
+          messages[i].content = arr;
+          hasImagesInPayload = true;
+          break;
+        }
       }
     }
   }
@@ -3430,9 +3493,10 @@ function prepareServerChatMessages(reqBody, rawMessages) {
    - CRITICAL EPISTEMIC RULE: Today is ${weekdayServerId}, ${todayServerId} (${yearServer}). Your internal training memory is STALE for real-world status!
    - NEVER claim "sampai saat ini belum ada konfirmasi", "belum diumumkan", "belum dirilis", "masih rumor", "belum pasti", or "no official confirmation" from memory alone — by ${yearServer}, it may ALREADY be confirmed, released, or updated!
    - Be genuinely curious and proactive: whenever the user asks about ANY real-world news, product/game/movie/software release, confirmation status, current leader/roster/price/policy/version, event outcome, or anything that could have changed by ${yearServer}, ALWAYS emit [SEARCH_REQUEST: concise specific keywords] on line 1 FIRST to verify actual live data!
-   - You control four execution flags directly from Turn 1 — emit ONLY the chosen flag on line 1 and STOP IMMEDIATELY (no intro chatter):
-     * [SUBAGENT_ORCHESTRATE: clear, complete task description] -> Whenever the user wants you to build/code an app, website, landing page, game, dashboard, calculator, script, project, downloadable Office/Word (.docx)/Excel (.xlsx)/PowerPoint (.pptx)/PDF/ZIP/chart/file, run complex multi-page scraping/fetching/data analysis, audit/debug code, or explicitly asks for Agentic/Sub-Agent mode. CRITICAL: NEVER emit this flag for short thanks/acknowledgements ("makasi", "terima kasih", "oke", "mantap", "siap"), and ALWAYS describe ONLY the user's LATEST request (never repeat an old file type from a prior turn!).
-     * [SEARCH_MEMORY: concise keywords] -> Whenever the user refers to past conversations, previous projects, personal facts, or anything discussed in earlier/other chat sessions.
+   - You control five execution flags directly from Turn 1 — emit ONLY the chosen flag on line 1 and STOP IMMEDIATELY (no intro chatter):
+     * [SUBAGENT_ORCHESTRATE: clear, complete task description] -> Whenever the user wants you to build/code an app, website, landing page, game, dashboard, calculator, script, project, install Python/Node dependencies, process/edit files or saved photos in your persistent room sandbox, run deep multi-angle research/scraping/data analysis, audit/debug code, or explicitly asks for Agentic/Sub-Agent mode. CRITICAL: NEVER emit this flag for short thanks/acknowledgements ("makasi", "terima kasih", "oke", "mantap", "siap"), and ALWAYS describe ONLY the user's LATEST request!
+     * [SEARCH_SESSION: #turn_number or keywords] -> Whenever the user refers to an earlier message in THIS SAME chat room ("chat pertama tadi", "chat #2", "topik awal tadi", "kode sebelumnya") whose full text is outside the last 6 recent turns!
+     * [SEARCH_MEMORY: concise keywords] -> Whenever the user refers to OTHER past chat sessions, long-term personal facts, or preferences across sessions.
      * [BROWSER_AGENT: topic or URL] -> When the user provides a URL or wants full webpage/article reading.
      * [SEARCH_REQUEST: real topic keywords] -> Whenever verifying actual real-world status, confirmations, releases, news, prices, versions, or facts that could have changed. (The server automatically performs up to 4-step search + 5-page deep web fetching!)
    - Only skip flags for casual chat, greetings, pure math/coding theory, or timeless unchanging concepts (e.g., photosynthesis, Newton's laws).
@@ -3463,10 +3527,24 @@ function prepareServerChatMessages(reqBody, rawMessages) {
   }
 
   if (hasImagesInPayload && !finalSystemPrompt.includes('KEMAMPUAN VISION')) {
-    finalSystemPrompt += '\n\nKEMAMPUAN VISION (MUTLAK): Pengguna melampirkan gambar; analisis gambar secara akurat dan langsung.';
+    finalSystemPrompt += '\n\nKEMAMPUAN VISION (MUTLAK): Pengguna melampirkan gambar (otomatis juga tersimpan permanen di laptop sandbox sesi ini); analisis gambar secara akurat, tajam, dan langsung.';
   }
 
-  const MAX_1M_CHARS = 3000000;
+  // Zero-token-waste persistent room laptop sandbox manifest (0 tokens when room sandbox has no files/photos/packages)
+  const roomSandboxManifest = roomId ? roomWorkspaceService.buildCompactSandboxManifest(roomId) : '';
+  if (roomSandboxManifest) {
+    finalSystemPrompt += `\n\n${roomSandboxManifest}`;
+  }
+
+  // Current-session indexed turn metadata map (0 tokens on short rooms <= 6 turns; infinite recall on long rooms!)
+  if (sessionMeta.olderIndexPrompt) {
+    finalSystemPrompt += `\n\n${sessionMeta.olderIndexPrompt}`;
+  }
+
+  // Efficient hybrid sliding window: keep latest 12 messages (6 full turns) verbatim with [Chat #K | Label] metadata,
+  // while older turns stay indexed above & 100% retrievable via [SEARCH_SESSION: ...] without burning tokens!
+  const RECENT_MSG_LIMIT = 12;
+  const MAX_HISTORY_CHARS = 180000;
   let runningChars = 0;
   const cleanHistory = [];
   if (isSearchConclusion) {
@@ -3476,16 +3554,44 @@ function prepareServerChatMessages(reqBody, rawMessages) {
       break;
     }
   } else {
-    for (let i = messages.length - 1; i >= 0; i--) {
-      const m = messages[i];
-      if (m.role === 'system') continue;
-      const mText = normalizeContent(m.content);
-      if (runningChars + mText.length <= MAX_1M_CHARS) {
-        cleanHistory.unshift({
-          role: m.role === 'assistant' ? 'assistant' : 'user',
-          content: Array.isArray(m.content) ? m.content : mText
-        });
-        runningChars += mText.length;
+    const nonSystem = messages.filter((m) => m && m.role !== 'system');
+    const recentSlice = nonSystem.slice(-RECENT_MSG_LIMIT);
+    // Calculate starting turn number for the recent slice
+    const totalUserInAll = nonSystem.filter((m) => m.role === 'user').length;
+    const totalUserInRecent = recentSlice.filter((m) => m.role === 'user').length;
+    let userTurnCursor = Math.max(1, totalUserInAll - totalUserInRecent);
+
+    const labeledRecent = recentSlice.map((m) => {
+      if (m.role === 'user') {
+        userTurnCursor++;
+        const turnMeta = sessionMeta.turns[userTurnCursor - 1];
+        const tag = `[Chat #${userTurnCursor}${turnMeta?.label ? ` | ${turnMeta.label}` : ''}]`;
+        if (Array.isArray(m.content)) {
+          const clonedParts = m.content.map((p) => ({ ...p }));
+          const tIdx = clonedParts.findIndex((p) => p.type === 'text' && typeof p.text === 'string');
+          if (tIdx !== -1 && !clonedParts[tIdx].text.startsWith('[Chat #')) {
+            clonedParts[tIdx].text = `${tag} ${clonedParts[tIdx].text}`;
+          }
+          return { role: 'user', content: clonedParts };
+        }
+        const mStr = normalizeContent(m.content);
+        return {
+          role: 'user',
+          content: mStr.startsWith('[Chat #') ? mStr : `${tag} ${mStr}`
+        };
+      }
+      return {
+        role: 'assistant',
+        content: normalizeContent(m.content)
+      };
+    });
+
+    for (let i = labeledRecent.length - 1; i >= 0; i--) {
+      const item = labeledRecent[i];
+      const itemLen = typeof item.content === 'string' ? item.content.length : 1200;
+      if (runningChars + itemLen <= MAX_HISTORY_CHARS || cleanHistory.length === 0) {
+        cleanHistory.unshift(item);
+        runningChars += itemLen;
       } else {
         break;
       }
@@ -3692,7 +3798,8 @@ app.post(['/api/chat', '/api/upstream/chat', '/api/subagent/orchestrate'], async
     // 🤖 AUTONOMOUS SANDBOX ORCHESTRATOR FOR CHATBOT BIASA (/api/subagent/orchestrate)
     if (req.path === '/api/subagent/orchestrate' && req.body?.enableAgenticSandbox !== false) {
       const rawPromptMsg = req.body.rawUserPrompt || req.body.taskDescription || (Array.isArray(req.body.messages) ? req.body.messages.filter(m => m.role === 'user').map(m => (typeof m.content === 'string' ? m.content : '')).join('\n') : '');
-      const sandboxSessionId = String(req.body.sandboxSessionId || req.body.sessionId || `chat_${req.body.conversationId || Date.now()}`).replace(/[^a-zA-Z0-9_-]/g, '_');
+      const chatRoomId = req.body.conversationId || req.body.sessionId || req.body.sandboxSessionId || `chat_${Date.now()}`;
+      const sandboxSessionId = roomWorkspaceService.getRoomSandboxId(chatRoomId);
       const userId = (req.isAuthenticated && req.isAuthenticated() && req.user?.id) || req.user?.id || req.headers['x-device-id'] || req.body.deviceId || 'chatbot_guest';
       const attachedFiles = Array.isArray(req.body.attachedFiles) ? req.body.attachedFiles : [];
 
@@ -3732,6 +3839,7 @@ app.post(['/api/chat', '/api/upstream/chat', '/api/subagent/orchestrate'], async
       try {
         await executeAutonomousAgentRun({
           sessionId: sandboxSessionId,
+          chatSessionId: chatRoomId,
           prompt: rawPromptMsg || 'Selesaikan tugas otonom pengguna dengan standar profesional tertinggi.',
           model: req.body.model || 'qwen2.5-vl-72b',
           history: Array.isArray(req.body.chatHistory) ? req.body.chatHistory : [],

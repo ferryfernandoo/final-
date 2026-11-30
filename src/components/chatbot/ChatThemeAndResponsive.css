@@ -4482,3 +4482,807 @@
   color: #f97316;
   animation: pulseBadge 1.4s ease-in-out infinite;
 }
+
+
+/* ============================================================
+   📋 MINIMALIST EDITABLE PASTED TEXT CARDS & MODAL + PORTAL MENU
+   ============================================================ */
+.dpn-paste-strip {
+  width: 100%;
+  max-width: 740px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 8px;
+  margin: 0 auto 10px auto;
+  padding: 0 2px;
+  box-sizing: border-box;
+  animation: dpnPasteFadeIn 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes dpnPasteFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.dpn-paste-card {
+  flex: 1 1 200px;
+  max-width: 100%;
+  min-width: 0;
+  background: #ffffff;
+  border: 1px solid #e4e4e7;
+  border-radius: 14px;
+  padding: 9px 12px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  box-shadow: 0 1px 3px rgba(9, 9, 11, 0.04);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
+  box-sizing: border-box;
+}
+
+.dpn-paste-card:hover {
+  border-color: #18181b;
+  box-shadow: 0 4px 12px rgba(9, 9, 11, 0.08);
+  transform: translateY(-1px);
+}
+
+.dpn-paste-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.dpn-paste-badge {
+  font-size: 10.5px;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  color: #18181b;
+  background: #f4f4f5;
+  border: 1px solid #e4e4e7;
+  padding: 2px 7px;
+  border-radius: 6px;
+  flex-shrink: 0;
+}
+
+.dpn-paste-meta {
+  font-size: 11px;
+  color: #71717a;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dpn-paste-actions {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.dpn-paste-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #52525b;
+  font-size: 11.5px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.16s ease, color 0.16s ease;
+}
+
+.dpn-paste-btn:hover {
+  background: #f4f4f5;
+  color: #09090b;
+}
+
+.dpn-paste-btn.is-remove:hover {
+  background: #fee2e2;
+  color: #dc2626;
+}
+
+.dpn-paste-snippet {
+  font-size: 12px;
+  line-height: 1.45;
+  color: #3f3f46;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.dpn-paste-clear-all {
+  align-self: center;
+  border: 1px solid #e4e4e7;
+  background: #ffffff;
+  color: #52525b;
+  font-size: 11.5px;
+  font-weight: 500;
+  padding: 6px 11px;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: border-color 0.16s ease, color 0.16s ease;
+}
+
+.dpn-paste-clear-all:hover {
+  border-color: #18181b;
+  color: #09090b;
+}
+
+/* Minimalist B&W Editable Paste Modal */
+.dpn-paste-modal-overlay {
+  position: fixed !important;
+  inset: 0 !important;
+  background: rgba(9, 9, 11, 0.52) !important;
+  backdrop-filter: blur(6px) !important;
+  -webkit-backdrop-filter: blur(6px) !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 16px !important;
+  z-index: 100000 !important;
+  box-sizing: border-box !important;
+}
+
+.dpn-paste-modal {
+  width: min(620px, calc(100vw - 28px)) !important;
+  max-height: min(82dvh, 640px) !important;
+  background: #ffffff !important;
+  color: #09090b !important;
+  border: 1px solid #e4e4e7 !important;
+  border-radius: 18px !important;
+  box-shadow: 0 24px 60px -12px rgba(9, 9, 11, 0.28) !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+  padding: 0 !important;
+  animation: dpnPasteFadeIn 0.22s cubic-bezier(0.22, 1, 0.36, 1) both !important;
+}
+
+.dpn-paste-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px;
+  border-bottom: 1px solid #f4f4f5;
+}
+
+.dpn-paste-modal-title-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.dpn-paste-modal-title-wrap h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  color: #09090b;
+}
+
+.dpn-paste-modal-stats {
+  font-size: 11.5px;
+  color: #71717a;
+}
+
+.dpn-paste-modal-close {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  border: 1px solid #e4e4e7;
+  background: #ffffff;
+  color: #3f3f46;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  transition: background 0.16s ease, color 0.16s ease;
+}
+
+.dpn-paste-modal-close:hover {
+  background: #f4f4f5;
+  color: #09090b;
+}
+
+.dpn-paste-modal-body {
+  padding: 14px 18px;
+  flex: 1 1 auto;
+  display: flex;
+  min-height: 0;
+}
+
+.dpn-paste-modal-textarea {
+  width: 100%;
+  min-height: 220px;
+  max-height: 52dvh;
+  resize: vertical;
+  border: 1px solid #e4e4e7;
+  border-radius: 12px;
+  padding: 12px 14px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #18181b;
+  background: #fafafa;
+  outline: none;
+  box-sizing: border-box;
+  transition: border-color 0.18s ease, background 0.18s ease;
+}
+
+.dpn-paste-modal-textarea:focus {
+  border-color: #18181b;
+  background: #ffffff;
+}
+
+.dpn-paste-modal-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 18px 14px 18px;
+  border-top: 1px solid #f4f4f5;
+}
+
+.dpn-paste-modal-btn {
+  padding: 8px 16px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid #e4e4e7;
+  transition: opacity 0.16s ease, background 0.16s ease;
+}
+
+.dpn-paste-modal-btn.is-secondary {
+  background: #ffffff;
+  color: #3f3f46;
+}
+
+.dpn-paste-modal-btn.is-secondary:hover {
+  background: #f4f4f5;
+}
+
+.dpn-paste-modal-btn.is-primary {
+  background: #09090b;
+  color: #ffffff;
+  border-color: #09090b;
+}
+
+.dpn-paste-modal-btn.is-primary:hover {
+  opacity: 0.88;
+}
+
+/* Dark Theme Overrides for Paste Cards & Modal */
+[data-theme="dark"] .dpn-paste-card {
+  background: #18181b;
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+[data-theme="dark"] .dpn-paste-card:hover {
+  border-color: rgba(255, 255, 255, 0.34);
+}
+
+[data-theme="dark"] .dpn-paste-badge {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.12);
+  color: #f4f4f5;
+}
+
+[data-theme="dark"] .dpn-paste-snippet {
+  color: #d4d4d8;
+}
+
+[data-theme="dark"] .dpn-paste-btn {
+  color: #a1a1aa;
+}
+
+[data-theme="dark"] .dpn-paste-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+}
+
+[data-theme="dark"] .dpn-paste-clear-all {
+  background: #18181b;
+  border-color: rgba(255, 255, 255, 0.14);
+  color: #d4d4d8;
+}
+
+[data-theme="dark"] .dpn-paste-modal {
+  background: #141417 !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+  color: #f4f4f5 !important;
+}
+
+[data-theme="dark"] .dpn-paste-modal-head,
+[data-theme="dark"] .dpn-paste-modal-foot {
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+[data-theme="dark"] .dpn-paste-modal-title-wrap h3 {
+  color: #ffffff;
+}
+
+[data-theme="dark"] .dpn-paste-modal-close {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.12);
+  color: #e4e4e7;
+}
+
+[data-theme="dark"] .dpn-paste-modal-textarea {
+  background: #0d0d10;
+  border-color: rgba(255, 255, 255, 0.12);
+  color: #f4f4f5;
+}
+
+[data-theme="dark"] .dpn-paste-modal-textarea:focus {
+  border-color: #ffffff;
+}
+
+[data-theme="dark"] .dpn-paste-modal-btn.is-secondary {
+  background: transparent;
+  border-color: rgba(255, 255, 255, 0.16);
+  color: #e4e4e7;
+}
+
+[data-theme="dark"] .dpn-paste-modal-btn.is-primary {
+  background: #ffffff;
+  color: #09090b;
+  border-color: #ffffff;
+}
+
+/* Viewport-clamped Attachment Portal Dropdown (zero mobile offside!) */
+.file-menu-dropdown.claude-dropdown.dpn-attach-portal {
+  overflow-y: auto !important;
+  -webkit-overflow-scrolling: touch !important;
+  border-radius: 16px !important;
+  margin: 0 !important;
+  transform-origin: top left !important;
+  animation: dpnPortalPop 0.2s cubic-bezier(0.22, 1, 0.36, 1) both !important;
+}
+
+.file-menu-dropdown.claude-dropdown.dpn-attach-portal.opens-above {
+  transform-origin: bottom left !important;
+}
+
+@keyframes dpnPortalPop {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+/* Ultra-clean inline smooth status morph inside compact Sub-Agent pill */
+.subagent-pill-smooth-wrap {
+  display: inline-flex;
+  align-items: center;
+  max-width: min(320px, 58vw);
+  overflow: hidden;
+}
+
+.subagent-pill-smooth-wrap .dpn-waiting-status-text {
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+
+/* ============================================================
+   📋 MINIMALIST EDITABLE PASTED TEXT CARDS & MODAL + PORTAL MENU
+   ============================================================ */
+.dpn-paste-strip {
+  width: 100%;
+  max-width: 740px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 8px;
+  margin: 0 auto 10px auto;
+  padding: 0 2px;
+  box-sizing: border-box;
+  animation: dpnPasteFadeIn 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes dpnPasteFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.dpn-paste-card {
+  flex: 1 1 200px;
+  max-width: 100%;
+  min-width: 0;
+  background: #ffffff;
+  border: 1px solid #e4e4e7;
+  border-radius: 14px;
+  padding: 9px 12px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  box-shadow: 0 1px 3px rgba(9, 9, 11, 0.04);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
+  box-sizing: border-box;
+}
+
+.dpn-paste-card:hover {
+  border-color: #18181b;
+  box-shadow: 0 4px 12px rgba(9, 9, 11, 0.08);
+  transform: translateY(-1px);
+}
+
+.dpn-paste-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.dpn-paste-badge {
+  font-size: 10.5px;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  color: #18181b;
+  background: #f4f4f5;
+  border: 1px solid #e4e4e7;
+  padding: 2px 7px;
+  border-radius: 6px;
+  flex-shrink: 0;
+}
+
+.dpn-paste-meta {
+  font-size: 11px;
+  color: #71717a;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dpn-paste-actions {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.dpn-paste-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #52525b;
+  font-size: 11.5px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.16s ease, color 0.16s ease;
+}
+
+.dpn-paste-btn:hover {
+  background: #f4f4f5;
+  color: #09090b;
+}
+
+.dpn-paste-btn.is-remove:hover {
+  background: #fee2e2;
+  color: #dc2626;
+}
+
+.dpn-paste-snippet {
+  font-size: 12px;
+  line-height: 1.45;
+  color: #3f3f46;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.dpn-paste-clear-all {
+  align-self: center;
+  border: 1px solid #e4e4e7;
+  background: #ffffff;
+  color: #52525b;
+  font-size: 11.5px;
+  font-weight: 500;
+  padding: 6px 11px;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: border-color 0.16s ease, color 0.16s ease;
+}
+
+.dpn-paste-clear-all:hover {
+  border-color: #18181b;
+  color: #09090b;
+}
+
+/* Minimalist B&W Editable Paste Modal */
+.dpn-paste-modal-overlay {
+  position: fixed !important;
+  inset: 0 !important;
+  background: rgba(9, 9, 11, 0.52) !important;
+  backdrop-filter: blur(6px) !important;
+  -webkit-backdrop-filter: blur(6px) !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 16px !important;
+  z-index: 100000 !important;
+  box-sizing: border-box !important;
+}
+
+.dpn-paste-modal {
+  width: min(620px, calc(100vw - 28px)) !important;
+  max-height: min(82dvh, 640px) !important;
+  background: #ffffff !important;
+  color: #09090b !important;
+  border: 1px solid #e4e4e7 !important;
+  border-radius: 18px !important;
+  box-shadow: 0 24px 60px -12px rgba(9, 9, 11, 0.28) !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+  padding: 0 !important;
+  animation: dpnPasteFadeIn 0.22s cubic-bezier(0.22, 1, 0.36, 1) both !important;
+}
+
+.dpn-paste-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px;
+  border-bottom: 1px solid #f4f4f5;
+}
+
+.dpn-paste-modal-title-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.dpn-paste-modal-title-wrap h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  color: #09090b;
+}
+
+.dpn-paste-modal-stats {
+  font-size: 11.5px;
+  color: #71717a;
+}
+
+.dpn-paste-modal-close {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  border: 1px solid #e4e4e7;
+  background: #ffffff;
+  color: #3f3f46;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  transition: background 0.16s ease, color 0.16s ease;
+}
+
+.dpn-paste-modal-close:hover {
+  background: #f4f4f5;
+  color: #09090b;
+}
+
+.dpn-paste-modal-body {
+  padding: 14px 18px;
+  flex: 1 1 auto;
+  display: flex;
+  min-height: 0;
+}
+
+.dpn-paste-modal-textarea {
+  width: 100%;
+  min-height: 220px;
+  max-height: 52dvh;
+  resize: vertical;
+  border: 1px solid #e4e4e7;
+  border-radius: 12px;
+  padding: 12px 14px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #18181b;
+  background: #fafafa;
+  outline: none;
+  box-sizing: border-box;
+  transition: border-color 0.18s ease, background 0.18s ease;
+}
+
+.dpn-paste-modal-textarea:focus {
+  border-color: #18181b;
+  background: #ffffff;
+}
+
+.dpn-paste-modal-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 18px 14px 18px;
+  border-top: 1px solid #f4f4f5;
+}
+
+.dpn-paste-modal-btn {
+  padding: 8px 16px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid #e4e4e7;
+  transition: opacity 0.16s ease, background 0.16s ease;
+}
+
+.dpn-paste-modal-btn.is-secondary {
+  background: #ffffff;
+  color: #3f3f46;
+}
+
+.dpn-paste-modal-btn.is-secondary:hover {
+  background: #f4f4f5;
+}
+
+.dpn-paste-modal-btn.is-primary {
+  background: #09090b;
+  color: #ffffff;
+  border-color: #09090b;
+}
+
+.dpn-paste-modal-btn.is-primary:hover {
+  opacity: 0.88;
+}
+
+/* Dark Theme Overrides for Paste Cards & Modal */
+[data-theme="dark"] .dpn-paste-card {
+  background: #18181b;
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+[data-theme="dark"] .dpn-paste-card:hover {
+  border-color: rgba(255, 255, 255, 0.34);
+}
+
+[data-theme="dark"] .dpn-paste-badge {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.12);
+  color: #f4f4f5;
+}
+
+[data-theme="dark"] .dpn-paste-snippet {
+  color: #d4d4d8;
+}
+
+[data-theme="dark"] .dpn-paste-btn {
+  color: #a1a1aa;
+}
+
+[data-theme="dark"] .dpn-paste-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+}
+
+[data-theme="dark"] .dpn-paste-clear-all {
+  background: #18181b;
+  border-color: rgba(255, 255, 255, 0.14);
+  color: #d4d4d8;
+}
+
+[data-theme="dark"] .dpn-paste-modal {
+  background: #141417 !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+  color: #f4f4f5 !important;
+}
+
+[data-theme="dark"] .dpn-paste-modal-head,
+[data-theme="dark"] .dpn-paste-modal-foot {
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+[data-theme="dark"] .dpn-paste-modal-title-wrap h3 {
+  color: #ffffff;
+}
+
+[data-theme="dark"] .dpn-paste-modal-close {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.12);
+  color: #e4e4e7;
+}
+
+[data-theme="dark"] .dpn-paste-modal-textarea {
+  background: #0d0d10;
+  border-color: rgba(255, 255, 255, 0.12);
+  color: #f4f4f5;
+}
+
+[data-theme="dark"] .dpn-paste-modal-textarea:focus {
+  border-color: #ffffff;
+}
+
+[data-theme="dark"] .dpn-paste-modal-btn.is-secondary {
+  background: transparent;
+  border-color: rgba(255, 255, 255, 0.16);
+  color: #e4e4e7;
+}
+
+[data-theme="dark"] .dpn-paste-modal-btn.is-primary {
+  background: #ffffff;
+  color: #09090b;
+  border-color: #ffffff;
+}
+
+/* Viewport-clamped Attachment Portal Dropdown (zero mobile offside!) */
+.file-menu-dropdown.claude-dropdown.dpn-attach-portal {
+  overflow-y: auto !important;
+  -webkit-overflow-scrolling: touch !important;
+  border-radius: 16px !important;
+  margin: 0 !important;
+  transform-origin: top left !important;
+  animation: dpnPortalPop 0.2s cubic-bezier(0.22, 1, 0.36, 1) both !important;
+}
+
+.file-menu-dropdown.claude-dropdown.dpn-attach-portal.opens-above {
+  transform-origin: bottom left !important;
+}
+
+@keyframes dpnPortalPop {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+/* Ultra-clean inline smooth status morph inside compact Sub-Agent pill */
+.subagent-pill-smooth-wrap {
+  display: inline-flex;
+  align-items: center;
+  max-width: min(320px, 58vw);
+  overflow: hidden;
+}
+
+.subagent-pill-smooth-wrap .dpn-waiting-status-text {
+  font-size: 12.5px;
+  font-weight: 500;
+}

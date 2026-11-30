@@ -10,6 +10,7 @@ import {
 import { highlightCode } from '../../utils/codeHighlight';
 import { renderHighlightedCode } from './chatTextUtils';
 import { FormattedMessageBody } from './ChatMessageFormatter';
+import SmoothWaitingStatus from './SmoothWaitingStatus';
 import { createPortal } from 'react-dom';
 import FileViewer from '../FileViewer';
 import { buildDeliverableBlob } from '../../utils/subAgentOfficeBuilder';
@@ -247,7 +248,7 @@ export const SubAgentOrchestratorCard = React.memo(({
 
   return (
     <div className="subagent-tree-root">
-      {/* Compact AI-Agent Summary Pill */}
+      {/* Compact AI-Agent Summary Pill — ultra-clean single-line smooth status morph while running */}
       <div className="subagent-pill-row">
         <button
           type="button"
@@ -264,7 +265,16 @@ export const SubAgentOrchestratorCard = React.memo(({
               <i className="fa-solid fa-circle-exclamation" />
             )}
           </span>
-          <span className="subagent-pill-text">{pillLabel}</span>
+          {isRunning ? (
+            <span className="subagent-pill-text subagent-pill-smooth-wrap">
+              <SmoothWaitingStatus
+                userLanguage={userLanguage}
+                overrideText={pillLabel}
+              />
+            </span>
+          ) : (
+            <span className="subagent-pill-text">{pillLabel}</span>
+          )}
           <span className="subagent-pill-meta">{elapsedSec}s</span>
           <i
             className={`fa-solid fa-chevron-down subagent-pill-chevron${isTreeExpanded ? ' open' : ''}`}
@@ -285,27 +295,7 @@ export const SubAgentOrchestratorCard = React.memo(({
         )}
       </div>
 
-      {/* Live Sequential Steps While Executing Tools/Files (collapses cleanly once finalAnswer starts) */}
-      {isRunning && !isTreeExpanded && !finalAnswer && displaySteps.length > 0 && (
-        <div className="subagent-live-runner" aria-live="polite">
-          {displaySteps.slice(-3).map((step, idx, arr) => {
-            const stepId = step.id || `live_${idx}`;
-            const isLast = idx === arr.length - 1;
-            const stepDone = step.status === 'done' || !isLast;
-            return (
-              <div key={stepId} className={`subagent-live-step-row${stepDone ? ' is-done' : ' is-active'}`}>
-                <span className={`subagent-step-icon${stepDone ? ' done' : ' running'}`}>
-                  {stepDone ? <i className="fa-solid fa-check" /> : <span className="subagent-mini-dot" />}
-                </span>
-                <span className="subagent-live-step-title">{step.title}</span>
-                {step.badge && <span className="subagent-step-badge">{step.badge}</span>}
-              </div>
-            );
-          })}
-        </div>
-      )}
-
-      {/* Expanded Minimal Execution Tree Drawer */}
+      {/* Expanded Minimal Execution Tree Drawer (on-demand click only — keeps screen clean & uncluttered!) */}
       {isTreeExpanded && (
         <div className="subagent-tree-drawer">
           <div className="subagent-stage-bar">

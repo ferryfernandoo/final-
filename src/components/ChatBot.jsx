@@ -9583,6 +9583,9 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
       setInputValue={setInputValue}
       scheduleTextareaResize={scheduleTextareaResize}
       textQueue={textQueue}
+      setTextQueue={setTextQueue}
+      handleTextQueueItemClick={handleTextQueueItemClick}
+      handleRemoveTextItem={handleRemoveTextItem}
       handleSendMessage={handleSendMessage}
       handlePaste={handlePaste}
       handleImageUpload={handleImageUpload}

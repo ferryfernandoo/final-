@@ -15,6 +15,8 @@ import webSearchService from '../webSearchService.js';
 import agentSkillService from '../services/agentSkillService.js';
 import browserAgentService from '../services/browserAgentService.js';
 import { verifySafeExternalUrlWithDns } from '../aiCyberSecurityShield.js';
+import roomWorkspaceService from '../services/roomWorkspaceService.js';
+import sessionContextIndexService from '../services/sessionContextIndexService.js';
 
 function escapeXml(unsafe) {
   if (!unsafe) return '';
@@ -504,7 +506,7 @@ router.get('/screenshot/:sessionId', async (req, res) => {
 // Helper to execute single sandbox action item and generate action_pill XML
 async function executeActionItem(action, sessionId, addStep, updateLastStep, emitEvent = null, execCtx = {}) {
   const actionId = `act_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-  const { taskMode = 'build_and_deliver', userId = 'guest_agent_user', language = 'id' } = execCtx;
+  const { taskMode = 'build_and_deliver', userId = 'guest_agent_user', language = 'id', chatSessionId = null, history = [] } = execCtx;
   let pillXml = '';
   let observation = '';
 
@@ -722,6 +724,46 @@ async function executeActionItem(action, sessionId, addStep, updateLastStep, emi
       updateLastStep('failed', memErr.message);
       observation = `Gagal mengakses memori: ${memErr.message}`;
     }
+  } else if (action.type === 'search_session') {
+    const query = action.query || 'awal';
+    addStep('read', `Cari Riwayat Room: ${query}`, 'Menelusuri chat terindeks di sesi saat ini...', 'running');
+    try {
+      const searchRes = sessionContextIndexService.searchCurrentSessionHistory({
+        sessionId: chatSessionId || sessionId,
+        messages: history,
+        query
+      });
+      updateLastStep('completed', `Ditemukan ${searchRes.matches?.length || 0} chat relevan dari total ${searchRes.totalTurns || 0} chat.`);
+      observation = searchRes.contextBlock;
+    } catch (ssErr) {
+      updateLastStep('failed', ssErr.message);
+      observation = `Gagal mencari riwayat sesi ini: ${ssErr.message}`;
+    }
+  } else if (action.type === 'install_package') {
+    const manager = action.manager === 'npm' ? 'npm' : 'pip';
+    const rawPkgs = String(action.packages || '').trim();
+    const pkgList = rawPkgs.split(/[\s,]+/).map(s => s.trim()).filter(s => s && !s.startsWith('-') && /^[a-zA-Z0-9@._\-/=~<>[\]]+$/.test(s));
+    if (pkgList.length === 0) {
+      return { pillXml: null, observation: 'Nama paket tidak valid atau kosong.' };
+    }
+    addStep('command', `Memasang Paket (${manager}): ${pkgList.join(', ')}`, `Menginstal dependensi permanen di laptop sandbox sesi ini...`, 'running');
+    try {
+      const cmd = manager === 'npm'
+        ? `npm install ${pkgList.join(' ')}`
+        : `pip install ${pkgList.join(' ')}`;
+      const installRes = await agentSandboxService.executeInSandbox(sessionId, { command: cmd, timeoutMs: 120000 });
+      if (installRes.success) {
+        roomWorkspaceService.recordRoomInstalledPackages(chatSessionId || sessionId, manager, pkgList);
+        updateLastStep('completed', `Paket ${pkgList.join(', ')} terpasang permanen di sandbox sesi ini.`);
+        observation = `Berhasil menginstal (${manager}): ${pkgList.join(', ')}.\n${installRes.stdout ? installRes.stdout.slice(-800) : 'Terpasang dan siap diimpor di seluruh turn sesi ini.'}`;
+      } else {
+        updateLastStep('failed', installRes.stderr?.slice(0, 300) || 'Gagal memasang paket.');
+        observation = `Gagal menginstal (${manager}) ${pkgList.join(', ')}:\n${installRes.stderr || installRes.stdout || 'Unknown error'}`;
+      }
+    } catch (instErr) {
+      updateLastStep('failed', instErr.message);
+      observation = `Error instalasi paket (${manager}): ${instErr.message}`;
+    }
   } else if (action.type === 'write_file' || action.type === 'file') {
     const targetPath = action.path || 'script.js';
     if (taskMode === 'research_and_answer') {
@@ -768,6 +810,19 @@ async function executeActionItem(action, sessionId, addStep, updateLastStep, emi
     addStep('command', `Perintah Terminal: ${cmd}`, 'Mengeksekusi command di sandbox...', 'running');
     try {
       const cmdRes = await agentSandboxService.executeInSandbox(sessionId, { command: cmd });
+      // Auto-record any pip/npm packages installed via terminal into room persistent manifest
+      if (cmdRes.success) {
+        const pipM = cmd.match(/(?:pip3?\s+install)\s+([^\n;&|]+)/i);
+        if (pipM && pipM[1]) {
+          const pkgs = pipM[1].split(/\s+/).filter((t) => t && !t.startsWith('-'));
+          roomWorkspaceService.recordRoomInstalledPackages(chatSessionId || sessionId, 'pip', pkgs);
+        }
+        const npmM = cmd.match(/(?:npm\s+(?:install|i))\s+([^\n;&|]+)/i);
+        if (npmM && npmM[1]) {
+          const pkgs = npmM[1].split(/\s+/).filter((t) => t && !t.startsWith('-'));
+          roomWorkspaceService.recordRoomInstalledPackages(chatSessionId || sessionId, 'npm', pkgs);
+        }
+      }
       const detail = cmdRes.stdout ? `Output:\n${cmdRes.stdout}` : (cmdRes.stderr ? `Error:\n${cmdRes.stderr}` : 'Selesai.');
       updateLastStep(cmdRes.success ? 'completed' : 'failed', detail, {
         stdout: cmdRes.stdout,
@@ -1000,7 +1055,7 @@ function createStreamActionParser(callbacks) {
     'test_file', 'validate_file', 'send_file', 'deliver_file', 'resend_file',
     'list_files', 'dir',
     'search_web', 'search', 'deep_search', 'browse_web', 'fetch_url', 'read_webpage',
-    'http_request', 'fetch_api', 'memory_search',
+    'http_request', 'fetch_api', 'memory_search', 'search_session', 'install_package',
     'run_command', 'command', 'terminal',
     'write_file', 'subagent_file', 'file', 'execute_code', 'run_code', 'check_file', 'verify_file',
     'preview', 'screenshot', 'take_screenshot',
@@ -1120,7 +1175,9 @@ function createStreamActionParser(callbacks) {
         (hasInlineAttrs && tagName === 'search_web' && !buffer.includes(`</${tagName}>`) && buffer.length > closeGtIndex + 30) ||
         (hasInlineAttrs && tagName === 'deep_search' && !buffer.includes(`</${tagName}>`) && buffer.length > closeGtIndex + 30) ||
         (hasInlineAttrs && (tagName === 'browse_web' || tagName === 'fetch_url' || tagName === 'read_webpage') && !buffer.includes(`</${tagName}>`) && buffer.length > closeGtIndex + 30) ||
-        (hasInlineAttrs && tagName === 'memory_search' && !buffer.includes(`</${tagName}>`) && buffer.length > closeGtIndex + 30);
+        (hasInlineAttrs && tagName === 'memory_search' && !buffer.includes(`</${tagName}>`) && buffer.length > closeGtIndex + 30) ||
+        (hasInlineAttrs && tagName === 'search_session' && !buffer.includes(`</${tagName}>`) && buffer.length > closeGtIndex + 30) ||
+        (hasInlineAttrs && tagName === 'install_package' && !buffer.includes(`</${tagName}>`) && buffer.length > closeGtIndex + 30);
 
       if (isSelfClosing) {
         const fullTag = openTagSubstr;
@@ -1314,6 +1371,7 @@ function buildComparisonSearchSteps(prompt = '') {
  */
 export async function executeAutonomousAgentRun({
   sessionId,
+  chatSessionId = null,
   prompt,
   model = 'nemotron-3.5-lightning',
   history = [],
@@ -1933,8 +1991,12 @@ KATALOG TAG ALAT UNIVERSAL YANG TERSEDIA:
   Menjalankan perhitungan, analisis data, parsing, atau simulasi Python/Node langsung di sandbox (output stdout kembali ke observasi — tidak mengotori daftar file pengguna).
 - <memory_search query="kata kunci" />
   Menelusuri memori konteks lintas sesi pengguna.
+- <search_session query="#1 atau kata kunci" />
+  Mencari isi lengkap chat lama di dalam room/sesi saat ini (bisa berdasarkan nomor chat seperti #1, "awal", label Foto/Kode, atau kata kunci).
+- <install_package manager="pip|npm" packages="pandas pillow" />
+  Memasang dependensi Python (pip) atau Node.js (npm) secara PERSISTEN di laptop sandbox sesi ini (paket tetap tersedia di turn-turn selanjutnya!).
 - <run_command>perintah terminal</run_command>
-  Menjalankan perintah terminal di sandbox dengan akses internet penuh (curl, pip install, python, node, git, dll).
+  Menjalankan perintah terminal di laptop sandbox persisten dengan akses internet penuh (pip install, npm install, python, node, curl, git, dll).
 ${isFileTask ? `- <read_skill name="nama_skill" /> / <search_skill query="kata kunci" />
 - <list_files /> / <read_file path="file.ext" /> / <grep_search query="pola" includes="*.py" />
 - <write_file path="nama_file.ext">isi berkas murni TANPA triple backtick</write_file>
@@ -1944,6 +2006,7 @@ ${isFileTask ? `- <read_skill name="nama_skill" /> / <search_skill query="kata k
 - <preview>index.html</preview> / <screenshot target="index.html" />
 - <unzip_file path="arsip.zip" target="." /> / <zip_project name="project_hasil.zip" target="." />` : ''}
 
+${roomWorkspaceService.buildCompactSandboxManifest(chatSessionId || sessionId)}
 ${crossSessionMemoryText}
 ${isFileTask ? `\nBERKAS SAAT INI DI SANDBOX:\n${fileListText}` : ''}
 ${upfrontSearchContext ? `\n\n${upfrontSearchContext}\n\nCATATAN RISET: Data di atas adalah hasil pencarian awal terverifikasi. Jika butuh pendalaman angka/detail/artikel lengkap dari topik atau URL di atas, panggil <browse_web query="..." maxPages="4" /> atau <deep_search queries="..." /> sebelum menyusun analisis final Anda!` : ''}`;
@@ -2105,7 +2168,9 @@ ${upfrontSearchContext ? `\n\n${upfrontSearchContext}\n\nCATATAN RISET: Data di 
             const { observation } = await executeActionItem(parsedAction, sessionId, addStep, updateLastStep, emitEvent, {
               taskMode,
               userId,
-              language
+              language,
+              chatSessionId: chatSessionId || sessionId,
+              history
             });
 
             if (observation) {
@@ -2604,14 +2669,14 @@ Langsung tulis jawaban final yang LENGKAP, MENDALAM, TERSTRUKTUR RAPI (ringkasan
     // Check which files were genuinely created or modified in THIS turn
     const newlyChangedFiles = isFileTask
       ? finalFiles.filter(f => {
-          if (f.path === 'SKILL.md' || f.path === 'CLAUDE.md' || f.path.startsWith('_runner_temp') || (f.ext && f.ext.endsWith('pyc'))) return false;
-          const prev = existingFileMap.get(f.path);
-          if (!prev) return true; // Newly created in this turn!
-          if (prev.size !== f.size) return true; // Size changed in this turn!
-          const mtime = new Date(f.updatedAt).getTime();
-          if (mtime >= turnStartTime - 1000) return true; // Modified in this turn!
-          return false;
-        })
+        if (f.path === 'SKILL.md' || f.path === 'CLAUDE.md' || f.path.startsWith('_runner_temp') || (f.ext && f.ext.endsWith('pyc'))) return false;
+        const prev = existingFileMap.get(f.path);
+        if (!prev) return true; // Newly created in this turn!
+        if (prev.size !== f.size) return true; // Size changed in this turn!
+        const mtime = new Date(f.updatedAt).getTime();
+        if (mtime >= turnStartTime - 1000) return true; // Modified in this turn!
+        return false;
+      })
       : [];
 
     const userExplicitlyRequestedFiles = isFileTask || /\b(unduh|download|kirim\s*lagi|mana\s*file|lihat\s*file|minta\s*file|file\s*tadi|hasil\s*file|unduh\s*berkas|link\s*file)\b/i.test(promptLower);

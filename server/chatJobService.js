@@ -7,6 +7,8 @@
 import crypto from 'crypto';
 import { runBrowserAgent, extractUrlsFromText } from './services/browserAgentService.js';
 import { sanitizeUntrustedWebContent } from './aiCyberSecurityShield.js';
+import roomWorkspaceService from './services/roomWorkspaceService.js';
+import sessionContextIndexService from './services/sessionContextIndexService.js';
 
 let deps = {};
 
@@ -146,9 +148,9 @@ function cleanAssistantStreamingText(raw = '') {
     .replace(/<\/?(?:think|reasoning|thought)>/gi, '')
     .replace(/\[(?:EXECUTE_SEARCH|SEARCH_REQUEST|SEARCH|WEB_SEARCH):[^\]]*\]\s*/gi, '')
     .replace(/\[(?:BROWSER_AGENT|OPEN_BROWSER|BROWSE_URL):[^\]]*\]\s*/gi, '')
-    .replace(/\[(?:SEARCH_MEMORY|RECALL_MEMORY|MEMORY_SEARCH):[^\]]*\]\s*/gi, '')
+    .replace(/\[(?:SEARCH_MEMORY|RECALL_MEMORY|MEMORY_SEARCH|SEARCH_SESSION|SESSION_SEARCH):[^\]]*\]\s*/gi, '')
     .replace(/\[(?:SUBAGENT_ORCHESTRATE|ACTIVATE_SUBAGENT|SUBAGENT_REQUEST|SUB_AGENT|AGENT_EXECUTE):[^\]]*\]\s*/gi, '')
-    .replace(/<(?:search(?:_request)?|search_memory|subagent(?:_orchestrate)?)>[\s\S]*?<\/(?:search(?:_request)?|search_memory|subagent(?:_orchestrate)?)>\s*/gi, '')
+    .replace(/<(?:search(?:_request)?|search_memory|search_session|subagent(?:_orchestrate)?)>[\s\S]*?<\/(?:search(?:_request)?|search_memory|search_session|subagent(?:_orchestrate)?)>\s*/gi, '')
     .trimStart();
 }
 
@@ -987,6 +989,7 @@ async function streamLlmToJob(job, messages, options = {}, externalSignal) {
   let browserTagFound = null;
   let subAgentTagFound = null;
   let memoryTagFound = null;
+  let sessionSearchTagFound = null;
   let reasoningStartMs = null;
 
   const emitReasoning = (chunk) => {
@@ -1028,6 +1031,13 @@ async function streamLlmToJob(job, messages, options = {}, externalSignal) {
         }
       }
       if (options.detectSearchFlag) {
+        const ssm = rawText.match(/\[(?:SEARCH_SESSION|SESSION_SEARCH):\s*([\s\S]+?)\]/i) ||
+          rawText.match(/<search_session>\s*([\s\S]+?)\s*<\/search_session>/i);
+        if (ssm && ssm[1]) {
+          sessionSearchTagFound = ssm[1].trim().replace(/^["']|["']$/g, '');
+          localController.abort();
+          return;
+        }
         const mm = rawText.match(/\[(?:SEARCH_MEMORY|RECALL_MEMORY|MEMORY_SEARCH):\s*([\s\S]+?)\]/i) ||
           rawText.match(/<search_memory>\s*([\s\S]+?)\s*<\/search_memory>/i);
         if (mm && mm[1]) {
@@ -1052,8 +1062,8 @@ async function streamLlmToJob(job, messages, options = {}, externalSignal) {
       // Hold back rendering if leading characters are a partial flag tag
       const trimmedLead = rawText.trimStart();
       if (/^\[(?:S|SE|SEA|SEAR|SEARC|SEARCH|SU|SUB|SUBA|SUBAG|SUBAGE|SUBAGEN|SUBAGENT|SUB_|A|AC|ACT|ACTI|ACTIV|ACTIVA|ACTIVAT|ACTIVATE|AG|AGE|AGEN|AGENT|E|EX|EXE|EXEC|EXECU|EXECUT|EXECUTE|W|WE|WEB|B|BR|BRO|BROW|BROWS|BROWSE|BROWSER|O|OP|OPE|OPEN|R|RE|REC|RECA|RECAL|RECALL|M|ME|MEM|MEMO|MEMOR|MEMORY)(?:_[A-Z]*)?(?::[^\]]*)?$/i.test(trimmedLead) ||
-        /^<(?:subagent|search_memory)(?:_orchestrate)?[^>]*$/i.test(trimmedLead) ||
-        /\[(?:EXECUTE_SEARCH|SEARCH_REQUEST|SEARCH|WEB_SEARCH|BROWSER_AGENT|OPEN_BROWSER|BROWSE_URL|SUBAGENT_ORCHESTRATE|ACTIVATE_SUBAGENT|SUBAGENT_REQUEST|SUB_AGENT|AGENT_EXECUTE|SEARCH_MEMORY|RECALL_MEMORY|MEMORY_SEARCH):[^\]]*$/i.test(rawText)) {
+        /^<(?:subagent|search_memory|search_session)(?:_orchestrate)?[^>]*$/i.test(trimmedLead) ||
+        /\[(?:EXECUTE_SEARCH|SEARCH_REQUEST|SEARCH|WEB_SEARCH|BROWSER_AGENT|OPEN_BROWSER|BROWSE_URL|SUBAGENT_ORCHESTRATE|ACTIVATE_SUBAGENT|SUBAGENT_REQUEST|SUB_AGENT|AGENT_EXECUTE|SEARCH_MEMORY|RECALL_MEMORY|MEMORY_SEARCH|SEARCH_SESSION|SESSION_SEARCH):[^\]]*$/i.test(rawText)) {
         return;
       }
     }
@@ -1127,7 +1137,7 @@ async function streamLlmToJob(job, messages, options = {}, externalSignal) {
     });
   } catch (streamErr) {
     // Expected when an AI flag triggered localController.abort()
-    if (!searchTagFound && !browserTagFound && !subAgentTagFound && !memoryTagFound) {
+    if (!searchTagFound && !browserTagFound && !subAgentTagFound && !memoryTagFound && !sessionSearchTagFound) {
       if (externalSignal) externalSignal.removeEventListener('abort', forwardAbort);
       if (streamErr?.name === 'AbortError' && externalSignal?.aborted) {
         throw streamErr;
@@ -1139,7 +1149,7 @@ async function streamLlmToJob(job, messages, options = {}, externalSignal) {
   if (externalSignal) externalSignal.removeEventListener('abort', forwardAbort);
 
   // Flush remaining buffer
-  if (thinkBuffer && !searchTagFound && !browserTagFound && !subAgentTagFound && !memoryTagFound) {
+  if (thinkBuffer && !searchTagFound && !browserTagFound && !subAgentTagFound && !memoryTagFound && !sessionSearchTagFound) {
     if (insideThinkTag) emitReasoning(thinkBuffer);
     else emitContent(thinkBuffer);
     thinkBuffer = '';
@@ -1156,6 +1166,7 @@ async function streamLlmToJob(job, messages, options = {}, externalSignal) {
     browserTagFound,
     subAgentTagFound,
     memoryTagFound,
+    sessionSearchTagFound,
     usedStandbyFallback: false
   };
 }
@@ -1361,6 +1372,7 @@ async function executeJobInBackground(job, params) {
     // Only auto-browse if user pasted a literal URL or explicitly locked browserAgentMode === 'on'.
     let runSubAgentTask = null;
     let runMemoryQuery = null;
+    let runSessionSearchQuery = null;
     let runBrowserQuery = (promptUrls.length > 0 && !params.hasImages && params.enableWebSearch !== false)
       ? sanitizeSearchQueryServer(job.userPrompt, job.userPrompt)
       : ((job.browserAgentMode === 'on' && params.searchQuery)
@@ -1403,6 +1415,8 @@ async function executeJobInBackground(job, params) {
         !isSimpleAcknowledgementPrompt(job.userPrompt)
       ) {
         runSubAgentTask = alignSubAgentTaskWithUserPrompt(job.userPrompt, firstPass.subAgentTagFound);
+      } else if (firstPass.sessionSearchTagFound) {
+        runSessionSearchQuery = firstPass.sessionSearchTagFound;
       } else if (firstPass.memoryTagFound) {
         runMemoryQuery = firstPass.memoryTagFound;
       } else if (firstPass.browserTagFound && !params.hasImages && params.enableWebSearch !== false) {
@@ -1422,6 +1436,56 @@ async function executeJobInBackground(job, params) {
         // Epistemic guard: if AI lazily claimed "belum ada konfirmasi / belum diumumkan" from stale memory
         // without checking the live web, automatically verify via 4-step search + 5-page deep fetch!
         runSearchWithQuery = sanitizeSearchQueryServer(job.userPrompt, job.userPrompt);
+      }
+    }
+
+    if (runSessionSearchQuery) {
+      job.text = '';
+      job.reasoningText = '';
+      job.reasoningDuration = null;
+      job.status = 'thinking';
+      job.phaseDetail = job.language === 'en'
+        ? `Searching earlier messages in this room for "${runSessionSearchQuery}"...`
+        : `Membaca riwayat chat sesi ini untuk "${runSessionSearchQuery}"...`;
+      broadcastJobEvent(job, 'status', { status: 'thinking', phaseDetail: job.phaseDetail });
+      flushJobToDb(job, true);
+
+      const sessionRes = sessionContextIndexService.searchCurrentSessionHistory({
+        sessionId: job.sessionId,
+        messages: params.preparedMessages,
+        query: runSessionSearchQuery
+      });
+
+      const sessionMessages = [
+        ...(params.preparedMessages || []),
+        {
+          role: 'system',
+          content: `${sessionRes.contextBlock}\n\nINSTRUKSI: Jawab pertanyaan pengguna dengan akurat berdasarkan riwayat penuh sesi saat ini di atas (sebut nomor Chat # jika relevan). DILARANG memicu [SEARCH_SESSION] lagi.`
+        }
+      ];
+
+      const sessPass = await streamLlmToJob(
+        job,
+        sessionMessages,
+        {
+          model: job.model,
+          enableReasoning: false,
+          hasImages: Boolean(params.hasImages),
+          temperature: 0.4,
+          maxTokens: 4096,
+          detectSubAgentOnly: isSubAgentModelAllowed && typeof deps.executeAutonomousAgentRun === 'function'
+        },
+        signal
+      );
+
+      if (signal.aborted || job.stopped) {
+        throw Object.assign(new Error('Stopped by user'), { name: 'AbortError' });
+      }
+
+      if (sessPass.subAgentTagFound && isSubAgentModelAllowed && typeof deps.executeAutonomousAgentRun === 'function') {
+        runSubAgentTask = sessPass.subAgentTagFound;
+      } else {
+        job.text = cleanAssistantFinalText(sessPass.rawText || job.text || '');
       }
     }
 
@@ -1486,7 +1550,8 @@ async function executeJobInBackground(job, params) {
 
     if (runSubAgentTask) {
       const subAgentStartMs = Date.now();
-      const sandboxSessionId = `subagent_${String(job.sessionId || 'chat').replace(/[^a-zA-Z0-9_-]/g, '').slice(-16)}_${Date.now().toString(36)}`;
+      // PERSISTENT PER-ROOM LAPTOP SANDBOX: exact same folder across every turn in this room!
+      const sandboxSessionId = roomWorkspaceService.getRoomSandboxId(job.sessionId);
       job.text = '';
       job.reasoningText = '';
       job.reasoningDuration = null;
@@ -1559,6 +1624,7 @@ async function executeJobInBackground(job, params) {
 
       await deps.executeAutonomousAgentRun({
         sessionId: sandboxSessionId,
+        chatSessionId: job.sessionId,
         prompt: `${job.userPrompt || runSubAgentTask}\n\n[AI_ORCHESTRATOR_INTENT]: ${runSubAgentTask}`,
         model: job.model || 'north-mini-code',
         history: agentHistory,
@@ -1815,9 +1881,9 @@ async function executeJobInBackground(job, params) {
       }
 
       if (conclusionPass.subAgentTagFound && isSubAgentModelAllowed && typeof deps.executeAutonomousAgentRun === 'function') {
-        // Escalate seamlessly to Autonomous Sandbox Agent when AI emits [SUBAGENT_ORCHESTRATE: ...] after research
+        // Escalate seamlessly to PERSISTENT room sandbox when AI emits [SUBAGENT_ORCHESTRATE: ...] after research
         const escalatedTask = conclusionPass.subAgentTagFound;
-        const sandboxSessionId = `subagent_${String(job.sessionId || 'chat').replace(/[^a-zA-Z0-9_-]/g, '').slice(-16)}_${Date.now().toString(36)}`;
+        const sandboxSessionId = roomWorkspaceService.getRoomSandboxId(job.sessionId);
         const escStartMs = Date.now();
         let escSteps = [{
           id: 'sb_esc_init',
@@ -1844,6 +1910,7 @@ async function executeJobInBackground(job, params) {
         broadcastJobEvent(job, 'status', { status: 'streaming', phaseDetail: escSteps[0].title, subAgentData: job.subAgentData });
         await deps.executeAutonomousAgentRun({
           sessionId: sandboxSessionId,
+          chatSessionId: job.sessionId,
           prompt: `${job.userPrompt || escalatedTask}\n\n[AI_ORCHESTRATOR_INTENT]: ${escalatedTask}\n\n[PRELIMINARY_WEB_RESEARCH]:\n${String(deepContextBlock || '').slice(0, 3500)}`,
           model: job.model || 'north-mini-code',
           history: [],

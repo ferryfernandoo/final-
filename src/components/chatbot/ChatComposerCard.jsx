@@ -52,10 +52,49 @@ const ChatComposerCard = ({
   onAfterFocus = null,
 }) => {
   const cardRef = useRef(null);
+  const attachBtnRef = useRef(null);
+  const [attachMenuPos, setAttachMenuPos] = useState(null);
   const [isFocused, setIsFocused] = useState(false);
   const [isKeyboardReadyForExpand, setIsKeyboardReadyForExpand] = useState(false);
   const [specModalModel, setSpecModalModel] = useState(null);
   const expandDelayTimerRef = useRef(null);
+
+  // Viewport-clamped fixed coordinates for the "+" attachment menu (prevents mobile greeting offside!)
+  useEffect(() => {
+    if (!showInputMenu) {
+      setAttachMenuPos(null);
+      return;
+    }
+    const computePos = () => {
+      const anchor = attachBtnRef.current || cardRef.current;
+      if (!anchor || typeof window === 'undefined') return;
+      const rect = anchor.getBoundingClientRect();
+      const vw = window.innerWidth || 360;
+      const vh = window.innerHeight || 640;
+      const menuW = Math.min(284, vw - 24);
+      const estimatedH = 268;
+      const spaceAbove = rect.top - 14;
+      const spaceBelow = vh - rect.bottom - 14;
+      const openBelow = syncHeroRef
+        ? (spaceBelow >= 210 || spaceBelow >= spaceAbove)
+        : (spaceAbove < estimatedH && spaceBelow > spaceAbove);
+      const left = Math.max(12, Math.min(rect.left, vw - menuW - 12));
+      if (openBelow) {
+        const top = Math.min(vh - 140, rect.bottom + 8);
+        setAttachMenuPos({ left, top, bottom: 'auto', width: menuW, maxHeight: Math.max(180, vh - top - 14), openBelow: true });
+      } else {
+        const bottom = Math.max(14, vh - rect.top + 8);
+        setAttachMenuPos({ left, top: 'auto', bottom, width: menuW, maxHeight: Math.max(180, rect.top - 20), openBelow: false });
+      }
+    };
+    computePos();
+    window.addEventListener('resize', computePos);
+    window.addEventListener('scroll', computePos, true);
+    return () => {
+      window.removeEventListener('resize', computePos);
+      window.removeEventListener('scroll', computePos, true);
+    };
+  }, [showInputMenu, syncHeroRef]);
 
   useEffect(() => {
     if (!specModalModel) return;
@@ -141,6 +180,13 @@ const ChatComposerCard = ({
   };
 
   const dismissKeyboardAfterSend = () => {
+    // Snapshot hero composer position so bottom ChatComposerBar glides down seamlessly (FLIP transition!)
+    if (syncHeroRef && cardRef.current && typeof window !== 'undefined') {
+      try {
+        const rect = cardRef.current.getBoundingClientRect();
+        window.__dpnHeroComposerFromRect = { top: rect.top, width: rect.width, ts: Date.now() };
+      } catch (_e) { }
+    }
     clearPendingExpandWait();
     setIsFocused(false);
     setIsKeyboardReadyForExpand(false);
@@ -171,6 +217,9 @@ const ChatComposerCard = ({
   useEffect(() => {
     if (!isExpanded) return;
     const handleOutsidePointer = (e) => {
+      if (e.target && e.target.closest && e.target.closest('[data-composer-portal="true"]')) {
+        return;
+      }
       if (cardRef.current && !cardRef.current.contains(e.target)) {
         clearPendingExpandWait();
         setIsFocused(false);
@@ -380,6 +429,7 @@ const ChatComposerCard = ({
         <div className="toolbar-left-cluster">
           <div className="file-menu-container">
             <button
+              ref={attachBtnRef}
               type="button"
               className={`claude-attach-btn ${showInputMenu ? 'active' : ''}`}
               onMouseDown={handleKeepFocusMouseDown}
@@ -521,9 +571,24 @@ const ChatComposerCard = ({
         </div>
       </div>
 
-      {/* Render popups anchored directly to outer composer card so they open cleanly above it */}
-      {showInputMenu && (
-        <div className="file-menu-dropdown claude-dropdown" onClick={(e) => e.stopPropagation()}>
+      {/* Render "+" attach popover via viewport-clamped portal so it NEVER overflows offscreen on mobile greeting! */}
+      {showInputMenu && attachMenuPos && typeof document !== 'undefined' && createPortal(
+        <div
+          data-composer-portal="true"
+          className={`file-menu-dropdown claude-dropdown dpn-attach-portal ${attachMenuPos.openBelow ? 'opens-below' : 'opens-above'}`}
+          style={{
+            position: 'fixed',
+            left: `${attachMenuPos.left}px`,
+            top: attachMenuPos.top === 'auto' ? 'auto' : `${attachMenuPos.top}px`,
+            bottom: attachMenuPos.bottom === 'auto' ? 'auto' : `${attachMenuPos.bottom}px`,
+            width: `${attachMenuPos.width}px`,
+            maxWidth: 'calc(100vw - 24px)',
+            maxHeight: `${attachMenuPos.maxHeight}px`,
+            right: 'auto',
+            zIndex: 999999
+          }}
+          onClick={(e) => e.stopPropagation()}
+        >
           {currentModelObj?.supportsVision !== false ? (
             <>
               <button
@@ -597,7 +662,8 @@ const ChatComposerCard = ({
               <span className="menu-item-desc">{userLanguage === 'id' ? 'Atur instruksi kustom Deepernova' : 'Custom AI instructions'}</span>
             </div>
           </button>
-        </div>
+        </div>,
+        document.body
       )}
 
       {showModelMenu && (

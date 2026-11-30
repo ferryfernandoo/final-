@@ -890,7 +890,7 @@ export function listFiles(sessionId) {
     if (!fs.existsSync(currentDir)) return;
     const items = fs.readdirSync(currentDir, { withFileTypes: true });
     for (const item of items) {
-      if (item.name === '.git' || item.name === 'node_modules' || item.name === 'kits' || item.name === 'templates' || item.name === 'macros' || item.name === 'CLAUDE.md' || item.name === 'SKILL.md' || item.name.startsWith('_runner_temp') || item.name.startsWith('.')) continue;
+      if (item.name === '.git' || item.name === 'node_modules' || item.name === '_env' || item.name === '__pycache__' || item.name === 'kits' || item.name === 'templates' || item.name === 'macros' || item.name === 'CLAUDE.md' || item.name === 'SKILL.md' || item.name.startsWith('_runner_temp') || item.name.startsWith('.')) continue;
       const fullPath = path.join(currentDir, item.name);
       const relative = path.relative(sandboxDir, fullPath).replace(/\\/g, '/');
       if (item.isDirectory()) {
@@ -1068,7 +1068,7 @@ export function grepSearch(sessionId, { query, includes = '', caseInsensitive = 
     if (!fs.existsSync(dir)) return;
     const items = fs.readdirSync(dir, { withFileTypes: true });
     for (const item of items) {
-      if (item.name === '.git' || item.name === 'node_modules' || item.name === 'kits' || item.name === 'templates' || item.name === 'macros' || item.name === 'CLAUDE.md' || item.name === 'SKILL.md' || item.name.startsWith('_runner_temp') || item.name.startsWith('.')) continue;
+      if (item.name === '.git' || item.name === 'node_modules' || item.name === '_env' || item.name === '__pycache__' || item.name === 'kits' || item.name === 'templates' || item.name === 'macros' || item.name === 'CLAUDE.md' || item.name === 'SKILL.md' || item.name.startsWith('_runner_temp') || item.name.startsWith('.')) continue;
       const fullPath = path.join(dir, item.name);
       const relative = path.relative(sandboxDir, fullPath).replace(/\\/g, '/');
 
@@ -1347,11 +1347,25 @@ export function getSterileEnv(sessionId, customEnv = {}) {
     if (process.env[key]) safeEnv[key] = process.env[key];
   }
   const sandboxDir = getSandboxDir(sessionId);
+  const pyLibsDir = path.join(sandboxDir, '_env', 'py_libs');
+  const nodeModsDir = path.join(sandboxDir, 'node_modules');
+  const binDir = path.join(nodeModsDir, '.bin');
+  const pyScriptsDir = path.join(pyLibsDir, 'bin');
+  if (!fs.existsSync(pyLibsDir)) {
+    try { fs.mkdirSync(pyLibsDir, { recursive: true }); } catch { }
+  }
+  const existingPath = safeEnv.PATH || safeEnv.Path || '';
+  const mergedPath = [binDir, pyScriptsDir, existingPath].filter(Boolean).join(path.delimiter);
   return {
     ...safeEnv,
+    PATH: mergedPath,
+    Path: mergedPath,
     NODE_ENV: 'sandbox',
     SANDBOX_SESSION: sessionId,
+    NODE_PATH: nodeModsDir,
+    PIP_DISABLE_PIP_VERSION_CHECK: '1',
     PYTHONPATH: [
+      pyLibsDir,
       path.join(sandboxDir, 'kits'),
       KITS_SOURCE_DIR,
       sandboxDir
@@ -1427,6 +1441,27 @@ export async function executeInSandbox(sessionId, { language = 'node', code = ''
       }
     }
     execCommand = command.trim();
+
+    // Per-room persistent dependency isolation ("personal laptop" pip/npm support):
+    // Redirect `pip install <pkg>` cleanly into `<sandboxDir>/_env/py_libs` so packages persist across turns!
+    const pipInstallMatch = execCommand.match(/^(?:python3?\s+-m\s+)?pip3?\s+install\s+(.+)$/i);
+    if (pipInstallMatch && !/--target\b|-t\s/i.test(execCommand)) {
+      const pyLibsDir = path.join(sandboxDir, '_env', 'py_libs');
+      if (!fs.existsSync(pyLibsDir)) {
+        try { fs.mkdirSync(pyLibsDir, { recursive: true }); } catch { }
+      }
+      execCommand = `python -m pip install --target "${pyLibsDir}" --no-warn-script-location ${pipInstallMatch[1].trim()}`;
+      if (timeoutMs < 120000) timeoutMs = 120000;
+    } else if (/^(?:npm|pnpm|yarn)\s+(?:install|i|add)\b/i.test(execCommand)) {
+      // Ensure package.json exists in sandbox so `npm install <pkg>` persists cleanly in sandbox/node_modules
+      const pkgJsonPath = path.join(sandboxDir, 'package.json');
+      if (!fs.existsSync(pkgJsonPath)) {
+        try {
+          fs.writeFileSync(pkgJsonPath, JSON.stringify({ name: 'deepernova-room-sandbox', version: '1.0.0', private: true }, null, 2), 'utf8');
+        } catch { }
+      }
+      if (timeoutMs < 120000) timeoutMs = 120000;
+    }
   } else if (cleanCode) {
     // Check if cleanCode is actually a terminal command like "python generate.py" or "node app.js"
     const pyCmdMatch = cleanCode.match(/^(?:python|py)\s+["']?([a-zA-Z0-9_\-./\\]+\.py)["']?$/i);
@@ -1670,8 +1705,8 @@ export function extractSequentialActions(text, options = {}) {
   const actions = [];
   const writtenPaths = new Set();
 
-  // Unified tag regex matching paired or self-closing action tags (including deep_search, browse_web, fetch_url, http_request, memory_search)
-  const tagRegex = /<(thought|read_file|read|read_skill|search_skill|search_web|search|deep_search|browse_web|fetch_url|read_webpage|http_request|fetch_api|memory_search|run_command|command|terminal|write_file|subagent_file|file|edit_file|patch_file|delete_file|remove_file|delete|test_file|validate_file|send_file|deliver_file|resend_file|list_files|dir|execute_code|run_code|check_file|verify_file|preview|screenshot|take_screenshot|grep_search|grep|revert_file|rollback_file|unzip_file|extract_zip|unzip|zip_project|zip_files|archive_zip)([^>]*)>([\s\S]*?)<\/\1>|<(read_file|read|read_skill|search_skill|search_web|search|deep_search|browse_web|fetch_url|read_webpage|http_request|fetch_api|memory_search|delete_file|remove_file|delete|test_file|validate_file|send_file|deliver_file|resend_file|list_files|dir|check_file|verify_file|screenshot|take_screenshot|grep_search|grep|revert_file|rollback_file|unzip_file|extract_zip|unzip|zip_project|zip_files|archive_zip)\s*([^>]*?)\/?>/gi;
+  // Unified tag regex matching paired or self-closing action tags (including deep_search, browse_web, fetch_url, http_request, memory_search, search_session, install_package)
+  const tagRegex = /<(thought|read_file|read|read_skill|search_skill|search_web|search|deep_search|browse_web|fetch_url|read_webpage|http_request|fetch_api|memory_search|search_session|install_package|run_command|command|terminal|write_file|subagent_file|file|edit_file|patch_file|delete_file|remove_file|delete|test_file|validate_file|send_file|deliver_file|resend_file|list_files|dir|execute_code|run_code|check_file|verify_file|preview|screenshot|take_screenshot|grep_search|grep|revert_file|rollback_file|unzip_file|extract_zip|unzip|zip_project|zip_files|archive_zip)([^>]*)>([\s\S]*?)<\/\1>|<(read_file|read|read_skill|search_skill|search_web|search|deep_search|browse_web|fetch_url|read_webpage|http_request|fetch_api|memory_search|search_session|install_package|delete_file|remove_file|delete|test_file|validate_file|send_file|deliver_file|resend_file|list_files|dir|check_file|verify_file|screenshot|take_screenshot|grep_search|grep|revert_file|rollback_file|unzip_file|extract_zip|unzip|zip_project|zip_files|archive_zip)\s*([^>]*?)\/?>/gi;
 
   let match;
   while ((match = tagRegex.exec(text)) !== null) {
@@ -1726,6 +1761,13 @@ export function extractSequentialActions(text, options = {}) {
       } else if (tagName === 'memory_search') {
         const query = getAttr('query') || getAttr('q') || body;
         actions.push({ type: 'memory_search', query, rawMatch, index });
+      } else if (tagName === 'search_session') {
+        const query = getAttr('query') || getAttr('q') || getAttr('turn') || body;
+        actions.push({ type: 'search_session', query, rawMatch, index });
+      } else if (tagName === 'install_package') {
+        const manager = (getAttr('manager') || getAttr('pm') || 'pip').toLowerCase();
+        const packages = getAttr('packages') || getAttr('package') || getAttr('name') || body;
+        actions.push({ type: 'install_package', manager, packages, rawMatch, index });
       } else if (tagName === 'run_command' || tagName === 'command' || tagName === 'terminal') {
         actions.push({ type: 'run_command', command: body, rawMatch, index });
       } else if (tagName === 'edit_file' || tagName === 'patch_file') {
@@ -1852,6 +1894,13 @@ export function extractSequentialActions(text, options = {}) {
       } else if (tagName === 'memory_search') {
         const query = getAttr('query') || getAttr('q');
         actions.push({ type: 'memory_search', query, rawMatch, index });
+      } else if (tagName === 'search_session') {
+        const query = getAttr('query') || getAttr('q') || getAttr('turn');
+        actions.push({ type: 'search_session', query, rawMatch, index });
+      } else if (tagName === 'install_package') {
+        const manager = (getAttr('manager') || getAttr('pm') || 'pip').toLowerCase();
+        const packages = getAttr('packages') || getAttr('package') || getAttr('name');
+        actions.push({ type: 'install_package', manager, packages, rawMatch, index });
       } else if (tagName === 'grep_search' || tagName === 'grep') {
         const query = getAttr('query') || getAttr('q');
         const includes = getAttr('includes') || getAttr('include') || '';

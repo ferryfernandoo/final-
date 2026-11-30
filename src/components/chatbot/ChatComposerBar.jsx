@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef, useLayoutEffect } from 'react';
 import ImageGenerationService from '../../services/imageGenerationService';
 import ChatComposerCard from './ChatComposerCard';
 
@@ -59,13 +59,51 @@ const ChatComposerBar = React.memo(function ChatComposerBar({
   handleToggleAutoVoice,
   handleStopStreaming,
 }) {
+  const formRef = useRef(null);
+  const prevHasMessagesRef = useRef(hasMessages);
+
+  // Liquid-smooth FLIP glide from Greeting center down to bottom dock on first message send!
+  useLayoutEffect(() => {
+    const wasEmpty = !prevHasMessagesRef.current;
+    prevHasMessagesRef.current = hasMessages;
+    if (!hasMessages || !wasEmpty || !formRef.current || typeof window === 'undefined') return;
+
+    const fromRect = window.__dpnHeroComposerFromRect;
+    window.__dpnHeroComposerFromRect = null;
+    if (!fromRect || Date.now() - (fromRect.ts || 0) > 1500) return;
+
+    const el = formRef.current;
+    const targetRect = el.getBoundingClientRect();
+    const deltaY = fromRect.top - targetRect.top;
+    if (!Number.isFinite(deltaY) || Math.abs(deltaY) < 24) return;
+
+    el.style.transition = 'none';
+    el.style.willChange = 'transform';
+    el.style.transform = `translate3d(0, ${Math.round(deltaY)}px, 0)`;
+    // Force layout flush so the transition starts cleanly from exact center pixel
+    void el.getBoundingClientRect();
+
+    el.style.transition = 'transform 0.64s cubic-bezier(0.22, 1, 0.36, 1)';
+    el.style.transform = 'translate3d(0, 0, 0)';
+
+    const cleanup = setTimeout(() => {
+      if (formRef.current) {
+        formRef.current.style.transition = '';
+        formRef.current.style.transform = '';
+        formRef.current.style.willChange = '';
+      }
+    }, 680);
+
+    return () => clearTimeout(cleanup);
+  }, [hasMessages]);
+
   if (!hasMessages) return null;
 
   const isConvLoading = getConvLoading();
   const isTokenLimited = isTokenUsageLimited();
 
   return (
-    <form className="input-form" onSubmit={handleSendMessage}>
+    <form ref={formRef} className="input-form" onSubmit={handleSendMessage}>
       {/* Token Limit Popup Banner directly above input text */}
       {isTokenLimited && (
         <div className="token-limit-above-input-banner">
@@ -253,49 +291,69 @@ const ChatComposerBar = React.memo(function ChatComposerBar({
         </div>
       )}
 
-      {/* Text Queue Display */}
+      {/* Minimalist Editable Pasted Text Preview Cards */}
       {textQueue.length > 0 && (
-        <div className="pasted-text-container">
-          <div className="pasted-text-header">
-            <span>📋 {textQueue.length} {userLanguage === 'id' ? 'salinan teks' : 'text copy'}{textQueue.length !== 1 ? 's' : ''}</span>
-            <button
-              className="clear-text-btn"
-              type="button"
-              onClick={() => setTextQueue([])}
-              title={userLanguage === 'id' ? 'Hapus semua teks' : 'Clear all text'}
-            >
-              ✕
-            </button>
-          </div>
-          <div className="pasted-text-list">
-            {textQueue.map(item => (
-              <div key={item.id} className="pasted-text-chip">
-                <span className="text-preview-icon">📄</span>
-                <div className="text-chip-info">
-                  <span className="text-chip-label">{item.label}</span>
-                  <span className="text-chip-preview">{item.content.substring(0, 60)}...</span>
+        <div className="dpn-paste-strip">
+          {textQueue.map((item) => {
+            const txt = String(item.content || '');
+            const lineCount = txt ? txt.split(/\r?\n/).length : 0;
+            const snippet = txt.replace(/\s+/g, ' ').trim();
+            return (
+              <div
+                key={item.id}
+                className="dpn-paste-card"
+                onClick={() => handleTextQueueItemClick(item)}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    handleTextQueueItemClick(item);
+                  }
+                }}
+                title={userLanguage === 'id' ? 'Klik untuk melihat & mengedit salinan teks' : 'Click to preview & edit pasted text'}
+              >
+                <div className="dpn-paste-card-head">
+                  <span className="dpn-paste-badge">
+                    {userLanguage === 'zh' ? '粘贴文本' : userLanguage === 'id' ? 'Salinan' : 'Pasted'}
+                  </span>
+                  <span className="dpn-paste-meta">
+                    {lineCount} {userLanguage === 'id' ? 'baris' : 'lines'} · {txt.length} {userLanguage === 'id' ? 'kar' : 'ch'}
+                  </span>
+                  <div className="dpn-paste-actions" onClick={(e) => e.stopPropagation()}>
+                    <button
+                      type="button"
+                      className="dpn-paste-btn"
+                      onClick={() => handleTextQueueItemClick(item)}
+                      title={userLanguage === 'id' ? 'Edit teks' : 'Edit text'}
+                    >
+                      <i className="fa-regular fa-pen-to-square" />
+                    </button>
+                    <button
+                      type="button"
+                      className="dpn-paste-btn is-remove"
+                      onClick={() => handleRemoveTextItem(item.id)}
+                      title={userLanguage === 'id' ? 'Hapus teks' : 'Remove text'}
+                    >
+                      ✕
+                    </button>
+                  </div>
                 </div>
-                <div className="text-chip-actions">
-                  <button
-                    type="button"
-                    className="text-chip-edit-btn"
-                    onClick={() => handleTextQueueItemClick(item)}
-                    title={userLanguage === 'id' ? 'Edit teks' : 'Edit text'}
-                  >
-                    ✏️
-                  </button>
-                  <button
-                    type="button"
-                    className="text-chip-remove-btn"
-                    onClick={() => handleRemoveTextItem(item.id)}
-                    title={userLanguage === 'id' ? 'Hapus teks' : 'Remove text'}
-                  >
-                    ✕
-                  </button>
+                <div className="dpn-paste-snippet">
+                  {snippet.slice(0, 110)}{snippet.length > 110 ? '…' : ''}
                 </div>
               </div>
-            ))}
-          </div>
+            );
+          })}
+          {textQueue.length > 1 && (
+            <button
+              type="button"
+              className="dpn-paste-clear-all"
+              onClick={() => setTextQueue([])}
+            >
+              {userLanguage === 'id' ? 'Hapus semua' : 'Clear all'}
+            </button>
+          )}
         </div>
       )}
 

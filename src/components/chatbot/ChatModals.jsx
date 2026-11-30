@@ -1210,61 +1210,68 @@ export const ChatSecondaryModals = React.memo(function ChatSecondaryModals({ ctx
 
   return (
     <>
-      {/* Text Paste Popup Modal */}
+      {/* Minimalist Editable Pasted Text Modal */}
       {showTextPopup && selectedTextItem && (
         <div
-          className="text-popup-overlay"
+          className="text-popup-overlay dpn-paste-modal-overlay"
           onClick={() => {
             setShowTextPopup(false);
             setSelectedTextItem(null);
             setEditingTextContent('');
           }}
         >
-          <div className="text-popup-modal" onClick={(e) => e.stopPropagation()}>
-            <div className="text-popup-header">
-              <h3>
-                {userLanguage === 'zh' ? '📋 文本复制' : userLanguage === 'id' ? '📋 Salinan Teks' : '📋 Text Copy'}
-              </h3>
+          <div className="text-popup-modal dpn-paste-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="dpn-paste-modal-head">
+              <div className="dpn-paste-modal-title-wrap">
+                <h3>
+                  {userLanguage === 'zh' ? '编辑粘贴文本' : userLanguage === 'id' ? 'Edit Salinan Teks' : 'Edit Pasted Text'}
+                </h3>
+                <span className="dpn-paste-modal-stats">
+                  {(editingTextContent || '').split(/\r?\n/).length} {userLanguage === 'id' ? 'baris' : 'lines'} · {(editingTextContent || '').length} {userLanguage === 'id' ? 'karakter' : 'chars'}
+                </span>
+              </div>
               <button
                 type="button"
-                className="popup-close-btn"
+                className="dpn-paste-modal-close"
                 onClick={() => {
                   setShowTextPopup(false);
                   setSelectedTextItem(null);
                   setEditingTextContent('');
                 }}
+                aria-label="Close"
               >
                 ✕
               </button>
             </div>
 
-            <div className="text-popup-body">
+            <div className="dpn-paste-modal-body">
               <textarea
                 value={editingTextContent}
                 onChange={(e) => setEditingTextContent(e.target.value)}
-                className="text-popup-textarea"
-                placeholder={userLanguage === 'zh' ? '在此编辑文本...' : userLanguage === 'id' ? 'Edit teks di sini...' : 'Edit text here...'}
+                className="dpn-paste-modal-textarea"
+                placeholder={userLanguage === 'zh' ? '在此编辑文本...' : userLanguage === 'id' ? 'Edit teks salinan di sini...' : 'Edit pasted text here...'}
+                autoFocus
               />
             </div>
 
-            <div className="text-popup-footer">
+            <div className="dpn-paste-modal-foot">
               <button
                 type="button"
-                className="popup-action-btn save-btn"
-                onClick={handleSaveTextEdit}
-              >
-                {userLanguage === 'zh' ? '✓ 保存并发送' : userLanguage === 'id' ? '✓ Simpan & Kirim' : '✓ Save & Send'}
-              </button>
-              <button
-                type="button"
-                className="popup-action-btn cancel-btn"
+                className="dpn-paste-modal-btn is-secondary"
                 onClick={() => {
                   setShowTextPopup(false);
                   setSelectedTextItem(null);
                   setEditingTextContent('');
                 }}
               >
-                {userLanguage === 'zh' ? '✕ 关闭' : userLanguage === 'id' ? '✕ Tutup' : '✕ Close'}
+                {userLanguage === 'zh' ? '取消' : userLanguage === 'id' ? 'Batal' : 'Cancel'}
+              </button>
+              <button
+                type="button"
+                className="dpn-paste-modal-btn is-primary"
+                onClick={handleSaveTextEdit}
+              >
+                {userLanguage === 'zh' ? '保存修改' : userLanguage === 'id' ? 'Simpan' : 'Save'}
               </button>
             </div>
           </div>
