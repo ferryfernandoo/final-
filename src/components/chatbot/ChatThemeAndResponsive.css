@@ -4477,10 +4477,49 @@
 }
 
 .meta-chat-running-badge {
-  font-size: 11px;
-  margin-right: 4px;
-  color: #f97316;
-  animation: pulseBadge 1.4s ease-in-out infinite;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  margin-left: 2px;
+}
+
+.meta-chat-running-spinner {
+  display: block;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  border: 1.8px solid rgba(24, 24, 27, 0.14);
+  border-top-color: #18181b;
+  animation: metaSidebarSpin 0.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  will-change: transform;
+  box-sizing: border-box;
+}
+
+[data-theme="dark"] .meta-chat-running-spinner {
+  border-color: rgba(244, 244, 245, 0.16);
+  border-top-color: #f4f4f5;
+}
+
+.meta-chat-item.active .meta-chat-running-spinner {
+  border-color: rgba(234, 88, 12, 0.2);
+  border-top-color: #ea580c;
+}
+
+[data-theme="dark"] .meta-chat-item.active .meta-chat-running-spinner {
+  border-color: rgba(251, 146, 60, 0.22);
+  border-top-color: #fb923c;
+}
+
+@keyframes metaSidebarSpin {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
 }
 
 

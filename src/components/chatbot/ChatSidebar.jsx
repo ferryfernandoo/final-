@@ -402,7 +402,14 @@ export const ChatSidebar = React.memo(({
                   <i className="fa-regular fa-message meta-chat-item-icon"></i>
                   <span className="meta-chat-item-text">{conv.title}</span>
                   {conv.isLoading && (
-                    <span className="meta-chat-running-badge" title={userLanguage === 'id' ? 'Berjalan di server' : 'Running on server'}>⚡</span>
+                    <span
+                      className="meta-chat-running-badge"
+                      role="status"
+                      aria-label={userLanguage === 'zh' ? '正在生成回复' : userLanguage === 'id' ? 'Sedang memproses jawaban' : 'Generating response'}
+                      title={userLanguage === 'zh' ? '正在生成回复...' : userLanguage === 'id' ? 'Sedang memproses jawaban...' : 'Generating response...'}
+                    >
+                      <span className="meta-chat-running-spinner" aria-hidden="true" />
+                    </span>
                   )}
                   <button
                     type="button"
