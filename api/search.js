@@ -175,6 +175,139 @@ async function fetchWikipediaKnowledge(query, limit = 3, lang = 'id') {
   }
 }
 
+async function fetchBingImagesEdge(query, limit = 24, page = 1, lang = 'id') {
+  try {
+    const first = Math.max(1, (page - 1) * limit + 1);
+    const mkt = lang === 'en' ? 'en-US' : (lang === 'zh' ? 'zh-CN' : 'id-ID');
+    const url = `https://www.bing.com/images/search?q=${encodeURIComponent(query)}&form=HDRSC2&first=${first}&mkt=${mkt}`;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 3200);
+    const resp = await fetch(url, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+        'Accept': 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8',
+        'Accept-Language': lang === 'en' ? 'en-US,en;q=0.9' : 'id-ID,id;q=0.9,en-US;q=0.8'
+      },
+      signal: controller.signal
+    });
+    clearTimeout(timeout);
+    if (!resp.ok) return [];
+    const html = await resp.text();
+    const matches = [...html.matchAll(/m="(\{&quot;[^"]+murl&quot;[^"]+)"/g)];
+    const items = [];
+    for (const m of matches) {
+      if (items.length >= limit) break;
+      try {
+        const decoded = m[1]
+          .replace(/&quot;/g, '"')
+          .replace(/&amp;/g, '&')
+          .replace(/&#39;|&apos;/g, "'")
+          .replace(/&lt;/g, '<')
+          .replace(/&gt;/g, '>');
+        const obj = JSON.parse(decoded);
+        const imageUrl = (obj.murl || '').trim();
+        const thumbnail = (obj.turl || imageUrl).trim();
+        if (!imageUrl || !/^https?:\/\//i.test(imageUrl)) continue;
+        const pageUrl = (obj.purl && /^https?:\/\//i.test(obj.purl)) ? obj.purl : imageUrl;
+        const domain = extractDomain(pageUrl || imageUrl);
+        const title = cleanText(obj.t || obj.desc || query) || query;
+        items.push({
+          title,
+          alt: title,
+          imageUrl,
+          thumbnail,
+          url: pageUrl,
+          pageUrl,
+          domain,
+          logoUrl: `https://www.google.com/s2/favicons?sz=64&domain=${encodeURIComponent(domain)}`,
+          width: Number(obj.mw || obj.w || 800),
+          height: Number(obj.mh || obj.h || 600),
+          sourceEngine: 'DeeperNova Visual Search'
+        });
+      } catch { }
+    }
+    return items;
+  } catch {
+    return [];
+  }
+}
+
+async function fetchWikipediaImagesEdge(query, limit = 10, lang = 'id') {
+  try {
+    const wikiLang = lang === 'en' ? 'en' : (lang === 'zh' ? 'zh' : 'id');
+    const url = `https://${wikiLang}.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(query)}&gsrlimit=${limit}&prop=pageimages|info&piprop=original|thumbnail&pithumbsize=640&inprop=url&format=json`;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 2800);
+    const resp = await fetch(url, {
+      headers: { 'User-Agent': 'DeeperNovaSearch/2.0 (https://www.deepernova.com)' },
+      signal: controller.signal
+    });
+    clearTimeout(timeout);
+    if (!resp.ok) return [];
+    const data = await resp.json();
+    const pages = Object.values(data?.query?.pages || {});
+    return pages.map((p) => {
+      const thumb = p.thumbnail?.source || p.original?.source;
+      const orig = p.original?.source || thumb;
+      if (!thumb || !orig || /\.svg(?:\?|$)/i.test(orig)) return null;
+      const domain = `${wikiLang}.wikipedia.org`;
+      const pageUrl = p.fullurl || `https://${domain}/wiki/${encodeURIComponent(String(p.title || '').replace(/\s+/g, '_'))}`;
+      return {
+        title: cleanText(p.title || query),
+        alt: cleanText(p.title || query),
+        imageUrl: orig,
+        thumbnail: thumb,
+        url: pageUrl,
+        pageUrl,
+        domain,
+        logoUrl: `https://www.google.com/s2/favicons?sz=64&domain=${domain}`,
+        width: p.original?.width || p.thumbnail?.width || 640,
+        height: p.original?.height || p.thumbnail?.height || 480,
+        sourceEngine: 'Wikipedia Visual'
+      };
+    }).filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
+async function fetchWikimediaCommonsImagesEdge(query, limit = 10) {
+  try {
+    const url = `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6&gsrsearch=${encodeURIComponent(query)}&gsrlimit=${limit}&prop=imageinfo&iiprop=url|size&iiurlwidth=640&format=json`;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 2800);
+    const resp = await fetch(url, {
+      headers: { 'User-Agent': 'DeeperNovaSearch/2.0 (https://www.deepernova.com)' },
+      signal: controller.signal
+    });
+    clearTimeout(timeout);
+    if (!resp.ok) return [];
+    const data = await resp.json();
+    const pages = Object.values(data?.query?.pages || {});
+    return pages.map((p) => {
+      const ii = p.imageinfo?.[0];
+      if (!ii || !ii.url || !/\.(?:jpe?g|png|webp|gif)(?:\?|$)/i.test(ii.url)) return null;
+      const cleanTitle = cleanText(String(p.title || '').replace(/^File:/i, '').replace(/\.[a-z0-9]+$/i, '').replace(/[_-]+/g, ' ')) || query;
+      const pageUrl = ii.descriptionurl || `https://commons.wikimedia.org/wiki/${encodeURIComponent(String(p.title || '').replace(/\s+/g, '_'))}`;
+      return {
+        title: cleanTitle,
+        alt: cleanTitle,
+        imageUrl: ii.url,
+        thumbnail: ii.thumburl || ii.url,
+        url: pageUrl,
+        pageUrl,
+        domain: 'commons.wikimedia.org',
+        logoUrl: 'https://www.google.com/s2/favicons?sz=64&domain=commons.wikimedia.org',
+        width: ii.width || 640,
+        height: ii.height || 480,
+        sourceEngine: 'Wikimedia Commons'
+      };
+    }).filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
 export default async function handler(req) {
   if (req.method === 'OPTIONS') {
     return new Response(null, {
@@ -192,6 +325,7 @@ export default async function handler(req) {
   let limit = parseInt(urlObj.searchParams.get('limit') || '15', 10);
   let page = parseInt(urlObj.searchParams.get('page') || '1', 10);
   let lang = urlObj.searchParams.get('hl') || urlObj.searchParams.get('lang') || 'id';
+  let type = (urlObj.searchParams.get('type') || 'all').toLowerCase();
 
   if (!query && req.method === 'POST') {
     try {
@@ -200,13 +334,63 @@ export default async function handler(req) {
       if (body.limit) limit = parseInt(body.limit, 10);
       if (body.page) page = parseInt(body.page, 10);
       if (body.hl || body.lang) lang = body.hl || body.lang;
+      if (body.type) type = String(body.type).toLowerCase();
     } catch {
       // Ignore body parse errors
     }
   }
 
-  limit = Math.min(30, Math.max(1, limit || 15));
+  limit = Math.min(36, Math.max(1, limit || (type === 'images' ? 24 : 15)));
   page = Math.max(1, page || 1);
+
+  // 🖼️ REAL IMAGE SEARCH MODE (type=images)
+  if (type === 'images') {
+    const tImgStart = Date.now();
+    const effectiveQuery = query || (lang === 'en' ? 'beautiful nature architecture technology' : 'pemandangan alam indonesia teknologi modern');
+    const [bingImgs, wikiImgs, commonsImgs] = await Promise.all([
+      fetchBingImagesEdge(effectiveQuery, limit, page, lang),
+      fetchWikipediaImagesEdge(effectiveQuery, 10, lang),
+      fetchWikimediaCommonsImagesEdge(effectiveQuery, 10)
+    ]);
+
+    const merged = [];
+    const seenImg = new Set();
+    for (const item of [...bingImgs, ...wikiImgs, ...commonsImgs]) {
+      if (!item || !item.imageUrl) continue;
+      const key = item.imageUrl.split('?')[0].toLowerCase();
+      if (seenImg.has(key)) continue;
+      seenImg.add(key);
+      merged.push({
+        id: `img_${page}_${merged.length + 1}`,
+        ...item
+      });
+      if (merged.length >= limit) break;
+    }
+
+    const durationMs = Date.now() - tImgStart;
+    return new Response(JSON.stringify({
+      status: 'success',
+      api_version: 'v1',
+      query: query || '',
+      actualQuery: effectiveQuery,
+      type: 'images',
+      total: merged.length > 0 ? Math.max(merged.length, 60) : 0,
+      total_results: merged.length,
+      page,
+      limit,
+      durationMs,
+      duration_ms: durationMs,
+      results: merged,
+      images: merged
+    }), {
+      status: 200,
+      headers: {
+        'Content-Type': 'application/json',
+        'Access-Control-Allow-Origin': '*',
+        'Cache-Control': 'public, max-age=180, stale-while-revalidate=360'
+      }
+    });
+  }
 
   if (!query) {
     return new Response(JSON.stringify({

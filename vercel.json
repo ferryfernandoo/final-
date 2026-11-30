@@ -419,7 +419,7 @@
     },
     {
       "source": "/api/proxy-image",
-      "destination": "https://ceo-michel-stephanie-lovers.trycloudflare.com/api/proxy-image"
+      "destination": "/api/proxy-image"
     },
     {
       "source": "/api/upstream/:path*",

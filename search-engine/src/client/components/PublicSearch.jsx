@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
-import {
-  Search, X, ExternalLink, ChevronLeft, ChevronRight, Zap, Code2,
+import { 
+  Search, X, ExternalLink, ChevronLeft, ChevronRight, Zap, Code2, 
   Layers, Clock, ShieldCheck, Sparkles, Globe, BarChart2, Info, ArrowUpRight, Cpu,
   Image as ImageIcon, Copy, Check, Maximize2, Download, LayoutGrid, Eye, Newspaper, Compass,
   Menu, SlidersHorizontal, ChevronDown, CheckCircle2, BookOpen, Terminal, Landmark, TrendingUp, Calculator, Bookmark,
@@ -24,58 +24,20 @@ const POPULAR_TOPICS = [
   'Wikipedia'
 ];
 
-const getSearchTypes = (lang = 'id') => {
-  if (lang === 'en') {
-    return [
-      { id: 'all', label: 'All Web', shortLabel: 'All', icon: Globe },
-      { id: 'images', label: 'Images', shortLabel: 'Images', icon: ImageIcon },
-      { id: 'news', label: 'News', shortLabel: 'News', icon: Newspaper },
-      { id: 'economics', label: 'Financial', shortLabel: 'Finance', icon: TrendingUp },
-      { id: 'api', label: 'Developer API', shortLabel: 'API', icon: Terminal }
-    ];
-  }
-  if (lang === 'zh') {
-    return [
-      { id: 'all', label: '全部网页', shortLabel: '全部', icon: Globe },
-      { id: 'images', label: '高清图片', shortLabel: '图片', icon: ImageIcon },
-      { id: 'news', label: '新闻资讯', shortLabel: '新闻', icon: Newspaper },
-      { id: 'economics', label: '财经金融', shortLabel: '财经', icon: TrendingUp },
-      { id: 'api', label: '开发者 API', shortLabel: 'API', icon: Terminal }
-    ];
-  }
-  return [
-    { id: 'all', label: 'Semua Web', shortLabel: 'Semua', icon: Globe },
-    { id: 'images', label: 'Gambar', shortLabel: 'Gambar', icon: ImageIcon },
-    { id: 'news', label: 'Berita', shortLabel: 'Berita', icon: Newspaper },
-    { id: 'economics', label: 'Finansial', shortLabel: 'Finansial', icon: TrendingUp },
-    { id: 'api', label: 'API Developer', shortLabel: 'API', icon: Terminal }
-  ];
-};
+const SEARCH_TYPES = [
+  { id: 'all', label: 'Semua Web', shortLabel: 'Semua', icon: Globe },
+  { id: 'images', label: 'Gambar', shortLabel: 'Gambar', icon: ImageIcon },
+  { id: 'news', label: 'Berita', shortLabel: 'Berita', icon: Newspaper },
+  { id: 'economics', label: 'Finansial', shortLabel: 'Finansial', icon: TrendingUp },
+  { id: 'api', label: 'API Developer', shortLabel: 'API', icon: Terminal }
+];
 
-const getTimeFilters = (lang = 'id') => {
-  if (lang === 'en') {
-    return [
-      { id: 'all', label: 'Any time' },
-      { id: '24h', label: 'Past 24 hours' },
-      { id: 'week', label: 'Past week' },
-      { id: 'month', label: 'Past month' }
-    ];
-  }
-  if (lang === 'zh') {
-    return [
-      { id: 'all', label: '不限时间' },
-      { id: '24h', label: '过去 24 小时' },
-      { id: 'week', label: '过去 1 周' },
-      { id: 'month', label: '过去 1 个月' }
-    ];
-  }
-  return [
-    { id: 'all', label: 'Kapan saja' },
-    { id: '24h', label: '24 Jam Terakhir' },
-    { id: 'week', label: '1 Minggu Terakhir' },
-    { id: 'month', label: '1 Bulan Terakhir' }
-  ];
-};
+const TIME_FILTERS = [
+  { id: 'all', label: 'Kapan saja' },
+  { id: '24h', label: '24 Jam Terakhir' },
+  { id: 'week', label: '1 Minggu Terakhir' },
+  { id: 'month', label: '1 Bulan Terakhir' }
+];
 
 const HOT_SEARCH_CATEGORIES = {
   all: [
@@ -158,7 +120,7 @@ function CurrencyCardWidget({ data }) {
   const getX = (idx) => padding + (idx / Math.max(points.length - 1, 1)) * (svgWidth - padding * 2);
   const getY = (rate) => svgHeight - padding - ((rate - minRate) / range) * (svgHeight - padding * 2);
 
-  const pathD = points.length > 0
+  const pathD = points.length > 0 
     ? points.reduce((acc, p, i) => `${acc} ${i === 0 ? 'M' : 'L'} ${getX(i)} ${getY(p.rate)}`, '')
     : '';
 
@@ -202,7 +164,7 @@ function CurrencyCardWidget({ data }) {
       {/* Dual Interactive Input Boxes */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 180px), 1fr))', gap: '0.75rem', marginBottom: '1.15rem' }}>
         <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '0.6rem 0.9rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between', boxShadow: '0 1px 3px rgba(0,0,0,0.05)' }}>
-          <input
+          <input 
             type="number"
             value={amountFrom}
             onChange={(e) => setAmountFrom(Math.max(0, parseFloat(e.target.value) || 0))}
@@ -331,8 +293,8 @@ function FinancialAssetCardWidget({ data }) {
 
   const formattedMainPrice = data.priceMain || (data.currency === 'IDR'
     ? `Rp ${Math.round(livePrice).toLocaleString('id-ID')}`
-    : (data.assetType === 'crypto'
-      ? `Rp ${Math.round(livePrice * 17700).toLocaleString('id-ID')}`
+    : (data.assetType === 'crypto' 
+      ? `Rp ${Math.round(livePrice * 17700).toLocaleString('id-ID')}` 
       : `$${livePrice.toLocaleString('id-ID')}`));
 
   const chartSeries = data.chartSeries || {};
@@ -358,7 +320,7 @@ function FinancialAssetCardWidget({ data }) {
   const getX = (idx) => padX + (idx / Math.max(points.length - 1, 1)) * (svgWidth - padX * 2);
   const getY = (rate) => svgHeight - padY - ((rate - minRate) / range) * (svgHeight - padY * 2);
 
-  const pathD = points.length > 0
+  const pathD = points.length > 0 
     ? points.reduce((acc, p, i) => `${acc} ${i === 0 ? 'M' : 'L'} ${getX(i)} ${getY(Number(p.price) || 0)}`, '')
     : '';
 
@@ -491,9 +453,9 @@ function SlimBiographyCardWidget({ data }) {
               background: '#e2e8f0',
               border: '1px solid #cbd5e1'
             }}>
-              <img
-                src={data.photo}
-                alt={data.title}
+              <img 
+                src={data.photo} 
+                alt={data.title} 
                 style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                 onError={(e) => { e.currentTarget.parentElement.style.display = 'none'; }}
               />
@@ -563,9 +525,9 @@ function SlimBiographyCardWidget({ data }) {
             </button>
           )}
           {data.sourceUrl && (
-            <a
-              href={data.sourceUrl}
-              target="_blank"
+            <a 
+              href={data.sourceUrl} 
+              target="_blank" 
               rel="noopener noreferrer"
               style={{
                 color: '#2563eb',
@@ -615,33 +577,65 @@ function SlimBiographyCardWidget({ data }) {
 
 /**
  * 🛡️ SmartImageCard:
- * - Completely ignores & hides broken images from the gallery
- * - Attempts high-speed image proxy if external host blocks hotlinking (HTTP 403)
- * - If image fails completely or is a tracking pixel (<30px), removes card from layout (returns null)
- * - Smooth fade-in once validated
+ * - Visible shimmer skeleton while loading (NEVER display:none + loading="lazy" deadlock!)
+ * - Multi-stage fallback: fast CDN thumbnail -> original imageUrl -> /api/proxy-image
+ * - Safely ignores non-image HTML URLs or dead images only after all fallbacks fail
  */
 function SmartImageCard({ img, onSelect }) {
-  const [status, setStatus] = useState('loading'); // 'loading' | 'loaded' | 'broken'
-  const [imgSrc, setImgSrc] = useState(img.imageUrl || img.url);
-  const [hasProxied, setHasProxied] = useState(false);
+  const candidates = React.useMemo(() => {
+    const list = [];
+    const pushUnique = (u) => {
+      if (u && typeof u === 'string' && !list.includes(u)) list.push(u);
+    };
+    const rawThumb = (img?.thumbnail || '').trim();
+    const rawMain = (img?.imageUrl || '').trim();
+    const rawUrl = (img?.url || '').trim();
+    const looksLikeImgUrl = (u) => /\.(?:jpe?g|png|webp|gif|avif|bmp)(?:[?#]|$)|\/th\?id=|wikimedia\.org\/|unsplash\.com\/|googleusercontent\.com\/|\/proxy-image\?/i.test(u);
+
+    if (rawThumb && /^https?:\/\//i.test(rawThumb)) pushUnique(rawThumb);
+    if (rawMain && /^https?:\/\//i.test(rawMain)) pushUnique(rawMain);
+    if (list.length === 0 && rawUrl && /^https?:\/\//i.test(rawUrl) && looksLikeImgUrl(rawUrl)) {
+      pushUnique(rawUrl);
+    }
+    const proxySeed = rawMain || rawThumb || list[0] || '';
+    if (proxySeed && /^https?:\/\//i.test(proxySeed)) {
+      pushUnique(`/api/proxy-image?url=${encodeURIComponent(proxySeed)}`);
+    }
+    if (rawThumb && rawThumb !== proxySeed && /^https?:\/\//i.test(rawThumb)) {
+      pushUnique(`/api/proxy-image?url=${encodeURIComponent(rawThumb)}`);
+    }
+    return list;
+  }, [img?.thumbnail, img?.imageUrl, img?.url]);
+
+  const [candidateIdx, setCandidateIdx] = useState(0);
+  const [status, setStatus] = useState(candidates.length > 0 ? 'loading' : 'broken'); // 'loading' | 'loaded' | 'broken'
+  const currentSrc = candidates[candidateIdx] || '';
 
   useEffect(() => {
-    // If the image takes longer than 2.8s to load (hanging host), drop and ignore it
-    const timer = setTimeout(() => {
-      setStatus(prev => (prev === 'loaded' ? 'loaded' : 'broken'));
-    }, 2800);
-    return () => clearTimeout(timer);
-  }, [imgSrc]);
+    setCandidateIdx(0);
+    setStatus(candidates.length > 0 ? 'loading' : 'broken');
+  }, [candidates]);
 
-  // If broken: completely ignore this image and do not render the card (AFTER all hooks)
-  if (status === 'broken') {
+  useEffect(() => {
+    if (status !== 'loading' || !currentSrc) return;
+    // Generous 8s timeout per candidate; on timeout advance to next fallback before dropping
+    const timer = setTimeout(() => {
+      if (candidateIdx + 1 < candidates.length) {
+        setCandidateIdx((prev) => prev + 1);
+      } else {
+        setStatus('broken');
+      }
+    }, 8000);
+    return () => clearTimeout(timer);
+  }, [currentSrc, status, candidateIdx, candidates.length]);
+
+  if (status === 'broken' || !currentSrc) {
     return null;
   }
 
   const handleError = () => {
-    if (!hasProxied) {
-      setHasProxied(true);
-      setImgSrc(`/api/proxy-image?url=${encodeURIComponent(img.imageUrl || img.url)}`);
+    if (candidateIdx + 1 < candidates.length) {
+      setCandidateIdx((prev) => prev + 1);
     } else {
       setStatus('broken');
     }
@@ -649,8 +643,8 @@ function SmartImageCard({ img, onSelect }) {
 
   const handleLoad = (e) => {
     const el = e.currentTarget;
-    if (el.naturalWidth < 30 || el.naturalHeight < 30) {
-      setStatus('broken');
+    if (el.naturalWidth < 24 || el.naturalHeight < 24) {
+      handleError();
     } else {
       setStatus('loaded');
     }
@@ -659,19 +653,17 @@ function SmartImageCard({ img, onSelect }) {
   return (
     <div
       className={`image-card ${status === 'loaded' ? 'is-ready' : 'is-loading'}`}
-      onClick={() => onSelect(img)}
-      style={{ display: status === 'loaded' ? 'block' : 'none' }}
+      onClick={() => onSelect({ ...img, resolvedSrc: currentSrc })}
     >
       <div className="image-thumb-wrapper">
         <img
-          src={imgSrc}
-          alt=""
-          loading="lazy"
+          src={currentSrc}
+          alt={img.alt || img.title || ''}
           decoding="async"
           referrerPolicy="no-referrer"
           style={{
             opacity: status === 'loaded' ? 1 : 0,
-            transition: 'opacity 0.2s ease-in'
+            transition: 'opacity 0.22s ease-in'
           }}
           onLoad={handleLoad}
           onError={handleError}
@@ -758,7 +750,7 @@ export default function PublicSearch({ onSwitchToAdmin, telemetry }) {
     setTheme(nextTheme);
     try {
       localStorage.setItem('deepernova_search_theme', nextTheme);
-    } catch { }
+    } catch {}
   };
 
   // AI Overview Toggle (Instant mode vs Deep AI mode)
@@ -775,7 +767,7 @@ export default function PublicSearch({ onSwitchToAdmin, telemetry }) {
       const next = !prev;
       try {
         localStorage.setItem('deepernova_ai_enabled', String(next));
-      } catch { }
+      } catch {}
       return next;
     });
   };
@@ -783,49 +775,6 @@ export default function PublicSearch({ onSwitchToAdmin, telemetry }) {
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
   }, [theme]);
-
-  // Language Management (Synchronized with DeeperNova AI & Landing Page)
-  const [currentLang, setCurrentLang] = useState(() => {
-    if (typeof window !== 'undefined') {
-      const urlLang = new URLSearchParams(window.location.search).get('lang');
-      if (urlLang && ['id', 'en', 'zh'].includes(urlLang)) return urlLang;
-      try {
-        const saved = localStorage.getItem('deepernova_language');
-        if (saved && ['id', 'en', 'zh'].includes(saved)) return saved;
-      } catch (_) { }
-    }
-    return 'id';
-  });
-
-  const handleSelectLanguage = (langCode) => {
-    setCurrentLang(langCode);
-    try {
-      localStorage.setItem('deepernova_language', langCode);
-      document.cookie = `deepernova_language=${langCode}; path=/; max-age=31536000; SameSite=Lax`;
-      window.dispatchEvent(new CustomEvent('deepernova_language_changed', { detail: { language: langCode } }));
-    } catch (_) { }
-  };
-
-  useEffect(() => {
-    const handleStorage = (e) => {
-      if (e.key === 'deepernova_language' && e.newValue) {
-        setCurrentLang(e.newValue);
-      }
-    };
-    const handleLangEvent = (e) => {
-      const next = e?.detail?.language;
-      if (next) setCurrentLang(next);
-    };
-    window.addEventListener('storage', handleStorage);
-    window.addEventListener('deepernova_language_changed', handleLangEvent);
-    return () => {
-      window.removeEventListener('storage', handleStorage);
-      window.removeEventListener('deepernova_language_changed', handleLangEvent);
-    };
-  }, []);
-
-  const SEARCH_TYPES = getSearchTypes(currentLang);
-  const TIME_FILTERS = getTimeFilters(currentLang);
 
   const [isSearchFocused, setIsSearchFocused] = useState(false);
   const isSearchActive = Boolean(hasSearched || resultsData || searchType === 'news' || searchType === 'images' || searchType === 'economics' || searchType === 'api');
@@ -838,7 +787,7 @@ export default function PublicSearch({ onSwitchToAdmin, telemetry }) {
         const parsed = JSON.parse(stored);
         if (Array.isArray(parsed) && parsed.length > 0) return parsed;
       }
-    } catch { }
+    } catch {}
     return [
       'deepernova ai',
       'deepseek',
@@ -861,10 +810,10 @@ export default function PublicSearch({ onSwitchToAdmin, telemetry }) {
         })].slice(0, 15);
         try {
           localStorage.setItem('deepernova_search_history', JSON.stringify(filtered));
-        } catch { }
+        } catch {}
         return filtered;
       });
-    } catch { }
+    } catch {}
   };
 
   const handlePlusClick = () => {
@@ -927,19 +876,13 @@ export default function PublicSearch({ onSwitchToAdmin, telemetry }) {
 
     try {
       const recognition = new SpeechRecognition();
-      recognition.lang = currentLang === 'zh' ? 'zh-CN' : currentLang === 'en' ? 'en-US' : 'id-ID';
+      recognition.lang = 'id-ID';
       recognition.continuous = false;
       recognition.interimResults = true;
 
       recognition.onstart = () => {
         setIsListening(true);
-        setVoiceNotice(
-          currentLang === 'zh'
-            ? '正在聆听... 请说出搜索关键词。'
-            : currentLang === 'en'
-              ? 'Listening... Please speak your search query.'
-              : 'Mendengarkan... Silakan ucapkan kata kunci pencarian Anda.'
-        );
+        setVoiceNotice('Mendengarkan... Silakan ucapkan kata kunci pencarian Anda.');
       };
 
       recognition.onresult = (event) => {
@@ -1044,7 +987,7 @@ export default function PublicSearch({ onSwitchToAdmin, telemetry }) {
           });
         }
       })
-      .catch(() => { });
+      .catch(() => {});
   }, []);
 
   // Fetch search suggestions
@@ -1152,7 +1095,7 @@ export default function PublicSearch({ onSwitchToAdmin, telemetry }) {
     }
 
     const trimmed = (searchQuery || '').trim();
-    if (!trimmed) {
+    if (!trimmed && type !== 'images') {
       setResultsData(null);
       setHasSearched(false);
       return;
@@ -1210,7 +1153,7 @@ export default function PublicSearch({ onSwitchToAdmin, telemetry }) {
                 clientSearchCache.current.set(imgKey, imgData);
               }
             })
-            .catch(() => { });
+            .catch(() => {});
         }
       }
     } catch (e) {
@@ -1364,12 +1307,17 @@ export default function PublicSearch({ onSwitchToAdmin, telemetry }) {
           clientSearchCache.current.set(cacheKey, data);
         }
       })
-      .catch(() => { });
+      .catch(() => {});
   };
 
   const handleSearchTypeChange = (typeId) => {
     setSearchType(typeId);
-    if (query.trim()) {
+    if (typeId === 'images') {
+      if (resultsData && resultsData.type !== 'images') {
+        setResultsData(null);
+      }
+      fetchSearch(query, 1, 'images', timeFilter);
+    } else if (query.trim()) {
       fetchSearch(query, 1, typeId, timeFilter);
     }
   };
@@ -1592,8 +1540,8 @@ export default function PublicSearch({ onSwitchToAdmin, telemetry }) {
 
   // Modern DeeperNova Search Input Form with Visual & Voice Search
   const renderSearchForm = (isHeaderMode = false) => (
-    <div
-      ref={searchContainerRef}
+    <div 
+      ref={searchContainerRef} 
       className={`dn-search-form-wrap ${isHeaderMode ? 'in-header' : 'in-hero'}`}
       onClick={() => {
         if (!isHeaderMode && !isSearchFocused) {
@@ -1605,7 +1553,7 @@ export default function PublicSearch({ onSwitchToAdmin, telemetry }) {
     >
       <form onSubmit={handleSubmit} className="dn-search-form">
         <div className={`dn-search-bar ${isHeaderMode ? 'is-header-bar google-header-bar' : 'is-hero-bar'} ${showSuggestions && suggestions.length > 0 ? 'has-dropdown' : ''} ${isListening ? 'listening-pulse' : ''}`}>
-
+          
           {/* Left Icon: In header mode, clean '+' button; in hero mode, clickable Search icon */}
           {isHeaderMode ? (
             <button
@@ -1640,11 +1588,7 @@ export default function PublicSearch({ onSwitchToAdmin, telemetry }) {
             onChange={(e) => handleInputChange(e.target.value)}
             onFocus={handleInputFocus}
             onKeyDown={handleKeyDown}
-            placeholder={
-              isListening
-                ? (currentLang === 'zh' ? "正在聆听... 请说出搜索关键词" : currentLang === 'en' ? "Listening... Speak your search query" : "Mendengarkan... Silakan berbicara kata kunci")
-                : (currentLang === 'zh' ? "搜索全网或向 AI 提问..." : currentLang === 'en' ? "Search the web or ask AI anything..." : "Telusuri dengan DeeperNova atau tanyakan apa saja...")
-            }
+            placeholder={isListening ? "Mendengarkan... Silakan berbicara kata kunci" : (isHeaderMode ? "Tanya DeeperNova (Batas maks 10s)" : "Telusuri dengan DeeperNova (Batas maks 10 detik/sesi)...")}
             className="dn-search-input"
             autoFocus={false}
             autoComplete="off"
@@ -1854,36 +1798,6 @@ export default function PublicSearch({ onSwitchToAdmin, telemetry }) {
 
           {/* Header Right Actions */}
           <div className="header-actions-group">
-            {/* Synchronized Language Selector */}
-            <div className="search-lang-selector" style={{ display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
-              {[
-                { code: 'id', label: 'ID' },
-                { code: 'en', label: 'EN' },
-                { code: 'zh', label: '中文' }
-              ].map((opt) => (
-                <button
-                  key={opt.code}
-                  type="button"
-                  onClick={() => handleSelectLanguage(opt.code)}
-                  style={{
-                    padding: '2px 7px',
-                    borderRadius: '12px',
-                    border: '1px solid',
-                    borderColor: currentLang === opt.code ? '#0284c7' : 'rgba(0,0,0,0.12)',
-                    background: currentLang === opt.code ? 'rgba(2, 132, 199, 0.12)' : 'transparent',
-                    color: currentLang === opt.code ? '#0284c7' : 'inherit',
-                    fontSize: '0.72rem',
-                    fontWeight: currentLang === opt.code ? 700 : 500,
-                    cursor: 'pointer',
-                    transition: 'all 0.15s ease'
-                  }}
-                  title={opt.label}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-
             <button
               type="button"
               onClick={toggleTheme}
@@ -1895,7 +1809,7 @@ export default function PublicSearch({ onSwitchToAdmin, telemetry }) {
             </button>
 
             {/* QoS 10-Second Search Deadline Indicator */}
-            <div
+            <div 
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
@@ -1915,7 +1829,7 @@ export default function PublicSearch({ onSwitchToAdmin, telemetry }) {
               <span>Maks 10s</span>
             </div>
             {showCrawlerLiveBadge && telemetry?.crawler?.state === 'RUNNING' && (
-              <div
+              <div 
                 className="crawler-live-pill"
                 onClick={onSwitchToAdmin}
                 style={{
@@ -1941,8 +1855,8 @@ export default function PublicSearch({ onSwitchToAdmin, telemetry }) {
             )}
 
             {onSwitchToAdmin && isLocalOrAdmin && (
-              <button
-                type="button"
+              <button 
+                type="button" 
                 onClick={onSwitchToAdmin}
                 className="admin-switch-btn"
                 title="Buka panel Admin Crawler & Database"
@@ -2140,17 +2054,17 @@ export default function PublicSearch({ onSwitchToAdmin, telemetry }) {
           <section className="search-results-section">
             {/* TAB: News Mode */}
             {searchType === 'news' && (
-              <NewsTab
-                query={query}
+              <NewsTab 
+                query={query} 
                 onSelectNews={(article) => {
                   if (article && article.url) window.open(article.url, '_blank', 'noopener,noreferrer');
-                }}
+                }} 
               />
             )}
 
             {/* TAB: Economics Mode */}
             {searchType === 'economics' && (
-              <EconomicsTab
+              <EconomicsTab 
                 query={query}
                 onSelectAsset={(asset) => {
                   if (asset && asset.query) {
@@ -2163,7 +2077,7 @@ export default function PublicSearch({ onSwitchToAdmin, telemetry }) {
 
             {/* TAB: API Portal Mode */}
             {searchType === 'api' && (
-              <ApiPortalTab
+              <ApiPortalTab 
                 activeQuery={query}
                 onTestQuery={(sampleQ) => {
                   setQuery(sampleQ);
@@ -2189,7 +2103,7 @@ export default function PublicSearch({ onSwitchToAdmin, telemetry }) {
                     color: 'var(--text-muted, #64748b)'
                   }}>
                     <span>
-                      Sekitar {resultsData.total || (resultsData.results ? resultsData.results.length : 0)} hasil
+                      Sekitar {resultsData.total || (resultsData.results ? resultsData.results.length : 0)} hasil 
                       {resultsData.durationMs ? ` (${(resultsData.durationMs / 1000).toFixed(2)} detik)` : ''}
                     </span>
                     <span style={{
@@ -2231,8 +2145,8 @@ export default function PublicSearch({ onSwitchToAdmin, telemetry }) {
                         </div>
                         <div>
                           Pencarian selesai dalam batas maksimal 10 detik per sesi untuk menjaga server tetap super cepat dan mencegah beban berlebih.
-                          {resultsData.results && resultsData.results.length > 0
-                            ? ' Menampilkan hasil terbaik yang berhasil dikumpulkan.'
+                          {resultsData.results && resultsData.results.length > 0 
+                            ? ' Menampilkan hasil terbaik yang berhasil dikumpulkan.' 
                             : ' Belum ada hasil dalam jendela 10 detik. Silakan coba kata kunci yang lebih spesifik.'}
                         </div>
                       </div>
@@ -2259,10 +2173,9 @@ export default function PublicSearch({ onSwitchToAdmin, telemetry }) {
                   {/* Ringkasan Cerdas DeeperNova AI Overview (Powered by Real AI) */}
                   {aiOverviewEnabled && (
                     <ErrorBoundary fallback={null}>
-                      <AiOverview
-                        query={resultsData.query || query}
-                        results={resultsData.results || []}
-                        currentLang={currentLang}
+                      <AiOverview 
+                        query={resultsData.query || query} 
+                        results={resultsData.results || []} 
                       />
                     </ErrorBoundary>
                   )}
@@ -2272,8 +2185,8 @@ export default function PublicSearch({ onSwitchToAdmin, telemetry }) {
                     <>
                       <div className={`search-results-list ${loading ? 'is-refreshing-results' : ''}`}>
                         {resultsData.results.map((item, idx) => (
-                          <article
-                            key={`${resultsData.query || query}_${item.id || item.url || idx}`}
+                          <article 
+                            key={`${resultsData.query || query}_${item.id || item.url || idx}`} 
                             className="search-result-card"
                             style={{ animationDelay: `${Math.min(idx, 15) * 35}ms`, touchAction: 'pan-y' }}
                             onClick={(e) => {
@@ -2286,9 +2199,9 @@ export default function PublicSearch({ onSwitchToAdmin, telemetry }) {
                                 <div className="result-header-row">
                                   <div className="domain-favicon-wrapper">
                                     {item.logoUrl ? (
-                                      <img
-                                        src={item.logoUrl}
-                                        alt=""
+                                      <img 
+                                        src={item.logoUrl} 
+                                        alt="" 
                                         className="domain-logo-img"
                                         onError={(e) => { e.currentTarget.style.display = 'none'; }}
                                       />
@@ -2306,7 +2219,7 @@ export default function PublicSearch({ onSwitchToAdmin, telemetry }) {
                                   </a>
                                 </h2>
 
-                                <p
+                                <p 
                                   className="result-snippet-text"
                                   dangerouslySetInnerHTML={{
                                     __html: item.snippet || item.description || ''
@@ -2316,9 +2229,9 @@ export default function PublicSearch({ onSwitchToAdmin, telemetry }) {
 
                               {item.leadImageUrl && (
                                 <div className="result-lead-thumbnail-wrap">
-                                  <img
-                                    src={item.leadImageUrl}
-                                    alt=""
+                                  <img 
+                                    src={item.leadImageUrl} 
+                                    alt="" 
                                     className="result-lead-img"
                                     onError={(e) => {
                                       if (!e.currentTarget.dataset.proxied) {
@@ -2371,13 +2284,13 @@ export default function PublicSearch({ onSwitchToAdmin, telemetry }) {
                         {resultsData.timedOut ? <Clock size={32} style={{ color: '#d97706' }} /> : <Search size={32} />}
                       </div>
                       <h3>
-                        {resultsData.timedOut
-                          ? 'Batas Waktu 10 Detik Tercapai'
+                        {resultsData.timedOut 
+                          ? 'Batas Waktu 10 Detik Tercapai' 
                           : `Tidak ada hasil yang ditemukan untuk "${query}"`}
                       </h3>
                       <p>
-                        {resultsData.timedOut
-                          ? 'Pencarian dihentikan pada batas 10 detik demi menjaga performa server tetap responsif untuk semua pengguna. Silakan coba kata kunci yang lebih spesifik.'
+                        {resultsData.timedOut 
+                          ? 'Pencarian dihentikan pada batas 10 detik demi menjaga performa server tetap responsif untuk semua pengguna. Silakan coba kata kunci yang lebih spesifik.' 
                           : 'Coba gunakan kata kunci yang lebih umum, periksa ejaan, atau gunakan kata kunci lain.'}
                       </p>
                     </div>
@@ -2405,52 +2318,68 @@ export default function PublicSearch({ onSwitchToAdmin, telemetry }) {
             )}
 
             {/* TAB 2: Image Search Gallery View */}
-            {searchType === 'images' && viewMode === 'results' && resultsData && (
+            {searchType === 'images' && viewMode === 'results' && (
               <div className="images-gallery-section">
-                {resultsData.timedOut && (
-                  <div style={{
-                    background: 'rgba(245, 158, 11, 0.12)',
-                    border: '1px solid rgba(245, 158, 11, 0.4)',
-                    borderRadius: '10px',
-                    padding: '0.85rem 1.1rem',
-                    marginBottom: '1.25rem',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '0.75rem',
-                    fontSize: '0.84rem',
-                    color: 'var(--text-primary, #92400e)'
-                  }}>
-                    <Clock size={18} style={{ color: '#d97706', flexShrink: 0 }} />
-                    <span><strong>Batas Waktu Sesi (Maks 10 Detik):</strong> Pencarian gambar dibatasi maksimal 10 detik per sesi (QoS Protection).</span>
-                  </div>
-                )}
-                {resultsData.results && resultsData.results.length > 0 ? (
+                {loading && (!resultsData || resultsData.type !== 'images') ? (
                   <div className="images-waterfall-grid">
-                    {resultsData.results.map((img, i) => (
-                      <SmartImageCard
-                        key={`${resultsData.query || query}_${img.id || img.imageUrl || i}`}
-                        img={img}
-                        onSelect={setSelectedImageModal}
-                      />
+                    {Array.from({ length: 12 }).map((_, sIdx) => (
+                      <div key={`img_skel_${sIdx}`} className="image-card is-loading">
+                        <div className="image-thumb-wrapper" />
+                        <div className="image-card-caption">
+                          <div style={{ height: 10, width: '48%', borderRadius: 4, background: 'rgba(148,163,184,0.22)' }} />
+                          <div style={{ height: 12, width: '82%', borderRadius: 4, background: 'rgba(148,163,184,0.16)', marginTop: 4 }} />
+                        </div>
+                      </div>
                     ))}
                   </div>
-                ) : (
-                  <div className="no-results-state">
-                    <div className="no-results-icon">
-                      <ImageIcon size={40} className="text-slate-300" />
-                    </div>
-                    <h3>Belum ada gambar yang cocok</h3>
-                    <p>Jalankan Live On-Demand Crawl untuk meng-crawl web dan mengekstrak gambar berkualitas tinggi.</p>
-                  </div>
-                )}
+                ) : resultsData ? (
+                  <>
+                    {resultsData.timedOut && (
+                      <div style={{
+                        background: 'rgba(245, 158, 11, 0.12)',
+                        border: '1px solid rgba(245, 158, 11, 0.4)',
+                        borderRadius: '10px',
+                        padding: '0.85rem 1.1rem',
+                        marginBottom: '1.25rem',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '0.75rem',
+                        fontSize: '0.84rem',
+                        color: 'var(--text-primary, #92400e)'
+                      }}>
+                        <Clock size={18} style={{ color: '#d97706', flexShrink: 0 }} />
+                        <span><strong>Batas Waktu Sesi (Maks 10 Detik):</strong> Pencarian gambar dibatasi maksimal 10 detik per sesi (QoS Protection).</span>
+                      </div>
+                    )}
+                    {resultsData.results && resultsData.results.length > 0 ? (
+                      <div className="images-waterfall-grid">
+                        {resultsData.results.map((img, i) => (
+                          <SmartImageCard
+                            key={`${resultsData.query || query}_${img.id || img.imageUrl || img.thumbnail || i}`}
+                            img={img}
+                            onSelect={setSelectedImageModal}
+                          />
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="no-results-state">
+                        <div className="no-results-icon">
+                          <ImageIcon size={40} className="text-slate-300" />
+                        </div>
+                        <h3>Belum ada gambar yang cocok</h3>
+                        <p>Coba kata kunci lain atau ketik nama objek, tokoh, atau tempat yang ingin dicari.</p>
+                      </div>
+                    )}
+                  </>
+                ) : null}
               </div>
             )}
 
             {/* TAB 3: JSON Inspector */}
             {viewMode === 'json' && resultsData && (
               <div className="json-inspector-section">
-                <JsonViewer
-                  data={resultsData}
+                <JsonViewer 
+                  data={resultsData} 
                   title={`API Response: /api/search?q=${encodeURIComponent(resultsData.query || query)}&type=${searchType}`}
                 />
               </div>
@@ -2506,13 +2435,19 @@ export default function PublicSearch({ onSwitchToAdmin, telemetry }) {
             </button>
             <div className="lightbox-image-wrap">
               <img
-                src={selectedImageModal.imageUrl || selectedImageModal.url}
+                key={selectedImageModal.id || selectedImageModal.imageUrl || selectedImageModal.url}
+                src={selectedImageModal.imageUrl || selectedImageModal.resolvedSrc || selectedImageModal.thumbnail || selectedImageModal.url}
                 alt={selectedImageModal.alt || selectedImageModal.title || ''}
                 referrerPolicy="no-referrer"
                 onError={(e) => {
-                  if (!e.currentTarget.dataset.proxied) {
-                    e.currentTarget.dataset.proxied = 'true';
-                    e.currentTarget.src = `/api/proxy-image?url=${encodeURIComponent(selectedImageModal.imageUrl || selectedImageModal.url)}`;
+                  const stage = Number(e.currentTarget.dataset.fallbackStage || '0');
+                  const rawTarget = selectedImageModal.imageUrl || selectedImageModal.url || '';
+                  if (stage === 0 && rawTarget) {
+                    e.currentTarget.dataset.fallbackStage = '1';
+                    e.currentTarget.src = `/api/proxy-image?url=${encodeURIComponent(rawTarget)}`;
+                  } else if (stage <= 1 && (selectedImageModal.resolvedSrc || selectedImageModal.thumbnail)) {
+                    e.currentTarget.dataset.fallbackStage = '2';
+                    e.currentTarget.src = selectedImageModal.resolvedSrc || selectedImageModal.thumbnail;
                   }
                 }}
               />

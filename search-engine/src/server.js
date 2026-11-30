@@ -998,6 +998,149 @@ function formatAiContext(query, results) {
 
 
 // ============================================================================
+// 🖼️ LIVE MULTI-SOURCE IMAGE ENRICHMENT (Bing Visual + Wikipedia + Wikimedia)
+// ============================================================================
+const liveImageSearchCache = new Map();
+const LIVE_IMG_CACHE_TTL_MS = 20 * 60 * 1000;
+
+function cleanImgText(str) {
+  return String(str || '')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function safeImgDomain(urlStr) {
+  try { return new URL(urlStr).hostname.replace(/^www\./i, ''); } catch { return 'web'; }
+}
+
+async function fetchLiveImagesMultiSource(query, limit = 24, page = 1) {
+  const effectiveQ = String(query || '').trim() || 'pemandangan alam indonesia teknologi modern';
+  const cacheKey = `${effectiveQ.toLowerCase()}|${page}|${limit}`;
+  const cached = liveImageSearchCache.get(cacheKey);
+  if (cached && (Date.now() - cached.ts < LIVE_IMG_CACHE_TTL_MS)) {
+    return cached.items;
+  }
+
+  const ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+  const [bingRes, wikiRes, commonsRes] = await Promise.allSettled([
+    (async () => {
+      const first = Math.max(1, (page - 1) * limit + 1);
+      const url = `https://www.bing.com/images/search?q=${encodeURIComponent(effectiveQ)}&form=HDRSC2&first=${first}&mkt=id-ID`;
+      const r = await fetch(url, { headers: { 'User-Agent': ua, 'Accept-Language': 'id-ID,id;q=0.9,en;q=0.8' }, signal: AbortSignal.timeout(3200) });
+      if (!r.ok) return [];
+      const html = await r.text();
+      const matches = [...html.matchAll(/m="(\{&quot;[^"]+murl&quot;[^"]+)"/g)];
+      const out = [];
+      for (const m of matches) {
+        if (out.length >= limit) break;
+        try {
+          const obj = JSON.parse(m[1].replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&#39;|&apos;/g, "'"));
+          const imageUrl = (obj.murl || '').trim();
+          const thumbnail = (obj.turl || imageUrl).trim();
+          if (!imageUrl || !/^https?:\/\//i.test(imageUrl)) continue;
+          const pageUrl = (obj.purl && /^https?:\/\//i.test(obj.purl)) ? obj.purl : imageUrl;
+          const domain = safeImgDomain(pageUrl || imageUrl);
+          const title = cleanImgText(obj.t || obj.desc || effectiveQ) || effectiveQ;
+          out.push({
+            title,
+            alt: title,
+            imageUrl,
+            thumbnail,
+            url: pageUrl,
+            pageUrl,
+            domain,
+            logoUrl: `https://www.google.com/s2/favicons?sz=64&domain=${encodeURIComponent(domain)}`,
+            width: Number(obj.mw || obj.w || 800),
+            height: Number(obj.mh || obj.h || 600),
+            sourceEngine: 'DeeperNova Visual Search'
+          });
+        } catch { }
+      }
+      return out;
+    })(),
+    (async () => {
+      const url = `https://id.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(effectiveQ)}&gsrlimit=10&prop=pageimages|info&piprop=original|thumbnail&pithumbsize=640&inprop=url&format=json`;
+      const r = await fetch(url, { headers: { 'User-Agent': 'DeeperNovaSearch/2.0 (https://www.deepernova.com)' }, signal: AbortSignal.timeout(2600) });
+      if (!r.ok) return [];
+      const j = await r.json();
+      return Object.values(j?.query?.pages || {}).map((p) => {
+        const thumb = p.thumbnail?.source || p.original?.source;
+        const orig = p.original?.source || thumb;
+        if (!thumb || !orig || /\.svg(?:\?|$)/i.test(orig)) return null;
+        const pageUrl = p.fullurl || `https://id.wikipedia.org/wiki/${encodeURIComponent(String(p.title || '').replace(/\s+/g, '_'))}`;
+        return {
+          title: cleanImgText(p.title || effectiveQ),
+          alt: cleanImgText(p.title || effectiveQ),
+          imageUrl: orig,
+          thumbnail: thumb,
+          url: pageUrl,
+          pageUrl,
+          domain: 'id.wikipedia.org',
+          logoUrl: 'https://www.google.com/s2/favicons?sz=64&domain=id.wikipedia.org',
+          width: p.original?.width || 640,
+          height: p.original?.height || 480,
+          sourceEngine: 'Wikipedia Visual'
+        };
+      }).filter(Boolean);
+    })(),
+    (async () => {
+      const url = `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6&gsrsearch=${encodeURIComponent(effectiveQ)}&gsrlimit=10&prop=imageinfo&iiprop=url|size&iiurlwidth=640&format=json`;
+      const r = await fetch(url, { headers: { 'User-Agent': 'DeeperNovaSearch/2.0 (https://www.deepernova.com)' }, signal: AbortSignal.timeout(2600) });
+      if (!r.ok) return [];
+      const j = await r.json();
+      return Object.values(j?.query?.pages || {}).map((p) => {
+        const ii = p.imageinfo?.[0];
+        if (!ii || !ii.url || !/\.(?:jpe?g|png|webp|gif)(?:\?|$)/i.test(ii.url)) return null;
+        const title = cleanImgText(String(p.title || '').replace(/^File:/i, '').replace(/\.[a-z0-9]+$/i, '').replace(/[_-]+/g, ' ')) || effectiveQ;
+        const pageUrl = ii.descriptionurl || `https://commons.wikimedia.org/wiki/${encodeURIComponent(String(p.title || '').replace(/\s+/g, '_'))}`;
+        return {
+          title,
+          alt: title,
+          imageUrl: ii.url,
+          thumbnail: ii.thumburl || ii.url,
+          url: pageUrl,
+          pageUrl,
+          domain: 'commons.wikimedia.org',
+          logoUrl: 'https://www.google.com/s2/favicons?sz=64&domain=commons.wikimedia.org',
+          width: ii.width || 640,
+          height: ii.height || 480,
+          sourceEngine: 'Wikimedia Commons'
+        };
+      }).filter(Boolean);
+    })()
+  ]);
+
+  const combined = [
+    ...(bingRes.status === 'fulfilled' ? bingRes.value : []),
+    ...(wikiRes.status === 'fulfilled' ? wikiRes.value : []),
+    ...(commonsRes.status === 'fulfilled' ? commonsRes.value : [])
+  ];
+  const deduped = [];
+  const seen = new Set();
+  for (const it of combined) {
+    if (!it?.imageUrl) continue;
+    const key = it.imageUrl.split('?')[0].toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    deduped.push({ id: `live_img_${page}_${deduped.length + 1}`, ...it });
+    if (deduped.length >= limit) break;
+  }
+
+  if (deduped.length > 0) {
+    if (liveImageSearchCache.size > 300) {
+      const oldestKey = liveImageSearchCache.keys().next().value;
+      liveImageSearchCache.delete(oldestKey);
+    }
+    liveImageSearchCache.set(cacheKey, { ts: Date.now(), items: deduped });
+  }
+  return deduped;
+}
+
+// ============================================================================
 // 🚀 DEEPERNOVA ULTRA-FAST NEURAL RANKED HYBRID SEARCH ENGINE
 // ============================================================================
 async function executeUnifiedRankedSearch(query, options = {}) {
@@ -1010,25 +1153,81 @@ async function executeUnifiedRankedSearch(query, options = {}) {
 
   const tStart = performance.now();
 
+  // 🖼️ Dedicated Image Search path (NEVER strip imageUrl/thumbnail via web-result mapper!)
+  if (type === 'images') {
+    let localImages = [];
+    try {
+      const localRes = searchEngine.searchImages(cleanQ, { page, limit });
+      const rawLocal = Array.isArray(localRes?.results) ? localRes.results : (Array.isArray(localRes?.images) ? localRes.images : []);
+      localImages = rawLocal.map((r, idx) => {
+        const imageUrl = r.imageUrl || r.image_url || r.leadImageUrl || r.lead_image_url || '';
+        const thumbnail = r.thumbnail || imageUrl;
+        const pageUrl = r.pageUrl || r.page_url || r.url || imageUrl;
+        const domain = r.domain || safeImgDomain(pageUrl || imageUrl);
+        return {
+          id: r.id || `local_img_${idx + 1}`,
+          title: cleanImgText(r.title || r.alt || r.alt_text || cleanQ || domain),
+          alt: cleanImgText(r.alt || r.alt_text || r.title || cleanQ || domain),
+          imageUrl,
+          thumbnail,
+          url: pageUrl,
+          pageUrl,
+          domain,
+          logoUrl: r.logoUrl || r.logo_url || `https://www.google.com/s2/favicons?sz=64&domain=${encodeURIComponent(domain)}`,
+          width: Number(r.width || 800),
+          height: Number(r.height || 600),
+          sourceEngine: r.sourceEngine || 'DeeperNova Image Index'
+        };
+      }).filter((x) => x.imageUrl && /^https?:\/\//i.test(x.imageUrl));
+    } catch { }
+
+    let mergedImages = [...localImages];
+    if (mergedImages.length < limit) {
+      try {
+        const liveImgs = await fetchLiveImagesMultiSource(cleanQ, limit, page);
+        const seen = new Set(mergedImages.map((i) => i.imageUrl.split('?')[0].toLowerCase()));
+        for (const li of liveImgs) {
+          const key = li.imageUrl.split('?')[0].toLowerCase();
+          if (seen.has(key)) continue;
+          seen.add(key);
+          mergedImages.push(li);
+          if (mergedImages.length >= limit) break;
+        }
+      } catch { }
+    }
+
+    const durationMs = Math.max(0.1, Math.round((performance.now() - tStart) * 100) / 100);
+    return {
+      query: cleanQ,
+      actualQuery: cleanQ || 'explore',
+      total: mergedImages.length > 0 ? Math.max(mergedImages.length, 60) : 0,
+      page,
+      limit,
+      durationMs,
+      duration_ms: durationMs,
+      instantAnswer: null,
+      correction: null,
+      type: 'images',
+      results: mergedImages,
+      images: mergedImages
+    };
+  }
+
   let engineResult;
   try {
-    if (type === 'images') {
-      engineResult = searchEngine.searchImages(cleanQ, { page, limit });
-    } else {
-      // Hard time budget: 3,500ms max. If SQLite takes longer, resolve immediately with in-memory results!
-      const searchPromise = searchEngine.searchAsync(cleanQ, { page, limit, timeFilter, type, forceOriginal }, db);
-      const budgetPromise = new Promise((resolve) => {
-        setTimeout(() => {
-          resolve({
-            timedOut: true,
-            total: 0,
-            results: (db?.hotNewsRing || []).slice(0, limit),
-            durationMs: 3500
-          });
-        }, 3500);
-      });
-      engineResult = await Promise.race([searchPromise, budgetPromise]);
-    }
+    // Hard time budget: 3,500ms max. If SQLite takes longer, resolve immediately with in-memory results!
+    const searchPromise = searchEngine.searchAsync(cleanQ, { page, limit, timeFilter, type, forceOriginal }, db);
+    const budgetPromise = new Promise((resolve) => {
+      setTimeout(() => {
+        resolve({
+          timedOut: true,
+          total: 0,
+          results: (db?.hotNewsRing || []).slice(0, limit),
+          durationMs: 3500
+        });
+      }, 3500);
+    });
+    engineResult = await Promise.race([searchPromise, budgetPromise]);
   } catch (err) {
     engineResult = { total: 0, results: [], durationMs: 0 };
   }
@@ -1409,30 +1608,13 @@ app.get('/api/v1/news', searchPriorityMiddleware, apiKeyAuthMiddleware, (req, re
 });
 
 // Dedicated Developer & AI Image Search API (v1)
-app.get('/api/v1/images', searchPriorityMiddleware, apiKeyAuthMiddleware, (req, res) => {
+app.get('/api/v1/images', searchPriorityMiddleware, apiKeyAuthMiddleware, async (req, res) => {
   const query = (req.query.q || '').trim();
   const limit = Math.min(50, Math.max(1, parseInt(req.query.limit || '12', 10)));
   const page = Math.max(1, parseInt(req.query.page || '1', 10));
 
-  if (!query) {
-    return res.json({
-      status: 'success',
-      api_version: 'v1',
-      query: '',
-      total_results: 0,
-      page,
-      limit,
-      duration_ms: 0,
-      auth: {
-        key_name: req.apiKeyInfo?.name || 'Public Demo',
-        is_demo: Boolean(req.apiKeyInfo?.isDemo)
-      },
-      results: []
-    });
-  }
-
   const tStart = performance.now();
-  const result = searchEngine.searchImages(query, { page, limit });
+  const result = await executeUnifiedRankedSearch(query, { page, limit, type: 'images' });
   const latencyMs = Math.round((performance.now() - tStart) * 100) / 100;
 
   res.setHeader('Cache-Control', 'public, max-age=30, stale-while-revalidate=60');
@@ -1440,7 +1622,7 @@ app.get('/api/v1/images', searchPriorityMiddleware, apiKeyAuthMiddleware, (req, 
     status: 'success',
     api_version: 'v1',
     query,
-    total_results: result.total || (result.results || result.images || []).length,
+    total_results: result.total || (result.results || []).length,
     page,
     limit,
     duration_ms: latencyMs,
@@ -1448,7 +1630,7 @@ app.get('/api/v1/images', searchPriorityMiddleware, apiKeyAuthMiddleware, (req, 
       key_name: req.apiKeyInfo?.name || 'Public Demo',
       is_demo: Boolean(req.apiKeyInfo?.isDemo)
     },
-    results: result.results || result.images || []
+    results: result.results || []
   });
 });
 
@@ -1581,12 +1763,12 @@ app.get('/api/search', searchPriorityMiddleware, async (req, res) => {
   const type = req.query.type || 'all';
   const liveCrawl = req.query.liveCrawl === 'true' || req.query.liveCrawl === '1';
 
-  if (!query) {
+  if (!query && type !== 'images') {
     return res.json({ query: '', total: 0, results: [], durationMs: 0, type });
   }
 
   res.setHeader('Cache-Control', 'public, max-age=10, stale-while-revalidate=60');
-  db.logQuery(query);
+  if (query) db.logQuery(query);
 
   const cacheKey = `${query.toLowerCase()}|${page}|${limit}|${timeFilter}|${type}|${liveCrawl}`;
   if (!liveCrawl) {
@@ -1957,15 +2139,12 @@ app.get('/api/proxy-image', async (req, res) => {
 });
 
 // Dedicated Images Endpoint Alias
-app.get('/api/images', searchPriorityMiddleware, (req, res) => {
+app.get('/api/images', searchPriorityMiddleware, async (req, res) => {
   const query = (req.query.q || '').trim();
-  if (!query) {
-    return res.json({ query: '', total: 0, results: [], durationMs: 0, type: 'images' });
-  }
   const page = parseInt(req.query.page || '1', 10);
   const limit = parseInt(req.query.limit || '24', 10);
 
-  const result = searchEngine.searchImages(query, { page, limit });
+  const result = await executeUnifiedRankedSearch(query, { page, limit, type: 'images' });
   res.json(result);
 });
 
