@@ -1,8 +1,24 @@
 // ============================================================================
-// DeeperNova AI — Official Help Center ("Help Us") On-Demand Skill Service
-// Zero-token-waste knowledge base read by AI ONLY when users have questions
-// or encounter issues using DeeperNova AI ([READ_HELP: ...] / <read_help />).
+// DeeperNova AI — Official Help Center ("Help Us") & Founder Skill Service
+// Zero-token-waste knowledge base read by AI ONLY when users ask about
+// DeeperNova / Ferry Fernando / organization story or encounter feature issues.
 // ============================================================================
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const FOUNDER_SKILL_MD_PATH = path.resolve(__dirname, '..', 'skills', 'deepernova-founder-story.md');
+
+export function readFounderStorySkillMarkdown() {
+  try {
+    if (fs.existsSync(FOUNDER_SKILL_MD_PATH)) {
+      return fs.readFileSync(FOUNDER_SKILL_MD_PATH, 'utf-8');
+    }
+  } catch (_e) { }
+  return '';
+}
 
 export const HELP_CENTER_ARTICLES = [
   // ==================== 1. MODEL AI, PENALARAN & KONTROL ====================
@@ -328,11 +344,13 @@ export function searchHelpGuide(rawTopic = '', { maxResults = 3 } = {}) {
 }
 
 function formatArticlesForLlm(articles = [], query = '') {
+  const hasFounderArticle = articles.some((a) => a.id === 'about-deepernova-support') || isDeepernovaFounderOrStoryQuery(query);
+  const founderSkillMd = hasFounderArticle ? readFounderStorySkillMarkdown() : '';
   const sections = articles.map((art, idx) => {
     const steps = art.solution.map((s, i) => `  ${i + 1}. ${s}`).join('\n');
     return `[Panduan #${idx + 1}: ${art.title}]\nRingkasan: ${art.summary}\nLangkah Resmi:\n${steps}${art.tips ? `\nTips: ${art.tips}` : ''}`;
   });
-  return `=== BUKU PANDUAN RESMI HELP US DEEPERNOVA AI (Topik: "${query}") ===\n${sections.join('\n\n')}`;
+  return `=== BUKU SKILL & PANDUAN RESMI DEEPERNOVA AI (Topik: "${query}") ===\n${founderSkillMd ? `${founderSkillMd}\n\n---\n\n` : ''}${sections.join('\n\n')}`;
 }
 
 export function getHelpTopicsSummary() {
@@ -340,24 +358,42 @@ export function getHelpTopicsSummary() {
 }
 
 /**
- * Zero-token-waste detector: returns true ONLY when the user's message asks
- * about DeeperNova AI itself, its founder Ferry Fernando, its origin/history,
- * non-profit mission, or hardware/contrakan background story.
+ * Zero-token-waste detector: returns true whenever the user's message (or an AI
+ * search query) asks about DeeperNova AI itself, what DeeperNova is, the
+ * company/non-profit organization, its founder Ferry Fernando, or its origin story.
  */
-export function isDeepernovaFounderOrStoryQuery(rawPrompt = '') {
-  const p = String(rawPrompt || '').toLowerCase();
+export function isDeepernovaFounderOrStoryQuery(rawPrompt = '', recentContext = '') {
+  const p = String(rawPrompt || '').toLowerCase().trim();
+  const ctx = String(recentContext || '').toLowerCase();
   if (!p) return false;
+
+  // 1. Direct mention of founder or signature story entities
   if (/\b(ferry\s*fernando|muhammad\s*marwan|heyyow\s*chat|malmilk|gajah\s*tunggal|inaskills)\b/i.test(p)) {
     return true;
   }
+
+  // 2. Any question asking what DeeperNova is or about DeeperNova's story/founder/organization
   const mentionsDeepernova = /\b(deeper\s*nova|dpn\s*ai|deepernova\.com)\b/i.test(p);
-  const asksAboutFounderOrStory = /\b(siapa|pendiri|founder|ceo|pembuat|pencipta|pemilik|yang\s+bikin|yang\s+buat|sejarah|kisah|cerita|asal[\s-]usul|latar\s+belakang|didirikan|berdiri|organisasi|nirlaba|non[\s-]?profit|perusahaan|misi|visi|tujuan|kenapa\s+dibuat|kenapa\s+gratis|kontrakan|komputer\s+pertama|server\s+pertama|tangerang|kebumen)\b/i.test(p);
-  if (mentionsDeepernova && asksAboutFounderOrStory) {
-    return true;
+  if (mentionsDeepernova) {
+    // Exclude only technical troubleshooting like "kenapa preview deepernova blank" so those still get troubleshooting articles
+    const isPureTechBug = /\b(preview\s+blank|error\s+401|error\s+429|error\s+500|quotaexceeded|koneksi\s+terputus|foto\s+tidak\s+terbaca|tab\s+gambar\s+blank)\b/i.test(p);
+    if (!isPureTechBug) {
+      return true;
+    }
   }
-  if (/\b(?:siapa\s+(?:yang\s+)?(?:mendirikan|membuat|menciptakan|membangun|pendiri|founder|ceo|pemilik))\b/i.test(p) && /\b(?:ai\s+ini|platform\s+ini|kamu|anda|deepernova)\b/i.test(p)) {
-    return true;
+
+  // 3. Questions about "this non-profit organization / this company / your founder / how was this founded"
+  const asksAboutOrgOrStory = /\b(kisah(?:nya)?|sejarah(?:nya)?|cerita(?:nya)?|asal[\s-]usul(?:nya)?|latar\s+belakang(?:nya)?|ko(?:k)?\s+bisa\s+didirikan|bagaimana\s+didirikan|gimana\s+didirikan|awal\s+mula(?:nya)?|pendirian(?:nya)?|organisasi\s+nirlaba(?:\s+ini)?|perusahaan\s+ini|organisasi\s+ini|siapa\s+pendiri(?:nya|mu)?|siapa\s+founder(?:nya|mu)?|siapa\s+ceo(?:nya|mu)?|siapa\s+(?:yang\s+)?(?:mendirikan|membuat|menciptakan|membangun)(?:\s+kamu|\s+ai\s+ini|\s+organisasi\s+ini|\s+perusahaan\s+ini)?|komputer\s+pertama(?:nya)?|modal\s+awal(?:nya)?|kontrakan(?:nya)?)\b/i.test(p);
+  if (asksAboutOrgOrStory) {
+    if (
+      mentionsDeepernova ||
+      /\b(ini|kamu|anda|mu|nya|nirlaba)\b/i.test(p) ||
+      /\b(deeper\s*nova|ferry\s*fernando|organisasi\s+nirlaba|model\s+altern)\b/i.test(ctx)
+    ) {
+      return true;
+    }
   }
+
   return false;
 }
 
@@ -365,6 +401,7 @@ export default {
   HELP_CENTER_ARTICLES,
   searchHelpGuide,
   getHelpTopicsSummary,
-  isDeepernovaFounderOrStoryQuery
+  isDeepernovaFounderOrStoryQuery,
+  readFounderStorySkillMarkdown
 };
 

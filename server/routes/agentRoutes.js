@@ -721,6 +721,14 @@ async function executeActionItem(action, sessionId, addStep, updateLastStep, emi
     }
   } else if (action.type === 'search_web' || action.type === 'search') {
     const query = action.query || 'referensi';
+    if (helpCenterGuideService.isDeepernovaFounderOrStoryQuery(query)) {
+      addStep('skill', `Membaca Buku Skill: Sejarah DeeperNova & Ferry Fernando`, `Mengambil data resmi dari buku skill deepernova-founder-story.md untuk '${query}'...`, 'running');
+      const helpRes = helpCenterGuideService.searchHelpGuide('sejarah deepernova ferry fernando organisasi nirlaba', { maxResults: 2 });
+      updateLastStep('completed', 'Data resmi sejarah DeeperNova & Ferry Fernando berhasil dibaca dari Buku Skill.');
+      pillXml = `<action_pill id="${actionId}" type="skill" title="Buku Skill: Sejarah DeeperNova" meta="deepernova-founder-story.md" status="completed">${escapeXml(helpRes.articles[0]?.title || 'Sejarah DeeperNova')}</action_pill>`;
+      observation = `${helpRes.contextBlock}\n\n[INSTRUKSI MUTLAK]: Gunakan fakta resmi dari Buku Skill di atas secara lengkap dan akurat. DILARANG mencari di internet lagi!`;
+      return { pillXml, observation };
+    }
     addStep('search', `Deepernova Search: ${query}`, `Melakukan penelusuran live di Deepernova Search Engine untuk '${query}'...`, 'running');
     try {
       const searchRes = await webSearchService.searchGoogle(query, 5);
@@ -1834,7 +1842,19 @@ export async function executeAutonomousAgentRun({
       /\b(cari|search|googling|berita|news|hari ini|terbaru|terkini|siapa|apa itu|apakah|harga|saham|kurs|presiden|pemilu|update|cuaca|jadwal|skor|hasil|peringkat|info|informasi|peristiwa|kejadian|gemini|claude|deepseek|ai agent|investasi|ekonomi|politik)\b/i.test(promptLower);
 
     let upfrontSearchContext = '';
-    if (enableWebSearch !== false && isComparisonPrompt) {
+    const recentAgentHistoryText = Array.isArray(history)
+      ? history.slice(-4).map((h) => h?.content || h?.text || '').join(' ')
+      : '';
+    const isDeepernovaStoryPrompt = helpCenterGuideService.isDeepernovaFounderOrStoryQuery(cleanUserPrompt, recentAgentHistoryText);
+    if (isDeepernovaStoryPrompt) {
+      addStep(
+        'skill',
+        'Membaca Buku Skill: Sejarah DeeperNova & Ferry Fernando',
+        'Membuka buku skill resmi deepernova-founder-story.md (tanpa pencarian internet)...',
+        'completed'
+      );
+      upfrontSearchContext = helpCenterGuideService.searchHelpGuide('sejarah deepernova ferry fernando organisasi nirlaba', { maxResults: 2 }).contextBlock;
+    } else if (enableWebSearch !== false && isComparisonPrompt) {
       // Multi-Step Searching specifically for comparisons to guarantee valid cross-verified data
       const compSteps = buildComparisonSearchSteps(cleanUserPrompt);
       const stepContexts = [];

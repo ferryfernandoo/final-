@@ -1410,17 +1410,22 @@ async function executeJobInBackground(job, params) {
     // - Explicit URL/domain + crawl/scrape/script/API extraction -> Persistent Room Laptop Sandbox
     // - Explicit URL/domain for direct fetch/read/check -> Browser Agent (Direct Reader + Headless Chromium + JSON/XML)
     // - Otherwise 100% AI-FLAG DRIVEN (with Anti-Refusal Self-Healing Guard!)
-    let runSubAgentTask = (promptUrls.length > 0 && wantsDeepSandboxWebTask(job.userPrompt) && canRunSubAgent && !params.hasImages)
+    const recentConvSummary = buildRecentConversationSummary(params.preparedMessages);
+    const isDirectDeepernovaStoryQuery =
+      helpCenterGuideService.isDeepernovaFounderOrStoryQuery(job.userPrompt, recentConvSummary) ||
+      helpCenterGuideService.isDeepernovaFounderOrStoryQuery(params.searchQuery || '', recentConvSummary);
+
+    let runSubAgentTask = (!isDirectDeepernovaStoryQuery && promptUrls.length > 0 && wantsDeepSandboxWebTask(job.userPrompt) && canRunSubAgent && !params.hasImages)
       ? `${job.userPrompt} (Target URL terdeteksi: ${promptUrls.join(', ')})`
       : null;
     let runMemoryQuery = null;
     let runSessionSearchQuery = null;
-    let runHelpTopic = (!runSubAgentTask && helpCenterGuideService.isDeepernovaFounderOrStoryQuery(job.userPrompt))
+    let runHelpTopic = (!runSubAgentTask && isDirectDeepernovaStoryQuery)
       ? 'sejarah deepernova ferry fernando organisasi nirlaba'
       : null;
     let runBrowserQuery = (!runSubAgentTask && !runHelpTopic && promptUrls.length > 0 && !params.hasImages && params.enableWebSearch !== false)
       ? sanitizeSearchQueryServer(job.userPrompt, job.userPrompt)
-      : ((!runSubAgentTask && job.browserAgentMode === 'on' && params.searchQuery)
+      : ((!runSubAgentTask && !runHelpTopic && job.browserAgentMode === 'on' && params.searchQuery)
         ? sanitizeSearchQueryServer(params.searchQuery, job.userPrompt)
         : null);
 
@@ -1455,6 +1460,11 @@ async function executeJobInBackground(job, params) {
 
       if (
         firstPass.subAgentTagFound &&
+        helpCenterGuideService.isDeepernovaFounderOrStoryQuery(firstPass.subAgentTagFound, recentConvSummary)
+      ) {
+        runHelpTopic = 'sejarah deepernova ferry fernando organisasi nirlaba';
+      } else if (
+        firstPass.subAgentTagFound &&
         canRunSubAgent &&
         !isSimpleAcknowledgementPrompt(job.userPrompt)
       ) {
@@ -1466,14 +1476,21 @@ async function executeJobInBackground(job, params) {
       } else if (firstPass.memoryTagFound) {
         runMemoryQuery = firstPass.memoryTagFound;
       } else if (firstPass.browserTagFound && !params.hasImages && params.enableWebSearch !== false) {
-        const tagUrls = extractUrlsFromText(firstPass.browserTagFound);
-        if (wantsDeepSandboxWebTask(job.userPrompt) && canRunSubAgent) {
-          runSubAgentTask = `${job.userPrompt}${tagUrls.length ? ` (Target URL: ${tagUrls.join(', ')})` : ''}`;
+        if (helpCenterGuideService.isDeepernovaFounderOrStoryQuery(firstPass.browserTagFound, recentConvSummary)) {
+          runHelpTopic = 'sejarah deepernova ferry fernando organisasi nirlaba';
         } else {
-          runBrowserQuery = sanitizeSearchQueryServer(firstPass.browserTagFound, job.userPrompt);
+          const tagUrls = extractUrlsFromText(firstPass.browserTagFound);
+          if (wantsDeepSandboxWebTask(job.userPrompt) && canRunSubAgent) {
+            runSubAgentTask = `${job.userPrompt}${tagUrls.length ? ` (Target URL: ${tagUrls.join(', ')})` : ''}`;
+          } else {
+            runBrowserQuery = sanitizeSearchQueryServer(firstPass.browserTagFound, job.userPrompt);
+          }
         }
       } else if (firstPass.searchTagFound && !params.hasImages && params.enableWebSearch !== false) {
-        if (job.browserAgentMode === 'on') {
+        // Intercept any accidental internet search for DeeperNova / Ferry Fernando and redirect to the official Skill Book!
+        if (helpCenterGuideService.isDeepernovaFounderOrStoryQuery(firstPass.searchTagFound, recentConvSummary)) {
+          runHelpTopic = 'sejarah deepernova ferry fernando organisasi nirlaba';
+        } else if (job.browserAgentMode === 'on') {
           runBrowserQuery = sanitizeSearchQueryServer(firstPass.searchTagFound, job.userPrompt);
         } else {
           runSearchWithQuery = sanitizeSearchQueryServer(firstPass.searchTagFound, job.userPrompt);
@@ -1514,9 +1531,15 @@ async function executeJobInBackground(job, params) {
       job.reasoningText = '';
       job.reasoningDuration = null;
       job.status = 'thinking';
-      job.phaseDetail = job.language === 'en'
-        ? `Reading DeeperNova Help Guide for "${runHelpTopic}"...`
-        : `Membaca Buku Panduan Help Us untuk "${runHelpTopic}"...`;
+      const isFounderStorySkill = helpCenterGuideService.isDeepernovaFounderOrStoryQuery(runHelpTopic) ||
+        helpCenterGuideService.isDeepernovaFounderOrStoryQuery(job.userPrompt);
+      job.phaseDetail = isFounderStorySkill
+        ? (job.language === 'en'
+          ? 'Reading Skill Book: DeeperNova & Ferry Fernando Official Story...'
+          : 'Membaca Buku Skill: Sejarah DeeperNova & Ferry Fernando...')
+        : (job.language === 'en'
+          ? `Reading DeeperNova Help Guide for "${runHelpTopic}"...`
+          : `Membaca Buku Panduan Help Us untuk "${runHelpTopic}"...`);
       broadcastJobEvent(job, 'status', { status: 'thinking', phaseDetail: job.phaseDetail });
       flushJobToDb(job, true);
 
@@ -1525,7 +1548,7 @@ async function executeJobInBackground(job, params) {
         ...(params.preparedMessages || []),
         {
           role: 'system',
-          content: `${helpRes.contextBlock}\n\nINSTRUKSI: Jawab kendala atau pertanyaan pengguna menggunakan langkah resmi dari Buku Panduan Help Us DeeperNova AI di atas secara ramah, jelas, ringkas, dan mudah diikuti. DILARANG memicu [READ_HELP] lagi.`
+          content: `${helpRes.contextBlock}\n\nINSTRUKSI MUTLAK: Jawab pertanyaan pengguna secara lengkap, akurat, hangat, dan terstruktur berdasarkan Buku Skill Resmi DeeperNova AI di atas (tanpa mengubah atau mengurangi fakta). DILARANG memicu [READ_HELP] atau [SEARCH_REQUEST] lagi.`
         }
       ];
 
