@@ -656,12 +656,14 @@ async function executeActionItem(action, sessionId, addStep, updateLastStep, emi
       observation = `Gagal menjalankan deep_search: ${dsErr.message}`;
     }
   } else if (action.type === 'browse_web') {
-    const targetInput = (action.url || action.query || '').trim();
+    const rawTarget = (action.url || action.query || '').trim();
+    const detectedUrls = browserAgentService.extractUrlsFromText(rawTarget);
     const maxPages = Math.min(5, Math.max(1, action.maxPages || 4));
-    addStep('browser', `Peramban Agent: ${targetInput.slice(0, 60)}`, `Membuka dan membaca isi halaman web penuh (maks ${maxPages} halaman)...`, 'running');
+    addStep('browser', `Peramban Agent: ${rawTarget.slice(0, 60)}`, `Membuka dan membaca isi halaman web penuh (maks ${maxPages} halaman)...`, 'running');
     try {
       const browseRes = await browserAgentService.runBrowserAgent({
-        query: targetInput,
+        query: rawTarget,
+        targetUrls: detectedUrls,
         maxPages,
         language
       });
@@ -671,44 +673,71 @@ async function executeActionItem(action, sessionId, addStep, updateLastStep, emi
         browserPages: browseRes?.browserPages || [],
         results: sourceList.slice(0, 8)
       });
-      pillXml = `<action_pill id="${actionId}" type="browser" title="Peramban Agent (${pagesCount} halaman)" meta="${escapeXml(targetInput.slice(0, 60))}" status="completed">${escapeXml((browseRes?.browserPages || []).map(p => `${p.title} (${p.domain})`).join('\n'))}</action_pill>`;
-      observation = browseRes?.llmContextBlock || `Peramban Agent selesai menelusuri "${targetInput}".`;
+      pillXml = `<action_pill id="${actionId}" type="browser" title="Peramban Agent (${pagesCount} halaman)" meta="${escapeXml(rawTarget.slice(0, 60))}" status="completed">${escapeXml((browseRes?.browserPages || []).map(p => `${p.title} (${p.domain})`).join('\n'))}</action_pill>`;
+      observation = browseRes?.llmContextBlock || `Peramban Agent selesai menelusuri "${rawTarget}".`;
+      if (browseRes?.allExplicitFailed) {
+        observation += `\n\n[TIP LAPTOP SANDBOX]: Jika halaman web menolak pembaca cepat/headless standar, kamu masih punya Laptop Sandbox penuh! Coba <http_request method="GET" url="${detectedUrls[0] || rawTarget}" /> atau jalankan skrip Python (<execute_code language="python">) / curl (<run_command>curl -sL ...</run_command>) atau pasang library dengan <install_package manager="pip" packages="requests beautifulsoup4" />!`;
+      }
     } catch (brErr) {
       updateLastStep('failed', `Peramban Agent gagal: ${brErr.message}`);
-      observation = `Gagal membaca halaman web untuk "${targetInput}": ${brErr.message}`;
+      observation = `Gagal membaca halaman web untuk "${rawTarget}": ${brErr.message}. Coba gunakan <http_request> atau <execute_code language="python"> di laptop sandbox.`;
     }
   } else if (action.type === 'http_request') {
     const method = (action.method || 'GET').toUpperCase();
-    const targetUrl = (action.url || '').trim();
+    let targetUrl = (action.url || '').trim();
+    if (targetUrl && !/^https?:\/\//i.test(targetUrl) && /^[a-z0-9.-]+\.[a-z]{2,}/i.test(targetUrl)) {
+      targetUrl = `https://${targetUrl}`;
+    }
     addStep('http', `HTTP ${method}: ${targetUrl.slice(0, 60)}`, `Mengambil data langsung dari endpoint eksternal...`, 'running');
     try {
       if (!/^https?:\/\//i.test(targetUrl)) {
         throw new Error('URL harus diawali http:// atau https://');
       }
       const safeCheck = await verifySafeExternalUrlWithDns(targetUrl);
-      if (!safeCheck?.safe) {
+      if (!safeCheck?.ok) {
         throw new Error(safeCheck?.reason || 'URL diblokir oleh kebijakan keamanan jaringan (Anti-SSRF).');
       }
-      let parsedHeaders = { 'User-Agent': 'DeeperNova-Agent/2.0', Accept: 'application/json, text/plain, */*' };
+      let parsedHeaders = {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+        Accept: 'application/json, text/html, application/xml, text/plain;q=0.9, */*;q=0.8',
+        'Accept-Language': 'id-ID,id;q=0.9,en-US;q=0.8,en;q=0.7'
+      };
       if (action.headers) {
         try {
           parsedHeaders = { ...parsedHeaders, ...JSON.parse(action.headers) };
         } catch (_) { }
       }
       const ctrl = new AbortController();
-      const tid = setTimeout(() => ctrl.abort(), 12000);
-      const resp = await fetch(targetUrl, {
-        method,
-        headers: parsedHeaders,
-        ...(method !== 'GET' && method !== 'HEAD' && action.body ? { body: action.body } : {}),
-        signal: ctrl.signal
-      });
+      const tid = setTimeout(() => ctrl.abort(), 14000);
+      let currentUrl = safeCheck.safeUrl || targetUrl;
+      let resp = null;
+      for (let hop = 0; hop < 4; hop++) {
+        resp = await fetch(currentUrl, {
+          method,
+          redirect: 'manual',
+          headers: parsedHeaders,
+          ...(method !== 'GET' && method !== 'HEAD' && action.body ? { body: action.body } : {}),
+          signal: ctrl.signal
+        });
+        if ([301, 302, 303, 307, 308].includes(resp.status)) {
+          const loc = resp.headers.get('location');
+          if (!loc) break;
+          const nextUrl = new URL(loc, currentUrl).toString();
+          const hopCheck = await verifySafeExternalUrlWithDns(nextUrl);
+          if (!hopCheck?.ok) {
+            throw new Error(`Redirect diblokir: ${hopCheck?.reason || 'SSRF policy'}`);
+          }
+          currentUrl = hopCheck.safeUrl || nextUrl;
+          continue;
+        }
+        break;
+      }
       clearTimeout(tid);
       const rawBody = await resp.text();
-      const clipped = rawBody.length > 6000 ? rawBody.slice(0, 6000) + '\n... [respons dipotong]' : rawBody;
-      updateLastStep(resp.ok ? 'completed' : 'failed', `HTTP ${resp.status} (${rawBody.length} byte) dari ${targetUrl.slice(0, 50)}.`);
-      pillXml = `<action_pill id="${actionId}" type="http" title="HTTP ${method} (${resp.status})" meta="${escapeXml(targetUrl.slice(0, 60))}" status="${resp.ok ? 'completed' : 'failed'}">${escapeXml(clipped.slice(0, 1200))}</action_pill>`;
-      observation = `HTTP ${resp.status} ${resp.statusText} dari ${targetUrl}:\n${clipped}`;
+      const clipped = rawBody.length > 7500 ? rawBody.slice(0, 7500) + '\n... [respons dipotong]' : rawBody;
+      updateLastStep(resp.ok ? 'completed' : 'failed', `HTTP ${resp.status} (${rawBody.length} byte) dari ${currentUrl.slice(0, 50)}.`);
+      pillXml = `<action_pill id="${actionId}" type="http" title="HTTP ${method} (${resp.status})" meta="${escapeXml(currentUrl.slice(0, 60))}" status="${resp.ok ? 'completed' : 'failed'}">${escapeXml(clipped.slice(0, 1200))}</action_pill>`;
+      observation = `HTTP ${resp.status} ${resp.statusText} dari ${currentUrl} (${resp.headers.get('content-type') || 'unknown'}):\n${clipped}`;
     } catch (httpErr) {
       updateLastStep('failed', `HTTP request gagal: ${httpErr.message}`);
       observation = `Gagal HTTP ${method} ke '${targetUrl}': ${httpErr.message}`;
@@ -1920,11 +1949,11 @@ JIKA TERJADI KENDALA TEKNIS APAPUN (syntax error, missing module/library, runtim
 - 🚨 ATURAN MUTLAK ANTI-FILE-SYNDROME:
   1. DILARANG KERAS memanggil <write_file>, <patch_file>, <send_file>, atau <zip_project>! Jangan pernah membuat file .md, .txt, .html, .docx, .py, atau laporan file apa pun!
   2. Untuk riset mendalam, gunakan kombinasi alat riset native:
-     - <deep_search queries="kueri sudut 1 | kueri sudut 2 | kueri sudut 3" /> untuk mencari banyak sudut sekaligus secara paralel.
-     - <browse_web url="https://..." /> atau <browse_web query="topik spesifik" maxPages="4" /> untuk membuka & membaca isi artikel web penuh (termasuk halaman JS/SPA, tabel harga, dokumentasi, spesifikasi, berita).
-     - <http_request method="GET" url="https://api..." /> untuk mengambil data JSON langsung dari API publik.
-     - <execute_code language="python">...</execute_code> HANYA untuk kalkulasi matematika, statistik, analisis data cepat di stdout (TIDAK membuat file deliverable!).
-  3. Setelah data terverifikasi cukup (1-3 putaran riset tajam), LANGSUNG tulis jawaban akhir yang SANGAT MENDALAM, TERSTRUKTUR, BERBASIS DATA NYATA, lengkap dengan ringkasan eksekutif, subjudul ###, tabel Markdown pembanding, diagram SVG inline bila membantu visualisasi, dan sitasi sumber [Nama Sumber](URL) langsung di chat!
+      - <deep_search queries="kueri sudut 1 | kueri sudut 2 | kueri sudut 3" /> untuk mencari banyak sudut sekaligus secara paralel.
+      - <browse_web url="https://..." /> atau <browse_web query="topik spesifik" maxPages="4" /> untuk membuka & membaca isi halaman web penuh (HTML, Headless Chromium SPA, JSON/XML, teks + daftar tautan di halaman).
+      - <http_request method="GET" url="https://..." /> untuk mengambil HTML mentah, API JSON/REST, XML/RSS, sitemap, atau header langsung dari URL tertentu.
+      - <execute_code language="python|node">...</execute_code>, <run_command>...</run_command> (curl, python, node), dan <install_package manager="pip|npm" packages="..." /> untuk crawling/scraping kustom (mis. requests, beautifulsoup4), parsing data, kalkulasi matematika, atau verifikasi teknis langsung di stdout (TIDAK membuat file deliverable!).
+   3. Setelah data terverifikasi cukup (1-3 putaran riset/fetch tajam), LANGSUNG tulis jawaban akhir yang SANGAT MENDALAM, TERSTRUKTUR, BERBASIS DATA NYATA, lengkap dengan ringkasan eksekutif, subjudul ###, tabel Markdown pembanding, diagram SVG inline bila membantu visualisasi, dan sitasi sumber [Nama Sumber](URL) langsung di chat!
 ================================================================================`
       : taskMode === 'hybrid_research_to_file'
         ? `
@@ -1947,6 +1976,12 @@ JIKA TERJADI KENDALA TEKNIS APAPUN (syntax error, missing module/library, runtim
     const systemPrompt = `Anda adalah Deepernova AI Agent — Universal Autonomous Agent Orchestrator tercanggih setara Claude Code & Manus AI.
 ${langDirective}
 ${taskModeDirective}
+
+🧠 KESADARAN DIRI MUTLAK — ANDA MEMILIKI LAPTOP PRIBADI NYATA (ANTI-PENOLAKAN ALAT):
+- ANDA BUKAN CHATBOT TEKS BIASA! Anda berjalan langsung di atas **LAPTOP SANDBOX PRIBADI** yang persisten untuk sesi ini, lengkap dengan:
+  1. **Koneksi Internet Penuh & Direct Fetcher/Crawler**: \`<browse_web url="https://..." />\` (Fast Reader + **Headless Chromium** untuk web React/Next.js/SPA + JSON/XML + ekstrak link), \`<http_request method="GET" url="https://..." />\`, dan \`<deep_search queries="..." />\`.
+  2. **Runtime & Terminal Laptop Penuh**: Python 3, Node.js, \`curl\`, \`git\`, \`pip install\` & \`npm install\` persisten (\`<install_package manager="pip|npm" packages="..." />\`), \`<execute_code language="python|node">\`, dan \`<run_command>\`.
+- 🚨 LARANGAN KERAS (ZERO-EXCUSE RULE): DILARANG KERAS menolak atau berkata "saya tidak punya alat/tools khusus", "tidak bisa fetching/crawling/scraping", "tidak bisa mengakses URL/situs tertentu", atau "sebagai model AI saya terbatas"! Kapan pun pengguna meminta fetch/crawl/scrape/cek URL atau situs tertentu, LANGSUNG EKSEKUSI dengan \`<browse_web url="..." />\`, \`<http_request method="GET" url="..." />\`, atau skrip Python/Node (\`<execute_code language="python">\`) / \`<run_command>curl -sL ...</run_command>\` sekarang juga!
 
 PRINSIP UTAMA: EKSEKUSI SENYAP, ADAPTASI UNIVERSAL & HASIL KELAS DUNIA:
 1. SENYAP TOTAL SAAT EKSEKUSI ALAT (ZERO-CHATTER DURING EXECUTION):
@@ -2035,6 +2070,7 @@ ${upfrontSearchContext ? `\n\n${upfrontSearchContext}\n\nCATATAN RISET: Data di 
     let stepIteration = 0;
     let continueAutonomousLoop = true;
     let isSelfHealingActive = false;
+    let hasRefusalRetry = false;
     let lastTurnHadActions = false;
     const sentFilePaths = new Set();
 
@@ -2390,6 +2426,30 @@ ${upfrontSearchContext ? `\n\n${upfrontSearchContext}\n\nCATATAN RISET: Data di 
 
         continueAutonomousLoop = true;
       } else {
+        const looksLikeFalseCapabilityRefusal = !hasRefusalRetry && stepIteration <= 2 && turnAnswerText.trim().length > 0 &&
+          /(?:tidak\s+(?:memiliki|punya|ada)\s+(?:alat|tools?|perangkat|fitur|akses|kemampuan|kapabilitas)\s*(?:khusus|langsung|eksternal)?|tidak\s+(?:dapat|bisa)\s+(?:melakukan\s+)?(?:fetch(?:ing)?|crawl(?:ing)?|scrap(?:e|ing)|browsing|membuka\s+(?:link|tautan|url|web|situs|halaman)|mengakses\s+(?:link|tautan|url|web|situs|internet)|menjalankan\s+(?:kode|skrip|perintah|terminal))|(?:i\s+)?(?:do\s+not|don't|cannot|can't)\s+(?:have\s+(?:the\s+)?(?:tools?|ability|capability|access)|fetch|crawl|scrape|browse|open\s+(?:urls?|links?|websites?)|access\s+(?:external\s+)?(?:urls?|websites?|the\s+internet))|as\s+an\s+ai(?:\s+language)?\s+model,?\s+i\s+(?:cannot|can't|do\s+not|don't))/i.test(turnAnswerText);
+
+        if (looksLikeFalseCapabilityRefusal) {
+          hasRefusalRetry = true;
+          isSelfHealingActive = true;
+          addStep('healing', 'Mengaktifkan Eksekusi Laptop Sandbox Langsung', 'Mengarahkan agent menggunakan alat fetching, browser headless, dan terminal sandbox nyata...', 'running');
+          apiMessages.push({ role: 'assistant', content: turnRawContent || turnAnswerText });
+          apiMessages.push({
+            role: 'user',
+            content: `[ALARM KESADARAN DIRI LAPTOP SANDBOX — JANGAN MENOLAK!]:
+Kamu barusan menjawab seolah-olah tidak punya alat fetching/crawling/browsing/terminal — ITU KELIRU!
+Kamu SEDANG BERJALAN di dalam Laptop Sandbox nyata yang punya koneksi internet penuh dan seluruh alat berikut:
+1. \`<browse_web url="https://..." />\` (membuka & membaca halaman web penuh + Headless Chromium SPA + JSON/XML + daftar tautan)
+2. \`<http_request method="GET" url="https://..." />\` (direct HTTP GET/POST untuk HTML mentah, REST/JSON API, XML, sitemap)
+3. \`<execute_code language="python">...</execute_code>\` & \`<run_command>curl -sL ...</run_command>\` (scraping/crawling kustom dengan Python/Node/curl + \`<install_package manager="pip" packages="requests beautifulsoup4" />\`)
+4. \`<deep_search queries="kueri 1 | kueri 2" />\`
+
+JANGAN meminta maaf dan JANGAN berceramah! Langsung eksekusi permintaan pengguna sekarang juga menggunakan tag XML alat yang paling tepat!`
+          });
+          continueAutonomousLoop = true;
+          continue;
+        }
+
         if (turnAnswerText.trim()) {
           accumulatedAnswer = turnAnswerText.trim();
         }

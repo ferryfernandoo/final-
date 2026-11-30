@@ -97,9 +97,9 @@ function decodeHtmlEntities(str = '') {
  * Cleanly extracts readable structured text (title, meta description, headings,
  * compact tables, and main paragraphs) from raw HTML.
  */
-export function extractStructuredReadableContent(html = '') {
+export function extractStructuredReadableContent(html = '', maxChars = 2800, baseUrl = '') {
   if (!html || typeof html !== 'string') {
-    return { title: '', description: '', leadImage: '', content: '', wordCount: 0 };
+    return { title: '', description: '', leadImage: '', content: '', wordCount: 0, links: [] };
   }
 
   const titleMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
@@ -112,6 +112,28 @@ export function extractStructuredReadableContent(html = '') {
   const title = decodeHtmlEntities((ogTitleMatch?.[1] || titleMatch?.[1] || '').replace(/\s+/g, ' ').trim());
   const description = decodeHtmlEntities((descMatch?.[1] || '').replace(/\s+/g, ' ').trim());
   const leadImage = (imgMatch?.[1] || '').trim();
+
+  // Extract up to 15 clean page links for crawling/navigation awareness
+  const links = [];
+  const seenHref = new Set();
+  const anchorRe = /<a\b[^>]*href=["']([^"'#][^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi;
+  let am;
+  while ((am = anchorRe.exec(html)) !== null && links.length < 15) {
+    const rawHref = (am[1] || '').trim();
+    if (!rawHref || /^(?:javascript:|mailto:|tel:|data:)/i.test(rawHref)) continue;
+    let absHref = rawHref;
+    if (baseUrl) {
+      try { absHref = new URL(rawHref, baseUrl).toString(); } catch { continue; }
+    } else if (!/^https?:\/\//i.test(rawHref)) {
+      continue;
+    }
+    if (seenHref.has(absHref)) continue;
+    const label = decodeHtmlEntities(String(am[2] || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()).slice(0, 90);
+    if (label.length >= 3) {
+      seenHref.add(absHref);
+      links.push({ text: label, href: absHref });
+    }
+  }
 
   // Strip noise, scripts, styles, hidden elements, nav/footer/aside
   let body = html;
@@ -144,7 +166,7 @@ export function extractStructuredReadableContent(html = '') {
     .split('\n')
     .map((ln) => ln.replace(/[ \t]+/g, ' ').trim())
     .filter((ln) => {
-      if (ln.length < 18 && !ln.startsWith('## ')) return false;
+      if (ln.length < 14 && !ln.startsWith('## ')) return false;
       if (/^(?:cookie|accept all|subscribe|sign in|log in|advertisement|iklan|baca juga\s*:)/i.test(ln)) return false;
       return true;
     });
@@ -157,19 +179,19 @@ export function extractStructuredReadableContent(html = '') {
       seen.add(key);
       uniqueLines.push(ln);
     }
-    if (uniqueLines.join('\n').length >= 2400) break;
+    if (uniqueLines.join('\n').length >= maxChars) break;
   }
 
-  const content = sanitizeUntrustedWebContent(uniqueLines.join('\n').slice(0, 2400).trim());
+  const content = sanitizeUntrustedWebContent(uniqueLines.join('\n').slice(0, maxChars).trim());
   const wordCount = content ? content.split(/\s+/).length : 0;
 
-  return { title, description, leadImage, content, wordCount };
+  return { title, description, leadImage, content, wordCount, links };
 }
 
 /**
- * Safely fetches and parses a web page over HTTP with SSRF check, redirect guard, and byte limit.
+ * Safely fetches and parses a web page or API/text endpoint over HTTP with SSRF check, redirect guard, and byte limit.
  */
-async function fetchSafeWebPageFast(rawUrl, timeoutMs = 2600) {
+async function fetchSafeWebPageFast(rawUrl, timeoutMs = 4500, { isExplicit = false } = {}) {
   const check = await verifySafeExternalUrlWithDns(rawUrl);
   if (!check.ok) {
     return { ok: false, reason: check.reason };
@@ -182,15 +204,15 @@ async function fetchSafeWebPageFast(rawUrl, timeoutMs = 2600) {
     let currentUrl = check.safeUrl;
     let resp = null;
 
-    // Manual redirect handling (max 3 hops) so every redirect target passes SSRF + DNS check!
-    for (let hop = 0; hop < 3; hop++) {
+    // Manual redirect handling (max 4 hops) so every redirect target passes SSRF + DNS check!
+    for (let hop = 0; hop < 4; hop++) {
       resp = await fetch(currentUrl, {
         method: 'GET',
         redirect: 'manual',
         signal: controller.signal,
         headers: {
           'User-Agent': BROWSER_USER_AGENT,
-          'Accept': 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.5',
+          'Accept': 'text/html,application/xhtml+xml,application/json,application/xml,text/plain;q=0.9,*/*;q=0.8',
           'Accept-Language': 'id-ID,id;q=0.9,en-US;q=0.8,en;q=0.7',
           'Accept-Encoding': 'gzip, deflate'
         }
@@ -211,18 +233,19 @@ async function fetchSafeWebPageFast(rawUrl, timeoutMs = 2600) {
     }
 
     if (!resp || !resp.ok) {
-      return { ok: false, reason: `HTTP ${resp?.status || 'error'}` };
+      return { ok: false, statusCode: resp?.status || 0, reason: `HTTP ${resp?.status || 'error'}` };
     }
 
     const ctype = (resp.headers.get('content-type') || '').toLowerCase();
-    if (!ctype.includes('text/html') && !ctype.includes('text/plain') && !ctype.includes('application/xhtml')) {
-      return { ok: false, reason: 'Non-HTML content' };
+    const isBinaryMedia = /^(?:image|audio|video|font)\/|application\/(?:octet-stream|pdf|zip|gzip|x-tar|vnd\.|msword)/i.test(ctype);
+    if (isBinaryMedia) {
+      return { ok: false, reason: `Binary content (${ctype})` };
     }
 
-    // Stream max 280 KB so huge pages never stall memory or latency
+    // Stream max 450 KB for explicit URLs (280 KB for background pages) so huge pages never stall memory
     const chunks = [];
     let totalBytes = 0;
-    const MAX_BYTES = 280 * 1024;
+    const MAX_BYTES = isExplicit ? 450 * 1024 : 280 * 1024;
 
     for await (const chunk of resp.body) {
       totalBytes += chunk.length;
@@ -233,13 +256,52 @@ async function fetchSafeWebPageFast(rawUrl, timeoutMs = 2600) {
       }
     }
 
-    const html = Buffer.concat(chunks).toString('utf8');
-    const extracted = extractStructuredReadableContent(html);
+    const rawBody = Buffer.concat(chunks).toString('utf8');
+    const domain = new URL(currentUrl).hostname.replace(/^www\./i, '');
+    const isStructuredDataOrPlain =
+      ctype.includes('application/json') ||
+      ctype.includes('application/ld+json') ||
+      ctype.includes('application/xml') ||
+      ctype.includes('text/xml') ||
+      ctype.includes('rss+xml') ||
+      ctype.includes('atom+xml') ||
+      ctype.includes('text/plain') ||
+      ctype.includes('text/csv') ||
+      ctype.includes('text/markdown') ||
+      ctype.includes('yaml') ||
+      (!ctype.includes('html') && (/^\s*[\[{]/.test(rawBody) || !/<html\b|<body\b|<!doctype/i.test(rawBody)));
+
+    if (isStructuredDataOrPlain) {
+      let formatted = rawBody.trim();
+      if (ctype.includes('json') || /^\s*[\[{]/.test(formatted)) {
+        try {
+          formatted = JSON.stringify(JSON.parse(formatted), null, 2);
+        } catch {}
+      }
+      const maxPlainChars = isExplicit ? 5000 : 2600;
+      const cleanPlain = sanitizeUntrustedWebContent(formatted.slice(0, maxPlainChars));
+      return {
+        ok: cleanPlain.length > 0,
+        statusCode: resp.status,
+        finalUrl: currentUrl,
+        domain,
+        readMode: 'direct-api-fetch',
+        title: `${domain} (${ctype.split(';')[0] || 'data'})`,
+        description: cleanPlain.slice(0, 220),
+        leadImage: '',
+        content: cleanPlain,
+        wordCount: cleanPlain ? cleanPlain.split(/\s+/).length : 0,
+        links: []
+      };
+    }
+
+    const extracted = extractStructuredReadableContent(rawBody, isExplicit ? 4500 : 2600, currentUrl);
 
     return {
       ok: true,
+      statusCode: resp.status,
       finalUrl: currentUrl,
-      domain: new URL(currentUrl).hostname.replace(/^www\./i, ''),
+      domain,
       readMode: 'fast-reader',
       ...extracted
     };
@@ -253,7 +315,7 @@ async function fetchSafeWebPageFast(rawUrl, timeoutMs = 2600) {
 /**
  * Renders a JS-heavy SPA page in an isolated headless Chromium tab with strict network firewall.
  */
-async function renderSafePageWithHeadlessBrowser(rawUrl, timeoutMs = 4500) {
+async function renderSafePageWithHeadlessBrowser(rawUrl, timeoutMs = 6000, { isExplicit = false } = {}) {
   const check = await verifySafeExternalUrlWithDns(rawUrl);
   if (!check.ok) return { ok: false, reason: check.reason };
 
@@ -302,29 +364,42 @@ async function renderSafePageWithHeadlessBrowser(rawUrl, timeoutMs = 4500) {
       timeout: timeoutMs
     });
 
-    // Brief hydration window for SPA frameworks
-    await new Promise((r) => setTimeout(r, 550));
+    // Hydration window for SPA frameworks (longer for explicit user-targeted pages)
+    await new Promise((r) => setTimeout(r, isExplicit ? 1150 : 600));
 
-    const domData = await page.evaluate(() => {
+    const maxDomChars = isExplicit ? 6500 : 4000;
+    const domData = await page.evaluate((limit) => {
       const title = document.title || '';
       const metaDesc = document.querySelector('meta[name="description"], meta[property="og:description"]')?.getAttribute('content') || '';
       const ogImg = document.querySelector('meta[property="og:image"]')?.getAttribute('content') || '';
       const root = document.querySelector('article, main, [role="main"]') || document.body;
       const rawText = root ? root.innerText || '' : '';
-      return { title, metaDesc, ogImg, rawText: rawText.slice(0, 4000) };
-    });
+      const links = [];
+      const seen = new Set();
+      document.querySelectorAll('a[href]').forEach((a) => {
+        if (links.length >= 15) return;
+        const href = a.href || '';
+        const text = (a.innerText || a.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 90);
+        if (href.startsWith('http') && text.length >= 3 && !seen.has(href)) {
+          seen.add(href);
+          links.push({ text, href });
+        }
+      });
+      return { title, metaDesc, ogImg, rawText: rawText.slice(0, limit), links };
+    }, maxDomChars);
 
+    const maxCleanChars = isExplicit ? 4500 : 2500;
     const cleanContent = sanitizeUntrustedWebContent(
       (domData.rawText || '')
         .split('\n')
         .map((l) => l.trim())
-        .filter((l) => l.length > 12)
+        .filter((l) => l.length > 8)
         .join('\n')
-        .slice(0, 2400)
+        .slice(0, maxCleanChars)
     );
 
     return {
-      ok: cleanContent.length > 40,
+      ok: cleanContent.length > 30,
       finalUrl: check.safeUrl,
       domain: new URL(check.safeUrl).hostname.replace(/^www\./i, ''),
       readMode: 'headless-dom',
@@ -332,7 +407,8 @@ async function renderSafePageWithHeadlessBrowser(rawUrl, timeoutMs = 4500) {
       description: domData.metaDesc || '',
       leadImage: domData.ogImg || '',
       content: cleanContent,
-      wordCount: cleanContent ? cleanContent.split(/\s+/).length : 0
+      wordCount: cleanContent ? cleanContent.split(/\s+/).length : 0,
+      links: Array.isArray(domData.links) ? domData.links : []
     };
   } catch (err) {
     return { ok: false, reason: err?.message || 'Headless render error' };
@@ -343,13 +419,77 @@ async function renderSafePageWithHeadlessBrowser(rawUrl, timeoutMs = 4500) {
   }
 }
 
+const KNOWN_WEB_TLDS = new Set([
+  'com', 'id', 'net', 'org', 'io', 'ai', 'dev', 'app', 'xyz', 'tech', 'cloud',
+  'gov', 'edu', 'me', 'tv', 'gg', 'news', 'info', 'biz', 'site', 'online',
+  'store', 'shop', 'uk', 'us', 'sg', 'jp', 'de', 'fr', 'au', 'ca', 'my', 'co', 'ac', 'go', 'or', 'sch'
+]);
+
+const CODE_OR_FILE_EXTS = new Set([
+  'js', 'jsx', 'mjs', 'cjs', 'ts', 'tsx', 'py', 'css', 'scss', 'html', 'htm',
+  'json', 'xml', 'csv', 'md', 'txt', 'pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx',
+  'png', 'jpg', 'jpeg', 'gif', 'svg', 'webp', 'ico', 'zip', 'rar', '7z', 'tar', 'gz',
+  'sql', 'db', 'sqlite', 'sh', 'bat', 'ps1', 'env', 'log', 'yaml', 'yml', 'toml', 'ini',
+  'rs', 'java', 'cpp', 'cc', 'c', 'h', 'hpp', 'php', 'rb', 'vue', 'svelte', 'wasm', 'apk', 'exe'
+]);
+
 /**
- * Extract explicit HTTP(S) URLs mentioned by the user in a prompt/query.
+ * Extract explicit HTTP(S) URLs AND bare web domains (e.g. deepernova.com, kompas.com/tren,
+ * www.bmkg.go.id, api.github.com/users/octocat) mentioned by the user in a prompt/query,
+ * while safely ignoring local filenames, code identifiers, and email addresses.
  */
 export function extractUrlsFromText(text = '') {
   if (!text || typeof text !== 'string') return [];
-  const matches = text.match(/https?:\/\/[^\s<>)"'`\]]+/gi) || [];
-  return Array.from(new Set(matches.map((u) => u.replace(/[.,;!?]+$/, ''))));
+  const results = [];
+  const seen = new Set();
+  const addUrl = (raw) => {
+    const cleaned = String(raw || '').trim().replace(/[.,;!?)\]}'"]+$/, '');
+    if (!cleaned) return;
+    try {
+      const normalized = /^https?:\/\//i.test(cleaned) ? cleaned : `https://${cleaned}`;
+      const u = new URL(normalized);
+      if ((u.protocol === 'http:' || u.protocol === 'https:') && u.hostname.includes('.')) {
+        const key = u.toString().replace(/\/$/, '').toLowerCase();
+        if (!seen.has(key)) {
+          seen.add(key);
+          results.push(u.toString());
+        }
+      }
+    } catch {}
+  };
+
+  // 1. Full http:// or https:// URLs
+  const fullMatches = text.match(/https?:\/\/[^\s<>)"'`\]]+/gi) || [];
+  for (const m of fullMatches) addUrl(m);
+
+  // Strip full URLs & emails before scanning bare domains so we don't duplicate or mis-parse emails
+  const stripped = text
+    .replace(/https?:\/\/[^\s<>)"'`\]]+/gi, ' ')
+    .replace(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, ' ');
+
+  // 2. Bare domains & www. domains (e.g., deepernova.com, www.kompas.com/news, bmkg.go.id)
+  const bareRe = /(?:^|[\s([{"'`])((?:www\.)?(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:co\.id|go\.id|ac\.id|or\.id|sch\.id|web\.id|my\.id|co\.uk|com\.sg|com\.my|com\.au|[a-z]{2,10})(?:\/[^\s<>)"'`\]]*)?)/gi;
+  let bm;
+  while ((bm = bareRe.exec(stripped)) !== null) {
+    const candidate = (bm[1] || '').replace(/[.,;!?)\]}'"]+$/, '');
+    if (!candidate) continue;
+    const hostPart = candidate.split('/')[0].toLowerCase();
+    const labels = hostPart.split('.');
+    const tld = labels[labels.length - 1];
+    if (CODE_OR_FILE_EXTS.has(tld)) continue;
+    if (!KNOWN_WEB_TLDS.has(tld)) continue;
+    // Skip ambiguous 2-letter code-like tokens like "console.log", "res.id", "user.id", "e.co" unless multi-label or has path/www
+    const firstLabel = labels[0];
+    if (labels.length === 2 && ['id', 'co', 'me', 'go', 'or', 'ac', 'tv', 'ai', 'io'].includes(tld)) {
+      const hasPathOrWww = candidate.includes('/') || hostPart.startsWith('www.');
+      const looksLikeCodeObj = /^(?:req|res|err|ctx|doc|row|msg|job|app|obj|arr|val|key|img|file|user|item|node|data|meta|page|form|conv|chat|room|this|self|json|math|date|dict|list|logo|icon|main|test)$/i.test(firstLabel);
+      if (looksLikeCodeObj && !hasPathOrWww) continue;
+    }
+    if (firstLabel.length < 2 && labels.length === 2 && !candidate.includes('/')) continue;
+    addUrl(candidate);
+  }
+
+  return results;
 }
 
 /**
@@ -358,32 +498,47 @@ export function extractUrlsFromText(text = '') {
 export async function runBrowserAgent({
   query = '',
   userPrompt = '',
+  targetUrls = [],
   language = 'id',
   maxPages = 4,
   onStep = () => {}
 }) {
   const startTime = Date.now();
-  const explicitUrls = extractUrlsFromText(`${query} ${userPrompt}`);
+  const explicitUrls = Array.from(new Set([
+    ...(Array.isArray(targetUrls) ? targetUrls : []).flatMap((u) => extractUrlsFromText(String(u || ''))),
+    ...extractUrlsFromText(`${query} ${userPrompt}`)
+  ]));
   const cleanSearchQuery = String(query || userPrompt || '')
     .replace(/https?:\/\/\S+/gi, '')
-    .replace(/\b(?:buka|tolong\s+buka|cek\s+web|peramban|browser\s+agent|jelajahi)\b/gi, '')
-    .trim() || query || userPrompt;
+    .replace(/\b(?:tolong|coba|bisa|mohon|dong|buka|cek\s+web|fetch(?:ing)?|crawl(?:ing)?|scrap(?:e|ing)|ambil\s+(?:isi|data)|baca\s+(?:web|halaman|situs|link|url)|peramban|browser\s+agent|jelajahi)\b/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  const isDirectUrlFetch = explicitUrls.length > 0;
+  const displayTarget = isDirectUrlFetch
+    ? explicitUrls.map((u) => { try { return new URL(u).hostname.replace(/^www\./i, ''); } catch { return u; } }).join(', ')
+    : (cleanSearchQuery || query || userPrompt);
 
   onStep({
     phase: 'browsing',
     step: 'discover',
     title: language === 'id'
-      ? `Membuka Peramban Agent untuk "${cleanSearchQuery.slice(0, 60)}"...`
-      : `Launching Browser Agent for "${cleanSearchQuery.slice(0, 60)}"...`,
+      ? (isDirectUrlFetch
+        ? `Mengambil & membaca langsung ${displayTarget.slice(0, 60)}...`
+        : `Membuka Peramban Agent untuk "${displayTarget.slice(0, 60)}"...`)
+      : (isDirectUrlFetch
+        ? `Directly fetching & reading ${displayTarget.slice(0, 60)}...`
+        : `Launching Browser Agent for "${displayTarget.slice(0, 60)}"...`),
     browserPages: []
   });
 
-  // 1. Run search discovery in parallel with explicit URL checks
+  // 1. Only run Google Search discovery when NO explicit URL was targeted (avoid polluting direct website fetches!)
   let searchResults = [];
   let inlineImages = [];
-  if (cleanSearchQuery.length >= 2) {
+  const effectiveSearchQuery = cleanSearchQuery || query || userPrompt;
+  if (!isDirectUrlFetch && effectiveSearchQuery.length >= 2) {
     try {
-      const searchRes = await webSearchService.searchGoogle(cleanSearchQuery, 10, language);
+      const searchRes = await webSearchService.searchGoogle(effectiveSearchQuery, 10, language);
       if (searchRes?.success && Array.isArray(searchRes.results)) {
         searchResults = searchRes.results;
         inlineImages = searchRes.inline_images || [];
@@ -393,10 +548,10 @@ export async function runBrowserAgent({
     }
   }
 
-  // Supplement images if needed (non-blocking fast lookup)
-  if (inlineImages.length < 3 && cleanSearchQuery.length >= 2) {
+  // Supplement images only for general topic browsing (not direct URL fetches)
+  if (!isDirectUrlFetch && inlineImages.length < 3 && effectiveSearchQuery.length >= 2) {
     try {
-      const extraImgs = await webSearchService.fetchImages(cleanSearchQuery, 6);
+      const extraImgs = await webSearchService.fetchImages(effectiveSearchQuery, 6);
       if (Array.isArray(extraImgs)) {
         inlineImages = [...inlineImages, ...extraImgs];
       }
@@ -436,7 +591,7 @@ export async function runBrowserAgent({
     });
   }
 
-  const targetsToVisit = candidates.slice(0, maxPages);
+  const targetsToVisit = candidates.slice(0, Math.max(maxPages, explicitUrls.length));
 
   if (targetsToVisit.length > 0) {
     onStep({
@@ -459,18 +614,26 @@ export async function runBrowserAgent({
   // 3. Visit pages in parallel (Fast Reader + Headless Browser SPA upgrade when needed)
   const visitedResults = await Promise.all(
     targetsToVisit.map(async (target, idx) => {
-      let pageRes = await fetchSafeWebPageFast(target.url, 2600);
+      const fastTimeout = target.isExplicit ? 5800 : 2800;
+      const headlessTimeout = target.isExplicit ? 8500 : 4500;
+      let pageRes = await fetchSafeWebPageFast(target.url, fastTimeout, { isExplicit: target.isExplicit });
 
-      // Upgrade to real Headless Browser if explicit URL or JS-shell SPA (< 180 chars extracted)
-      if ((!pageRes.ok || (pageRes.content || '').length < 180) && (target.isExplicit || idx < 2)) {
-        const headlessRes = await renderSafePageWithHeadlessBrowser(target.url, 4200);
+      // Upgrade to real Headless Browser if explicit HTML URL failed or looks like a JS-shell SPA (< 220 chars extracted)
+      const shouldTryHeadless =
+        pageRes.readMode !== 'direct-api-fetch' &&
+        (!pageRes.ok || (pageRes.content || '').length < (target.isExplicit ? 240 : 180)) &&
+        (target.isExplicit || idx < 2);
+      if (shouldTryHeadless) {
+        const headlessRes = await renderSafePageWithHeadlessBrowser(target.url, headlessTimeout, { isExplicit: target.isExplicit });
         if (headlessRes.ok && (headlessRes.content || '').length > (pageRes.content || '').length) {
           pageRes = headlessRes;
+        } else if (!pageRes.ok && headlessRes.reason) {
+          pageRes = { ...pageRes, reason: `${pageRes.reason || 'HTTP error'} | Headless: ${headlessRes.reason}` };
         }
       }
 
       const finalTitle = pageRes.title || target.title || target.domain;
-      const finalContent = (pageRes.ok && pageRes.content && pageRes.content.length > 80)
+      const finalContent = (pageRes.ok && pageRes.content && pageRes.content.length > 20)
         ? pageRes.content
         : (target.snippet || pageRes.description || '');
 
@@ -481,8 +644,11 @@ export async function runBrowserAgent({
         url: pageRes.finalUrl || target.url,
         snippet: target.snippet || pageRes.description || finalContent.slice(0, 240),
         fullExtract: finalContent,
+        links: Array.isArray(pageRes.links) ? pageRes.links : [],
         wordCount: pageRes.wordCount || (finalContent ? finalContent.split(/\s+/).length : 0),
-        readMode: pageRes.ok ? pageRes.readMode : 'search-index',
+        readMode: pageRes.ok ? pageRes.readMode : 'fetch-failed',
+        errorReason: pageRes.ok ? null : (pageRes.reason || 'Unknown fetch error'),
+        isExplicit: Boolean(target.isExplicit),
         status: finalContent ? 'read' : 'fallback',
         leadImage: pageRes.leadImage || target.rawSource?.lead_image_url || null,
         date: target.date || null,
@@ -508,7 +674,9 @@ export async function runBrowserAgent({
       thumbnail: v.leadImage || v.favicon,
       logo_url: v.favicon,
       date: v.date || null,
-      sourceEngine: v.readMode === 'headless-dom' ? 'Browser Agent (Headless DOM)' : 'Browser Agent (Deep Reader)',
+      sourceEngine: v.readMode === 'direct-api-fetch'
+        ? 'Direct HTTP/API Fetch'
+        : (v.readMode === 'headless-dom' ? 'Browser Agent (Headless DOM)' : 'Browser Agent (Deep Reader)'),
       accuracyScore: 98
     });
   }
@@ -562,9 +730,13 @@ export async function runBrowserAgent({
     status: v.status,
     wordCount: v.wordCount,
     readMode: v.readMode,
+    errorReason: v.errorReason || null,
     favicon: v.favicon,
     excerpt: (v.snippet || v.fullExtract || '').slice(0, 160)
   }));
+
+  const explicitVisited = visitedResults.filter((v) => v.isExplicit);
+  const allExplicitFailed = isDirectUrlFetch && explicitVisited.length > 0 && explicitVisited.every((v) => !v.fullExtract || v.fullExtract.trim().length < 25);
 
   onStep({
     phase: 'browsing_done',
@@ -578,10 +750,17 @@ export async function runBrowserAgent({
   // 5. Build ZERO-URL LLM Context Block (uses ONLY [1], [2] and foto:1 IDs — NO raw URLs!)
   const pageBlocks = finalSources.slice(0, 8).map((s, idx) => {
     const visitedMatch = visitedResults.find((v) => v.url === s.link);
+    const charBudget = visitedMatch?.isExplicit ? 3800 : 1700;
     const deepText = visitedMatch?.fullExtract
-      ? visitedMatch.fullExtract.slice(0, 1700)
-      : (s.snippet || '').slice(0, 650);
-    return `[Sumber #${idx + 1} | Media/Domain: ${s.domain}${s.date ? ` | Tanggal: ${s.date}` : ''}${visitedMatch ? ' | Dibaca Penuh oleh Peramban Agent' : ''}]\nJudul: ${s.title}\nIsi Halaman & Fakta:\n${deepText}`;
+      ? visitedMatch.fullExtract.slice(0, charBudget)
+      : (visitedMatch?.errorReason
+        ? `(Gagal mengambil isi langsung: ${visitedMatch.errorReason})`
+        : (s.snippet || '').slice(0, 650));
+    const linksBlock = (visitedMatch?.isExplicit && Array.isArray(visitedMatch.links) && visitedMatch.links.length > 0)
+      ? `\nTautan Utama yang Terdeteksi di Halaman:\n` +
+        visitedMatch.links.slice(0, 10).map((lk) => `- ${lk.text} (${lk.href})`).join('\n')
+      : '';
+    return `[Sumber #${idx + 1} | Media/Domain: ${s.domain}${s.date ? ` | Tanggal: ${s.date}` : ''}${visitedMatch ? ` | Mode: ${visitedMatch.readMode}` : ''}]\nJudul: ${s.title}\nIsi Halaman & Fakta:\n${deepText}${linksBlock}`;
   }).join('\n\n---\n\n');
 
   const imageBlocks = finalImages.length > 0
@@ -590,11 +769,14 @@ export async function runBrowserAgent({
     : '';
 
   return {
-    query: cleanSearchQuery,
+    query: cleanSearchQuery || displayTarget,
     durationMs: Date.now() - startTime,
     sources: finalSources,
     images: finalImages,
     browserPages: browserPagesSummary,
+    isDirectUrlFetch,
+    allExplicitFailed,
+    explicitUrls,
     llmContextBlock: `=== HASIL EKSTRAKSI MENDALAM PERAMBAN AGENT (BROWSER AGENT) ===\n${pageBlocks}${imageBlocks}`
   };
 }
