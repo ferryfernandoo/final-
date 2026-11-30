@@ -17,6 +17,7 @@ import browserAgentService from '../services/browserAgentService.js';
 import { verifySafeExternalUrlWithDns } from '../aiCyberSecurityShield.js';
 import roomWorkspaceService from '../services/roomWorkspaceService.js';
 import sessionContextIndexService from '../services/sessionContextIndexService.js';
+import codexClaudeEngine from '../services/codexClaudeEngineService.js';
 
 function escapeXml(unsafe) {
   if (!unsafe) return '';
@@ -499,6 +500,49 @@ router.get('/screenshot/:sessionId', async (req, res) => {
   }
 });
 
+// GET /api/agent/checkpoints - List workspace-wide checkpoints for a sandbox session
+router.get('/checkpoints', (req, res) => {
+  try {
+    const { sessionId } = req.query;
+    if (!sessionId) {
+      return res.status(400).json({ success: false, error: 'sessionId diperlukan' });
+    }
+    const checkpoints = codexClaudeEngine.listWorkspaceCheckpoints(sessionId);
+    const plan = codexClaudeEngine.getSessionPlan(sessionId);
+    res.json({ success: true, checkpoints, plan });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// POST /api/agent/checkpoint/rewind - One-click workspace time-travel rewind (Claude Code Checkpoints)
+router.post('/checkpoint/rewind', (req, res) => {
+  try {
+    const { sessionId, checkpointId = 'latest' } = req.body || {};
+    if (!sessionId) {
+      return res.status(400).json({ success: false, error: 'sessionId diperlukan' });
+    }
+    const result = codexClaudeEngine.rewindWorkspaceCheckpoint(sessionId, checkpointId);
+    res.json({ success: true, ...result });
+  } catch (err) {
+    res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+// POST /api/agent/review - Run Codex-style automated diff & security review across workspace
+router.post('/review', async (req, res) => {
+  try {
+    const { sessionId, diffLedger = [] } = req.body || {};
+    if (!sessionId) {
+      return res.status(400).json({ success: false, error: 'sessionId diperlukan' });
+    }
+    const review = await codexClaudeEngine.runAutomatedCodeReview(sessionId, diffLedger);
+    res.json({ success: true, review });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 // ============================================================================
 // 4. AUTONOMOUS AGENT RUN PIPELINE (LIVE STREAMING CHAIN-OF-WORK)
 // ============================================================================
@@ -506,9 +550,59 @@ router.get('/screenshot/:sessionId', async (req, res) => {
 // Helper to execute single sandbox action item and generate action_pill XML
 async function executeActionItem(action, sessionId, addStep, updateLastStep, emitEvent = null, execCtx = {}) {
   const actionId = `act_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-  const { taskMode = 'build_and_deliver', userId = 'guest_agent_user', language = 'id', chatSessionId = null, history = [] } = execCtx;
+  const {
+    taskMode = 'build_and_deliver',
+    isPlanMode = false,
+    userId = 'guest_agent_user',
+    language = 'id',
+    chatSessionId = null,
+    history = [],
+    diffLedger = null,
+    checkpointGuard = null,
+    model = 'nemotron-3.5-lightning',
+    setReviewReport = null
+  } = execCtx;
   let pillXml = '';
   let observation = '';
+
+  const ensurePreEditCheckpoint = (label) => {
+    if (!checkpointGuard || checkpointGuard.autoCreated) return null;
+    try {
+      const cp = codexClaudeEngine.createWorkspaceCheckpoint(sessionId, label || 'Sebelum Perubahan');
+      checkpointGuard.autoCreated = true;
+      if (typeof emitEvent === 'function') {
+        emitEvent('checkpoints_update', { checkpoints: codexClaudeEngine.listWorkspaceCheckpoints(sessionId) });
+      }
+      return cp;
+    } catch {
+      return null;
+    }
+  };
+
+  const recordDiffEntry = (relPath, actionType, diffObj, hookRes = null) => {
+    if (!Array.isArray(diffLedger) || !relPath) return;
+    const entry = {
+      path: relPath,
+      action: actionType,
+      additions: diffObj?.additions || 0,
+      deletions: diffObj?.deletions || 0,
+      diff: (diffObj?.diffText || '').slice(0, 3200),
+      hookOk: hookRes ? Boolean(hookRes.ok) : true,
+      hookName: hookRes?.hookName || null,
+      updatedAt: Date.now()
+    };
+    const existingIdx = diffLedger.findIndex((d) => d.path === relPath);
+    if (existingIdx !== -1) {
+      entry.additions += diffLedger[existingIdx].additions || 0;
+      entry.deletions += diffLedger[existingIdx].deletions || 0;
+      diffLedger[existingIdx] = entry;
+    } else {
+      diffLedger.push(entry);
+    }
+    if (typeof emitEvent === 'function') {
+      emitEvent('diff_update', { diffLedger: [...diffLedger] });
+    }
+  };
 
   if (action.type === 'thought') {
     addStep('thought', 'Catatan Berpikir Agent', action.content, 'completed');
@@ -793,8 +887,140 @@ async function executeActionItem(action, sessionId, addStep, updateLastStep, emi
       updateLastStep('failed', instErr.message);
       observation = `Error instalasi paket (${manager}): ${instErr.message}`;
     }
+  } else if (action.type === 'glob_files') {
+    const pattern = action.pattern || '**/*';
+    addStep('read', `Glob Berkas: ${pattern}`, `Menemukan berkas workspace yang cocok dengan pola '${pattern}'...`, 'running');
+    try {
+      const globRes = codexClaudeEngine.globFiles(sessionId, pattern, 80);
+      const listStr = globRes.matches.map((m) => `- ${m.path} (${(m.size / 1024).toFixed(1)} KB${m.lines !== null ? `, ${m.lines} baris` : ''})`).join('\n') || '(Tidak ada berkas yang cocok)';
+      updateLastStep('completed', `Ditemukan ${globRes.count} berkas untuk pola '${pattern}'.`);
+      observation = `Hasil <glob_files pattern="${pattern}"> (${globRes.count} berkas):\n${listStr}`;
+    } catch (gErr) {
+      updateLastStep('failed', gErr.message);
+      observation = `Gagal glob_files '${pattern}': ${gErr.message}`;
+    }
+  } else if (action.type === 'update_plan') {
+    addStep('plan', 'Memperbarui Rencana Kerja (ExecPlan)', 'Menyimpan daftar langkah terstruktur sesi ini...', 'running');
+    try {
+      const planObj = codexClaudeEngine.updateSessionPlan(sessionId, action.plan || '');
+      const doneCnt = planObj.items.filter((i) => i.status === 'completed').length;
+      updateLastStep('completed', `Rencana diperbarui (${doneCnt}/${planObj.items.length} selesai).`, { planItems: planObj.items });
+      if (typeof emitEvent === 'function') {
+        emitEvent('plan_update', { planItems: planObj.items });
+      }
+      observation = `Rencana kerja tersimpan (${doneCnt}/${planObj.items.length} selesai):\n` +
+        planObj.items.map((it) => `- [${it.status === 'completed' ? 'x' : it.status === 'in_progress' ? '~' : ' '}] ${it.title}`).join('\n');
+    } catch (pErr) {
+      updateLastStep('failed', pErr.message);
+      observation = `Gagal memperbarui rencana: ${pErr.message}`;
+    }
+  } else if (action.type === 'checkpoint') {
+    const label = action.label || 'Manual Checkpoint';
+    addStep('check', `Snapshot Checkpoint: ${label}`, 'Menyimpan titik pemulihan seluruh workspace...', 'running');
+    try {
+      const cp = codexClaudeEngine.createWorkspaceCheckpoint(sessionId, label);
+      if (typeof emitEvent === 'function') {
+        emitEvent('checkpoints_update', { checkpoints: codexClaudeEngine.listWorkspaceCheckpoints(sessionId) });
+      }
+      updateLastStep('completed', `Checkpoint '${cp.id}' tersimpan (${cp.fileCount} berkas).`);
+      observation = `Checkpoint workspace berhasil dibuat: id="${cp.id}", label="${cp.label}", total ${cp.fileCount} berkas.`;
+    } catch (cpErr) {
+      updateLastStep('failed', cpErr.message);
+      observation = `Gagal membuat checkpoint: ${cpErr.message}`;
+    }
+  } else if (action.type === 'rewind_checkpoint') {
+    const targetId = action.id || 'latest';
+    addStep('healing', `Rewind Workspace: ${targetId}`, 'Mengembalikan seluruh berkas sandbox ke snapshot checkpoint...', 'running');
+    try {
+      const rw = codexClaudeEngine.rewindWorkspaceCheckpoint(sessionId, targetId);
+      updateLastStep('completed', `Workspace dipulihkan ke '${rw.checkpoint.id}' (${rw.restoredCount} berkas dipulihkan, ${rw.removedCount} berkas baru dihapus).`);
+      if (typeof emitEvent === 'function') {
+        emitEvent('files_update', { files: rw.files });
+      }
+      observation = `Workspace berhasil di-rewind ke checkpoint '${rw.checkpoint.id}' ("${rw.checkpoint.label}"): ${rw.restoredCount} berkas dipulihkan, ${rw.removedCount} berkas baru dihapus.`;
+    } catch (rwErr) {
+      updateLastStep('failed', rwErr.message);
+      observation = `Gagal rewind workspace: ${rwErr.message}`;
+    }
+  } else if (action.type === 'review_changes') {
+    addStep('check', 'Automated Code Review (Codex /review)', 'Mengaudit seluruh diff, sintaks, dan keamanan berkas yang dimodifikasi...', 'running');
+    try {
+      const review = await codexClaudeEngine.runAutomatedCodeReview(sessionId, diffLedger || []);
+      if (typeof setReviewReport === 'function') setReviewReport(review);
+      if (typeof emitEvent === 'function') emitEvent('review_report', { review });
+      updateLastStep(review.verdict === 'APPROVED' ? 'completed' : 'failed', `Verdict: ${review.verdict} (${review.filesReviewed} berkas, +${review.totalAdd}/-${review.totalDel}, ${review.criticalCount} kritis, ${review.warningCount} peringatan).`);
+      observation = review.reportText;
+    } catch (revErr) {
+      updateLastStep('failed', revErr.message);
+      observation = `Gagal menjalankan code review: ${revErr.message}`;
+    }
+  } else if (action.type === 'spawn_subagent') {
+    const tasks = Array.isArray(action.tasks) ? action.tasks.slice(0, 3) : [];
+    if (tasks.length === 0) {
+      return { pillXml: null, observation: 'Parameter tugas sub-agent kosong.' };
+    }
+    addStep('search', `Sub-Agent Paralel Terisolasi (${tasks.length} Worker)`, tasks.map((t) => `[${t.role}] ${t.task.slice(0, 55)}`).join(' · '), 'running');
+    try {
+      const results = await codexClaudeEngine.runIsolatedSubAgents({
+        tasks,
+        sessionId,
+        dispatchFreeLlmRequest,
+        webSearchService,
+        browserAgentService,
+        model,
+        language
+      });
+      const okCount = results.filter((r) => r.ok).length;
+      updateLastStep('completed', `${okCount}/${results.length} sub-agent terisolasi selesai dan melaporkan temuan padat.`);
+      observation = `=== LAPORAN SUB-AGENT PARALEL TERISOLASI (${okCount}/${results.length}) ===\n` +
+        results.map((r) => `### Worker #${r.index} [${r.role}] (${(r.durationMs / 1000).toFixed(1)}s) — "${r.task.slice(0, 80)}"\n${r.report}`).join('\n\n---\n\n');
+    } catch (subErr) {
+      updateLastStep('failed', subErr.message);
+      observation = `Gagal menjalankan sub-agent paralel: ${subErr.message}`;
+    }
+  } else if (action.type === 'apply_patch') {
+    if (isPlanMode) {
+      addStep('thought', 'Plan Mode (Read-Only): Lewati Patch', 'Plan Mode aktif — hanya eksplorasi & cetak biru, belum memodifikasi berkas.', 'completed');
+      return { pillXml: null, observation: '[PLAN MODE READ-ONLY]: Modifikasi berkas ditahan karena mode rencana sedang aktif. Selesaikan eksplorasi lalu sajikan rencana arsitektur & langkah eksekusi terperinci ke pengguna!' };
+    }
+    if (taskMode === 'research_and_answer') {
+      return { pillXml: null, observation: '[ANTI-FILE-SYNDROME GUARD]: Pengguna meminta riset/jawaban langsung — DILARANG memodifikasi atau menulis berkas!' };
+    }
+    addStep('file_write', 'Menerapkan Atomic Multi-File Patch', 'Memvalidasi seluruh hunk patch secara atomik & membuat snapshot checkpoint...', 'running');
+    try {
+      const patchRes = codexClaudeEngine.applyMultiPatch(sessionId, action.patch || '');
+      const hookNotes = [];
+      let anyHookFailed = false;
+      for (const ch of patchRes.changes) {
+        let hookRes = null;
+        if (ch.action !== 'delete') {
+          hookRes = await codexClaudeEngine.runPostToolUseHook(sessionId, ch.path);
+          if (hookRes.ran && !hookRes.ok) {
+            anyHookFailed = true;
+            hookNotes.push(`❌ [${hookRes.hookName}] ${hookRes.error}`);
+          } else if (hookRes.ran) {
+            hookNotes.push(`✅ [${hookRes.hookName}] ${ch.path} lulus verifikasi sintaks.`);
+          }
+        }
+        recordDiffEntry(ch.path, ch.action, { additions: ch.additions, deletions: ch.deletions, diffText: ch.diff }, hookRes);
+      }
+      if (typeof emitEvent === 'function') {
+        emitEvent('checkpoints_update', { checkpoints: codexClaudeEngine.listWorkspaceCheckpoints(sessionId) });
+      }
+      updateLastStep(anyHookFailed ? 'failed' : 'completed', patchRes.summary);
+      observation = `${patchRes.summary}\n` +
+        patchRes.changes.map((c) => `- ${c.action.toUpperCase()} ${c.path} (+${c.additions}/-${c.deletions})`).join('\n') +
+        (hookNotes.length > 0 ? `\n\n[POST-TOOL-USE HOOK]:\n${hookNotes.join('\n')}` : '');
+    } catch (apErr) {
+      updateLastStep('failed', `Atomic patch ditolak (0 berkas berubah): ${apErr.message}`);
+      observation = `Atomic <apply_patch> gagal dan dibatalkan sepenuhnya (zero partial writes): ${apErr.message}`;
+    }
   } else if (action.type === 'write_file' || action.type === 'file') {
     const targetPath = action.path || 'script.js';
+    if (isPlanMode) {
+      addStep('thought', `Plan Mode (Read-Only): Lewati ${targetPath}`, 'Plan Mode aktif — belum menulis berkas sebelum persetujuan rencana.', 'completed');
+      return { pillXml: null, observation: `[PLAN MODE READ-ONLY]: Penulisan '${targetPath}' ditahan karena Plan Mode sedang aktif. Lanjutkan eksplorasi read-only (<glob_files>, <grep_search>, <read_file>) lalu sajikan blueprint arsitektur & langkah kerja lengkap ke pengguna!` };
+    }
     if (taskMode === 'research_and_answer') {
       addStep('thought', `Lewati Pembuatan Berkas (${targetPath})`, 'Pengguna meminta riset/jawaban langsung — bukan pembuatan file.', 'completed');
       observation = `[ANTI-FILE-SYNDROME GUARD]: Penulisan berkas '${targetPath}' DITOLAK karena pengguna HANYA meminta riset mendalam / pencarian / analisis / jawaban langsung dan TIDAK meminta dibuatkan file. DILARANG menggunakan <write_file>! Gunakan <deep_search>, <browse_web>, <http_request>, atau <execute_code> bila butuh kalkulasi, lalu langsung tuliskan hasil analisis lengkap & terstruktur di jawaban chat!`;
@@ -802,10 +1028,27 @@ async function executeActionItem(action, sessionId, addStep, updateLastStep, emi
     }
     addStep('file_write', `Menulis Berkas: ${targetPath}`, `Menulis isi berkas (${action.content ? action.content.length : 0} karakter)...`, 'running');
     try {
-      const written = agentSandboxService.writeFile(sessionId, targetPath, action.content || '');
-      updateLastStep('completed', `Berkas '${written.path}' berhasil dibuat/diperbarui (${(written.size / 1024).toFixed(2)} KB).`, { filePath: written.path });
-      pillXml = `<action_pill id="${actionId}" type="write" title="Menulis Berkas: ${targetPath}" meta="${targetPath}" status="completed">${escapeXml(action.content || '')}</action_pill>`;
-      observation = `Berkas '${targetPath}' berhasil ditulis (${(written.size / 1024).toFixed(2)} KB).`;
+      ensurePreEditCheckpoint(`Sebelum tulis ${targetPath}`);
+      let oldText = '';
+      let existed = false;
+      try {
+        const fp = agentSandboxService.safeResolvePath(sessionId, targetPath);
+        if (fs.existsSync(fp)) {
+          oldText = fs.readFileSync(fp, 'utf8');
+          existed = true;
+        }
+      } catch { }
+      const newText = action.content || '';
+      const written = agentSandboxService.writeFile(sessionId, targetPath, newText);
+      const diffObj = codexClaudeEngine.computeUnifiedDiff(oldText, newText, written.path);
+      const hookRes = await codexClaudeEngine.runPostToolUseHook(sessionId, written.path);
+      recordDiffEntry(written.path, existed ? 'update' : 'add', diffObj, hookRes);
+      const diffTag = ` (+${diffObj.additions}/-${diffObj.deletions})`;
+      const hookTag = hookRes.ran ? (hookRes.ok ? ` • ${hookRes.hookName} OK` : ` • ${hookRes.hookName} ERROR`) : '';
+      updateLastStep(hookRes.ran && !hookRes.ok ? 'failed' : 'completed', `Berkas '${written.path}' berhasil ditulis (${(written.size / 1024).toFixed(2)} KB)${diffTag}${hookTag}.`, { filePath: written.path });
+      pillXml = `<action_pill id="${actionId}" type="write" title="Menulis Berkas: ${targetPath}" meta="${targetPath}" status="${hookRes.ran && !hookRes.ok ? 'failed' : 'completed'}">${escapeXml(newText)}</action_pill>`;
+      observation = `Berkas '${written.path}' berhasil ditulis (${(written.size / 1024).toFixed(2)} KB, +${diffObj.additions}/-${diffObj.deletions} baris).` +
+        (hookRes.ran && !hookRes.ok ? `\n[POST-TOOL-USE HOOK ERROR — WAJIB PERBAIKI SEKARANG]: ${hookRes.error}` : (hookRes.ran ? `\n[${hookRes.hookName}]: Lulus verifikasi sintaks.` : ''));
     } catch (writeErr) {
       updateLastStep('failed', `Gagal menulis berkas: ${writeErr.message}`);
       pillXml = `<action_pill id="${actionId}" type="write" title="Gagal Menulis ${targetPath}" meta="${targetPath}" status="failed">${escapeXml(writeErr.message)}</action_pill>`;
@@ -909,8 +1152,18 @@ async function executeActionItem(action, sessionId, addStep, updateLastStep, emi
     }
   } else if (action.type === 'edit_file' || action.type === 'patch_file') {
     const targetPath = action.path || '';
+    if (isPlanMode) {
+      addStep('thought', `Plan Mode (Read-Only): Lewati Patch ${targetPath}`, 'Plan Mode aktif — belum mengedit berkas.', 'completed');
+      return { pillXml: null, observation: `[PLAN MODE READ-ONLY]: Patch '${targetPath}' ditahan karena Plan Mode sedang aktif.` };
+    }
     addStep('file_write', `Patch / Edit Berkas: ${targetPath}`, `Menerapkan perubahan terarah (diff/patch) pada '${targetPath}'...`, 'running');
     try {
+      ensurePreEditCheckpoint(`Sebelum patch ${targetPath}`);
+      let oldText = '';
+      try {
+        const fp = agentSandboxService.safeResolvePath(sessionId, targetPath);
+        if (fs.existsSync(fp)) oldText = fs.readFileSync(fp, 'utf8');
+      } catch { }
       const editRes = agentSandboxService.patchFile(sessionId, targetPath, {
         startLine: action.startLine,
         endLine: action.endLine,
@@ -918,9 +1171,17 @@ async function executeActionItem(action, sessionId, addStep, updateLastStep, emi
         replacement: action.replacement,
         content: action.content
       });
-      updateLastStep('completed', `Berkas '${targetPath}' berhasil di-patch (${(editRes.size / 1024).toFixed(1)} KB).`);
-      pillXml = `<action_pill id="${actionId}" type="patch" title="Patch Berkas: ${targetPath}" meta="${targetPath}" status="completed">${escapeXml(editRes.summary)}</action_pill>`;
-      observation = `Berkas '${targetPath}' berhasil di-patch (${(editRes.size / 1024).toFixed(1)} KB). ${editRes.summary}`;
+      let newText = '';
+      try { newText = agentSandboxService.readFile(sessionId, targetPath); } catch { }
+      const diffObj = codexClaudeEngine.computeUnifiedDiff(oldText, newText, targetPath);
+      const hookRes = await codexClaudeEngine.runPostToolUseHook(sessionId, targetPath);
+      recordDiffEntry(targetPath, 'update', diffObj, hookRes);
+      const hookNote = hookRes.ran && !hookRes.ok
+        ? `\n[POST-TOOL-USE HOOK ERROR — WAJIB PERBAIKI SEKARANG]: ${hookRes.error}`
+        : (hookRes.ran ? `\n[${hookRes.hookName}]: Lulus verifikasi sintaks.` : '');
+      updateLastStep(hookRes.ran && !hookRes.ok ? 'failed' : 'completed', `Berkas '${targetPath}' berhasil di-patch (+${diffObj.additions}/-${diffObj.deletions} baris).`);
+      pillXml = `<action_pill id="${actionId}" type="patch" title="Patch Berkas: ${targetPath}" meta="${targetPath}" status="${hookRes.ran && !hookRes.ok ? 'failed' : 'completed'}">${escapeXml(editRes.summary)}</action_pill>`;
+      observation = `Berkas '${targetPath}' berhasil di-patch (+${diffObj.additions}/-${diffObj.deletions} baris). ${editRes.summary}${hookNote}`;
     } catch (editErr) {
       updateLastStep('failed', `Gagal patch berkas: ${editErr.message}`);
       pillXml = `<action_pill id="${actionId}" type="patch" title="Gagal Patch: ${targetPath}" meta="${targetPath}" status="failed">${escapeXml(editErr.message)}</action_pill>`;
@@ -1085,6 +1346,9 @@ function createStreamActionParser(callbacks) {
     'list_files', 'dir',
     'search_web', 'search', 'deep_search', 'browse_web', 'fetch_url', 'read_webpage',
     'http_request', 'fetch_api', 'memory_search', 'search_session', 'install_package',
+    'glob_files', 'glob', 'apply_patch', 'multi_edit', 'update_plan', 'todo_write',
+    'checkpoint', 'save_checkpoint', 'rewind_checkpoint', 'rewind_workspace',
+    'review_changes', 'code_review', 'spawn_subagent', 'parallel_subagents', 'subagent_task',
     'run_command', 'command', 'terminal',
     'write_file', 'subagent_file', 'file', 'execute_code', 'run_code', 'check_file', 'verify_file',
     'preview', 'screenshot', 'take_screenshot',
@@ -1206,7 +1470,9 @@ function createStreamActionParser(callbacks) {
         (hasInlineAttrs && (tagName === 'browse_web' || tagName === 'fetch_url' || tagName === 'read_webpage') && !buffer.includes(`</${tagName}>`) && buffer.length > closeGtIndex + 30) ||
         (hasInlineAttrs && tagName === 'memory_search' && !buffer.includes(`</${tagName}>`) && buffer.length > closeGtIndex + 30) ||
         (hasInlineAttrs && tagName === 'search_session' && !buffer.includes(`</${tagName}>`) && buffer.length > closeGtIndex + 30) ||
-        (hasInlineAttrs && tagName === 'install_package' && !buffer.includes(`</${tagName}>`) && buffer.length > closeGtIndex + 30);
+        (hasInlineAttrs && tagName === 'install_package' && !buffer.includes(`</${tagName}>`) && buffer.length > closeGtIndex + 30) ||
+        (hasInlineAttrs && (tagName === 'glob_files' || tagName === 'glob') && !buffer.includes(`</${tagName}>`) && buffer.length > closeGtIndex + 30) ||
+        (hasInlineAttrs && (tagName === 'checkpoint' || tagName === 'save_checkpoint' || tagName === 'rewind_checkpoint' || tagName === 'rewind_workspace' || tagName === 'review_changes' || tagName === 'code_review') && !buffer.includes(`</${tagName}>`) && buffer.length > closeGtIndex + 30);
 
       if (isSelfClosing) {
         const fullTag = openTagSubstr;
@@ -1847,27 +2113,47 @@ JIKA MEMBUAT SKRIP OPENPYXL MANUAL:
 `;
     }
 
-    // Configure Effort & Max Steps (Claude Code Loop capacity)
-    let MAX_AGENT_STEPS = 8;
+    // Unified Codex + Claude Code Adaptive Effort, Plan Mode & Room Project Contract (AGENTS.md / CLAUDE.md)
+    const projectInstructions = codexClaudeEngine.loadProjectInstructions(sessionId);
+    const effortMeta = codexClaudeEngine.classifyEffortAndMode(cleanUserPrompt, effort, {
+      isFileTask,
+      hasExistingFiles: hasExistingUserFiles
+    });
+    const isPlanMode = effortMeta.isPlanMode;
+    const effectiveEffort = effortMeta.effort;
+    const diffLedger = [];
+    const checkpointGuard = { autoCreated: false };
+    let reviewReport = null;
+
+    if (typeof emitEvent === 'function') {
+      emitEvent('engine_profile', {
+        effort: effectiveEffort,
+        mode: effortMeta.mode,
+        isPlanMode,
+        label: effortMeta.label,
+        projectContractFiles: projectInstructions.filesLoaded
+      });
+    }
+
+    // Configure Effort & Max Steps (Codex 4x efficiency on low + Claude Code deep persistence on high)
+    let MAX_AGENT_STEPS = effortMeta.maxSteps;
     let effortInstruction = '';
-    if (effort === 'low') {
-      MAX_AGENT_STEPS = 4;
-      effortInstruction = `\n[TINGKAT USAHA AI AGENT: RENDAH / QUICK MODE (MAKSIMAL 4 ITERASI)]\nFokus pada eksekusi cepat, langsung to the point, dan hemat token.\n`;
-    } else if (effort === 'high') {
-      MAX_AGENT_STEPS = 14;
-      effortInstruction = `\n[TINGKAT USAHA AI AGENT: TINGGI / PERSISTENT EXECUTIVE EFFORT (PANTANG MENYERAH - MAKSIMAL 14 ITERASI)]
-Target Anda adalah keberhasilan 100% tuntas!
-JIKA TERJADI KENDALA TEKNIS APAPUN (syntax error, missing module/library, runtime exception, stderr, exit code != 0, atau target berkas belum terbentuk):
+    if (isPlanMode) {
+      effortInstruction = `\n[CLAUDE CODE PLAN MODE (READ-ONLY) AKTIF — MAKSIMAL ${MAX_AGENT_STEPS} ITERASI]\nAnda berada di mode eksplorasi & perancangan arsitektur READ-ONLY. Gunakan <glob_files>, <grep_search>, <read_file>, <deep_search>, atau <spawn_subagent> untuk memetakan masalah secara menyeluruh, simpan langkah dengan <update_plan>, lalu sajikan BLUEPRINT ARSITEKTUR lengkap ke pengguna TANPA menulis/mengubah berkas!\n`;
+    } else if (effectiveEffort === 'low') {
+      effortInstruction = `\n[TINGKAT USAHA: CODEX FAST / TOKEN-EFFICIENT (MAKSIMAL ${MAX_AGENT_STEPS} ITERASI)]\nTugas terukur & terfokus — eksekusi langsung, ringkas, cepat, dan hemat token (gaya OpenAI Codex).\n`;
+    } else if (effectiveEffort === 'high') {
+      effortInstruction = `\n[TINGKAT USAHA: DEEP ARCHITECT / PERSISTENT EFFORT (MAKSIMAL ${MAX_AGENT_STEPS} ITERASI)]
+Target Anda adalah keberhasilan 100% tuntas dengan kualitas produksi tertinggi (gabungan Claude Code + Codex)!
+JIKA TERJADI KENDALA TEKNIS APAPUN (syntax error dari PostToolUse hook, missing module, runtime exception, stderr, exit code != 0, atau target berkas belum terbentuk):
 1. ANDA DILARANG MENYERAH, BERHENTI, ATAU HANYA MEMINTA MAAF!
 2. Lakukan Root Cause Analysis secara mendalam pada tag <thought>...</thought>.
-3. Jika modul Python kurang (misal python-docx, python-pptx, openpyxl, matplotlib, reportlab), install langsung via <run_command>pip install nama_modul</run_command>.
-4. Tulis ulang skrip perbaikan secara utuh dengan <write_file path="generate.py">...</write_file> (tanpa tanda triple backtick di dalam tag!).
-5. Jalankan kembali dengan <run_command>python generate.py</run_command>.
-6. Verifikasi keberadaan dan integritas berkas di disk dengan <check_file path="..." />.
-7. Terus pantang menyerah sampai hasil terbukti sempurna dan tanpa error!\n`;
+3. Jika modul Python/Node kurang, pasang permanen via <install_package manager="pip|npm" packages="..." /> atau <run_command>.
+4. Perbaiki presisi memakai <apply_patch> (atomic multi-file diff) atau <patch_file> / <write_file> (tanpa triple backtick di dalam tag!).
+5. Jalankan ulang pengujian & akhiri perubahan multi-berkas dengan <review_changes /> untuk audit kualitas otomatis!
+6. Terus pantang menyerah sampai hasil terbukti sempurna dan tanpa error!\n`;
     } else {
-      MAX_AGENT_STEPS = 6;
-      effortInstruction = `\n[TINGKAT USAHA AI AGENT: SEDANG / BALANCED MODE (MAKSIMAL 6 ITERASI)]\nSelesaikan tugas dengan terukur, teliti, dan pastikan hasil akhir terverifikasi.\n`;
+      effortInstruction = `\n[TINGKAT USAHA: BALANCED CODEX + CLAUDE MODE (MAKSIMAL ${MAX_AGENT_STEPS} ITERASI)]\nSelesaikan tugas secara terukur, presisi, hemat token, dan pastikan hasil akhir lolos verifikasi.\n`;
     }
     const nowCodex = new Date();
     const codexWeekday = nowCodex.toLocaleDateString('id-ID', { timeZone: 'Asia/Jakarta', weekday: 'long' });
@@ -2032,16 +2318,28 @@ KATALOG TAG ALAT UNIVERSAL YANG TERSEDIA:
   Memasang dependensi Python (pip) atau Node.js (npm) secara PERSISTEN di laptop sandbox sesi ini (paket tetap tersedia di turn-turn selanjutnya!).
 - <run_command>perintah terminal</run_command>
   Menjalankan perintah terminal di laptop sandbox persisten dengan akses internet penuh (pip install, npm install, python, node, curl, git, dll).
-${isFileTask ? `- <read_skill name="nama_skill" /> / <search_skill query="kata kunci" />
-- <list_files /> / <read_file path="file.ext" /> / <grep_search query="pola" includes="*.py" />
-- <write_file path="nama_file.ext">isi berkas murni TANPA triple backtick</write_file>
+- <update_plan>- [x] Langkah selesai\n- [~] Sedang dikerjakan\n- [ ] Langkah berikutnya</update_plan>
+  Menjaga Living ExecPlan / Todo terstruktur ala Codex & Claude Code yang bertahan lintas putaran dan compaction.
+- <spawn_subagent><task role="researcher">subtugas 1</task><task role="codebase_explorer">subtugas 2</task></spawn_subagent>
+  Meluncurkan 1–3 Sub-Agent spesialis PARALEL dengan jendela konteks terisolasi (tanpa mencemari konteks utama!) untuk riset multi-cabang, audit kode, atau perbandingan paralel.
+- <glob_files pattern="**/*.py" /> / <grep_search query="pola" includes="*.py" />
+  Pencarian struktur berkas & isi kode super cepat ala Claude Code.
+${isFileTask && !isPlanMode ? `- <read_skill name="nama_skill" /> / <search_skill query="kata kunci" />
+- <list_files /> / <read_file path="file.ext" />
+- <apply_patch>*** Begin Patch\n*** Update File: app.js\n@@\n-lama\n+baru\n*** End Patch</apply_patch>
+  Patch atomik multi-berkas ala OpenAI Codex + Claude MultiEdit (mendukung format *** Update/Add/Delete File atau <edit path="..."><target>...</target><replacement>...</replacement></edit>, otomatis membuat checkpoint & menjalankan PostToolUse syntax check!).
+- <write_file path="nama_file.ext">isi berkas murni TANPA triple backtick</write_file> (otomatis diaudit oleh PostToolUse syntax/lint hook!)
 - <patch_file path="nama_file.ext"><target>lama</target><replacement>baru</replacement></patch_file>
+- <checkpoint label="sebelum refactor" /> / <rewind_checkpoint id="latest" />
+  Time-travel snapshot & pemulihan seluruh workspace sandbox secara instan ala Claude Code Checkpoints!
+- <review_changes />
+  Menjalankan Codex /review otomatis (audit diff +N/-M, sintaks, keamanan, dan deteksi placeholder/TODO di seluruh berkas yang diubah).
 - <revert_file path="nama_file.ext" /> / <delete_file path="nama_file.ext" />
 - <test_file path="nama_file.ext" /> / <check_file path="nama_file.ext" /> / <send_file path="nama_file.ext" />
 - <preview>index.html</preview> / <screenshot target="index.html" />
 - <unzip_file path="arsip.zip" target="." /> / <zip_project name="project_hasil.zip" target="." />` : ''}
 
-${roomWorkspaceService.buildCompactSandboxManifest(chatSessionId || sessionId)}
+${projectInstructions.promptBlock ? `${projectInstructions.promptBlock}\n` : ''}${roomWorkspaceService.buildCompactSandboxManifest(chatSessionId || sessionId)}
 ${crossSessionMemoryText}
 ${isFileTask ? `\nBERKAS SAAT INI DI SANDBOX:\n${fileListText}` : ''}
 ${upfrontSearchContext ? `\n\n${upfrontSearchContext}\n\nCATATAN RISET: Data di atas adalah hasil pencarian awal terverifikasi. Jika butuh pendalaman angka/detail/artikel lengkap dari topik atau URL di atas, panggil <browse_web query="..." maxPages="4" /> atau <deep_search queries="..." /> sebelum menyusun analisis final Anda!` : ''}`;
@@ -2203,10 +2501,15 @@ ${upfrontSearchContext ? `\n\n${upfrontSearchContext}\n\nCATATAN RISET: Data di 
             // Structured steps are streamed via step/step_update events cleanly without polluting delta text with raw <action_pill> XML
             const { observation } = await executeActionItem(parsedAction, sessionId, addStep, updateLastStep, emitEvent, {
               taskMode,
+              isPlanMode,
               userId,
               language,
               chatSessionId: chatSessionId || sessionId,
-              history
+              history,
+              diffLedger,
+              checkpointGuard,
+              model: model || 'nemotron-3.5-lightning',
+              setReviewReport: (rev) => { reviewReport = rev; }
             });
 
             if (observation) {
@@ -2231,7 +2534,7 @@ ${upfrontSearchContext ? `\n\n${upfrontSearchContext}\n\nCATATAN RISET: Data di 
             }
 
             // Emit live sandbox files update ONLY in file-build modes (never leak temp/helper files in research_and_answer!)
-            if (isFileTask && ['write_file', 'file', 'edit_file', 'patch_file', 'delete_file', 'remove_file', 'delete', 'send_file', 'deliver_file', 'resend_file', 'execute_code', 'run_code', 'run_command', 'command', 'unzip_file', 'zip_project'].includes(parsedAction.type)) {
+            if (isFileTask && !isPlanMode && ['write_file', 'file', 'edit_file', 'patch_file', 'apply_patch', 'rewind_checkpoint', 'delete_file', 'remove_file', 'delete', 'send_file', 'deliver_file', 'resend_file', 'execute_code', 'run_code', 'run_command', 'command', 'unzip_file', 'zip_project'].includes(parsedAction.type)) {
               fileActionExecuted = true;
               const currentFiles = agentSandboxService.listFiles(sessionId);
               emitEvent('files_update', { files: currentFiles });
@@ -2405,24 +2708,13 @@ ${upfrontSearchContext ? `\n\n${upfrontSearchContext}\n\nCATATAN RISET: Data di 
           content: followUpInstruction
         });
 
-        // SOTA Context Compaction (Claude Code / Codex Standard):
-        // Prevent token explosion by compacting older intermediate tool write/output messages while retaining system & latest turn
-        if (apiMessages.length > 8) {
-          for (let mIdx = 2; mIdx < apiMessages.length - 2; mIdx++) {
-            const msg = apiMessages[mIdx];
-            if (msg.role === 'assistant' && typeof msg.content === 'string') {
-              msg.content = msg.content.replace(/<write_file path="([^"]+)">[\s\S]{300,}?<\/write_file>/g, '<write_file path="$1">[konten sebelumnya telah ditulis ke disk]</write_file>');
-            } else if (msg.role === 'user' && typeof msg.content === 'string') {
-              msg.content = msg.content.replace(/\[HASIL OBSERVASI \d+ \([^)]+\)\]:[\s\S]{500,}?(?=(\[HASIL OBSERVASI|\n\n\[STATUS|\n\n🚨|\n\nINSTRUKSI|$))/g, (match) => {
-                const lines = match.split('\n');
-                if (lines.length > 10) {
-                  return lines.slice(0, 4).join('\n') + '\n... [observasi historis diringkas untuk efisiensi konteks] ...\n' + lines.slice(-3).join('\n');
-                }
-                return match;
-              });
-            }
-          }
-        }
+        // Unified Structured Context Compaction (Claude Code + Codex Compaction):
+        // Preserves AGENTS.md/CLAUDE.md contract, active ExecPlan checklist, and +N/-M diff ledger while compressing old tool dumps!
+        codexClaudeEngine.compactAgentMessages(apiMessages, {
+          sessionId,
+          diffLedger,
+          projectInstructions
+        });
 
         continueAutonomousLoop = true;
       } else {
@@ -2798,7 +3090,14 @@ Langsung tulis jawaban final yang LENGKAP, MENDALAM, TERSTRUKTUR RAPI (ringkasan
       accumulatedReasoning || null
     );
 
-    // Emit final 'done' event
+    // Emit final 'done' event (including unified Codex + Claude Code telemetry: diffs, plan, checkpoints, review, effort profile)
+    const finalPlan = codexClaudeEngine.getSessionPlan(sessionId);
+    const finalCheckpoints = codexClaudeEngine.listWorkspaceCheckpoints(sessionId);
+    if (!reviewReport && diffLedger.length > 0) {
+      try {
+        reviewReport = await codexClaudeEngine.runAutomatedCodeReview(sessionId, diffLedger);
+      } catch { }
+    }
     emitEvent('done', {
       messageId: botMsgId,
       content: accumulatedAnswer,
@@ -2808,6 +3107,17 @@ Langsung tulis jawaban final yang LENGKAP, MENDALAM, TERSTRUKTUR RAPI (ringkasan
       allFiles: finalFiles,
       previewUrl,
       screenshotUrl,
+      planItems: finalPlan.items || [],
+      diffLedger,
+      checkpoints: finalCheckpoints.slice(0, 8),
+      reviewReport,
+      engineProfile: {
+        effort: effectiveEffort,
+        mode: effortMeta.mode,
+        isPlanMode,
+        label: effortMeta.label,
+        projectContractFiles: projectInstructions.filesLoaded
+      },
       activeSkill: activeSkill ? {
         id: activeSkill.id,
         file: activeSkill.file,

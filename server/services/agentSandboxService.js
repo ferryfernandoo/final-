@@ -890,7 +890,7 @@ export function listFiles(sessionId) {
     if (!fs.existsSync(currentDir)) return;
     const items = fs.readdirSync(currentDir, { withFileTypes: true });
     for (const item of items) {
-      if (item.name === '.git' || item.name === 'node_modules' || item.name === '_env' || item.name === '__pycache__' || item.name === 'kits' || item.name === 'templates' || item.name === 'macros' || item.name === 'CLAUDE.md' || item.name === 'SKILL.md' || item.name.startsWith('_runner_temp') || item.name.startsWith('.')) continue;
+      if (item.name === '.git' || item.name === 'node_modules' || item.name === '_env' || item.name === '_checkpoints' || item.name === '_plan.json' || item.name === '_diff_ledger.json' || item.name === '__pycache__' || item.name === 'kits' || item.name === 'templates' || item.name === 'macros' || item.name === 'CLAUDE.md' || item.name === 'SKILL.md' || item.name.startsWith('_runner_temp') || item.name.startsWith('.')) continue;
       const fullPath = path.join(currentDir, item.name);
       const relative = path.relative(sandboxDir, fullPath).replace(/\\/g, '/');
       if (item.isDirectory()) {
@@ -1068,7 +1068,7 @@ export function grepSearch(sessionId, { query, includes = '', caseInsensitive = 
     if (!fs.existsSync(dir)) return;
     const items = fs.readdirSync(dir, { withFileTypes: true });
     for (const item of items) {
-      if (item.name === '.git' || item.name === 'node_modules' || item.name === '_env' || item.name === '__pycache__' || item.name === 'kits' || item.name === 'templates' || item.name === 'macros' || item.name === 'CLAUDE.md' || item.name === 'SKILL.md' || item.name.startsWith('_runner_temp') || item.name.startsWith('.')) continue;
+      if (item.name === '.git' || item.name === 'node_modules' || item.name === '_env' || item.name === '_checkpoints' || item.name === '_plan.json' || item.name === '_diff_ledger.json' || item.name === '__pycache__' || item.name === 'kits' || item.name === 'templates' || item.name === 'macros' || item.name === 'CLAUDE.md' || item.name === 'SKILL.md' || item.name.startsWith('_runner_temp') || item.name.startsWith('.')) continue;
       const fullPath = path.join(dir, item.name);
       const relative = path.relative(sandboxDir, fullPath).replace(/\\/g, '/');
 
@@ -1705,8 +1705,8 @@ export function extractSequentialActions(text, options = {}) {
   const actions = [];
   const writtenPaths = new Set();
 
-  // Unified tag regex matching paired or self-closing action tags (including deep_search, browse_web, fetch_url, http_request, memory_search, search_session, install_package)
-  const tagRegex = /<(thought|read_file|read|read_skill|search_skill|search_web|search|deep_search|browse_web|fetch_url|read_webpage|http_request|fetch_api|memory_search|search_session|install_package|run_command|command|terminal|write_file|subagent_file|file|edit_file|patch_file|delete_file|remove_file|delete|test_file|validate_file|send_file|deliver_file|resend_file|list_files|dir|execute_code|run_code|check_file|verify_file|preview|screenshot|take_screenshot|grep_search|grep|revert_file|rollback_file|unzip_file|extract_zip|unzip|zip_project|zip_files|archive_zip)([^>]*)>([\s\S]*?)<\/\1>|<(read_file|read|read_skill|search_skill|search_web|search|deep_search|browse_web|fetch_url|read_webpage|http_request|fetch_api|memory_search|search_session|install_package|delete_file|remove_file|delete|test_file|validate_file|send_file|deliver_file|resend_file|list_files|dir|check_file|verify_file|screenshot|take_screenshot|grep_search|grep|revert_file|rollback_file|unzip_file|extract_zip|unzip|zip_project|zip_files|archive_zip)\s*([^>]*?)\/?>/gi;
+  // Unified tag regex matching paired or self-closing action tags (Unified Codex + Claude Code toolset)
+  const tagRegex = /<(thought|read_file|read|read_skill|search_skill|search_web|search|deep_search|browse_web|fetch_url|read_webpage|http_request|fetch_api|memory_search|search_session|install_package|glob_files|glob|apply_patch|multi_edit|update_plan|todo_write|checkpoint|save_checkpoint|rewind_checkpoint|rewind_workspace|review_changes|code_review|spawn_subagent|parallel_subagents|subagent_task|run_command|command|terminal|write_file|subagent_file|file|edit_file|patch_file|delete_file|remove_file|delete|test_file|validate_file|send_file|deliver_file|resend_file|list_files|dir|execute_code|run_code|check_file|verify_file|preview|screenshot|take_screenshot|grep_search|grep|revert_file|rollback_file|unzip_file|extract_zip|unzip|zip_project|zip_files|archive_zip)([^>]*)>([\s\S]*?)<\/\1>|<(read_file|read|read_skill|search_skill|search_web|search|deep_search|browse_web|fetch_url|read_webpage|http_request|fetch_api|memory_search|search_session|install_package|glob_files|glob|checkpoint|save_checkpoint|rewind_checkpoint|rewind_workspace|review_changes|code_review|spawn_subagent|subagent_task|delete_file|remove_file|delete|test_file|validate_file|send_file|deliver_file|resend_file|list_files|dir|check_file|verify_file|screenshot|take_screenshot|grep_search|grep|revert_file|rollback_file|unzip_file|extract_zip|unzip|zip_project|zip_files|archive_zip)\s*([^>]*?)\/?>/gi;
 
   let match;
   while ((match = tagRegex.exec(text)) !== null) {
@@ -1768,6 +1768,39 @@ export function extractSequentialActions(text, options = {}) {
         const manager = (getAttr('manager') || getAttr('pm') || 'pip').toLowerCase();
         const packages = getAttr('packages') || getAttr('package') || getAttr('name') || body;
         actions.push({ type: 'install_package', manager, packages, rawMatch, index });
+      } else if (tagName === 'glob_files' || tagName === 'glob') {
+        const pattern = getAttr('pattern') || getAttr('glob') || getAttr('q') || body || '**/*';
+        actions.push({ type: 'glob_files', pattern, rawMatch, index });
+      } else if (tagName === 'apply_patch' || tagName === 'multi_edit') {
+        actions.push({ type: 'apply_patch', patch: body, rawMatch, index });
+      } else if (tagName === 'update_plan' || tagName === 'todo_write') {
+        actions.push({ type: 'update_plan', plan: body, rawMatch, index });
+      } else if (tagName === 'checkpoint' || tagName === 'save_checkpoint') {
+        const label = getAttr('label') || getAttr('name') || body || 'Manual Checkpoint';
+        actions.push({ type: 'checkpoint', label, rawMatch, index });
+      } else if (tagName === 'rewind_checkpoint' || tagName === 'rewind_workspace') {
+        const id = getAttr('id') || getAttr('checkpoint') || body || 'latest';
+        actions.push({ type: 'rewind_checkpoint', id, rawMatch, index });
+      } else if (tagName === 'review_changes' || tagName === 'code_review') {
+        actions.push({ type: 'review_changes', scope: getAttr('scope') || body || 'all', rawMatch, index });
+      } else if (tagName === 'spawn_subagent' || tagName === 'parallel_subagents' || tagName === 'subagent_task') {
+        const role = getAttr('role') || 'researcher';
+        const attrTask = getAttr('task') || getAttr('prompt') || '';
+        const tasks = [];
+        const subRe = /<(?:task|worker|agent)\b([^>]*)>([\s\S]*?)<\/(?:task|worker|agent)>/gi;
+        let sm;
+        while ((sm = subRe.exec(body)) !== null) {
+          const sa = sm[1] || '';
+          const rM = sa.match(/role=["']([^"']+)["']|role=([^\s>]+)/i);
+          const pM = sa.match(/pattern=["']([^"']+)["']/i);
+          tasks.push({ role: (rM ? (rM[1] || rM[2]) : role), pattern: pM ? pM[1] : undefined, task: (sm[2] || '').trim() });
+        }
+        if (tasks.length === 0) {
+          const rawList = attrTask || body;
+          rawList.split(/\s*\|\s*|\r?\n/).map((s) => s.replace(/^[-*•\d.)\s]+/, '').trim()).filter((s) => s.length >= 4).slice(0, 3)
+            .forEach((t) => tasks.push({ role, task: t }));
+        }
+        actions.push({ type: 'spawn_subagent', tasks, rawMatch, index });
       } else if (tagName === 'run_command' || tagName === 'command' || tagName === 'terminal') {
         actions.push({ type: 'run_command', command: body, rawMatch, index });
       } else if (tagName === 'edit_file' || tagName === 'patch_file') {
@@ -1901,6 +1934,22 @@ export function extractSequentialActions(text, options = {}) {
         const manager = (getAttr('manager') || getAttr('pm') || 'pip').toLowerCase();
         const packages = getAttr('packages') || getAttr('package') || getAttr('name');
         actions.push({ type: 'install_package', manager, packages, rawMatch, index });
+      } else if (tagName === 'glob_files' || tagName === 'glob') {
+        const pattern = getAttr('pattern') || getAttr('glob') || getAttr('q') || '**/*';
+        actions.push({ type: 'glob_files', pattern, rawMatch, index });
+      } else if (tagName === 'checkpoint' || tagName === 'save_checkpoint') {
+        const label = getAttr('label') || getAttr('name') || 'Manual Checkpoint';
+        actions.push({ type: 'checkpoint', label, rawMatch, index });
+      } else if (tagName === 'rewind_checkpoint' || tagName === 'rewind_workspace') {
+        const id = getAttr('id') || getAttr('checkpoint') || 'latest';
+        actions.push({ type: 'rewind_checkpoint', id, rawMatch, index });
+      } else if (tagName === 'review_changes' || tagName === 'code_review') {
+        actions.push({ type: 'review_changes', scope: getAttr('scope') || 'all', rawMatch, index });
+      } else if (tagName === 'spawn_subagent' || tagName === 'subagent_task') {
+        const role = getAttr('role') || 'researcher';
+        const task = getAttr('task') || getAttr('prompt') || '';
+        const tasks = task ? task.split(/\s*\|\s*/).filter(Boolean).slice(0, 3).map((t) => ({ role, task: t.trim() })) : [];
+        actions.push({ type: 'spawn_subagent', tasks, rawMatch, index });
       } else if (tagName === 'grep_search' || tagName === 'grep') {
         const query = getAttr('query') || getAttr('q');
         const includes = getAttr('includes') || getAttr('include') || '';

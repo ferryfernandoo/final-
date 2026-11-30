@@ -149,7 +149,7 @@ function cleanAssistantStreamingText(raw = '') {
     .replace(/\[(?:EXECUTE_SEARCH|SEARCH_REQUEST|SEARCH|WEB_SEARCH):[^\]]*\]\s*/gi, '')
     .replace(/\[(?:BROWSER_AGENT|OPEN_BROWSER|BROWSE_URL|FETCH_URL|WEB_FETCH|READ_URL):[^\]]*\]\s*/gi, '')
     .replace(/\[(?:SEARCH_MEMORY|RECALL_MEMORY|MEMORY_SEARCH|SEARCH_SESSION|SESSION_SEARCH):[^\]]*\]\s*/gi, '')
-    .replace(/\[(?:SUBAGENT_ORCHESTRATE|ACTIVATE_SUBAGENT|SUBAGENT_REQUEST|SUB_AGENT|AGENT_EXECUTE|CRAWL_URL|SCRAPE_URL|SANDBOX_EXEC):[^\]]*\]\s*/gi, '')
+    .replace(/\[(?:SUBAGENT_ORCHESTRATE|ACTIVATE_SUBAGENT|SUBAGENT_REQUEST|SUB_AGENT|AGENT_EXECUTE|CRAWL_URL|SCRAPE_URL|SANDBOX_EXEC|PLAN_MODE|CODE_REVIEW):[^\]]*\]\s*/gi, '')
     .replace(/<(?:search(?:_request)?|search_memory|search_session|subagent(?:_orchestrate)?|fetch_url|browse_web)>[\s\S]*?<\/(?:search(?:_request)?|search_memory|search_session|subagent(?:_orchestrate)?|fetch_url|browse_web)>\s*/gi, '')
     .trimStart();
 }
@@ -1022,10 +1022,15 @@ async function streamLlmToJob(job, messages, options = {}, externalSignal) {
     if (allowFlagScan) {
       const isGrok46Model = String(job.model || '').toLowerCase().includes('grok-4.6');
       if (!isGrok46Model) {
-        const sm = rawText.match(/\[(?:SUBAGENT_ORCHESTRATE|ACTIVATE_SUBAGENT|SUBAGENT_REQUEST|SUB_AGENT|AGENT_EXECUTE|CRAWL_URL|SCRAPE_URL|SANDBOX_EXEC):\s*([\s\S]+?)\]/i) ||
+        const sm = rawText.match(/\[(?:SUBAGENT_ORCHESTRATE|ACTIVATE_SUBAGENT|SUBAGENT_REQUEST|SUB_AGENT|AGENT_EXECUTE|CRAWL_URL|SCRAPE_URL|SANDBOX_EXEC|PLAN_MODE|CODE_REVIEW):\s*([\s\S]+?)\]/i) ||
           rawText.match(/<subagent(?:_orchestrate)?>\s*([\s\S]+?)\s*<\/subagent(?:_orchestrate)?>/i);
         if (sm && sm[1]) {
-          subAgentTagFound = sm[1].trim().replace(/^["']|["']$/g, '');
+          const isPlanFlag = /^\[PLAN_MODE:/i.test(sm[0]);
+          const isRevFlag = /^\[CODE_REVIEW:/i.test(sm[0]);
+          const cleanArg = sm[1].trim().replace(/^["']|["']$/g, '');
+          subAgentTagFound = isPlanFlag
+            ? `Plan Mode (Read-Only): ${cleanArg}`
+            : (isRevFlag ? `Jalankan automated code review (<review_changes />) untuk: ${cleanArg}` : cleanArg);
           localController.abort();
           return;
         }
@@ -1615,6 +1620,11 @@ async function executeJobInBackground(job, params) {
       let activeSkill = null;
       let screenshotUrl = null;
       let previewUrl = null;
+      let planItems = [];
+      let diffLedger = [];
+      let checkpoints = [];
+      let reviewReport = null;
+      let engineProfile = null;
       let lastSubAgentEmit = 0;
 
       const buildSubAgentSnapshot = (statusOverride = 'running', stageOverride = null) => {
@@ -1627,6 +1637,11 @@ async function executeJobInBackground(job, params) {
           currentStage: stage,
           elapsedSec,
           planText: '',
+          planItems,
+          diffLedger,
+          checkpoints,
+          reviewReport,
+          engineProfile,
           plannedFiles: currentFiles.map(f => f.path || f.name),
           activeSkill,
           cotText: cotText.slice(-8000),
@@ -1669,7 +1684,7 @@ async function executeJobInBackground(job, params) {
         prompt: `${job.userPrompt || runSubAgentTask}\n\n[AI_ORCHESTRATOR_INTENT]: ${runSubAgentTask}`,
         model: job.model || 'north-mini-code',
         history: agentHistory,
-        effort: 'high',
+        effort: 'auto',
         language: job.language || 'id',
         userId: job.userId || job.deviceId || 'chatbot_guest',
         deferDeltaUntilDone: true,
@@ -1694,6 +1709,21 @@ async function executeJobInBackground(job, params) {
             }
             if (data.screenshotUrl) screenshotUrl = data.screenshotUrl;
             if (data.previewUrl) previewUrl = data.previewUrl;
+            pushSubAgentState(true, 'running');
+          } else if (eventType === 'engine_profile') {
+            engineProfile = data;
+            pushSubAgentState(false, 'running');
+          } else if (eventType === 'plan_update') {
+            if (Array.isArray(data.planItems)) planItems = data.planItems;
+            pushSubAgentState(true, 'running');
+          } else if (eventType === 'diff_update') {
+            if (Array.isArray(data.diffLedger)) diffLedger = data.diffLedger;
+            pushSubAgentState(false, 'running');
+          } else if (eventType === 'checkpoints_update') {
+            if (Array.isArray(data.checkpoints)) checkpoints = data.checkpoints;
+            pushSubAgentState(false, 'running');
+          } else if (eventType === 'review_report') {
+            if (data.review) reviewReport = data.review;
             pushSubAgentState(true, 'running');
           } else if (eventType === 'skill_active') {
             activeSkill = data.skill || data.name || data.title || null;
@@ -1730,6 +1760,11 @@ async function executeJobInBackground(job, params) {
             if (typeof data.content === 'string' && data.content.trim()) {
               finalAnswer = data.content.trim();
             }
+            if (Array.isArray(data.planItems)) planItems = data.planItems;
+            if (Array.isArray(data.diffLedger)) diffLedger = data.diffLedger;
+            if (Array.isArray(data.checkpoints)) checkpoints = data.checkpoints;
+            if (data.reviewReport) reviewReport = data.reviewReport;
+            if (data.engineProfile) engineProfile = data.engineProfile;
             if (data.screenshotUrl) screenshotUrl = data.screenshotUrl;
             if (data.previewUrl) previewUrl = data.previewUrl;
             thoughtSteps = thoughtSteps.map(s => (s.status === 'running' ? { ...s, status: 'done' } : s));

@@ -14,6 +14,7 @@ import SmoothWaitingStatus from './SmoothWaitingStatus';
 import { createPortal } from 'react-dom';
 import FileViewer from '../FileViewer';
 import { buildDeliverableBlob } from '../../utils/subAgentOfficeBuilder';
+import { API_BASE_URL } from '../../apiConfig';
 
 export const SubAgentOrchestratorCard = React.memo(({
   subAgentData,
@@ -29,6 +30,9 @@ export const SubAgentOrchestratorCard = React.memo(({
   const [expandedStepId, setExpandedStepId] = useState(null);
   const [showRawLog, setShowRawLog] = useState(false);
   const [inspectedFileId, setInspectedFileId] = useState(null);
+  const [inspectViewMode, setInspectViewMode] = useState('code');
+  const [rewindingCpId, setRewindingCpId] = useState(null);
+  const [rewindNotice, setRewindNotice] = useState('');
   const [copiedFileId, setCopiedFileId] = useState(null);
   const [copiedCot, setCopiedCot] = useState(false);
   const [isZipping, setIsZipping] = useState(false);
@@ -50,6 +54,12 @@ export const SubAgentOrchestratorCard = React.memo(({
   const currentStage = subAgentData?.currentStage || 1;
   const files = useMemo(() => subAgentData?.files || [], [subAgentData?.files]);
   const thoughtSteps = useMemo(() => subAgentData?.thoughtSteps || [], [subAgentData?.thoughtSteps]);
+  const planItems = useMemo(() => (Array.isArray(subAgentData?.planItems) ? subAgentData.planItems : []), [subAgentData?.planItems]);
+  const diffLedger = useMemo(() => (Array.isArray(subAgentData?.diffLedger) ? subAgentData.diffLedger : []), [subAgentData?.diffLedger]);
+  const checkpoints = useMemo(() => (Array.isArray(subAgentData?.checkpoints) ? subAgentData.checkpoints : []), [subAgentData?.checkpoints]);
+  const reviewReport = subAgentData?.reviewReport || null;
+  const engineProfile = subAgentData?.engineProfile || null;
+  const sandboxSessionId = subAgentData?.sandboxSessionId || null;
   const cotText = subAgentData?.cotText || '';
   const activeWritingFile = subAgentData?.activeWritingFile || null;
   const finalAnswer = subAgentData?.finalAnswer || '';
@@ -160,6 +170,32 @@ export const SubAgentOrchestratorCard = React.memo(({
     const url = URL.createObjectURL(blob);
     window.open(url, '_blank', 'noopener,noreferrer');
     setTimeout(() => URL.revokeObjectURL(url), 15000);
+  };
+
+  const handleRewindCheckpoint = async (checkpointId = 'latest') => {
+    if (!sandboxSessionId || rewindingCpId) return;
+    setRewindingCpId(checkpointId);
+    setRewindNotice('');
+    try {
+      const resp = await fetch(`${API_BASE_URL || ''}/api/agent/checkpoint/rewind`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ sessionId: sandboxSessionId, checkpointId })
+      });
+      const data = await resp.json();
+      if (data?.success) {
+        setRewindNotice(isEn
+          ? `Rewound to "${data.checkpoint?.label || checkpointId}" (${data.restoredCount} files restored)`
+          : `Dipulihkan ke "${data.checkpoint?.label || checkpointId}" (${data.restoredCount} berkas)`);
+      } else {
+        setRewindNotice(data?.error || (isEn ? 'Rewind failed' : 'Gagal memulihkan checkpoint'));
+      }
+    } catch (err) {
+      setRewindNotice(err?.message || (isEn ? 'Rewind error' : 'Kendala jaringan saat rewind'));
+    } finally {
+      setRewindingCpId(null);
+    }
   };
 
   // 1. AWAITING USER CONFIRMATION (Legacy fallback only)
@@ -313,7 +349,49 @@ export const SubAgentOrchestratorCard = React.memo(({
                 </div>
               );
             })}
+            {engineProfile?.label && (
+              <span className="dpn-engine-profile-badge">{engineProfile.label}</span>
+            )}
+            {reviewReport?.verdict && (
+              <span className={`dpn-review-badge ${reviewReport.verdict === 'APPROVED' ? 'ok' : 'warn'}`}>
+                {reviewReport.verdict === 'APPROVED' ? '✓ Review OK' : `! ${reviewReport.criticalCount} Issue`}
+              </span>
+            )}
+            {!isRunning && checkpoints.length > 0 && sandboxSessionId && (
+              <button
+                type="button"
+                className="dpn-rewind-btn"
+                disabled={Boolean(rewindingCpId)}
+                onClick={() => handleRewindCheckpoint(checkpoints[0]?.id || 'latest')}
+                title={isEn ? 'Rewind sandbox files to previous checkpoint' : 'Kembalikan berkas sandbox ke checkpoint sebelumnya'}
+              >
+                <i className="fa-solid fa-rotate-left" style={{ fontSize: '10px' }} />
+                <span>{rewindingCpId ? '...' : (isEn ? 'Rewind' : 'Rewind')}</span>
+              </button>
+            )}
           </div>
+
+          {rewindNotice && (
+            <div className="dpn-rewind-notice">{rewindNotice}</div>
+          )}
+
+          {planItems.length > 0 && (
+            <div className="dpn-living-plan-box">
+              <div className="dpn-living-plan-title">
+                {isEn ? 'Execution Plan' : 'Rencana Kerja'} ({planItems.filter((p) => p.status === 'completed').length}/{planItems.length})
+              </div>
+              <div className="dpn-living-plan-list">
+                {planItems.map((it, pIdx) => (
+                  <div key={it.id || pIdx} className={`dpn-plan-item is-${it.status || 'pending'}`}>
+                    <span className="dpn-plan-dot" aria-hidden="true">
+                      {it.status === 'completed' ? '✓' : it.status === 'in_progress' ? '●' : '○'}
+                    </span>
+                    <span className="dpn-plan-text">{it.title}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           <div className="subagent-step-list">
             {displaySteps.map((step, idx) => {
@@ -430,6 +508,8 @@ export const SubAgentOrchestratorCard = React.memo(({
               const isHtmlOrSvg = /\.(html?|svg)$/i.test(file.name);
               const isBinaryFile = /\.(zip|rar|7z|pdf|docx?|xlsx?|pptx?|png|jpe?g|webp|gif|mp4|mp3)$/i.test(file.name);
               const canInspectCode = Boolean(file.content && !isBinaryFile);
+              const diffEntry = diffLedger.find((d) => d.path === file.path || d.path === file.name || (d.path && file.name && d.path.endsWith(`/${file.name}`)));
+              const hasDiffText = Boolean(diffEntry?.diff);
               return (
                 <div key={file.id} className="subagent-file-item">
                   <div className="subagent-file-row">
@@ -447,6 +527,12 @@ export const SubAgentOrchestratorCard = React.memo(({
                         <span className="subagent-file-name">{file.name}</span>
                         <span className="subagent-file-submeta">
                           {file.badge}{file.lineCount > 0 ? ` • ${file.lineCount} ${isEn ? 'lines' : 'baris'}` : ''} • {file.sizeFormatted}
+                          {diffEntry && (diffEntry.additions > 0 || diffEntry.deletions > 0) && (
+                            <span className="dpn-diff-stat-inline">
+                              <span className="dpn-diff-add">+{diffEntry.additions}</span>
+                              <span className="dpn-diff-del">-{diffEntry.deletions}</span>
+                            </span>
+                          )}
                         </span>
                       </div>
                     </div>
@@ -456,7 +542,14 @@ export const SubAgentOrchestratorCard = React.memo(({
                         <button
                           type="button"
                           className={`subagent-file-btn${isInspecting ? ' active' : ''}`}
-                          onClick={() => setInspectedFileId(isInspecting ? null : file.id)}
+                          onClick={() => {
+                            if (isInspecting) {
+                              setInspectedFileId(null);
+                            } else {
+                              setInspectedFileId(file.id);
+                              setInspectViewMode('code');
+                            }
+                          }}
                         >
                           {isInspecting ? (isEn ? 'Hide' : 'Tutup') : (isEn ? 'Code' : 'Kode')}
                         </button>
@@ -485,18 +578,51 @@ export const SubAgentOrchestratorCard = React.memo(({
                     <div className="subagent-code-inspector">
                       <div className="subagent-code-toolbar">
                         <span>{file.name} ({file.lineCount} baris)</span>
-                        <button
-                          type="button"
-                          onClick={() => handleCopyFileCode(file)}
-                        >
-                          {copiedFileId === file.id ? '✓ Tersalin' : 'Salin Kode'}
-                        </button>
+                        <div className="dpn-code-toolbar-right">
+                          {hasDiffText && (
+                            <div className="dpn-code-view-switch">
+                              <button
+                                type="button"
+                                className={inspectViewMode === 'code' ? 'active' : ''}
+                                onClick={() => setInspectViewMode('code')}
+                              >
+                                {isEn ? 'Code' : 'Kode'}
+                              </button>
+                              <button
+                                type="button"
+                                className={inspectViewMode === 'diff' ? 'active' : ''}
+                                onClick={() => setInspectViewMode('diff')}
+                              >
+                                Diff
+                              </button>
+                            </div>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => handleCopyFileCode(file)}
+                          >
+                            {copiedFileId === file.id ? '✓ Tersalin' : 'Salin Kode'}
+                          </button>
+                        </div>
                       </div>
-                      <pre className="subagent-code-pre">
-                        <code>
-                          {renderHighlightedCode(highlightCode(file.content || '', file.language || 'javascript'))}
-                        </code>
-                      </pre>
+                      {inspectViewMode === 'diff' && hasDiffText ? (
+                        <pre className="subagent-code-pre dpn-diff-pre">
+                          {diffEntry.diff.split('\n').map((ln, lIdx) => (
+                            <div
+                              key={lIdx}
+                              className={`dpn-diff-line${ln.startsWith('+') && !ln.startsWith('+++') ? ' is-add' : ln.startsWith('-') && !ln.startsWith('---') ? ' is-del' : ln.startsWith('@@') ? ' is-hunk' : ''}`}
+                            >
+                              {ln || ' '}
+                            </div>
+                          ))}
+                        </pre>
+                      ) : (
+                        <pre className="subagent-code-pre">
+                          <code>
+                            {renderHighlightedCode(highlightCode(file.content || '', file.language || 'javascript'))}
+                          </code>
+                        </pre>
+                      )}
                     </div>
                   )}
                 </div>
