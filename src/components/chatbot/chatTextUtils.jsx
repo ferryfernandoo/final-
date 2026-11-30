@@ -856,32 +856,40 @@ export const sanitizeStreamingText = (text) => {
 };
 
 export const detectChartType = (text) => {
-  const lowerText = text.toLowerCase();
-  if (lowerText.includes('pie chart') || lowerText.includes('pie-chart') || (lowerText.includes('pie') && lowerText.includes('chart'))) return 'pie';
-  if (lowerText.includes('bar chart') || lowerText.includes('bar-chart') || (lowerText.includes('bar') && lowerText.includes('chart'))) return 'bar';
-  if (lowerText.includes('line chart') || lowerText.includes('line-chart') || (lowerText.includes('line') && lowerText.includes('chart'))) return 'line';
-  if (lowerText.includes('radar') || lowerText.includes('radar chart')) return 'radar';
-  if (lowerText.includes('infografis') || lowerText.includes('infographic') || lowerText.includes('info grafis')) return 'infographic';
-  if (lowerText.includes('statistik') || lowerText.includes('grafik') || lowerText.includes('chart')) return 'pie';
+  const lowerText = String(text || '').toLowerCase();
+  // Strict explicit chart type matching ONLY — NEVER default generic prose ("statistik", "grafik", "piece", "recipe") to a pie chart!
+  if (/\bpie[\s-]chart\b/.test(lowerText) || /\bdiagram\s+lingkaran\b/.test(lowerText)) return 'pie';
+  if (/\bbar[\s-]chart\b/.test(lowerText) || /\bdiagram\s+batang\b/.test(lowerText)) return 'bar';
+  if (/\bline[\s-]chart\b/.test(lowerText) || /\bdiagram\s+garis\b/.test(lowerText)) return 'line';
+  if (/\bradar[\s-]chart\b/.test(lowerText)) return 'radar';
+  if (/\binfografis\b|\binfographic\b/.test(lowerText)) return 'infographic';
   return null;
 };
 
 export const parseChartDataFromText = (text) => {
-  const lines = text.split('\n');
+  const lines = String(text || '').split('\n');
   const data = [];
 
-  for (const line of lines) {
-    const match = line.match(/^[\s-•*]*(.*?)[\s:|-]+([\d.,]+)\s*(%)?/);
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line || line.length > 120) continue;
+    // Skip markdown headings or numbered tutorial steps ("1. Langkah pertama - 2026")
+    if (/^#{1,6}\s/.test(line) || /^\d+[.)]\s/.test(line)) continue;
+    // Match strict "Label: 45%" or "- Label: 1200" or "Label | 45.5"
+    const match = line.match(/^[-•*]?\s*([A-Za-z0-9\u00c0-\u024f\s()\/&.-]{2,48}?)\s*[:|]\s*([\d.,]+)\s*(%)?$/);
     if (match && match[1] && match[2]) {
-      const label = match[1].trim();
-      const value = parseInt(match[2].replace(/[.,]/g, ''));
-      if (label && !isNaN(value)) {
+      const label = match[1].replace(/\*\*/g, '').trim();
+      const rawNum = match[2].replace(/,/g, '.');
+      // Avoid multi-dot strings like IP addresses or version numbers (e.g. 1.2.3)
+      if ((rawNum.match(/\./g) || []).length > 1) continue;
+      const value = parseFloat(rawNum);
+      if (label && !Number.isNaN(value) && value >= 0 && !/^(tahun|year|versi|version|bab|pasal|halaman|step|langkah|no)$/i.test(label)) {
         data.push({ name: label, value });
       }
     }
   }
 
-  return data.length > 0 ? data : null;
+  return data.length >= 2 ? data : null;
 };
 
 export const _extractChartBlock = (text) => {

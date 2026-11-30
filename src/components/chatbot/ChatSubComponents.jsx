@@ -493,24 +493,58 @@ export const ReasoningSection = React.memo(({
   modelName = 'AI'
 }) => {
   const [isExpanded, setIsExpanded] = useState(false);
-  const [isManuallyCollapsed, setIsManuallyCollapsed] = useState(false);
   const [copied, setCopied] = useState(false);
   const boxRef = useRef(null);
+  const hasAutoPeekedRef = useRef(false);
+  const userToggledRef = useRef(false);
+  const prevOpenRef = useRef(false);
+  const autoPeekTimerRef = useRef(null);
+  const hasReasoningText = Boolean(reasoningText);
 
-  const isOpen = isReasoning ? !isManuallyCollapsed : isExpanded;
-
+  // Brief 2-second auto-peek when reasoning starts, then smoothly auto-collapse unless user clicked it
   useEffect(() => {
-    if (isOpen && boxRef.current) {
-      const el = boxRef.current;
+    if (isReasoning && hasReasoningText && !hasAutoPeekedRef.current && !userToggledRef.current) {
+      hasAutoPeekedRef.current = true;
+      setIsExpanded(true);
+      if (autoPeekTimerRef.current) clearTimeout(autoPeekTimerRef.current);
+      autoPeekTimerRef.current = setTimeout(() => {
+        autoPeekTimerRef.current = null;
+        if (!userToggledRef.current) {
+          setIsExpanded(false);
+        }
+      }, 2000);
+    } else if (!isReasoning && !userToggledRef.current) {
+      if (autoPeekTimerRef.current) {
+        clearTimeout(autoPeekTimerRef.current);
+        autoPeekTimerRef.current = null;
+      }
+      setIsExpanded(false);
+    }
+  }, [isReasoning, hasReasoningText]);
+
+  useEffect(() => () => {
+    if (autoPeekTimerRef.current) clearTimeout(autoPeekTimerRef.current);
+  }, []);
+
+  // When opened (or peeking), ALWAYS anchor to the very bottom so newest thoughts show first and user scrolls UP for older ones
+  useEffect(() => {
+    const justOpened = isExpanded && !prevOpenRef.current;
+    prevOpenRef.current = isExpanded;
+    if (!isExpanded || !boxRef.current) return;
+    const el = boxRef.current;
+    const isNearBottom = (el.scrollHeight - el.scrollTop - el.clientHeight) < 56;
+    if (justOpened || (isReasoning && isNearBottom)) {
       requestAnimationFrame(() => {
-        if (el) {
-          el.scrollTop = el.scrollHeight;
+        if (boxRef.current) {
+          boxRef.current.scrollTop = boxRef.current.scrollHeight;
         }
       });
     }
-  }, [reasoningText, isReasoning, isOpen]);
+  }, [reasoningText, isReasoning, isExpanded]);
 
   if (!reasoningText) return null;
+
+  const isOpen = isExpanded;
 
   const handleCopy = (e) => {
     e.preventDefault();
@@ -523,11 +557,8 @@ export const ReasoningSection = React.memo(({
   const handleToggle = (e) => {
     e.preventDefault();
     e.stopPropagation();
-    if (isReasoning) {
-      setIsManuallyCollapsed(prev => !prev);
-    } else {
-      setIsExpanded(prev => !prev);
-    }
+    userToggledRef.current = true;
+    setIsExpanded(prev => !prev);
   };
 
   const displayModel = (modelName || 'AI').replace(/^DeeperNova\s*/i, '');

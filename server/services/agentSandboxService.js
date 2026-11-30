@@ -1706,7 +1706,8 @@ export function extractSequentialActions(text, options = {}) {
   const writtenPaths = new Set();
 
   // Unified tag regex matching paired or self-closing action tags (Unified Codex + Claude Code toolset)
-  const tagRegex = /<(thought|read_file|read|read_skill|search_skill|search_web|search|deep_search|browse_web|fetch_url|read_webpage|http_request|fetch_api|memory_search|search_session|install_package|glob_files|glob|apply_patch|multi_edit|update_plan|todo_write|checkpoint|save_checkpoint|rewind_checkpoint|rewind_workspace|review_changes|code_review|spawn_subagent|parallel_subagents|subagent_task|run_command|command|terminal|write_file|subagent_file|file|edit_file|patch_file|delete_file|remove_file|delete|test_file|validate_file|send_file|deliver_file|resend_file|list_files|dir|execute_code|run_code|check_file|verify_file|preview|screenshot|take_screenshot|grep_search|grep|revert_file|rollback_file|unzip_file|extract_zip|unzip|zip_project|zip_files|archive_zip)([^>]*)>([\s\S]*?)<\/\1>|<(read_file|read|read_skill|search_skill|search_web|search|deep_search|browse_web|fetch_url|read_webpage|http_request|fetch_api|memory_search|search_session|install_package|glob_files|glob|checkpoint|save_checkpoint|rewind_checkpoint|rewind_workspace|review_changes|code_review|spawn_subagent|subagent_task|delete_file|remove_file|delete|test_file|validate_file|send_file|deliver_file|resend_file|list_files|dir|check_file|verify_file|screenshot|take_screenshot|grep_search|grep|revert_file|rollback_file|unzip_file|extract_zip|unzip|zip_project|zip_files|archive_zip)\s*([^>]*?)\/?>/gi;
+  // Word boundary (?=\s|\/?>) prevents shorter aliases like 'read' from prefix-matching 'read_help' or 'read_skill'
+  const tagRegex = /<(thought|read_file|read_skill|search_skill|read_help|help_guide|ask_user|clarify_user|read_webpage|read|search_web|search_session|search|deep_search|browse_web|fetch_url|http_request|fetch_api|memory_search|install_package|glob_files|glob|apply_patch|multi_edit|update_plan|todo_write|checkpoint|save_checkpoint|rewind_checkpoint|rewind_workspace|review_changes|code_review|spawn_subagent|parallel_subagents|subagent_task|run_command|command|terminal|write_file|subagent_file|file|edit_file|patch_file|delete_file|remove_file|delete|test_file|validate_file|send_file|deliver_file|resend_file|list_files|dir|execute_code|run_code|check_file|verify_file|preview|screenshot|take_screenshot|grep_search|grep|revert_file|rollback_file|unzip_file|extract_zip|unzip|zip_project|zip_files|archive_zip)(?=\s|>)([^>]*)>([\s\S]*?)<\/\1>|<(read_file|read_skill|search_skill|read_help|help_guide|ask_user|clarify_user|read_webpage|read|search_web|search_session|search|deep_search|browse_web|fetch_url|http_request|fetch_api|memory_search|install_package|glob_files|glob|checkpoint|save_checkpoint|rewind_checkpoint|rewind_workspace|review_changes|code_review|spawn_subagent|subagent_task|delete_file|remove_file|delete|test_file|validate_file|send_file|deliver_file|resend_file|list_files|dir|check_file|verify_file|screenshot|take_screenshot|grep_search|grep|revert_file|rollback_file|unzip_file|extract_zip|unzip|zip_project|zip_files|archive_zip)(?=\s|\/?>)\s*([^>]*?)\/?>/gi;
 
   let match;
   while ((match = tagRegex.exec(text)) !== null) {
@@ -1732,6 +1733,17 @@ export function extractSequentialActions(text, options = {}) {
       } else if (tagName === 'search_skill') {
         const query = getAttr('query') || getAttr('q') || body;
         actions.push({ type: 'search_skill', query, rawMatch, index });
+      } else if (tagName === 'read_help' || tagName === 'help_guide') {
+        const topic = getAttr('topic') || getAttr('query') || getAttr('q') || body;
+        actions.push({ type: 'read_help', topic, rawMatch, index });
+      } else if (tagName === 'ask_user' || tagName === 'clarify_user') {
+        const question = getAttr('question') || getAttr('q') || body.split('\n')[0].trim();
+        const rawOptions = getAttr('options') || getAttr('choices') || '';
+        const options = rawOptions
+          ? rawOptions.split(/\s*\|\s*|\s*;\s*/).map((o) => o.trim()).filter(Boolean).slice(0, 4)
+          : [];
+        const context = getAttr('context') || (body && body !== question ? body : '');
+        actions.push({ type: 'ask_user', question, options, context, rawMatch, index });
       } else if (tagName === 'read_file' || tagName === 'read') {
         const filePath = getAttr('path') || getAttr('file') || body.split('\n')[0].trim();
         actions.push({ type: 'read_file', path: filePath, rawMatch, index });
@@ -1898,6 +1910,17 @@ export function extractSequentialActions(text, options = {}) {
       } else if (tagName === 'search_skill') {
         const query = getAttr('query') || getAttr('q');
         actions.push({ type: 'search_skill', query, rawMatch, index });
+      } else if (tagName === 'read_help' || tagName === 'help_guide') {
+        const topic = getAttr('topic') || getAttr('query') || getAttr('q') || '';
+        actions.push({ type: 'read_help', topic, rawMatch, index });
+      } else if (tagName === 'ask_user' || tagName === 'clarify_user') {
+        const question = getAttr('question') || getAttr('q') || '';
+        const rawOptions = getAttr('options') || getAttr('choices') || '';
+        const options = rawOptions
+          ? rawOptions.split(/\s*\|\s*|\s*;\s*/).map((o) => o.trim()).filter(Boolean).slice(0, 4)
+          : [];
+        const context = getAttr('context') || '';
+        actions.push({ type: 'ask_user', question, options, context, rawMatch, index });
       } else if (tagName === 'read_file' || tagName === 'read') {
         const filePath = getAttr('path') || getAttr('file');
         actions.push({ type: 'read_file', path: filePath, rawMatch, index });

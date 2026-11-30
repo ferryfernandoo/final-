@@ -334,11 +334,56 @@ export default function AgentExecutionTree({
   language
 }) {
   const currentLang = language || (typeof window !== 'undefined' && localStorage.getItem('deepernova_language')) || 'id';
-  // Always collapsed by default for maximum simplicity! User can click to inspect.
+  // Brief 2-second auto-peek while streaming, then auto-collapses so screen stays crisp; click to inspect from bottom!
   const [isTreeOpen, setIsTreeOpen] = useState(false);
   const [activeStepId, setActiveStepId] = useState(null);
   const [copiedId, setCopiedId] = useState(null);
   const [elapsedSec, setElapsedSec] = useState(1);
+  const listRef = useRef(null);
+  const hasAutoPeekedRef = useRef(false);
+  const userToggledRef = useRef(false);
+  const prevOpenRef = useRef(false);
+  const autoPeekTimerRef = useRef(null);
+  const hasSteps = steps.length > 0;
+
+  useEffect(() => {
+    if (isStreaming && hasSteps && !hasAutoPeekedRef.current && !userToggledRef.current) {
+      hasAutoPeekedRef.current = true;
+      setIsTreeOpen(true);
+      if (autoPeekTimerRef.current) clearTimeout(autoPeekTimerRef.current);
+      autoPeekTimerRef.current = setTimeout(() => {
+        autoPeekTimerRef.current = null;
+        if (!userToggledRef.current) {
+          setIsTreeOpen(false);
+        }
+      }, 2000);
+    } else if (!isStreaming && !userToggledRef.current) {
+      if (autoPeekTimerRef.current) {
+        clearTimeout(autoPeekTimerRef.current);
+        autoPeekTimerRef.current = null;
+      }
+      setIsTreeOpen(false);
+    }
+  }, [isStreaming, hasSteps]);
+
+  useEffect(() => () => {
+    if (autoPeekTimerRef.current) clearTimeout(autoPeekTimerRef.current);
+  }, []);
+
+  useEffect(() => {
+    const justOpened = isTreeOpen && !prevOpenRef.current;
+    prevOpenRef.current = isTreeOpen;
+    if (!isTreeOpen || !listRef.current) return;
+    const el = listRef.current;
+    const isNearBottom = (el.scrollHeight - el.scrollTop - el.clientHeight) < 56;
+    if (justOpened || (isStreaming && isNearBottom)) {
+      requestAnimationFrame(() => {
+        if (listRef.current) {
+          listRef.current.scrollTop = listRef.current.scrollHeight;
+        }
+      });
+    }
+  }, [isTreeOpen, steps.length, isStreaming]);
 
   useEffect(() => {
     if (!isStreaming || !startTime) return;
@@ -384,7 +429,10 @@ export default function AgentExecutionTree({
       <button
         type="button"
         className="agent-tree-summary-row"
-        onClick={() => setIsTreeOpen(!isTreeOpen)}
+        onClick={() => {
+          userToggledRef.current = true;
+          setIsTreeOpen((prev) => !prev);
+        }}
         title={isTreeOpen
           ? (currentLang === 'zh' ? "收起执行详情" : currentLang === 'en' ? "Hide execution steps" : "Sembunyikan rincian langkah")
           : (currentLang === 'zh' ? "查看 AI 执行链路详情" : currentLang === 'en' ? "View AI execution steps" : "Lihat rincian langkah kerja AI")}
@@ -408,7 +456,11 @@ export default function AgentExecutionTree({
       </button>
 
       {isTreeOpen && steps.length > 0 && (
-        <div className="agent-tree-items-list">
+        <div
+          ref={listRef}
+          className="agent-tree-items-list"
+          style={{ maxHeight: '220px', overflowY: 'auto', overscrollBehavior: 'contain' }}
+        >
           {steps.map((step, idx) => {
             const stepId = step.id || `step_${idx}`;
             const isExpanded = activeStepId === stepId;

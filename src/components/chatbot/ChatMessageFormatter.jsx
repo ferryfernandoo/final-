@@ -13,6 +13,10 @@ import {
   SmoothGeneratedImage
 } from './ChatSubComponents';
 import InlineSvgDiagramCard from './InlineSvgDiagramCard';
+import InlineQnaArtifactCard, {
+  isHtmlQnaBlock,
+  buildCustomHtmlFromPlainQuiz
+} from './InlineQnaArtifactCard';
 
 const ChartGenerator = lazy(() => import('../ChartGenerator'));
 import {
@@ -52,9 +56,12 @@ export const parseQuizText = (
   selectedAnswers = {},
   isSubmitted = false,
   setQuizSelections,
-  setQuizSubmitted
+  setQuizSubmitted,
+  userLanguage = 'id'
 ) => {
   if (!text) return null;
+  // Never hijack messages that already contain a custom HTML QnA fenced block!
+  if (/```(?:qna-html|quiz-html|qna|quiz|html)\b/i.test(text)) return null;
 
   const cleanLine = (line) =>
     line
@@ -151,118 +158,23 @@ export const parseQuizText = (
     }
   }
 
-  const allAnswered = questions.length > 0 && questions.every((q) => selectedAnswers[q.number] !== undefined);
-
-  let correctCount = 0;
-  if (isSubmitted && answerKey.length > 0) {
-    questions.forEach((q) => {
-      const correctItem = answerKey.find((a) => a.number === q.number);
-      if (correctItem && selectedAnswers[q.number] === correctItem.answer) {
-        correctCount++;
-      }
-    });
-  }
-  const scorePercent = questions.length > 0 ? Math.round((correctCount / questions.length) * 100) : 0;
+  // Upgrade plain-text quiz to a minimalist clickable QnA Card opening an interactive HTML Viewer
+  const generatedQuizHtml = buildCustomHtmlFromPlainQuiz({
+    title: title || (userLanguage === 'en' ? 'Interactive QnA' : 'QnA Interaktif'),
+    questions,
+    answerKey,
+    userLanguage
+  });
 
   return (
-    <div className="quiz-card">
-      {title ? <div className="quiz-title">📝 {title}</div> : <div className="quiz-title">📝 Kuis</div>}
-
-      {questions.map((question) => {
-        const selectedOption = selectedAnswers[question.number];
-        const correctItem = answerKey.find((a) => a.number === question.number);
-        const correctAnswer = correctItem ? correctItem.answer : null;
-        const limitedOptions = question.options.slice(0, 3);
-
-        return (
-          <div key={question.number} className="quiz-question-block">
-            <div className="quiz-question">
-              <span className="quiz-question-number">{question.number}.</span>
-              <span>{question.question}</span>
-            </div>
-            {limitedOptions.length > 0 && (
-              <div className="quiz-options">
-                {limitedOptions.map((option) => {
-                  const isSelected = selectedOption === option.label;
-                  let optionClass = 'quiz-option';
-                  if (isSelected) optionClass += ' selected';
-                  if (isSubmitted && correctAnswer) {
-                    if (option.label === correctAnswer) {
-                      optionClass += ' correct';
-                    } else if (isSelected && option.label !== correctAnswer) {
-                      optionClass += ' incorrect';
-                    }
-                  }
-                  return (
-                    <button
-                      key={option.label}
-                      type="button"
-                      className={optionClass}
-                      disabled={isSubmitted}
-                      onClick={() => {
-                        if (!messageId || isSubmitted) return;
-                        setQuizSelections?.((prev) => ({
-                          ...prev,
-                          [messageId]: {
-                            ...prev[messageId],
-                            [question.number]: option.label
-                          }
-                        }));
-                      }}
-                    >
-                      <span className="quiz-option-label">{option.label}.</span>
-                      <span className="quiz-option-text">{option.text}</span>
-                      {isSubmitted && option.label === correctAnswer && <span className="quiz-option-correct-icon">✅</span>}
-                      {isSubmitted && isSelected && option.label !== correctAnswer && <span className="quiz-option-incorrect-icon">❌</span>}
-                      {!isSubmitted && isSelected && <span className="quiz-option-selected">✓</span>}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        );
-      })}
-
-      {!isSubmitted && allAnswered && answerKey.length > 0 && (
-        <button
-          type="button"
-          className="quiz-submit-btn"
-          onClick={() => {
-            setQuizSubmitted?.((prev) => ({ ...prev, [messageId]: true }));
-          }}
-        >
-          📊 Lihat Hasil
-        </button>
-      )}
-
-      {isSubmitted && answerKey.length > 0 && (
-        <div className={`quiz-score ${scorePercent >= 70 ? 'good' : scorePercent >= 40 ? 'okay' : 'low'}`}>
-          <div className="quiz-score-header">
-            <span className="quiz-score-emoji">{scorePercent >= 70 ? '🎉' : scorePercent >= 40 ? '💪' : '📚'}</span>
-            <span className="quiz-score-label">Skor Kamu</span>
-          </div>
-          <div className="quiz-score-value">{correctCount}/{questions.length}</div>
-          <div className="quiz-score-percent">{scorePercent}%</div>
-          <div className="quiz-score-message">
-            {scorePercent >= 70 ? 'Hebat! Kamu menguasai materi ini! 🔥' : scorePercent >= 40 ? 'Lumayan! Terus belajar ya! 💪' : 'Jangan menyerah! Coba pelajari lagi ya! 📚'}
-          </div>
-        </div>
-      )}
-
-      {isSubmitted && answerKey.length > 0 && (
-        <div className="quiz-answer-key">
-          <div className="quiz-answer-key-title">Kunci Jawaban</div>
-          {answerKey.map((item) => (
-            <div key={item.number} className="quiz-answer-item">
-              <span className="quiz-answer-question">{item.number}.</span>
-              <span className="quiz-answer-choice">{item.answer}</span>
-              {item.explanation ? <div className="quiz-answer-explanation">{item.explanation}</div> : null}
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
+    <InlineQnaArtifactCard
+      key={`plain-qna-${messageId || 'quiz'}`}
+      htmlCode={generatedQuizHtml}
+      title={title || (userLanguage === 'en' ? 'Interactive QnA' : 'QnA Interaktif')}
+      questionCount={questions.length}
+      isStreaming={false}
+      userLanguage={userLanguage}
+    />
   );
 };
 
@@ -815,57 +727,73 @@ export const formatMessageContent = ({
     processedText = removeDownloadStatusLines(processedText);
   }
 
-  const quizNode = parseQuizText(
-    processedText,
-    resolvedMessageId,
-    quizSelectedAnswers,
-    quizIsSubmitted,
-    setQuizSelections,
-    setQuizSubmitted
-  );
+  const quizNode = !isStreaming
+    ? parseQuizText(
+      processedText,
+      resolvedMessageId,
+      quizSelectedAnswers,
+      quizIsSubmitted,
+      setQuizSelections,
+      setQuizSubmitted,
+      userLanguage
+    )
+    : null;
   if (quizNode) return quizNode;
 
   const chartBlocks = [];
 
-  processedText = processedText.replace(/\*\*(PIE CHART|BAR CHART|LINE CHART|RADAR|INFOGRAFIS)(.*?)(\n\n|(?=\n[A-Z*#]))/gi, (match, chartType, content) => {
+  // Only render charts on EXPLICIT structured chart blocks (never auto-inject random pie charts on normal prose!)
+  processedText = processedText.replace(/```chart\s*\n([\s\S]*?)```/gi, (match, content) => {
+    const raw = String(content || '').trim();
+    const detected = detectChartType(raw) || 'bar';
+    const data = parseChartDataFromText(raw);
+    if (data && data.length >= 2) {
+      if (detected === 'pie' && (data.length > 8 || data.some((d) => d.value <= 0))) {
+        return match;
+      }
+      const chartIndex = chartBlocks.length;
+      const titleLine = raw.split('\n').find((l) => /^title\s*:/i.test(l.trim()));
+      const parsedTitle = titleLine ? titleLine.replace(/^title\s*:/i, '').trim() : detected;
+      chartBlocks.push({
+        type: detected,
+        data,
+        title: parsedTitle
+      });
+      return `__CHART_BLOCK_${chartIndex}__\n\n`;
+    }
+    return match;
+  });
+
+  processedText = processedText.replace(/\*\*(PIE CHART|BAR CHART|LINE CHART|RADAR CHART|INFOGRAFIS)\s*:?\*\*([^\n]*\n[\s\S]*?)(\n\n|$)/gi, (match, chartType, content) => {
     const chartIndex = chartBlocks.length;
     const dataStr = content.trim();
     const data = parseChartDataFromText(dataStr);
 
-    if (data && data.length > 0) {
+    if (data && data.length >= 2) {
+      const upperType = String(chartType || '').toUpperCase();
       const typeMap = {
         'PIE CHART': 'pie',
         'BAR CHART': 'bar',
         'LINE CHART': 'line',
-        'RADAR': 'radar',
+        'RADAR CHART': 'radar',
         'INFOGRAFIS': 'infographic'
       };
+      const resolvedType = typeMap[upperType] || 'bar';
+      // Pie chart strict sanity guard: only 2-8 positive slices!
+      if (resolvedType === 'pie' && (data.length > 8 || data.some((d) => d.value <= 0))) {
+        return match;
+      }
 
       chartBlocks.push({
-        type: typeMap[chartType] || 'pie',
-        data: data,
-        title: chartType.toLowerCase().replace(' chart', '')
+        type: resolvedType,
+        data,
+        title: upperType.toLowerCase().replace(' chart', '')
       });
 
       return `__CHART_BLOCK_${chartIndex}__\n\n`;
     }
     return match;
   });
-
-  if (chartBlocks.length === 0 && (text.toLowerCase().includes('pie') || text.toLowerCase().includes('grafik') || text.toLowerCase().includes('statistik'))) {
-    const chartType = detectChartType(text);
-    if (chartType) {
-      const data = parseChartDataFromText(text);
-      if (data && data.length > 2) {
-        chartBlocks.push({
-          type: chartType,
-          data: data,
-          title: 'Statistik'
-        });
-        processedText = `__CHART_BLOCK_${chartBlocks.length - 1}__\n\n${processedText}`;
-      }
-    }
-  }
 
   const tableBlocks = [];
   const isSeparatorLine = (str) => {
@@ -1229,6 +1157,19 @@ export const formatMessageContent = ({
             <InlineSvgDiagramCard
               key={`svg-${codeBlockId}`}
               code={cleanedCode}
+              isStreaming={isStreaming || isIncomplete}
+              userLanguage={userLanguage}
+            />
+          );
+          continue;
+        }
+
+        // Custom HTML-Designed QnA / Quiz Card -> clicks open interactive HTML Viewer Modal!
+        if (isHtmlQnaBlock(language, cleanedCode)) {
+          result.push(
+            <InlineQnaArtifactCard
+              key={`qna-${codeBlockId}`}
+              htmlCode={cleanedCode}
               isStreaming={isStreaming || isIncomplete}
               userLanguage={userLanguage}
             />

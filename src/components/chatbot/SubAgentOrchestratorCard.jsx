@@ -41,7 +41,14 @@ export const SubAgentOrchestratorCard = React.memo(({
   const [previewModalFile, setPreviewModalFile] = useState(null);
   const [previewViewport, setPreviewViewport] = useState('desktop');
   const [previewKey, setPreviewKey] = useState(0);
+  const [clarifyDraft, setClarifyDraft] = useState('');
+  const [localClarifyAnswered, setLocalClarifyAnswered] = useState('');
   const logRef = useRef(null);
+  const stepsListRef = useRef(null);
+  const hasAutoPeekedRef = useRef(false);
+  const userToggledTreeRef = useRef(false);
+  const prevTreeOpenRef = useRef(false);
+  const autoPeekTimerRef = useRef(null);
 
   const status = subAgentData?.status || 'idle';
   const isAwaiting = status === 'awaiting_confirmation';
@@ -50,6 +57,9 @@ export const SubAgentOrchestratorCard = React.memo(({
   const isCompleted = status === 'completed';
   const isError = status === 'error';
   const isAborted = status === 'aborted';
+  const clarification = subAgentData?.clarification || null;
+  const clarifyAnsweredText = localClarifyAnswered || clarification?.answered || '';
+  const isAwaitingClarification = status === 'awaiting_clarification' || (Boolean(clarification?.question) && !clarifyAnsweredText);
 
   const currentStage = subAgentData?.currentStage || 1;
   const files = useMemo(() => subAgentData?.files || [], [subAgentData?.files]);
@@ -76,9 +86,56 @@ export const SubAgentOrchestratorCard = React.memo(({
     return buildBundledHtmlPreview(files, previewModalFile);
   }, [files, previewModalFile]);
 
+  const hasProgress = thoughtSteps.length > 0 || Boolean(cotText);
+
+  // Brief 2-second auto-peek when agentic reasoning starts, then auto-collapse cleanly unless user interacted
   useEffect(() => {
-    if (showRawLog && isRunning && logRef.current) {
-      logRef.current.scrollTop = logRef.current.scrollHeight;
+    if (isRunning && hasProgress && !hasAutoPeekedRef.current && !userToggledTreeRef.current) {
+      hasAutoPeekedRef.current = true;
+      setIsTreeExpanded(true);
+      if (autoPeekTimerRef.current) clearTimeout(autoPeekTimerRef.current);
+      autoPeekTimerRef.current = setTimeout(() => {
+        autoPeekTimerRef.current = null;
+        if (!userToggledTreeRef.current) {
+          setIsTreeExpanded(false);
+        }
+      }, 2000);
+    } else if (!isRunning && !userToggledTreeRef.current) {
+      if (autoPeekTimerRef.current) {
+        clearTimeout(autoPeekTimerRef.current);
+        autoPeekTimerRef.current = null;
+      }
+      setIsTreeExpanded(false);
+    }
+  }, [isRunning, hasProgress]);
+
+  useEffect(() => () => {
+    if (autoPeekTimerRef.current) clearTimeout(autoPeekTimerRef.current);
+  }, []);
+
+  // Bounded Chain-of-Thought list: ALWAYS jump to bottom on open so user sees latest steps first and scrolls UP for older ones
+  useEffect(() => {
+    const justOpened = isTreeExpanded && !prevTreeOpenRef.current;
+    prevTreeOpenRef.current = isTreeExpanded;
+    if (!isTreeExpanded || !stepsListRef.current) return;
+    const el = stepsListRef.current;
+    const isNearBottom = (el.scrollHeight - el.scrollTop - el.clientHeight) < 56;
+    if (justOpened || (isRunning && isNearBottom)) {
+      requestAnimationFrame(() => {
+        if (stepsListRef.current) {
+          stepsListRef.current.scrollTop = stepsListRef.current.scrollHeight;
+        }
+      });
+    }
+  }, [isTreeExpanded, thoughtSteps.length, isRunning]);
+
+  useEffect(() => {
+    if (showRawLog && logRef.current) {
+      requestAnimationFrame(() => {
+        if (logRef.current) {
+          logRef.current.scrollTop = logRef.current.scrollHeight;
+        }
+      });
     }
   }, [cotText, showRawLog, isRunning]);
 
@@ -270,13 +327,23 @@ export const SubAgentOrchestratorCard = React.memo(({
       : activeWritingFile
         ? (isEn ? `Writing ${activeWritingFile}...` : `Menulis ${activeWritingFile}...`)
         : (latestStep?.title || (isEn ? 'Working...' : 'Mengerjakan tugas...')))
-    : isCompleted
-      ? (isEn
-        ? `${displaySteps.length} steps${files.length ? ` • ${files.length} files` : ''}`
-        : `${displaySteps.length} langkah${files.length ? ` • ${files.length} berkas` : ''}`)
-      : isAborted
-        ? (isEn ? 'Stopped' : 'Dihentikan')
-        : (isEn ? 'Interrupted' : 'Terganggu');
+    : isAwaitingClarification
+      ? (isEn ? 'Needs quick clarification' : 'Butuh klarifikasi singkat')
+      : isCompleted
+        ? (isEn
+          ? `${displaySteps.length} steps${files.length ? ` • ${files.length} files` : ''}`
+          : `${displaySteps.length} langkah${files.length ? ` • ${files.length} berkas` : ''}`)
+        : isAborted
+          ? (isEn ? 'Stopped' : 'Dihentikan')
+          : (isEn ? 'Interrupted' : 'Terganggu');
+
+  const handleSubmitClarification = (replyValue) => {
+    const cleanReply = String(replyValue || '').trim();
+    if (!cleanReply) return;
+    setLocalClarifyAnswered(cleanReply);
+    setClarifyDraft('');
+    onSubAgentAction?.(message?.id, 'clarify_reply', { reply: cleanReply, subAgentData });
+  };
 
   const stageNames = isEn
     ? ['Planner', 'Engineer', 'Verifier']
@@ -289,12 +356,17 @@ export const SubAgentOrchestratorCard = React.memo(({
         <button
           type="button"
           className={`subagent-summary-pill${isRunning ? ' is-running' : ''}${isCompleted ? ' is-completed' : ''}${isError ? ' is-error' : ''}`}
-          onClick={() => setIsTreeExpanded((prev) => !prev)}
+          onClick={() => {
+            userToggledTreeRef.current = true;
+            setIsTreeExpanded((prev) => !prev);
+          }}
           aria-expanded={isTreeExpanded}
         >
           <span className="subagent-pill-indicator" aria-hidden="true">
             {isRunning ? (
               <span className="subagent-live-spinner" />
+            ) : isAwaitingClarification ? (
+              <i className="fa-solid fa-circle-question" style={{ color: '#ea580c' }} />
             ) : isCompleted ? (
               <i className="fa-solid fa-check" />
             ) : (
@@ -393,7 +465,7 @@ export const SubAgentOrchestratorCard = React.memo(({
             </div>
           )}
 
-          <div className="subagent-step-list">
+          <div ref={stepsListRef} className="subagent-step-list">
             {displaySteps.map((step, idx) => {
               const stepId = step.id || `step_${idx}`;
               const stepDone = isCompleted || step.status === 'done';
@@ -465,6 +537,65 @@ export const SubAgentOrchestratorCard = React.memo(({
                 </pre>
               )}
             </div>
+          )}
+        </div>
+      )}
+
+      {/* Rate-Limited Minimalist Agent Clarification Card (only when agent genuinely needs critical direction) */}
+      {clarification?.question && (
+        <div className="dpn-clarify-card">
+          <div className="dpn-clarify-header">
+            <i className="fa-solid fa-circle-question" />
+            <span>{isEn ? 'Agent needs quick clarification' : 'Agent butuh klarifikasi singkat'}</span>
+          </div>
+          <div className="dpn-clarify-question">{clarification.question}</div>
+          {clarification.context && (
+            <div className="dpn-clarify-context">{clarification.context}</div>
+          )}
+          {clarifyAnsweredText ? (
+            <div className="dpn-clarify-answered">
+              <i className="fa-solid fa-check" />
+              <span>{isEn ? `Replied: ${clarifyAnsweredText}` : `Dijawab: ${clarifyAnsweredText}`}</span>
+            </div>
+          ) : (
+            <>
+              {Array.isArray(clarification.options) && clarification.options.length > 0 && (
+                <div className="dpn-clarify-options">
+                  {clarification.options.map((opt, oIdx) => (
+                    <button
+                      key={`clarify-opt-${oIdx}`}
+                      type="button"
+                      className="dpn-clarify-option-btn"
+                      onClick={() => handleSubmitClarification(opt)}
+                    >
+                      {opt}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <form
+                className="dpn-clarify-input-row"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  handleSubmitClarification(clarifyDraft);
+                }}
+              >
+                <input
+                  type="text"
+                  className="dpn-clarify-input"
+                  value={clarifyDraft}
+                  onChange={(e) => setClarifyDraft(e.target.value)}
+                  placeholder={isEn ? 'Or type your preference to continue...' : 'Atau ketik jawaban singkat untuk melanjutkan...'}
+                />
+                <button
+                  type="submit"
+                  className="dpn-clarify-send-btn"
+                  disabled={!clarifyDraft.trim()}
+                >
+                  {isEn ? 'Continue' : 'Lanjut'}
+                </button>
+              </form>
+            </>
           )}
         </div>
       )}

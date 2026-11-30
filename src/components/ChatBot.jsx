@@ -584,6 +584,7 @@ const ChatBot = ({ onLogout, onLoginRequest, user, isAuthenticated, isGuest, onN
     });
   }, []);
   const handleSubAgentActionRef = useRef(null);
+  const handleSendMessageRef = useRef(null);
 
   const [localModelProgress, setLocalModelProgress] = useState({ pct: 0, statusText: '', isLoading: false });
   const currentModelObj = useMemo(() => {
@@ -6733,10 +6734,12 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
   };
   attachServerJobRef.current = attachToServerChatJob;
 
-  const handleSendMessage = async (e) => {
+  const handleSendMessage = async (e, overrideText = null) => {
     if (e && typeof e.preventDefault === 'function') {
       e.preventDefault();
     }
+
+    const effectiveInputValue = typeof overrideText === 'string' ? overrideText : inputValue;
 
     // Unlock browser audio upon sending so auto-voice can speak seamlessly when generation completes
     deepernovaTtsService.unlockAudio();
@@ -6753,18 +6756,18 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
       return;
     }
 
-    if (inputValue.trim().startsWith('/')) {
-      handleExecuteCommand(inputValue.trim());
+    if (effectiveInputValue.trim().startsWith('/')) {
+      handleExecuteCommand(effectiveInputValue.trim());
       return;
     }
 
     // Check if there's any message content to send (regular text OR text queue OR uploaded images OR uploaded files)
-    const hasRegularText = inputValue.trim().length > 0;
+    const hasRegularText = effectiveInputValue.trim().length > 0;
     const hasQueuedText = textQueue.length > 0;
     const hasUploadedImages = uploadedImages.length > 0;
     const hasUploadedFiles = uploadedFiles.length > 0;
 
-    console.log('[DEBUG] hasRegularText:', hasRegularText, 'inputValue:', inputValue);
+    console.log('[DEBUG] hasRegularText:', hasRegularText, 'inputValue:', effectiveInputValue);
     console.log('[DEBUG] hasQueuedText:', hasQueuedText, 'hasUploadedImages:', hasUploadedImages, 'hasUploadedFiles:', hasUploadedFiles);
 
     if (!hasRegularText && !hasQueuedText && !hasUploadedImages && !hasUploadedFiles) {
@@ -6822,7 +6825,7 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
       .trim();
 
     const fullMessageParts = [];
-    if (inputValue.trim()) fullMessageParts.push(inputValue.trim());
+    if (effectiveInputValue.trim()) fullMessageParts.push(effectiveInputValue.trim());
     if (queuedTextContent) fullMessageParts.push(queuedTextContent);
     if (activeFileContent) {
       fullMessageParts.push(`File: ${activeFile.name || 'unknown'}\n${activeFileContent}`);
@@ -6862,7 +6865,7 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
     }
 
     // Clean user display text: ONLY the prompt typed by user (never raw file dump!)
-    const cleanUserText = inputValue.trim();
+    const cleanUserText = effectiveInputValue.trim();
 
     const userMessageForChat = {
       id: `user_${Date.now()}`,
@@ -6891,7 +6894,7 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
     setMessages(prev => [...prev, userMessageForChat, botMessage]);
     lastSentPromptRef.current = fullMessage;
     lastSentUserMessageIdRef.current = userMessageForChat.id;
-    lastSentUserInputTextRef.current = inputValue.trim() || fullMessage;
+    lastSentUserInputTextRef.current = effectiveInputValue.trim() || fullMessage;
     currentMessageIdRef.current = placeholderId;
 
     // Ensure conversation ID is established immediately (ephemeral private_ ID when in Private Chat)
@@ -6935,7 +6938,7 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
     // If user uploaded new image(s) in this message, use ONLY the new image(s) (do NOT merge previous images).
     // If user didn't upload new image, only retain previous images IF the user explicitly references the image/visual.
     const isExplicitImageFollowUp = activeImageFollowUps.length > 0 &&
-      /(gambar|foto|lukisan|image|photo|picture|di atas|ini apa|siapa ini|jelaskan gambar|lihat|visual|yg tadi)/i.test(inputValue);
+      /(gambar|foto|lukisan|image|photo|picture|di atas|ini apa|siapa ini|jelaskan gambar|lihat|visual|yg tadi)/i.test(effectiveInputValue);
 
     let imagesToPass = [];
     if (imagesToActivate.length > 0) {
@@ -6968,7 +6971,7 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
       localStorage.removeItem(`deepernova_images_${currentConversationId}`);
     }
 
-    const detectedImageRequest = checkForImageRequest(inputValue);
+    const detectedImageRequest = checkForImageRequest(effectiveInputValue);
     if (detectedImageRequest && detectedImageRequest.isExplicit) {
       console.log('[ChatBot] Explicit image request directive detected in handleSendMessage:', detectedImageRequest);
       handleInlineImageGeneration(detectedImageRequest, userMessageForChat, imagesToPass);
@@ -7036,7 +7039,7 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
 
     if (imagesToPass.length > 0 && !isReasoningImage) {
       setReasoningImages(imagesToPass);
-      setReasoningPrompt(inputValue);
+      setReasoningPrompt(effectiveInputValue);
       setReasoningDecision(null);
     }
 
@@ -9372,6 +9375,31 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
       isGuest: guest,
     } = latestSubAgentDepsRef.current;
 
+    if (action === 'clarify_reply' && subAgentMeta?.reply) {
+      const replyText = String(subAgentMeta.reply || '').trim();
+      if (!replyText) return;
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === messageId && m.subAgentData
+            ? {
+              ...m,
+              subAgentData: {
+                ...m.subAgentData,
+                status: 'completed',
+                clarification: m.subAgentData.clarification
+                  ? { ...m.subAgentData.clarification, answered: replyText }
+                  : { question: '', answered: replyText }
+              }
+            }
+            : m
+        )
+      );
+      if (typeof handleSendMessageRef.current === 'function') {
+        handleSendMessageRef.current(null, replyText);
+      }
+      return;
+    }
+
     if (action === 'cancel') {
       const controller = abortControllersMapRef.current.get(`subagent-${messageId}`);
       if (controller) {
@@ -9564,6 +9592,7 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
     }
   }, []);
   handleSubAgentActionRef.current = handleSubAgentAction;
+  handleSendMessageRef.current = handleSendMessage;
 
   const renderEmptyHeroState = () => (
     <ChatEmptyHero

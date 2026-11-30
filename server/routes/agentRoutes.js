@@ -18,6 +18,7 @@ import { verifySafeExternalUrlWithDns } from '../aiCyberSecurityShield.js';
 import roomWorkspaceService from '../services/roomWorkspaceService.js';
 import sessionContextIndexService from '../services/sessionContextIndexService.js';
 import codexClaudeEngine from '../services/codexClaudeEngineService.js';
+import helpCenterGuideService from '../services/helpCenterGuideService.js';
 
 function escapeXml(unsafe) {
   if (!unsafe) return '';
@@ -683,6 +684,41 @@ async function executeActionItem(action, sessionId, addStep, updateLastStep, emi
       pillXml = `<action_pill id="${actionId}" type="skill" title="Pencarian Skill Gagal" meta="${query}" status="failed">${escapeXml(err.message)}</action_pill>`;
       observation = `Gagal mencari skill: ${err.message}`;
     }
+  } else if (action.type === 'read_help') {
+    const topic = action.topic || 'panduan umum';
+    addStep('skill', `Membaca Buku Panduan Help Us: ${topic}`, `Mencari solusi resmi DeeperNova Help Center untuk '${topic}'...`, 'running');
+    try {
+      const helpRes = helpCenterGuideService.searchHelpGuide(topic, { maxResults: 3 });
+      updateLastStep('completed', `Ditemukan ${helpRes.articles.length} panduan resmi DeeperNova Help Us.`);
+      pillXml = `<action_pill id="${actionId}" type="skill" title="Panduan Help Us: ${escapeXml(topic)}" meta="help-center" status="completed">${escapeXml(helpRes.articles.map(a => a.title).join(' | '))}</action_pill>`;
+      observation = `${helpRes.contextBlock}\n\n[INSTRUKSI]: Gunakan panduan resmi di atas untuk memandu pengguna menyelesaikan kendalanya secara jelas, singkat, dan akurat.`;
+    } catch (err) {
+      updateLastStep('failed', err.message);
+      observation = `Gagal membaca panduan Help Us: ${err.message}`;
+    }
+  } else if (action.type === 'ask_user') {
+    const question = String(action.question || '').trim();
+    const options = Array.isArray(action.options) ? action.options.filter(Boolean).slice(0, 4) : [];
+    const context = String(action.context || '').trim();
+    const clarifyState = execCtx.clarificationState || null;
+    if (!question) {
+      observation = 'Tag <ask_user> kosong tanpa pertanyaan. Ambil keputusan default terbaik dan lanjutkan pekerjaan secara mandiri.';
+    } else if (clarifyState && clarifyState.count >= 1) {
+      addStep('plan', 'Keputusan Mandiri (Anti-Spam Pertanyaan)', 'Batas pertanyaan klarifikasi (maks 1x per tugas) tercapai — melanjutkan dengan asumsi terbaik.', 'completed');
+      observation = 'BATAS KLARIFIKASI TERCAPAI (MAKS 1x PER TUGAS): Jangan bertanya lagi agar pengguna tidak terganggu! Pilih opsi/default terbaik yang masuk akal dan selesaikan tugas sekarang.';
+    } else {
+      const payload = { question, options, context };
+      if (clarifyState) {
+        clarifyState.count += 1;
+        clarifyState.pending = payload;
+      }
+      addStep('ask_user', 'Menunggu Klarifikasi Pengguna', question, 'completed');
+      if (typeof emitEvent === 'function') {
+        emitEvent('ask_user', payload);
+      }
+      pillXml = `<action_pill id="${actionId}" type="ask_user" title="Klarifikasi Diperlukan" meta="ask_user" status="completed">${escapeXml(question)}</action_pill>`;
+      observation = `Pertanyaan klarifikasi dikirim ke pengguna: "${question}". Eksekusi dijeda menunggu balasan pengguna.`;
+    }
   } else if (action.type === 'search_web' || action.type === 'search') {
     const query = action.query || 'referensi';
     addStep('search', `Deepernova Search: ${query}`, `Melakukan penelusuran live di Deepernova Search Engine untuk '${query}'...`, 'running');
@@ -1340,7 +1376,8 @@ function createStreamActionParser(callbacks) {
   let activeThinkingTag = null;
   const KNOWN_TAGS = [
     'thinking', 'plan', 'thought', 'think', 'reasoning',
-    'read_skill', 'search_skill', 'read_file', 'read',
+    'read_skill', 'search_skill', 'read_help', 'help_guide', 'ask_user', 'clarify_user',
+    'read_file', 'read',
     'edit_file', 'patch_file', 'delete_file', 'remove_file', 'delete',
     'test_file', 'validate_file', 'send_file', 'deliver_file', 'resend_file',
     'list_files', 'dir',
@@ -1465,6 +1502,8 @@ function createStreamActionParser(callbacks) {
         (hasInlineAttrs && tagName === 'grep' && !buffer.includes('</grep>')) ||
         (hasInlineAttrs && tagName === 'read_skill' && !buffer.includes(`</${tagName}>`) && buffer.length > closeGtIndex + 30) ||
         (hasInlineAttrs && tagName === 'search_skill' && !buffer.includes(`</${tagName}>`) && buffer.length > closeGtIndex + 30) ||
+        (hasInlineAttrs && (tagName === 'read_help' || tagName === 'help_guide') && !buffer.includes(`</${tagName}>`) && buffer.length > closeGtIndex + 30) ||
+        (hasInlineAttrs && (tagName === 'ask_user' || tagName === 'clarify_user') && !buffer.includes(`</${tagName}>`) && buffer.length > closeGtIndex + 30) ||
         (hasInlineAttrs && tagName === 'search_web' && !buffer.includes(`</${tagName}>`) && buffer.length > closeGtIndex + 30) ||
         (hasInlineAttrs && tagName === 'deep_search' && !buffer.includes(`</${tagName}>`) && buffer.length > closeGtIndex + 30) ||
         (hasInlineAttrs && (tagName === 'browse_web' || tagName === 'fetch_url' || tagName === 'read_webpage') && !buffer.includes(`</${tagName}>`) && buffer.length > closeGtIndex + 30) ||
@@ -2314,6 +2353,11 @@ KATALOG TAG ALAT UNIVERSAL YANG TERSEDIA:
   Menelusuri memori konteks lintas sesi pengguna.
 - <search_session query="#1 atau kata kunci" />
   Mencari isi lengkap chat lama di dalam room/sesi saat ini (bisa berdasarkan nomor chat seperti #1, "awal", label Foto/Kode, atau kata kunci).
+- <read_help topic="topik kendala" />
+  Membaca Buku Panduan Resmi Help Us DeeperNova AI (seperti membaca skill!) setiap kali pengguna mengalami kendala, error, atau bertanya cara memakai fitur DeeperNova AI (sandbox, rewind, preview blank, tab gambar, foto tidak terbaca, API key, QnA HTML, dll).
+- <ask_user question="Pertanyaan singkat & jelas?" options="Opsi 1 | Opsi 2 | Opsi 3" />
+  Bertanya klarifikasi ke pengguna lalu menjeda eksekusi sementara. 🚨 ATURAN KETAT ANTI-MENGGANGGU: HANYA gunakan jika benar-benar bimbang pada arah/spesifikasi KRUSIAL yang bisa membuat hasil salah total (misal pilihan target stack/cakupan besar/aksi destruktif). DILARANG bertanya untuk hal sepele (warna, nama file, layout dasar — putuskan sendiri!). MAKSIMAL 1 kali per tugas!
+- ATURAN GRAFIK & QnA INTERAKTIF: (a) DILARANG membuat Pie Chart atau grafik tanpa diminta atau tanpa data numerik yang tepat (Pie Chart HANYA untuk 3-6 proporsi bagian-dari-100%). (b) Jika pengguna meminta QnA / Kuis / Latihan Soal / Flashcard interaktif, desain sendiri aplikasi QnA HTML5+CSS+JS responsif mandiri bertema sesuai topik di dalam blok markdown qna-html (otomatis tampil sebagai Kartu QnA klik-buka HTML Viewer).
 - <install_package manager="pip|npm" packages="pandas pillow" />
   Memasang dependensi Python (pip) atau Node.js (npm) secara PERSISTEN di laptop sandbox sesi ini (paket tetap tersedia di turn-turn selanjutnya!).
 - <run_command>perintah terminal</run_command>
@@ -2370,6 +2414,7 @@ ${upfrontSearchContext ? `\n\n${upfrontSearchContext}\n\nCATATAN RISET: Data di 
     let isSelfHealingActive = false;
     let hasRefusalRetry = false;
     let lastTurnHadActions = false;
+    const clarificationState = { count: 0, pending: null };
     const sentFilePaths = new Set();
 
     while (continueAutonomousLoop && stepIteration < MAX_AGENT_STEPS && !isAborted) {
@@ -2508,6 +2553,7 @@ ${upfrontSearchContext ? `\n\n${upfrontSearchContext}\n\nCATATAN RISET: Data di 
               history,
               diffLedger,
               checkpointGuard,
+              clarificationState,
               model: model || 'nemotron-3.5-lightning',
               setReviewReport: (rev) => { reviewReport = rev; }
             });
@@ -2574,6 +2620,12 @@ ${upfrontSearchContext ? `\n\n${upfrontSearchContext}\n\nCATATAN RISET: Data di 
       await streamParser.flush();
 
       if (isAborted) break;
+
+      if (clarificationState.pending) {
+        accumulatedAnswer = clarificationState.pending.question || '';
+        continueAutonomousLoop = false;
+        break;
+      }
 
       // Autonomous Multi-Step ReAct & Self-Healing Loop Decision:
       // If tool actions were executed during this turn, feed observations back into LLM context so it reads results!
@@ -2755,7 +2807,7 @@ JANGAN meminta maaf dan JANGAN berceramah! Langsung eksekusi permintaan pengguna
 
     // Guaranteed Final Synthesis Pass: if the loop ended right after a tool call (hit MAX_AGENT_STEPS while still searching)
     // or accumulatedAnswer only has short intermediate chatter, run 1 clean synthesis call with ZERO tool tags!
-    const needsGuaranteedSynthesis = !isAborted && (
+    const needsGuaranteedSynthesis = !isAborted && !clarificationState.pending && (
       lastTurnHadActions ||
       !accumulatedAnswer ||
       accumulatedAnswer.replace(/<[^>]+>/g, '').trim().length < 60
@@ -2822,8 +2874,8 @@ Langsung tulis jawaban final yang LENGKAP, MENDALAM, TERSTRUKTUR RAPI (ringkasan
     // Final verification of files
     let finalFiles = agentSandboxService.listFiles(sessionId);
 
-    // Safety Net: ONLY execute when isFileTask is true (NEVER auto-generate fake Office files during research!)
-    const isCreationIntent = isFileTask;
+    // Safety Net: ONLY execute when isFileTask is true (NEVER auto-generate fake Office files during research or clarification pause!)
+    const isCreationIntent = isFileTask && !clarificationState.pending;
     const hasPptx = finalFiles.some(f => f.ext === 'pptx');
     const hasDocx = finalFiles.some(f => f.ext === 'docx');
     const hasXlsx = finalFiles.some(f => f.ext === 'xlsx');
@@ -3111,6 +3163,8 @@ Langsung tulis jawaban final yang LENGKAP, MENDALAM, TERSTRUKTUR RAPI (ringkasan
       diffLedger,
       checkpoints: finalCheckpoints.slice(0, 8),
       reviewReport,
+      clarification: clarificationState.pending || null,
+      awaitingClarification: Boolean(clarificationState.pending),
       engineProfile: {
         effort: effectiveEffort,
         mode: effortMeta.mode,

@@ -38,45 +38,45 @@ const HELP_DATA = [
   {
     id: 'model-reasoning-toggle',
     category: 'models',
-    title: 'Cara Menggunakan Mode Penalaran (Deep Reasoning / CoT)',
-    summary: 'Kapan harus mengaktifkan mode pemikiran langkah-demi-langkah dan kapan mematikannya untuk jawaban instan to-the-point.',
+    title: 'Cara Menggunakan Mode Penalaran Ringkas (Auto-Tutup 2 Detik & Scroll Bawah)',
+    summary: 'Kapan mengaktifkan Deep Reasoning / Chain of Thought dan cara kerja kotak penalaran ringkas yang otomatis menutup setelah 2 detik.',
     solution: [
-      'Mode Penalaran Aktif (Default): AI akan berpikir langkah-demi-langkah sebelum menyajikan kesimpulan matang.',
-      'Mode Penalaran Nonaktif: AI langsung mengalirkan jawaban cepat to-the-point tanpa kotak proses penalaran.',
-      'Cara Mengatur: Buka dropdown Pilih Model di kolom chat, lalu klik tombol switch Penalaran di sebelah kanan nama model.'
+      'Auto-Tutup Ringkas 2 Detik: Saat AI mulai berpikir (baik penalaran model maupun proses Sub-Agent), kotak penalaran hanya mengintip selama 2 detik lalu otomatis menutup agar tampilan layar obrolan tetap bersih dan tidak sesak teks.',
+      'Inspeksi Chain-of-Thought dari Bawah: Klik kapsul penalaran atau pil proses Sub-Agent kapan saja untuk membukanya. Kotak penalaran dibatasi tingginya dan otomatis menggulir ke baris paling bawah (terbaru), sehingga Anda cukup scroll ke atas (scroll up) untuk menelusuri langkah sebelumnya.',
+      'Mode Penalaran Nonaktif: Jika ingin jawaban super cepat tanpa jeda berpikir, buka menu dropdown Pilih Model di area input lalu matikan toggle Penalaran.'
     ],
-    tips: 'Gunakan Mode Penalaran saat Anda membutuhkan verifikasi rumus matematika rumit, logika algoritma rekursif, atau analisis hukum/kebijakan publik.',
-    keywords: 'mode penalaran, deep reasoning, thinking button, tombol pikir, chain of thought, cot'
+    tips: 'Gunakan Mode Penalaran saat membutuhkan verifikasi matematika rumit, audit kode, atau riset mendalam; matikan untuk obrolan ringan sehari-hari.',
+    keywords: 'mode penalaran, deep reasoning, thinking button, chain of thought, cot, 2 detik, auto tutup, scroll bawah, log proses'
   },
 
-  // ==================== 2. PENCARIAN WEB & SEARCH ENGINE ====================
+  // ==================== 2. PENCARIAN WEB, BROWSER AGENT & SEARCH ENGINE ====================
   {
     id: 'search-autonomous-flag',
     category: 'search',
-    title: 'Bagaimana Cara Kerja Pencarian Web Otomatis (Web Search) di Chatbot?',
-    summary: 'AI Deepernova secara otonom mendeteksi kebutuhan data internet real-time dan mencari informasi terverifikasi tanpa perlu diperintah manual.',
+    title: 'Pencarian Web Real-Time, Browser Agent & Membaca Link/URL Langsung',
+    summary: 'AI Deepernova secara otonom mencari berita terkini, membuka URL/website langsung dengan Headless Chromium, hingga crawling via Laptop Sandbox.',
     solution: [
-      'Deteksi Otonom: Setiap kali Anda menanyakan harga terkini (emas, saham, kripto), berita hari ini, skor pertandingan, atau peristiwa terbaru, AI otomatis memancarkan perintah pencarian web internal.',
-      'Pengambilan Data Real-Time: Sistem terhubung ke Google & SerpApi berkecepatan tinggi untuk merayapi sumber berita terpercaya (Detik, Kompas, Antara, Bloomberg, dll).',
-      'Sintesis Berita Terstruktur: AI membaca kutipan berita terkini dan menyusun jawaban berjenjang lengkap dengan ringkasan inti, subjudul tematik (###), poin tebal, dan sitasi link sumber.',
-      'Isolasi Konteks: Pencarian berita terbaru 100% difokuskan pada pertanyaan saat itu, tanpa mencampuradukkan topik obrolan lama Anda.'
+      'Pencarian Web Otomatis: Setiap kali Anda menanyakan berita hari ini, harga emas/saham/kripto, rilis software, atau fakta terkini, AI otomatis melakukan pencarian multi-langkah dan membaca hingga beberapa halaman web sekaligus.',
+      'Peramban Agent (Direct URL & SPA Reader): Cukup kirim tautan atau nama domain (misal "cek isi deepernova.com" atau "rangkum https://..."), Browser Agent akan langsung membuka halaman tersebut via Direct HTTP Reader maupun Headless Chromium.',
+      'Crawling & Ekstraksi API Mendalam: Jika Anda meminta scraping data, memanggil endpoint JSON/XML, atau mengekspor hasil ke CSV/Excel, AI langsung menggunakan Laptop Sandbox (Python/curl) agar hasilnya utuh dan bisa diunduh.',
+      'Sitasi Terverifikasi: Fakta dari web ditandai dengan pil sitasi ringkas [1], [2] yang bisa diklik untuk memverifikasi sumber aslinya.'
     ],
-    tips: 'Untuk hasil terbaik pada berita terkini, sertakan kata kunci spesifik seperti: "Berita gempa bumi terbaru hari ini" atau "Berapa kurs dollar rupiah hari ini".',
-    keywords: 'web search, pencarian web otomatis, berita hari ini, search request, harga emas real-time, sitasi link'
+    tips: 'Jika Anda ingin AI memeriksa website tertentu secara langsung, sertakan alamat domain atau tautannya langsung di dalam pesan chat.',
+    keywords: 'web search, pencarian web otomatis, browser agent, buka link, fetch url, crawling, scraping, berita hari ini, sitasi link'
   },
   {
     id: 'search-standalone-engine',
     category: 'search',
-    title: 'Menggunakan DeeperNova Search Engine Mandiri (search.deepernova.com)',
-    summary: 'Mesin pencari independen karya anak bangsa dengan crawler berkecepatan tinggi, tanpa pelacakan iklan invasif.',
+    title: 'Menggunakan DeeperNova Search Engine Mandiri & Tab Gambar (search.deepernova.com)',
+    summary: 'Mesin pencari independen karya anak bangsa dengan tab Semua, tab Gambar ber-Lightbox, AI Overview, dan image proxy anti-blank.',
     solution: [
-      'Akses Mesin Pencari: Klik kartu "DeeperNova Search Engine" di Landing Page atau kunjungi tautan mesin pencari mandiri Deepernova.',
-      'Pencarian Instan: Masukkan kata kunci pencarian pada kotak penelusuran untuk menemukan website, artikel riset, dokumen PDF, dan portal berita nasional/internasional.',
-      'AI Overview Otomatis: Di bagian atas hasil penelusuran, Deepernova Search Engine menyajikan ringkasan intisari pintar yang merangkum jawaban langsung atas pertanyaan Anda.',
-      'Privasi Penuh: Mesin pencari Deepernova tidak melacak profil pengguna dan tidak menyimpan riwayat penelusuran untuk keperluan iklan pihak ketiga.'
+      'Akses Mesin Pencari: Klik kartu "DeeperNova Search Engine" di Beranda atau buka rute /search (search.deepernova.com).',
+      'Tab Semua & AI Overview: Ketik kata kunci untuk menemukan portal berita, artikel riset, dokumentasi, lengkap dengan ringkasan intisari pintar di bagian atas.',
+      'Tab Gambar & Lightbox: Beralih ke tab "Gambar" untuk melihat galeri visual yang didukung proxy gambar otomatis (/api/proxy-image) agar gambar bebas blokir hotlink. Klik foto mana saja untuk membuka Lightbox resolusi penuh.',
+      'Solusi Jika Gambar Sempat Kosong/Putih: Tekan Ctrl + Shift + R (hard refresh) untuk membersihkan cache lama browser, lalu jalankan pencarian ulang.'
     ],
-    tips: 'Anda dapat menekan tombol pintas penelusuran cepat (AI Indonesia, Berita Terkini, Silicon 1.4) di kartu Search Engine untuk melihat tren teknologi terbaru.',
-    keywords: 'search engine mandiri, mesin pencari indonesia, ai overview search, tanpa tracking, search deepernova'
+    tips: 'DeeperNova Search Engine tidak melacak profil pengguna untuk iklan pihak ketiga sehingga pencarian tetap cepat dan privat.',
+    keywords: 'search engine mandiri, tab gambar, gambar blank, gambar putih, lightbox, image proxy, ai overview search, search deepernova'
   },
   {
     id: 'search-citations-guide',
@@ -138,40 +138,84 @@ const HELP_DATA = [
     keywords: 'search api, serp api indonesia, json search result, crawler api, api v1 search'
   },
 
-  // ==================== 4. AI Agent (AGENTIC VIBE CODING) ====================
+  {
+    id: 'api-error-troubleshooting',
+    category: 'api',
+    title: 'Solusi Error Developer API: 401 Unauthorized, 429 Rate Limit & Kuota Token',
+    summary: 'Langkah cepat memperbaiki kegagalan autentikasi header, batas permintaan paralel, atau kehabisan token API.',
+    solution: [
+      'Error 401 Unauthorized: Pastikan header ditulis persis "Authorization: Bearer <API_KEY_ANDA>" dengan satu spasi setelah Bearer, tanpa tanda kutip tambahan, dan pastikan API Key belum dihapus di dashboard.',
+      'Error 429 Too Many Requests: Kurangi frekuensi permintaan serentak (tambahkan jeda/backoff 1–2 detik) atau periksa sisa kuota token di konsol Developer API (/api).',
+      'Error 400 Bad Request: Pastikan body JSON valid, menyertakan array "messages" dengan properti "role" dan "content", serta nama model yang aktif (contoh: "qwen2.5-vl-72b" atau "north-mini-code").',
+      'Timeout pada Prompt Sangat Panjang: Aktifkan "stream": true agar respons mengalir bertahap melalui Server-Sent Events (SSE) tanpa terputus batas waktu HTTP.'
+    ],
+    tips: 'Gunakan model "free-router" di API jika ingin failover otomatis ke model tercepat yang tersedia.',
+    keywords: 'error 401, error 429, rate limit, unauthorized api, bad request 400, kuota token api, timeout api'
+  },
+
+  // ==================== 4. AI AGENT & PERSISTENT LAPTOP SANDBOX ====================
+  {
+    id: 'agent-laptop-sandbox',
+    category: 'aiagent',
+    title: 'Persistent Room Laptop Sandbox & Sub-Agent Otonom di Dalam Chat',
+    summary: 'Setiap ruang obrolan dilengkapi Laptop Sandbox persisten (Python 3, Node.js, Terminal, pip/npm) yang mengingat file dan foto di seluruh sesi.',
+    solution: [
+      'Laptop Pribadi per Ruang Chat: Setiap sesi chat memiliki folder sandbox persisten sendiri. Paket yang dipasang (pip install / npm install), skrip, berkas proyek, dan foto lampiran tetap bertahan pada chat ke-2, ke-3, dan seterusnya.',
+      'Aktivasi Otomatis via Flag Hemat Token: Saat Anda meminta pembuatan website/aplikasi, dokumen Word (.docx), Excel (.xlsx), PowerPoint (.pptx), PDF, ZIP, analisis data Python, atau crawling web, AI otomatis mengaktifkan Sub-Agent tanpa memboroskan token di obrolan biasa.',
+      'Pertanyaan Klarifikasi Cerdas: Jika tugas Anda memiliki ambiguitas krusial di tengah eksekusi, Sub-Agent akan menampilkan kartu pertanyaan singkat dengan pilihan tombol klik agar arah pengerjaan tepat sesuai keinginan Anda — dibatasi maksimal 1 kali agar tidak mengganggu.',
+      'Preview Web & Unduh Instan: Klik tombol "Preview Web" untuk menjalankan hasil HTML/CSS/JS secara langsung (mode Desktop, Tablet, Mobile) atau unduh per berkas / bundel ".ZIP".'
+    ],
+    tips: 'Di pesan berikutnya dalam ruang chat yang sama, cukup katakan "perbaiki tombol di file tadi" atau "ubah warna temanya" — agent langsung membaca berkas lama di sandbox sesi tersebut.',
+    keywords: 'laptop sandbox, sandbox persisten, subagent, sub-agent, pip install, npm install, terminal ai, klarifikasi agent, preview web, download zip'
+  },
+  {
+    id: 'agent-codex-claude-pro',
+    category: 'aiagent',
+    title: 'Fitur Pro AI Agent: Checkpoints & 1-Klik Rewind, Live Diff, Plan Mode & Auto Review',
+    summary: 'Kumpulan kemampuan agentic tingkat lanjut: pulihkan file sebelum diedit (Rewind), lihat diff + / -, rencana kerja langsung, dan audit kode otomatis.',
+    solution: [
+      'Checkpoints & 1-Klik Rewind: Sebelum menyunting berkas di sandbox, agent otomatis menyimpan titik pemulihan (checkpoint). Buka drawer langkah Sub-Agent lalu klik tombol "Rewind" untuk mengembalikan file ke versi sebelumnya dalam satu klik.',
+      'Live Diff Viewer: Klik tombol "Kode" pada kartu berkas hasil Sub-Agent, lalu pilih tab "Diff" untuk meninjau baris yang ditambahkan (+ hijau) dan dihapus (- merah) secara transparan.',
+      'Living Execution Plan: Pada tugas multi-langkah, daftar rencana kerja (Execution Plan) otomatis diperbarui secara real-time di dalam drawer Sub-Agent.',
+      'Read-Only Plan Mode: Minta AI dengan "buatkan rencana arsitektur dulu tanpa mengubah file" untuk mode perencanaan aman sebelum eksekusi perubahan.',
+      'Automated Code Review: Setelah proyek selesai dibangun, sistem otomatis memindai sintaks dan potensi isu keamanan lalu menampilkan badge status Review.'
+    ],
+    tips: 'Kombinasikan Plan Mode untuk merancang proyek besar terlebih dahulu, lalu gunakan Rewind kapan saja jika hasil eksperimen kode kurang cocok.',
+    keywords: 'checkpoint, rewind, undo file, rollback, live diff, plan mode, execution plan, code review, codex, claude code'
+  },
   {
     id: 'cd-intro',
-    category: 'vibecoding',
-    title: 'Apa itu Agentic Vibe Coding di AI Agent dan bagaimana cara kerjanya?',
+    category: 'aiagent',
+    title: 'Apa itu Agentic Vibe Coding di AI Agent (/agent) dan bagaimana cara kerjanya?',
     summary: 'AI Agent adalah cloud sandbox Monaco Editor yang ditenagai Autonomous AI Coding Agent untuk membuat aplikasi web secara instan dari bahasa alami.',
     solution: [
       'Buka AI Agent dari menu navigasi Deepernova atau kunjungi rute /agent.',
       'Di panel percakapan AI di sisi kanan, ketik deskripsi aplikasi atau website yang ingin Anda buat (contoh: "Buatkan web dashboard analitik keuangan modern dengan grafik interaktif dan mode gelap").',
-      'AI Agent akan secara otonom merancang arsitektur berkas, menulis kode HTML/CSS/JavaScript atau React, dan menerapkan perubahan berkas dengan sistem fuzzy diff patching.',
+      'AI Agent akan secara otonom merancang arsitektur berkas, menulis kode HTML/CSS/JavaScript atau React, dan menerapkan perubahan berkas dengan sistem atomic patch & diff.',
       'Lihat hasil aplikasi secara langsung di tab Live Preview yang responsif di sisi tengah.',
       'Gunakan terminal sandbox terintegrasi untuk menjalankan perintah atau uji coba fungsionalitas.'
     ],
     tips: 'Gunakan instruksi yang spesifik dan sertakan referensi warna atau tata letak jika ingin tampilan tertentu. AI Deepernova memahami bahasa Indonesia dan Inggris secara fasih.',
-    keywords: 'vibe coding, AI Agent, AI Agent, ai coding agent, monaco editor, live preview, bikin website otomatis'
+    keywords: 'vibe coding, AI Agent, ai coding agent, monaco editor, live preview, bikin website otomatis'
   },
   {
     id: 'cd-blank-preview',
-    category: 'vibecoding',
+    category: 'aiagent',
     title: 'Solusi: Layar Live Preview kosong (blank) atau tidak merender di AI Agent',
     summary: 'Langkah cepat mengatasi kendala tampilan preview yang tidak muncul atau terjadi error sintaks pada proyek web.',
     solution: [
-      'Periksa apakah berkas "index.html" ada di daftar berkas proyek (File Explorer). Aplikasi web memerlukan index.html sebagai titik awal (entry point).',
+      'Periksa apakah berkas "index.html" ada di daftar berkas proyek (File Explorer atau daftar berkas Sub-Agent). Aplikasi web memerlukan index.html sebagai titik awal (entry point).',
       'Pastikan tag script di dalam index.html mengarah ke berkas JavaScript yang benar (contoh: <script src="script.js"></script>).',
       'Buka tab "Console" di bawah Live Preview untuk melihat apakah ada pesan kesalahan JavaScript (syntax error atau missing library).',
       'Ketik perintah ke AI Agent: "Perbaiki error yang ada di console preview dan pastikan aplikasi tampil normal". AI akan memindai error dan memperbaikinya secara otomatis.',
-      'Jika masih terjadi cache beku di iframe, klik tombol "Refresh Preview" (ikon putar) di pojok atas panel preview.'
+      'Jika masih terjadi cache beku di iframe, klik tombol "Refresh Preview" (ikon putar) atau tombol "Tab Baru" di pojok atas panel preview.'
     ],
     tips: 'Jika Anda menggunakan pustaka eksternal seperti Tailwind, FontAwesome, atau Chart.js, pastikan pustaka dimuat via CDN script/link di dalam tag <head> berkas index.html.',
     keywords: 'preview blank, layar putih preview, error AI Agent, syntax error, refresh preview, console error'
   },
   {
     id: 'cd-multi-file',
-    category: 'vibecoding',
+    category: 'aiagent',
     title: 'Cara mengelola proyek multi-berkas (HTML, CSS, JS, JSON) dan unduh ZIP di AI Agent',
     summary: 'Panduan membuat berkas baru, mengedit struktur folder, dan mengekspor proyek ke komputer lokal.',
     solution: [
@@ -245,7 +289,35 @@ const HELP_DATA = [
     keywords: 'upscale hd, perbesar gambar ai, tajamkan foto, hd upscaler, wallpaper 4k'
   },
 
-  // ==================== 7. MEMORI OTONOM & ALARM MANDIRI ====================
+  {
+    id: 'img-sandbox-persistence',
+    category: 'image',
+    title: 'Persistensi Foto di Sandbox & Solusi Jika AI Gagal Membaca Foto',
+    summary: 'Foto yang Anda kirim otomatis tersimpan di Laptop Sandbox sesi tersebut sehingga bisa dipakai ulang di chat berikutnya tanpa unggah ulang.',
+    solution: [
+      'Simpan Otomatis di Sesi: Setiap foto yang Anda lampirkan pada chat otomatis masuk ke folder Laptop Sandbox ruang sesi saat ini. Pada pesan ke-2, ke-3, dan seterusnya, Anda bisa langsung bilang "crop foto tadi", "analisis ulang angka di foto sebelumnya", atau "ekstrak teks foto yang tadi kukirim".',
+      'Solusi Jika Foto Tidak Terbaca: Pastikan file menggunakan format standar JPG, PNG, atau WebP (bukan HEIC rusak atau file > 10MB) dengan pencahayaan cukup terang.',
+      'Pilih Model Vision Terbaik: Pastikan model aktif mendukung Vision seperti Qwen 2.5 VL 72B (qwen2.5-vl-72b) atau FreeRouter Auto agar pengenalan objek dan OCR teks berjalan optimal.',
+      'Tempel Screenshot Instan: Anda juga dapat menekan Ctrl + V langsung di kotak input chat untuk melampirkan tangkapan layar tanpa perlu menyimpannya dulu.'
+    ],
+    tips: 'Jika foto terasa terlalu kecil atau buram, potong (crop) bagian teks yang penting terlebih dahulu agar OCR hampir 100% akurat.',
+    keywords: 'foto tidak terbaca, persistensi foto, kirim foto, gambar tidak kebaca, sandbox foto, upload gagal, vision error, paste screenshot'
+  },
+
+  // ==================== 7. MEMORI OTONOM, RIWAYAT SESI & ALARM ====================
+  {
+    id: 'mem-session-recall',
+    category: 'memory',
+    title: 'Cara AI Mengingat Chat Awal di Sesi Panjang (Indeks #1..#N Session Recall)',
+    summary: 'Mesin pengindeksan sesi otomatis memastikan AI tetap ingat pesan pertama meski percakapan sudah puluhan chat ke atas.',
+    solution: [
+      'Penomoran & Label Otomatis: Setiap giliran percakapan di ruang chat Anda diindeks dengan nomor urut (#1, #2, #3, dst.) beserta label topiknya tanpa membebani penggunaan token.',
+      'Penelusuran Riwayat Sesi: Jika Anda merujuk topik lama di ruang yang sama (contoh: "kembali ke kode di chat pertama tadi", "apa poin nomor 2 di chat awal?"), AI otomatis menelusuri indeks sesi tersebut untuk mengambil konteks lengkapnya.',
+      'Efisien & Anti-Lupa: Anda tetap dapat berdiskusi panjang puluhan pesan tanpa harus menyalin ulang konteks awal secara manual.'
+    ],
+    tips: 'Sebutkan kata kunci topik atau perkiraan nomor chat (misal "chat awal tentang database") agar AI langsung menemukan bagian persis yang Anda maksud.',
+    keywords: 'lupa chat atas, chat awal tidak ingat, session recall, memori panjang, indeks sesi, konteks hilang'
+  },
   {
     id: 'mem-how-it-works',
     category: 'memory',
@@ -339,6 +411,33 @@ const HELP_DATA = [
     keywords: 'shortcut keyboard, tombol cepat, enter shift enter, stop stream esc, salin kode cepat'
   },
   {
+    id: 'qna-html-interactive',
+    category: 'shortcuts',
+    title: 'Membuat QnA & Kuis Interaktif Desain HTML Sendiri (Kartu QnA → HTML Viewer)',
+    summary: 'Minta AI membuat kuis, latihan soal, atau flashcard yang tampil rapi sebagai Kartu QnA minimalis dan membuka Viewer HTML interaktif saat diklik.',
+    solution: [
+      'Cukup kirim permintaan seperti: "Buatkan QnA interaktif 8 soal tentang Tata Surya" atau "Bikinkan latihan soal UTBK Penalaran Matematika lengkap dengan pembahasan".',
+      'Desain Khusus Mandiri: AI merancang tampilan HTML5/CSS/JS khusus bertema sesuai materi Anda — langsung muncul di chat sebagai Kartu QnA ringkas tanpa memenuhi layar dengan blok kode mentah.',
+      'Klik Kartu untuk Membuka Viewer HTML: Klik Kartu QnA tersebut untuk membuka tampilan Viewer HTML interaktif (dilengkapi progress bar, feedback jawaban langsung, pembahasan, skor akhir, tombol ulangi, serta sakelar Desktop/Mobile).',
+      'Buka Layar Penuh: Klik tombol "Tab Baru" di sudut kanan atas Viewer QnA untuk mengerjakannya di tab browser terpisah.'
+    ],
+    tips: 'Anda bebas menentukan tema visual QnA-nya, misalnya "buat kuis sejarah bergaya koran klasik" atau "kuis coding tema gelap neon".',
+    keywords: 'qna, kuis interaktif, quiz html, kartu qna, latihan soal, flashcard, html viewer, tes pilihan ganda'
+  },
+  {
+    id: 'charts-and-svg-guide',
+    category: 'shortcuts',
+    title: 'Panduan Grafik Data (Pie/Bar/Line Chart) & Diagram/Ilustrasi SVG Terpusat',
+    summary: 'Aturan penampilan grafik agar selalu relevan dengan data serta cara membuat ilustrasi/diagram SVG berkualitas tinggi.',
+    solution: [
+      'Grafik Hanya Saat Relevan: AI tidak lagi memunculkan Pie Chart secara acak pada teks biasa. Grafik hanya dibuat jika Anda memintanya atau data numerik memang tepat divisualisasikan.',
+      'Pemilihan Jenis Grafik yang Tepat: Pie Chart khusus untuk komposisi proporsi 3–6 kategori yang berjumlah 100%, Bar Chart untuk perbandingan kategori, dan Line Chart untuk tren deret waktu.',
+      'Gambar & Diagram SVG Langsung di Chat: Minta AI membuat diagram arsitektur, flowchart, ikon, atau ilustrasi vektor ("Gambarkan SVG ...") — AI memakai kanvas viewBox terpusat rapi dan menampilkannya langsung secara interaktif di chat.'
+    ],
+    tips: 'Sebutkan jenis grafik yang diinginkan secara eksplisit (misal "Buatkan Bar Chart perbandingan...") agar tampilan langsung sesuai kebutuhan presentasi Anda.',
+    keywords: 'pie chart, bar chart, line chart, grafik, chart, svg, ilustrasi svg, diagram vektor'
+  },
+  {
     id: 'format-markdown-katex',
     category: 'shortcuts',
     title: 'Format Teks Kaya: Markdown, KaTeX Formula Matematika, dan Tabel Rapi',
@@ -354,6 +453,32 @@ const HELP_DATA = [
   },
 
   // ==================== 10. PEMECAHAN KENDALA & TROUBLESHOOTING ====================
+  {
+    id: 'trouble-ask-ai-help',
+    category: 'troubleshooting',
+    title: 'Tanya Kendala Langsung ke AI (AI Membaca Buku Panduan Help Us Otomatis)',
+    summary: 'Jika bingung atau mengalami kendala saat memakai DeeperNova, cukup tanyakan langsung di chat — AI otomatis membaca panduan resmi ini.',
+    solution: [
+      'Anda tidak harus selalu keluar dari ruang obrolan untuk mencari solusi kendala penggunaan DeeperNova AI.',
+      'Cukup ketik kendala Anda langsung di chat, misalnya: "Kenapa preview webku blank?", "Cara rewind file di sandbox gimana?", atau "Kenapa foto yang kukirim tidak terbaca?".',
+      'AI DeeperNova akan otomatis membaca Buku Panduan Help Us resmi di latar belakang (seperti membaca skill) dan memandu langkah penyelesaiannya satu per satu secara akurat.'
+    ],
+    tips: 'Ceritakan gejala singkat atau pesan error yang muncul agar AI langsung menarik artikel panduan yang paling tepat.',
+    keywords: 'tanya bantuan ai, help us, baca panduan, kendala deepernova, butuh bantuan, error deepernova, cara pakai deepernova'
+  },
+  {
+    id: 'trouble-clipboard-sidebar-ui',
+    category: 'troubleshooting',
+    title: 'Pratinjau Tempel Teks Salinan (Bisa Diedit) & Arti Ikon Putar di Sidebar',
+    summary: 'Cara mengedit pratinjau teks panjang yang ditempel di kolom chat serta memahami indikator proses latar belakang di sidebar.',
+    solution: [
+      'Pratinjau & Edit Teks Salinan: Saat Anda menempel (paste) teks panjang ke kolom chat, muncul kartu pratinjau salinan minimalis agar kotak input tetap rapi. Klik kartu pratinjau tersebut untuk membuka jendela edit simpel jika ingin merevisi isi salinan sebelum dikirim.',
+      'Ikon Putar Halus di Sidebar: Jika di sebelah judul sesi di sidebar muncul ikon lingkaran berputar halus, artinya AI sedang menyelesaikan jawaban di latar belakang server. Anda aman berpindah ke chat lain lalu kembali kapan saja tanpa membatalkan proses.',
+      'Menu Upload di HP Android & iOS: Menu lampiran foto/dokumen otomatis menyesuaikan posisi layar baik saat tampilan sambutan awal (greeting) maupun saat percakapan berlangsung agar tidak terpotong (offside).'
+    ],
+    tips: 'Jika tampilan tombol terasa belum terbarui setelah update aplikasi, lakukan Hard Refresh (Ctrl + Shift + R di PC atau tutup & buka ulang tab browser di HP).',
+    keywords: 'tempel teks, paste, salinan, pratinjau salinan, edit salinan, sidebar loading, ikon putar, menu upload hp, offside layar'
+  },
   {
     id: 'trouble-mobile-keyboard',
     category: 'troubleshooting',
@@ -542,7 +667,7 @@ export default function HelpCenter({ onNavigate }) {
             <input
               type="text"
               className="help-search-input"
-              placeholder="Cari solusi kendala (contoh: model gold 1.5, api key, blank preview, word docx, formula excel, pencarian web)..."
+              placeholder="Cari solusi kendala (contoh: sandbox, rewind, qna html, foto tidak terbaca, tab gambar, api key, koneksi terputus)..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
             />

@@ -9,6 +9,7 @@ import { runBrowserAgent, extractUrlsFromText } from './services/browserAgentSer
 import { sanitizeUntrustedWebContent } from './aiCyberSecurityShield.js';
 import roomWorkspaceService from './services/roomWorkspaceService.js';
 import sessionContextIndexService from './services/sessionContextIndexService.js';
+import helpCenterGuideService from './services/helpCenterGuideService.js';
 
 let deps = {};
 
@@ -149,8 +150,9 @@ function cleanAssistantStreamingText(raw = '') {
     .replace(/\[(?:EXECUTE_SEARCH|SEARCH_REQUEST|SEARCH|WEB_SEARCH):[^\]]*\]\s*/gi, '')
     .replace(/\[(?:BROWSER_AGENT|OPEN_BROWSER|BROWSE_URL|FETCH_URL|WEB_FETCH|READ_URL):[^\]]*\]\s*/gi, '')
     .replace(/\[(?:SEARCH_MEMORY|RECALL_MEMORY|MEMORY_SEARCH|SEARCH_SESSION|SESSION_SEARCH):[^\]]*\]\s*/gi, '')
+    .replace(/\[(?:READ_HELP|HELP_GUIDE|HELP_CENTER|OPEN_HELP):[^\]]*\]\s*/gi, '')
     .replace(/\[(?:SUBAGENT_ORCHESTRATE|ACTIVATE_SUBAGENT|SUBAGENT_REQUEST|SUB_AGENT|AGENT_EXECUTE|CRAWL_URL|SCRAPE_URL|SANDBOX_EXEC|PLAN_MODE|CODE_REVIEW):[^\]]*\]\s*/gi, '')
-    .replace(/<(?:search(?:_request)?|search_memory|search_session|subagent(?:_orchestrate)?|fetch_url|browse_web)>[\s\S]*?<\/(?:search(?:_request)?|search_memory|search_session|subagent(?:_orchestrate)?|fetch_url|browse_web)>\s*/gi, '')
+    .replace(/<(?:search(?:_request)?|search_memory|search_session|read_help|help_guide|subagent(?:_orchestrate)?|fetch_url|browse_web)>[\s\S]*?<\/(?:search(?:_request)?|search_memory|search_session|read_help|help_guide|subagent(?:_orchestrate)?|fetch_url|browse_web)>\s*/gi, '')
     .trimStart();
 }
 
@@ -990,6 +992,7 @@ async function streamLlmToJob(job, messages, options = {}, externalSignal) {
   let subAgentTagFound = null;
   let memoryTagFound = null;
   let sessionSearchTagFound = null;
+  let helpTagFound = null;
   let reasoningStartMs = null;
 
   const emitReasoning = (chunk) => {
@@ -1036,6 +1039,13 @@ async function streamLlmToJob(job, messages, options = {}, externalSignal) {
         }
       }
       if (options.detectSearchFlag) {
+        const hm = rawText.match(/\[(?:READ_HELP|HELP_GUIDE|HELP_CENTER|OPEN_HELP):\s*([\s\S]+?)\]/i) ||
+          rawText.match(/<(?:read_help|help_guide)>\s*([\s\S]+?)\s*<\/(?:read_help|help_guide)>/i);
+        if (hm && hm[1]) {
+          helpTagFound = hm[1].trim().replace(/^["']|["']$/g, '');
+          localController.abort();
+          return;
+        }
         const ssm = rawText.match(/\[(?:SEARCH_SESSION|SESSION_SEARCH):\s*([\s\S]+?)\]/i) ||
           rawText.match(/<search_session>\s*([\s\S]+?)\s*<\/search_session>/i);
         if (ssm && ssm[1]) {
@@ -1067,9 +1077,9 @@ async function streamLlmToJob(job, messages, options = {}, externalSignal) {
       }
       // Hold back rendering if leading characters are a partial flag tag
       const trimmedLead = rawText.trimStart();
-      if (/^\[(?:S|SE|SEA|SEAR|SEARC|SEARCH|SU|SUB|SUBA|SUBAG|SUBAGE|SUBAGEN|SUBAGENT|SUB_|SA|SAN|SAND|SANDB|SANDBO|SANDBOX|SC|SCR|SCRA|SCRAP|SCRAPE|A|AC|ACT|ACTI|ACTIV|ACTIVA|ACTIVAT|ACTIVATE|AG|AGE|AGEN|AGENT|E|EX|EXE|EXEC|EXECU|EXECUT|EXECUTE|W|WE|WEB|B|BR|BRO|BROW|BROWS|BROWSE|BROWSER|O|OP|OPE|OPEN|F|FE|FET|FETC|FETCH|C|CR|CRA|CRAW|CRAWL|R|RE|REA|READ|REC|RECA|RECAL|RECALL|M|ME|MEM|MEMO|MEMOR|MEMORY)(?:_[A-Z]*)?(?::[^\]]*)?$/i.test(trimmedLead) ||
-        /^<(?:subagent|search_memory|search_session|fetch_url|browse_web)(?:_orchestrate)?[^>]*$/i.test(trimmedLead) ||
-        /\[(?:EXECUTE_SEARCH|SEARCH_REQUEST|SEARCH|WEB_SEARCH|BROWSER_AGENT|OPEN_BROWSER|BROWSE_URL|FETCH_URL|WEB_FETCH|READ_URL|CRAWL_URL|SCRAPE_URL|SANDBOX_EXEC|SUBAGENT_ORCHESTRATE|ACTIVATE_SUBAGENT|SUBAGENT_REQUEST|SUB_AGENT|AGENT_EXECUTE|SEARCH_MEMORY|RECALL_MEMORY|MEMORY_SEARCH|SEARCH_SESSION|SESSION_SEARCH):[^\]]*$/i.test(rawText)) {
+      if (/^\[(?:S|SE|SEA|SEAR|SEARC|SEARCH|SU|SUB|SUBA|SUBAG|SUBAGE|SUBAGEN|SUBAGENT|SUB_|SA|SAN|SAND|SANDB|SANDBO|SANDBOX|SC|SCR|SCRA|SCRAP|SCRAPE|A|AC|ACT|ACTI|ACTIV|ACTIVA|ACTIVAT|ACTIVATE|AG|AGE|AGEN|AGENT|E|EX|EXE|EXEC|EXECU|EXECUT|EXECUTE|W|WE|WEB|B|BR|BRO|BROW|BROWS|BROWSE|BROWSER|O|OP|OPE|OPEN|F|FE|FET|FETC|FETCH|C|CR|CRA|CRAW|CRAWL|H|HE|HEL|HELP|R|RE|REA|READ|REC|RECA|RECAL|RECALL|M|ME|MEM|MEMO|MEMOR|MEMORY|P|PL|PLA|PLAN|CO|COD|CODE)(?:_[A-Z]*)?(?::[^\]]*)?$/i.test(trimmedLead) ||
+        /^<(?:subagent|search_memory|search_session|read_help|help_guide|fetch_url|browse_web)(?:_orchestrate)?[^>]*$/i.test(trimmedLead) ||
+        /\[(?:EXECUTE_SEARCH|SEARCH_REQUEST|SEARCH|WEB_SEARCH|BROWSER_AGENT|OPEN_BROWSER|BROWSE_URL|FETCH_URL|WEB_FETCH|READ_URL|CRAWL_URL|SCRAPE_URL|SANDBOX_EXEC|SUBAGENT_ORCHESTRATE|ACTIVATE_SUBAGENT|SUBAGENT_REQUEST|SUB_AGENT|AGENT_EXECUTE|SEARCH_MEMORY|RECALL_MEMORY|MEMORY_SEARCH|SEARCH_SESSION|SESSION_SEARCH|READ_HELP|HELP_GUIDE|HELP_CENTER|OPEN_HELP|PLAN_MODE|CODE_REVIEW):[^\]]*$/i.test(rawText)) {
         return;
       }
     }
@@ -1143,7 +1153,7 @@ async function streamLlmToJob(job, messages, options = {}, externalSignal) {
     });
   } catch (streamErr) {
     // Expected when an AI flag triggered localController.abort()
-    if (!searchTagFound && !browserTagFound && !subAgentTagFound && !memoryTagFound && !sessionSearchTagFound) {
+    if (!searchTagFound && !browserTagFound && !subAgentTagFound && !memoryTagFound && !sessionSearchTagFound && !helpTagFound) {
       if (externalSignal) externalSignal.removeEventListener('abort', forwardAbort);
       if (streamErr?.name === 'AbortError' && externalSignal?.aborted) {
         throw streamErr;
@@ -1155,7 +1165,7 @@ async function streamLlmToJob(job, messages, options = {}, externalSignal) {
   if (externalSignal) externalSignal.removeEventListener('abort', forwardAbort);
 
   // Flush remaining buffer
-  if (thinkBuffer && !searchTagFound && !browserTagFound && !subAgentTagFound && !memoryTagFound && !sessionSearchTagFound) {
+  if (thinkBuffer && !searchTagFound && !browserTagFound && !subAgentTagFound && !memoryTagFound && !sessionSearchTagFound && !helpTagFound) {
     if (insideThinkTag) emitReasoning(thinkBuffer);
     else emitContent(thinkBuffer);
     thinkBuffer = '';
@@ -1173,6 +1183,7 @@ async function streamLlmToJob(job, messages, options = {}, externalSignal) {
     subAgentTagFound,
     memoryTagFound,
     sessionSearchTagFound,
+    helpTagFound,
     usedStandbyFallback: false
   };
 }
@@ -1255,6 +1266,7 @@ const SANDBOX_STEP_BADGE_MAP_SERVER = {
   search: 'SEARCH',
   screenshot: 'CAPTURE',
   zip_project: 'ZIP',
+  ask_user: 'TANYA',
   finish: 'DONE'
 };
 
@@ -1396,6 +1408,7 @@ async function executeJobInBackground(job, params) {
       : null;
     let runMemoryQuery = null;
     let runSessionSearchQuery = null;
+    let runHelpTopic = null;
     let runBrowserQuery = (!runSubAgentTask && promptUrls.length > 0 && !params.hasImages && params.enableWebSearch !== false)
       ? sanitizeSearchQueryServer(job.userPrompt, job.userPrompt)
       : ((!runSubAgentTask && job.browserAgentMode === 'on' && params.searchQuery)
@@ -1437,6 +1450,8 @@ async function executeJobInBackground(job, params) {
         !isSimpleAcknowledgementPrompt(job.userPrompt)
       ) {
         runSubAgentTask = alignSubAgentTaskWithUserPrompt(job.userPrompt, firstPass.subAgentTagFound);
+      } else if (firstPass.helpTagFound) {
+        runHelpTopic = firstPass.helpTagFound;
       } else if (firstPass.sessionSearchTagFound) {
         runSessionSearchQuery = firstPass.sessionSearchTagFound;
       } else if (firstPass.memoryTagFound) {
@@ -1483,6 +1498,47 @@ async function executeJobInBackground(job, params) {
         // without checking the live web, automatically verify via 4-step search + 5-page deep fetch!
         runSearchWithQuery = sanitizeSearchQueryServer(job.userPrompt, job.userPrompt);
       }
+    }
+
+    if (runHelpTopic) {
+      job.text = '';
+      job.reasoningText = '';
+      job.reasoningDuration = null;
+      job.status = 'thinking';
+      job.phaseDetail = job.language === 'en'
+        ? `Reading DeeperNova Help Guide for "${runHelpTopic}"...`
+        : `Membaca Buku Panduan Help Us untuk "${runHelpTopic}"...`;
+      broadcastJobEvent(job, 'status', { status: 'thinking', phaseDetail: job.phaseDetail });
+      flushJobToDb(job, true);
+
+      const helpRes = helpCenterGuideService.searchHelpGuide(runHelpTopic, { maxResults: 3 });
+      const helpMessages = [
+        ...(params.preparedMessages || []),
+        {
+          role: 'system',
+          content: `${helpRes.contextBlock}\n\nINSTRUKSI: Jawab kendala atau pertanyaan pengguna menggunakan langkah resmi dari Buku Panduan Help Us DeeperNova AI di atas secara ramah, jelas, ringkas, dan mudah diikuti. DILARANG memicu [READ_HELP] lagi.`
+        }
+      ];
+
+      const helpPass = await streamLlmToJob(
+        job,
+        helpMessages,
+        {
+          model: job.model,
+          enableReasoning: false,
+          hasImages: Boolean(params.hasImages),
+          temperature: 0.35,
+          maxTokens: 3072,
+          detectSearchFlag: false
+        },
+        signal
+      );
+
+      if (signal.aborted || job.stopped) {
+        throw Object.assign(new Error('Stopped by user'), { name: 'AbortError' });
+      }
+
+      job.text = cleanAssistantFinalText(helpPass.rawText || job.text || '');
     }
 
     if (runSessionSearchQuery) {
@@ -1625,6 +1681,7 @@ async function executeJobInBackground(job, params) {
       let checkpoints = [];
       let reviewReport = null;
       let engineProfile = null;
+      let clarification = null;
       let lastSubAgentEmit = 0;
 
       const buildSubAgentSnapshot = (statusOverride = 'running', stageOverride = null) => {
@@ -1642,6 +1699,7 @@ async function executeJobInBackground(job, params) {
           checkpoints,
           reviewReport,
           engineProfile,
+          clarification,
           plannedFiles: currentFiles.map(f => f.path || f.name),
           activeSkill,
           cotText: cotText.slice(-8000),
@@ -1725,6 +1783,14 @@ async function executeJobInBackground(job, params) {
           } else if (eventType === 'review_report') {
             if (data.review) reviewReport = data.review;
             pushSubAgentState(true, 'running');
+          } else if (eventType === 'ask_user') {
+            clarification = {
+              question: data.question || '',
+              options: Array.isArray(data.options) ? data.options : [],
+              context: data.context || ''
+            };
+            job.phaseDetail = job.language === 'en' ? 'Waiting for your quick clarification...' : 'Menunggu klarifikasi singkat Anda...';
+            pushSubAgentState(true, 'awaiting_clarification', 2);
           } else if (eventType === 'skill_active') {
             activeSkill = data.skill || data.name || data.title || null;
             pushSubAgentState(true, 'running');
@@ -1765,10 +1831,12 @@ async function executeJobInBackground(job, params) {
             if (Array.isArray(data.checkpoints)) checkpoints = data.checkpoints;
             if (data.reviewReport) reviewReport = data.reviewReport;
             if (data.engineProfile) engineProfile = data.engineProfile;
+            if (data.clarification) clarification = data.clarification;
             if (data.screenshotUrl) screenshotUrl = data.screenshotUrl;
             if (data.previewUrl) previewUrl = data.previewUrl;
             thoughtSteps = thoughtSteps.map(s => (s.status === 'running' ? { ...s, status: 'done' } : s));
-            pushSubAgentState(true, 'completed', 3);
+            const doneStatus = (data.awaitingClarification || clarification) ? 'awaiting_clarification' : 'completed';
+            pushSubAgentState(true, doneStatus, doneStatus === 'awaiting_clarification' ? 2 : 3);
           } else if (eventType === 'error') {
             sandboxFailedMsg = data.error || 'Sub-Agent mengalami kendala saat mengeksekusi tugas.';
             thoughtSteps = thoughtSteps.map(s => (s.status === 'running' ? { ...s, status: 'error' } : s));
@@ -1789,9 +1857,14 @@ async function executeJobInBackground(job, params) {
         throw Object.assign(new Error('Stopped by user'), { name: 'AbortError' });
       }
 
-      if (sandboxFailedMsg && !finalAnswer && currentFiles.length === 0) {
+      if (sandboxFailedMsg && !finalAnswer && currentFiles.length === 0 && !clarification) {
         job.subAgentData = buildSubAgentSnapshot('error', 3);
         job.text = sandboxFailedMsg;
+      } else if (clarification) {
+        thoughtSteps = thoughtSteps.map(s => (s.status === 'running' ? { ...s, status: 'done' } : s));
+        finalAnswer = '';
+        job.subAgentData = buildSubAgentSnapshot('awaiting_clarification', 2);
+        job.text = '';
       } else {
         if (!finalAnswer) {
           finalAnswer = currentFiles.length > 0
@@ -2135,7 +2208,7 @@ async function executeJobInBackground(job, params) {
         }
         job.text = finalSearchText;
       }
-    } else if (!runMemoryQuery && !runSessionSearchQuery) {
+    } else if (!runMemoryQuery && !runSessionSearchQuery && !runHelpTopic) {
       job.text = cleanAssistantFinalText(firstPass?.rawText || job.text || '');
       if (!job.text && job.reasoningText) {
         job.text = cleanAssistantFinalText(job.reasoningText);

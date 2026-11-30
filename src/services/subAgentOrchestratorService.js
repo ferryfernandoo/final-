@@ -1036,6 +1036,12 @@ export async function executeSynchronousSubAgent({
   let sandboxPreviewUrl = null;
   let sandboxCurrentStage = 1;
   let sandboxDoneData = null;
+  let sandboxClarification = null;
+  let sandboxPlanItems = [];
+  let sandboxDiffLedger = [];
+  let sandboxCheckpoints = [];
+  let sandboxReviewReport = null;
+  let sandboxEngineProfile = null;
 
   const pushSnapshot = (isCompleted = false) => {
     const canRevealFinalAnswer = upstreamDone && stepQueue.length === 0;
@@ -1049,7 +1055,7 @@ export async function executeSynchronousSubAgent({
       : (latestFallbackSteps.length > 0 ? latestFallbackSteps : initialSnapshot.thoughtSteps);
 
     onUpdate({
-      status: isCompleted ? 'completed' : 'running',
+      status: isCompleted ? (sandboxClarification ? 'awaiting_clarification' : 'completed') : (sandboxClarification ? 'awaiting_clarification' : 'running'),
       taskDescription,
       sandboxSessionId,
       currentStage: isCompleted || canRevealFinalAnswer ? 3 : sandboxCurrentStage,
@@ -1057,6 +1063,12 @@ export async function executeSynchronousSubAgent({
       planText: sawSandboxEvents
         ? visibleSteps.map((s) => `- [${SANDBOX_STEP_BADGE_MAP[s.type] || 'STEP'}] ${s.title}`).join('\n')
         : sandboxPlanText,
+      planItems: sandboxPlanItems,
+      diffLedger: sandboxDiffLedger,
+      checkpoints: sandboxCheckpoints,
+      reviewReport: sandboxReviewReport,
+      engineProfile: sandboxEngineProfile,
+      clarification: sandboxClarification,
       plannedFiles: sawSandboxEvents ? sandboxFiles.map((f) => f.name) : sandboxPlannedFiles,
       activeSkill: sandboxActiveSkill,
       cotText: sandboxCotLog || initialSnapshot.cotText,
@@ -1207,20 +1219,48 @@ export async function executeSynchronousSubAgent({
               sandboxFiles = evData.files.map((f, idx) => mapSandboxDeliverableFile(f, idx));
               sandboxCurrentStage = Math.max(sandboxCurrentStage, 2);
               hasSandboxMetaUpdate = true;
+            } else if (evType === 'ask_user' && evData) {
+              sandboxClarification = {
+                question: evData.question || '',
+                options: Array.isArray(evData.options) ? evData.options : [],
+                context: evData.context || ''
+              };
+              hasSandboxMetaUpdate = true;
+            } else if (evType === 'plan_update' && Array.isArray(evData?.planItems)) {
+              sandboxPlanItems = evData.planItems;
+              hasSandboxMetaUpdate = true;
+            } else if (evType === 'diff_update' && Array.isArray(evData?.diffLedger)) {
+              sandboxDiffLedger = evData.diffLedger;
+              hasSandboxMetaUpdate = true;
+            } else if (evType === 'checkpoints_update' && Array.isArray(evData?.checkpoints)) {
+              sandboxCheckpoints = evData.checkpoints;
+              hasSandboxMetaUpdate = true;
+            } else if (evType === 'review_report' && evData?.review) {
+              sandboxReviewReport = evData.review;
+              hasSandboxMetaUpdate = true;
+            } else if (evType === 'engine_profile' && evData) {
+              sandboxEngineProfile = evData;
+              hasSandboxMetaUpdate = true;
             } else if (evType === 'done' && evData) {
               sandboxDoneData = evData;
+              if (evData.clarification) sandboxClarification = evData.clarification;
+              if (Array.isArray(evData.planItems)) sandboxPlanItems = evData.planItems;
+              if (Array.isArray(evData.diffLedger)) sandboxDiffLedger = evData.diffLedger;
+              if (Array.isArray(evData.checkpoints)) sandboxCheckpoints = evData.checkpoints;
+              if (evData.reviewReport) sandboxReviewReport = evData.reviewReport;
+              if (evData.engineProfile) sandboxEngineProfile = evData.engineProfile;
               if (Array.isArray(evData.files)) {
                 sandboxFiles = evData.files.map((f, idx) => mapSandboxDeliverableFile(f, idx));
               }
               if (evData.zipDownloadUrl) sandboxZipUrl = resolveAgentEndpointUrl(evData.zipDownloadUrl);
               if (evData.screenshotUrl) sandboxScreenshotUrl = resolveAgentEndpointUrl(evData.screenshotUrl);
               if (evData.previewUrl) sandboxPreviewUrl = resolveAgentEndpointUrl(evData.previewUrl);
-              const cleanedDone = sanitizeAgenticAnswerText(evData.content || '');
+              const cleanedDone = sandboxClarification ? '' : sanitizeAgenticAnswerText(evData.content || '');
               if (cleanedDone && (!targetAnswer || cleanedDone.length >= targetAnswer.length)) {
                 targetAnswer = cleanedDone;
                 ensureAnswerTypingTimer();
               }
-              sandboxCurrentStage = 3;
+              sandboxCurrentStage = sandboxClarification ? 2 : 3;
               hasSandboxMetaUpdate = true;
             } else if (evType === 'error' && evData?.error) {
               sandboxCotLog += `[ERROR] ${evData.error}\n`;
@@ -1317,14 +1357,20 @@ export async function executeSynchronousSubAgent({
   }
 
   if (sawSandboxEvents) {
-    const finalAnswer = targetAnswer || displayedAnswer;
+    const finalAnswer = sandboxClarification ? '' : (targetAnswer || displayedAnswer);
     const completedSandboxSnapshot = {
-      status: 'completed',
+      status: sandboxClarification ? 'awaiting_clarification' : 'completed',
       taskDescription,
       sandboxSessionId,
-      currentStage: 3,
+      currentStage: sandboxClarification ? 2 : 3,
       elapsedSec: getElapsedSec(),
       planText: visibleSteps.map((s) => `- [${SANDBOX_STEP_BADGE_MAP[s.type] || 'STEP'}] ${s.title}`).join('\n'),
+      planItems: sandboxPlanItems,
+      diffLedger: sandboxDiffLedger,
+      checkpoints: sandboxCheckpoints,
+      reviewReport: sandboxReviewReport,
+      engineProfile: sandboxEngineProfile,
+      clarification: sandboxClarification,
       plannedFiles: sandboxFiles.map((f) => f.name),
       activeSkill: sandboxActiveSkill,
       cotText: sandboxCotLog || initialSnapshot.cotText,
