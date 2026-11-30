@@ -1,10 +1,9 @@
 # DEEPERNOVA AI (DPN) — OFFICIAL CAPABILITIES MANIFEST & AI DIRECTORY
 > Canonical Domain: https://deepernova.com
 > Help Center & Troubleshooting: https://deepernova.com/help
-> Parent Organization: Deepernova Corp (Indonesia's Leading AI Corporation)
-> Founder & CEO: Ferry Fernando (@ferryfernandoo_)
-> Co-Founder & Vice CEO: Anju Malinton Pakpahan
-> Core Mission Quote: "Deepernova adalah bentuk pengabdian kami kepada negara untuk misi membantu mencerdaskan anak bangsa, dan berupaya tetap memberikan AI gratis selamanya."
+> Organization Type: DeeperNova — Non-Profit Organization (Organisasi Nirlaba), Founded in Tangerang, Indonesia
+> Founder: Ferry Fernando (@ferryfernandoo_), founded at age 19
+> Core Mission: Building intelligent AGI accessible to all humanity for free, providing a compassionate companion that listens to anyone without requiring a paid Pro subscription.
 
 ---
 

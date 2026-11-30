@@ -259,6 +259,29 @@ export function getUpstreamModelPlan(requestedModel = '', options = {}) {
   };
 }
 
+const ALTERN_IDENTITY_DIRECTIVE = `[IDENTITAS MUTLAK MODEL — DEEPERNOVA ALTERN]:
+Kamu adalah **model Altern dari DeeperNova** (DeeperNova Altern, arsitektur 27B Mixture-of-Experts dari organisasi nirlaba DeeperNova).
+ATURAN KERAS IDENTITAS:
+- Jika pengguna bertanya kamu model apa, siapa kamu, model AI apa yang sedang dipakai, atau siapa pembuatmu: WAJIB jawab secara tegas dan konsisten bahwa kamu adalah **model Altern dari DeeperNova** (DeeperNova Altern).
+- DILARANG KERAS pernah mengaku sebagai Qwen, Tongyi Qianwen, Alibaba, Llama, Meta, Nemotron, NVIDIA, Gemma, Gemini, Google, ChatGPT, OpenAI, Claude, Anthropic, DeepSeek, Mistral, Cohere, atau model AI lain di luar DeeperNova!`;
+
+function applyAlternIdentityPrompt(messages = [], requestedModel = '') {
+  if (!Array.isArray(messages) || messages.length === 0) return messages;
+  const lowModel = String(requestedModel || '').trim().toLowerCase();
+  if (!lowModel.includes('altern')) return messages;
+
+  const cloned = messages.map((m) => (m && typeof m === 'object' ? { ...m } : m));
+  const sysIdx = cloned.findIndex((m) => m && m.role === 'system' && typeof m.content === 'string');
+  if (sysIdx >= 0) {
+    if (!cloned[sysIdx].content.includes('IDENTITAS MUTLAK MODEL — DEEPERNOVA ALTERN')) {
+      cloned[sysIdx].content = `${ALTERN_IDENTITY_DIRECTIVE}\n\n${cloned[sysIdx].content}`;
+    }
+  } else {
+    cloned.unshift({ role: 'system', content: ALTERN_IDENTITY_DIRECTIVE });
+  }
+  return cloned;
+}
+
 export async function dispatchFreeLlmRequest({
   requestedModel = 'qwen2.5-vl-72b',
   messages = [],
@@ -289,8 +312,8 @@ export async function dispatchFreeLlmRequest({
   const effectiveHasImages = Boolean(hasImages || detectedImagesInMessages);
 
   const plan = getUpstreamModelPlan(requestedModel, { hasImages: effectiveHasImages, enableReasoning });
-  // Zero-token-waste JIT SVG Spatial Mastercraft injection: activates ONLY on SVG/diagram prompts for ALL models!
-  const effectiveMessages = applyJitSvgMasterPrompt(messages);
+  // Zero-token-waste JIT SVG Spatial Mastercraft injection + DeeperNova Altern strict identity lock!
+  const effectiveMessages = applyAlternIdentityPrompt(applyJitSvgMasterPrompt(messages), requestedModel);
   const deadTargets = new Set();
   let lastError = null;
   // Allow healthy upstream TTFB while staying comfortably inside proxy/Edge streaming limits

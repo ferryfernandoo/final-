@@ -142,8 +142,8 @@ function stripRawUrlsOutsideCode(text = '') {
   return masked;
 }
 
-function cleanAssistantStreamingText(raw = '') {
-  return String(raw || '')
+function cleanAssistantStreamingText(raw = '', modelId = '') {
+  let out = String(raw || '')
     .replace(/\bDoubao\b/gi, 'DeeperNova AI')
     .replace(/\bByteDance\b/gi, 'DeeperNova AI')
     .replace(/<\/?(?:think|reasoning|thought)>/gi, '')
@@ -154,10 +154,17 @@ function cleanAssistantStreamingText(raw = '') {
     .replace(/\[(?:SUBAGENT_ORCHESTRATE|ACTIVATE_SUBAGENT|SUBAGENT_REQUEST|SUB_AGENT|AGENT_EXECUTE|CRAWL_URL|SCRAPE_URL|SANDBOX_EXEC|PLAN_MODE|CODE_REVIEW):[^\]]*\]\s*/gi, '')
     .replace(/<(?:search(?:_request)?|search_memory|search_session|read_help|help_guide|subagent(?:_orchestrate)?|fetch_url|browse_web)>[\s\S]*?<\/(?:search(?:_request)?|search_memory|search_session|read_help|help_guide|subagent(?:_orchestrate)?|fetch_url|browse_web)>\s*/gi, '')
     .trimStart();
+
+  if (String(modelId || '').toLowerCase().includes('altern')) {
+    out = out
+      .replace(/\b(?:saya|aku)\s+(?:adalah\s+)?(?:model\s+(?:bahasa\s+besar\s+|ai\s+)?)?(?:qwen(?:\s*[\d.]+)?|tongyi\s*qianwen|llama(?:\s*[\d.]+)?|nemotron(?:\s*[\d.]+)?|gemma(?:\s*[\d.]+)?|mistral|deepseek|chatgpt|claude)(?:\s+(?:yang\s+)?(?:dikembangkan|dibuat|diciptakan)\s+oleh\s+(?:alibaba(?:\s+cloud)?|meta|nvidia|google|openai|anthropic|mistral\s+ai))?/gi, 'Saya adalah model Altern dari DeeperNova')
+      .replace(/\b(?:i\s+am|i'm)\s+(?:a\s+large\s+language\s+model\s+|an\s+ai\s+(?:assistant|model)\s+)?(?:named\s+|called\s+)?(?:qwen|tongyi\s*qianwen|llama|nemotron|gemma|mistral|deepseek|chatgpt|claude)(?:\s*,?\s*(?:developed|created|trained|built)\s+by\s+(?:alibaba(?:\s+cloud)?|meta|nvidia|google|openai|anthropic))?/gi, 'I am the Altern model from DeeperNova');
+  }
+  return out;
 }
 
-function cleanAssistantFinalText(raw = '') {
-  return stripRawUrlsOutsideCode(cleanAssistantStreamingText(raw)).trim();
+function cleanAssistantFinalText(raw = '', modelId = '') {
+  return stripRawUrlsOutsideCode(cleanAssistantStreamingText(raw, modelId)).trim();
 }
 
 function formatBubbleDomainServer(rawDomain = '') {
@@ -1086,7 +1093,7 @@ async function streamLlmToJob(job, messages, options = {}, externalSignal) {
 
     job.status = 'streaming';
     const prevText = job.text || '';
-    const nextText = cleanAssistantStreamingText(rawText);
+    const nextText = cleanAssistantStreamingText(rawText, options.model || job.model);
     job.text = nextText;
     if (nextText.startsWith(prevText)) {
       const effectiveDelta = nextText.slice(prevText.length);
@@ -1408,19 +1415,21 @@ async function executeJobInBackground(job, params) {
       : null;
     let runMemoryQuery = null;
     let runSessionSearchQuery = null;
-    let runHelpTopic = null;
-    let runBrowserQuery = (!runSubAgentTask && promptUrls.length > 0 && !params.hasImages && params.enableWebSearch !== false)
+    let runHelpTopic = (!runSubAgentTask && helpCenterGuideService.isDeepernovaFounderOrStoryQuery(job.userPrompt))
+      ? 'sejarah deepernova ferry fernando organisasi nirlaba'
+      : null;
+    let runBrowserQuery = (!runSubAgentTask && !runHelpTopic && promptUrls.length > 0 && !params.hasImages && params.enableWebSearch !== false)
       ? sanitizeSearchQueryServer(job.userPrompt, job.userPrompt)
       : ((!runSubAgentTask && job.browserAgentMode === 'on' && params.searchQuery)
         ? sanitizeSearchQueryServer(params.searchQuery, job.userPrompt)
         : null);
 
-    let runSearchWithQuery = (!runSubAgentTask && !runBrowserQuery && params.searchQuery)
+    let runSearchWithQuery = (!runSubAgentTask && !runHelpTopic && !runBrowserQuery && params.searchQuery)
       ? sanitizeSearchQueryServer(params.searchQuery, job.userPrompt)
       : null;
     let firstPass = null;
 
-    if (!runSubAgentTask && !runBrowserQuery && !runSearchWithQuery) {
+    if (!runSubAgentTask && !runHelpTopic && !runBrowserQuery && !runSearchWithQuery) {
       job.status = 'thinking';
       job.phaseDetail = job.language === 'en' ? 'Analyzing your prompt...' : 'Memahami pertanyaanmu...';
       broadcastJobEvent(job, 'status', { status: 'thinking', phaseDetail: job.phaseDetail });
@@ -2209,9 +2218,9 @@ async function executeJobInBackground(job, params) {
         job.text = finalSearchText;
       }
     } else if (!runMemoryQuery && !runSessionSearchQuery && !runHelpTopic) {
-      job.text = cleanAssistantFinalText(firstPass?.rawText || job.text || '');
+      job.text = cleanAssistantFinalText(firstPass?.rawText || job.text || '', job.model);
       if (!job.text && job.reasoningText) {
-        job.text = cleanAssistantFinalText(job.reasoningText);
+        job.text = cleanAssistantFinalText(job.reasoningText, job.model);
       }
     }
 

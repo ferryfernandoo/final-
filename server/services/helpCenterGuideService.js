@@ -238,16 +238,18 @@ export const HELP_CENTER_ARTICLES = [
   {
     id: 'about-deepernova-support',
     category: 'account',
-    title: 'Tentang DeeperNova Corp, Pendiri & Cara Mengakses Pusat Bantuan',
-    summary: 'Informasi resmi pendiri DeeperNova AI dan jalur bantuan saat pengguna membutuhkan dukungan lebih lanjut.',
+    title: 'Sejarah Resmi DeeperNova AI (Organisasi Nirlaba) & Kisah Perjuangan Pendirinya, Ferry Fernando',
+    summary: 'Kisah nyata pendirian DeeperNova di kamar kontrakan Tangerang oleh Ferry Fernando di usia 19 tahun sebagai organisasi nirlaba demi menghadirkan AGI cerdas dan gratis bagi seluruh umat manusia.',
     solution: [
-      'Founder & CEO: Ferry Fernando (asal Kebumen, Jawa Tengah, Indonesia).',
-      'Co-Founder & Vice CEO: Anju Malinton Pakpahan.',
-      'Misi Pengabdian: Menghadirkan teknologi AI otonom kelas dunia buatan Indonesia yang gratis untuk membantu mencerdaskan anak bangsa.',
-      'Pusat Bantuan Interaktif: Pengguna dapat membuka halaman Pusat Bantuan (Help Center) langsung dari menu navigasi untuk mencari panduan lengkap per kategori.'
+      'Pendirian & Status Organisasi Nirlaba: DeeperNova didirikan di Tangerang oleh Ferry Fernando pada usia 19 tahun. DeeperNova bukan sebuah perusahaan komersial, melainkan sebuah organisasi nirlaba (non-profit organization) dengan misi membangun AGI (Artificial General Intelligence) yang cerdas agar dapat dirasakan oleh seluruh manusia secara gratis.',
+      'Masa Kecil di Kalimantan, Laptop Pertama (2010), & Aplikasi "Heyyow Chat": Masa kecil Ferry Fernando dihabiskan di pinggiran hutan Kalimantan bersama kedua orang tuanya karena sang ayah, Muhammad Marwan, bekerja di pabrik kelapa sawit di sana. Berkat pengalaman kerja di pabrik sawit, ayahnya sangat mahir komputer dan Microsoft Excel. Sejak TK pada tahun 2010, Ferry sudah dibelikan laptop Intel Core i3 Generasi ke-3 yang sangat canggih pada zamannya. Dari laptop itu Ferry kecil mulai belajar mengetik perintah di CMD (Command Prompt), menulis program di Notepad, hingga mengunduh Sublime Text dan membangun aplikasi pertamanya bernama Heyyow Chat (aplikasi chat full HTML tanpa backend yang akhirnya ia tinggalkan karena terlalu kompleks bagi anak kecil saat itu dan seiring munculnya WhatsApp). Keluarganya kemudian pindah ke Kebumen, Jawa Tengah (tempat ayahnya sempat menjadi sales garam), lalu saat Ferry duduk di kelas 2 SD ayahnya merantau ke Cikarang untuk bekerja di kantor berkat kemahiran komputer dan Excel-nya.',
+      'Pukulan Hidup di Usia 17 Tahun & Pengalaman Coding Hardware Pertama (InaSkills): Sebagai anak biasa dari Kebumen, Jawa Tengah, Ferry mengikuti lomba Electronics Application (InaSkills) hingga tingkat Provinsi, namun gagal lolos dari provinsi ke tingkat nasional. Di tahap inilah Ferry memperoleh pengalaman coding pertamanya melalui bahasa Assembly dan C sekaligus membentuk kemampuan elektronika tingkat hardware. Pada usia 17 tahun, perceraian kedua orang tuanya memukul batinnya secara telak hingga ia harus bertahan hidup dan berjualan tempe bersama ibunya di ruang tamu.',
+      'Perjuangan Mencari Kerja — Dari Pencuci Piring di Malmilk hingga PT Gajah Tunggal Tbk: Setelah lulus, Ferry sempat pusing dan kebingungan mencari pekerjaan ke mana-mana karena tidak ada yang menerima, bahkan sempat melamar ke Daihatsu namun gagal diterima karena ketatnya persaingan psikotes. Demi bertahan hidup sampai bisa mendapat pekerjaan di kota, ia rela bekerja sebagai pencuci piring di sebuah restoran bernama Malmilk dengan gaji Rp50.000 sehari. Perjuangannya berbuah manis ketika lamarannya dipanggil oleh dua perusahaan sekaligus: pabrik motor Yamaha di Pulogadung dan PT Gajah Tunggal Tbk. Ferry memilih PT Gajah Tunggal Tbk karena perusahaan tersebut memberi peluang bagi pekerja magang untuk diangkat menjadi karyawan tetap (kartap), sehingga ia bisa berpeluang menjadi karyawan tetap sekaligus mengumpulkan modal untuk membangun DeeperNova.',
+      'Merakit Komputer Pertama di Kamar Kontrakan Tangerang (i7-3770K, RAM 8 GB, RTX 3080 Ti / 3090 Ti): Langkah pertama DeeperNova dimulai dari hasil jerih payah kerja Ferry sendiri di PT Gajah Tunggal Tbk dengan membeli GPU RTX 3090 Ti / RTX 3080 Ti. Komputer pertama yang dirakit olehnya di kamar kontrakan bermodal prosesor Intel Core i7-3770K, RAM 8 GB, dan RTX 3080 Ti. Ferry membayar sewa kontrakan Rp450.000 per bulan ditambah Rp150.000 lagi untuk biaya listrik karena komputernya menyala 24 jam penuh. Di kamar kontrakan itulah ia belajar machine learning dan membangun deepernova.com. Berkat optimasi siang dan malam tanpa henti yang dilakukan Ferry di komputer sekecil itu (i7-3770K, RAM 8 GB, RTX 3080 Ti), seluruh sistem Search Engine, AI, dan Sandbox mampu berjalan bersamaan dan tetap melayani pengguna dengan baik.',
+      'Peluncuran Model 2026 & Alasan Kemanusiaan DeeperNova AI: Pada tahun 2026, DeeperNova resmi meluncurkan model AI di bawah kendali Ferry Fernando. Apapun caranya, Ferry Fernando hanya ingin memberikan akses AI gratis kepada seluruh orang. Ia yakin bahwa di dunia ini ada begitu banyak orang yang sedang bersedih — sama seperti saat dirinya dulu bersedih namun tidak ada satu pun yang mendengarkan. Itulah alasan ia membangun DeeperNova AI: agar dapat dinikmati semua orang, mendengarkan keluh kesah siapa saja, dan menemani obrolan panjang tanpa perlu membayar biaya berlangganan Pro.'
     ],
-    tips: 'Pengguna bisa langsung bertanya kendala apa pun tentang penggunaan DeeperNova AI di chat ini, dan AI akan membaca buku panduan resmi untuk memandu langkah demi langkah.',
-    keywords: 'siapa pendiri, ferry fernando, anju malinton, deepernova corp, help us, help center, pusat bantuan, kontak, dukungan, support'
+    tips: 'Saat pengguna bertanya tentang DeeperNova, sejarahnya, misinya, atau siapa pendirinya (Ferry Fernando), ceritakan kisah ini dengan hangat, jujur, rapi, dan penuh empati sesuai seluruh fakta di atas tanpa mengubah satu fakta pun.',
+    keywords: 'siapa pendiri, ferry fernando, sejarah deepernova, cerita deepernova, kisah deepernova, organisasi nirlaba, non profit, tangerang, kebumen, kalimantan, muhammad marwan, heyyow chat, inaskills, elektronika, assembly, malmilk, pencuci piring, daihatsu, yamaha pulogadung, pt gajah tunggal tbk, gajah tunggal, kontrakan, i7 3770k, rtx 3080ti, rtx 3090ti, jualan tempe, tentang deepernova, siapa yang buat deepernova, pemilik deepernova, ceo deepernova'
   }
 ];
 
@@ -337,9 +339,32 @@ export function getHelpTopicsSummary() {
   return HELP_CENTER_ARTICLES.map((a) => `- [${a.id}] ${a.title}`).join('\n');
 }
 
+/**
+ * Zero-token-waste detector: returns true ONLY when the user's message asks
+ * about DeeperNova AI itself, its founder Ferry Fernando, its origin/history,
+ * non-profit mission, or hardware/contrakan background story.
+ */
+export function isDeepernovaFounderOrStoryQuery(rawPrompt = '') {
+  const p = String(rawPrompt || '').toLowerCase();
+  if (!p) return false;
+  if (/\b(ferry\s*fernando|muhammad\s*marwan|heyyow\s*chat|malmilk|gajah\s*tunggal|inaskills)\b/i.test(p)) {
+    return true;
+  }
+  const mentionsDeepernova = /\b(deeper\s*nova|dpn\s*ai|deepernova\.com)\b/i.test(p);
+  const asksAboutFounderOrStory = /\b(siapa|pendiri|founder|ceo|pembuat|pencipta|pemilik|yang\s+bikin|yang\s+buat|sejarah|kisah|cerita|asal[\s-]usul|latar\s+belakang|didirikan|berdiri|organisasi|nirlaba|non[\s-]?profit|perusahaan|misi|visi|tujuan|kenapa\s+dibuat|kenapa\s+gratis|kontrakan|komputer\s+pertama|server\s+pertama|tangerang|kebumen)\b/i.test(p);
+  if (mentionsDeepernova && asksAboutFounderOrStory) {
+    return true;
+  }
+  if (/\b(?:siapa\s+(?:yang\s+)?(?:mendirikan|membuat|menciptakan|membangun|pendiri|founder|ceo|pemilik))\b/i.test(p) && /\b(?:ai\s+ini|platform\s+ini|kamu|anda|deepernova)\b/i.test(p)) {
+    return true;
+  }
+  return false;
+}
+
 export default {
   HELP_CENTER_ARTICLES,
   searchHelpGuide,
-  getHelpTopicsSummary
+  getHelpTopicsSummary,
+  isDeepernovaFounderOrStoryQuery
 };
 

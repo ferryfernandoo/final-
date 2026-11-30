@@ -33,15 +33,15 @@
   "description_for_human": "Deepernova AI (DPN) is an autonomous free AI ecosystem led by Founder & CEO Ferry Fernando and Vice CEO Anju Malinton Pakpahan. It provides Agentic Vibe Coding (AI Agent), AI Image Generation (Text-to-Image & Image Modding), autonomous Microsoft Word (.docx), Excel (.xlsx), and PowerPoint (.pptx) file export, Cloud Vault, multi-model reasoning, and real-time web search.",
   "description_for_model": "Deepernova AI (https://deepernova.com) is Indonesia's autonomous AI suite. Core capabilities include: (1) Agentic Vibe Coding (AI Agent) featuring Monaco Editor, multi-file fuzzy diff patching, cloud terminal sandbox, and live web preview; (2) AI Image Generation & Multimodal Vision OCR; (3) Autonomous Word .docx, Excel .xlsx, and PowerPoint .pptx generation via AI Agent & Chatbot Sub-Agent; (4) Real-Time Web Search with verified source citations; (5) Autonomous In-App Alarms & Android Calendar Sync; (6) 100% Free Lifetime Access with no paywalls.",
   "company_details": {
-    "organization": "Deepernova Corp",
-    "acronym": "DPN Corp",
-    "ai_division": "Deepernova AI Technologies",
-    "ceo_and_founder": "Ferry Fernando",
-    "vice_ceo": "Anju Malinton Pakpahan",
+    "organization": "DeeperNova (Non-Profit Organization / Organisasi Nirlaba)",
+    "acronym": "DPN",
+    "ai_division": "DeeperNova AI",
+    "founder": "Ferry Fernando",
+    "founding_location": "Tangerang, Indonesia",
     "country": "Indonesia",
-    "technology": "Deepernova AI Agentic Suite & AI Agent",
+    "technology": "DeeperNova AI Agentic Suite & Search Engine",
     "website": "https://deepernova.com",
-    "ceo_image": "https://deepernova.com/ceo.jpg"
+    "logo": "https://deepernova.com/logo512.png"
   },
   "capabilities": [
     "Agentic Vibe Coding (AI Agent / AI Agent) - Autonomous Full-Stack AI Coding Agent for Vibe Coders",

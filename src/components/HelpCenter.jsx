@@ -572,17 +572,18 @@ const HELP_DATA = [
   {
     id: 'account-ceo-info',
     category: 'account',
-    title: 'Siapa Pendiri dan Apa Misi Pengabdian Deepernova Corp?',
-    summary: 'Mengenal Ferry Fernando (Founder & CEO) dan ikrar pengabdian untuk mencerdaskan anak bangsa dengan AI gratis selamanya.',
+    title: 'Sejarah Pendirian Organisasi Nirlaba DeeperNova & Kisah Perjuangan Ferry Fernando',
+    summary: 'Kisah nyata pendirian DeeperNova di kamar kontrakan Tangerang oleh Ferry Fernando di usia 19 tahun sebagai organisasi nirlaba untuk menghadirkan AGI cerdas dan gratis bagi seluruh umat manusia.',
     solution: [
-      'Founder & Chief Executive Officer (CEO): Ferry Fernando (FF), tokoh muda visioner asal Kebumen, Jawa Tengah, Indonesia, yang memimpin perancangan arsitektur Deepernova AI dan AI Agent.',
-      'Co-Founder & Vice CEO: Anju Malinton Pakpahan, yang berkolaborasi dalam strategi ekspansi dan ekosistem AI terapan.',
-      'Ikrar Misi Pengabdian: "Deepernova adalah bentuk pengabdian kami kepada negara untuk misi membantu mencerdaskan anak bangsa, dan berupaya tetap memberikan AI gratis selamanya."',
-      'Perusahaan Induk: Deepernova Corp (https://deepernova.com), berdedikasi menciptakan teknologi kecerdasan buatan otonom kelas dunia buatan Indonesia.',
-      'Media Sosial Resmi CEO: Instagram @ferryfernandoo_ (https://instagram.com/ferryfernandoo_).'
+      'Organisasi Nirlaba yang Didirikan di Tangerang: DeeperNova didirikan di Tangerang oleh Ferry Fernando pada usia 19 tahun. DeeperNova bukan sebuah perusahaan komersial, melainkan sebuah organisasi nirlaba (non-profit) dengan misi membuat AGI (Artificial General Intelligence) yang cerdas agar dapat dirasakan oleh seluruh manusia secara gratis.',
+      'Masa Kecil di Kalimantan, Laptop Pertama (2010), & Aplikasi "Heyyow Chat": Masa kecil Ferry Fernando dihabiskan di pinggiran hutan Kalimantan bersama kedua orang tuanya karena sang ayah, Muhammad Marwan, bekerja di pabrik kelapa sawit di sana. Berkat pengalaman kerja di pabrik sawit, ayahnya sangat mahir komputer dan Microsoft Excel. Sejak TK pada tahun 2010, Ferry sudah dibelikan laptop Intel Core i3 Generasi ke-3 yang sangat canggih pada zamannya. Dari sana Ferry mulai belajar mengetik perintah di CMD (Command Prompt) dan menulis program di Notepad, lalu mengunduh Sublime Text dan membangun aplikasi pertamanya bernama Heyyow Chat (aplikasi chat full HTML tanpa backend yang akhirnya ia tinggalkan karena terlalu kompleks bagi anak kecil saat itu dan seiring munculnya WhatsApp). Keluarganya kemudian pindah ke Kebumen, Jawa Tengah (tempat ayahnya sempat menjadi sales garam), lalu saat Ferry duduk di kelas 2 SD ayahnya merantau ke Cikarang untuk bekerja di kantor berkat kemahiran komputer dan Excel-nya.',
+      'InaSkills Elektronika & Pukulan Hidup di Usia 17 Tahun: Sebagai anak biasa dari Kebumen, Jawa Tengah, Ferry mengikuti lomba Electronics Application (InaSkills) hingga tingkat Provinsi namun gagal lolos dari provinsi ke tingkat nasional. Di tahap lomba elektronika inilah Ferry memiliki pengalaman coding pertamanya melalui bahasa Assembly dan C sekaligus membentuk kemampuan elektronika tingkat hardware. Pada usia 17 tahun, perceraian orang tuanya memukul batinnya secara telak hingga ia harus berjualan tempe bersama ibunya di ruang tamu.',
+      'Perjuangan Mencari Kerja — Dari Pencuci Piring di Malmilk hingga PT Gajah Tunggal Tbk: Sempat pusing mencari kerja ke mana-mana karena tidak ada yang menerima — bahkan gagal diterima saat melamar di Daihatsu karena ketatnya persaingan psikotes — Ferry rela bekerja sebagai pencuci piring di sebuah restoran bernama Malmilk dengan gaji Rp50.000 sehari demi bertahan hidup sampai bisa mendapat pekerjaan di kota. Lamarannya kemudian dipanggil oleh dua perusahaan sekaligus, yaitu pabrik motor Yamaha di Pulogadung dan PT Gajah Tunggal Tbk. Ia memilih PT Gajah Tunggal Tbk karena perusahaan tersebut membuka peluang bagi pekerja magang untuk diangkat menjadi karyawan tetap (kartap), sehingga ia berpeluang menjadi karyawan tetap sekaligus mengumpulkan modal untuk membangun DeeperNova.',
+      'Merakit Komputer Pertama di Kamar Kontrakan (i7-3770K, RAM 8 GB, RTX 3080 Ti / 3090 Ti): Langkah pertama DeeperNova dimulai dari hasil kerja Ferry sendiri di PT Gajah Tunggal Tbk dengan membeli GPU RTX 3090 Ti / RTX 3080 Ti. Komputer pertama yang dirakitnya di kamar kontrakan bermodal prosesor Intel Core i7-3770K, RAM 8 GB, dan RTX 3080 Ti. Ia membayar sewa kontrakan Rp450.000 setiap bulan ditambah Rp150.000 lagi untuk biaya listrik karena komputernya menyala 24 jam penuh. Di kamar kontrakan itulah ia belajar machine learning dan membangun deepernova.com. Berkat optimasi siang dan malam tanpa henti di komputer sekecil itu (i7-3770K, RAM 8 GB, RTX 3080 Ti), seluruh sistem Search Engine, AI, dan Sandbox dapat berjalan bersamaan dan tetap melayani pengguna dengan baik.',
+      'Peluncuran Model 2026 & Filosofi Kemanusiaan DeeperNova AI: Pada tahun 2026, DeeperNova meluncurkan model AI di bawah kendali Ferry Fernando. Apapun caranya, Ferry Fernando hanya ingin memberikan akses AI gratis kepada seluruh orang. Ia yakin bahwa di dunia ini banyak sekali orang yang sedang merasa sedih seperti saat dirinya dulu bersedih namun tidak ada satu pun yang mendengarkan — itulah alasan ia menciptakan DeeperNova AI agar dapat dinikmati semua orang, mendengarkan keluh kesah siapa saja, dan menemani obrolan panjang tanpa perlu berlangganan Pro.'
     ],
-    tips: 'Klik kartu profil CEO di bagian bawah halaman ini untuk membuka profil lengkap dan manifesto visi Deepernova.',
-    keywords: 'ferry fernando, ferry fernando ceo, ceo deepernova, pendiri deepernova, anju malinton pakpahan, deepernova corp, mencerdaskan anak bangsa'
+    tips: 'Klik kartu profil di bagian bawah halaman ini untuk membaca kisah lengkap pendirian organisasi nirlaba DeeperNova.',
+    keywords: 'ferry fernando, sejarah deepernova, kisah deepernova, organisasi nirlaba, non profit, tangerang, kebumen, kalimantan, muhammad marwan, heyyow chat, inaskills, elektronika, assembly, malmilk, pencuci piring, daihatsu, yamaha pulogadung, pt gajah tunggal tbk, kontrakan, i7 3770k, rtx 3080ti, rtx 3090ti, jualan tempe, pendiri deepernova'
   }
 ];
 
@@ -807,24 +808,24 @@ export default function HelpCenter({ onNavigate }) {
         <section className="help-authority-footer">
           <div className="authority-card clickable" onClick={() => setShowCeoModal(true)}>
             <div className="authority-avatar-container">
-              <img src="/ceo.jpg" alt="Ferry Fernando - Founder & CEO Deepernova Corp" className="authority-avatar-img" />
+              <img src="/logo512.png" alt="Logo Resmi DeeperNova AI — Organisasi Nirlaba" className="authority-avatar-img" />
               <span className="verified-badge-mini" title="Terverifikasi">✓</span>
             </div>
             <div className="authority-text">
               <div className="authority-badge-row">
-                <span className="auth-pill-badge">FOUNDER &amp; CEO</span>
-                <span className="auth-action-hint">Klik untuk melihat profil &amp; misi ➔</span>
+                <span className="auth-pill-badge">ORGANISASI NIRLABA • PENDIRI</span>
+                <span className="auth-action-hint">Klik untuk membaca kisah pendirian &amp; misi ➔</span>
               </div>
-              <h3>Ferry Fernando — Deepernova Corp</h3>
+              <h3>Ferry Fernando — DeeperNova (Non-Profit)</h3>
               <p className="authority-quote">
-                "Deepernova adalah bentuk pengabdian kami kepada negara untuk misi membantu mencerdaskan anak bangsa, dan berupaya tetap memberikan AI gratis selamanya."
+                "Membangun AGI yang cerdas agar dapat dirasakan seluruh manusia secara gratis, mendengarkan keluh kesah siapa saja, dan menemani obrolan panjang tanpa perlu berlangganan Pro."
               </p>
               <div className="authority-links">
                 <span className="auth-link">
                   <i className="fa-brands fa-instagram" /> @ferryfernandoo_
                 </span>
                 <span className="auth-divider">•</span>
-                <span className="auth-tag">Co-Founder: Anju Malinton Pakpahan</span>
+                <span className="auth-tag">Didirikan di Tangerang (Usia 19 Tahun)</span>
                 <span className="auth-divider">•</span>
                 <span className="auth-tag">Domain: deepernova.com</span>
               </div>
@@ -833,9 +834,9 @@ export default function HelpCenter({ onNavigate }) {
         </section>
       </main>
 
-      {/* CEO Profile Modal — Ultra-Modern Animated Executive Card */}
+      {/* Founder & Non-Profit Mission Modal */}
       {showCeoModal && (
-        <div className="ceo-exec-overlay" onClick={() => setShowCeoModal(false)} role="dialog" aria-modal="true" aria-label="Profil CEO Deepernova">
+        <div className="ceo-exec-overlay" onClick={() => setShowCeoModal(false)} role="dialog" aria-modal="true" aria-label="Kisah Pendirian DeeperNova">
           <div className="ceo-exec-card" onClick={(e) => e.stopPropagation()}>
             <button type="button" className="ceo-exec-close" onClick={() => setShowCeoModal(false)} aria-label="Tutup">
               <i className="fa-solid fa-xmark" />
@@ -844,38 +845,38 @@ export default function HelpCenter({ onNavigate }) {
             <div className="ceo-exec-banner">
               <div className="ceo-exec-banner-glow" aria-hidden="true" />
               <div className="ceo-exec-avatar-ring">
-                <img src="/ceo.jpg" alt="Ferry Fernando" className="ceo-exec-avatar" />
+                <img src="/logo512.png" alt="Logo DeeperNova AI" className="ceo-exec-avatar" />
                 <span className="ceo-exec-verified" title="Terverifikasi">
                   <i className="fa-solid fa-check" />
                 </span>
               </div>
               <h2 className="ceo-exec-name">Ferry Fernando</h2>
-              <p className="ceo-exec-role">Founder &amp; Chief Executive Officer</p>
-              <span className="ceo-exec-loc">Deepernova Corp · Kebumen, Indonesia</span>
+              <p className="ceo-exec-role">Pendiri DeeperNova (Organisasi Nirlaba)</p>
+              <span className="ceo-exec-loc">Didirikan di Tangerang · Asal Kebumen, Jawa Tengah</span>
             </div>
 
             <div className="ceo-exec-body">
               <blockquote className="ceo-exec-quote">
-                “Deepernova adalah bentuk pengabdian kami kepada negara untuk membantu mencerdaskan anak bangsa, dan berupaya menghadirkan AI gratis yang dapat diakses semua orang.”
+                “Di dunia ini banyak sekali orang yang sedang merasa sedih namun tidak ada yang mendengarkan. DeeperNova dibangun agar AI cerdas dapat dirasakan seluruh manusia secara gratis dan menemani obrolan panjang tanpa perlu berlangganan Pro.”
               </blockquote>
 
               <div className="ceo-exec-stats">
                 <div className="ceo-exec-stat">
-                  <strong>DeeperNova AI</strong>
-                  <span>Core Platform</span>
+                  <strong>Nirlaba</strong>
+                  <span>100% Gratis</span>
                 </div>
                 <div className="ceo-exec-stat">
-                  <strong>DPN Search</strong>
-                  <span>Live Engine</span>
+                  <strong>i7-3770K</strong>
+                  <span>3080 Ti / 3090 Ti</span>
                 </div>
                 <div className="ceo-exec-stat">
-                  <strong>Codex Agent</strong>
-                  <span>Autonomous AI</span>
+                  <strong>Tangerang</strong>
+                  <span>Kamar Kontrakan</span>
                 </div>
               </div>
 
               <p className="ceo-exec-bio">
-                Memimpin riset dan arsitektur teknologi Deepernova AI, mesin pencari mandiri, serta sistem otomasi AI Agent bersama Co-Founder &amp; Vice CEO Anju Malinton Pakpahan untuk menghadirkan kedaulatan teknologi AI kelas dunia bagi masyarakat Indonesia.
+                Didirikan oleh Ferry Fernando pada usia 19 tahun di kamar kontrakan Tangerang (sewa Rp450.000/bulan + listrik Rp150.000/bulan menyala 24 jam) dari hasil kerjanya di PT Gajah Tunggal Tbk setelah melewati perjalanan panjang dari pinggiran hutan Kalimantan, Kebumen, lomba elektronika InaSkills (Assembly &amp; C), berjualan tempe bersama ibunya di usia 17 tahun, hingga menjadi pencuci piring di restoran Malmilk dengan upah Rp50.000/hari.
               </p>
 
               <div className="ceo-exec-actions">

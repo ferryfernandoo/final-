@@ -13,9 +13,9 @@
     <changefreq>daily</changefreq>
     <priority>1.0</priority>
     <image:image>
-      <image:loc>https://deepernova.com/ceo.jpg</image:loc>
-      <image:title>Ferry Fernando - Founder &amp; CEO Deepernova Corp</image:title>
-      <image:caption>Foto Resmi Ferry Fernando, Founder dan Chief Executive Officer (CEO) Deepernova Corp Indonesia</image:caption>
+      <image:loc>https://deepernova.com/logo512.png</image:loc>
+      <image:title>Logo Resmi DeeperNova AI Indonesia</image:title>
+      <image:caption>Logo Resmi Organisasi Nirlaba DeeperNova AI — Platform Kecerdasan Buatan Otonom Indonesia</image:caption>
     </image:image>
     <image:image>
       <image:loc>https://deepernova.com/logo192.png</image:loc>
@@ -31,9 +31,9 @@
     <changefreq>daily</changefreq>
     <priority>0.98</priority>
     <image:image>
-      <image:loc>https://deepernova.com/ceo.jpg</image:loc>
-      <image:title>Ferry Fernando - Founder &amp; CEO Deepernova Corp</image:title>
-      <image:caption>Ferry Fernando memimpin Pusat Bantuan dan Solusi Pintar Deepernova AI</image:caption>
+      <image:loc>https://deepernova.com/logo512.png</image:loc>
+      <image:title>Logo Resmi DeeperNova AI — Pusat Bantuan</image:title>
+      <image:caption>Pusat Bantuan dan Solusi Pintar DeeperNova AI</image:caption>
     </image:image>
   </url>
 
@@ -44,9 +44,9 @@
     <changefreq>daily</changefreq>
     <priority>0.95</priority>
     <image:image>
-      <image:loc>https://deepernova.com/ceo.jpg</image:loc>
-      <image:title>Ferry Fernando - Founder &amp; CEO Deepernova Corp</image:title>
-      <image:caption>Dokumentasi Lengkap Bantuan dan Solusi Deepernova AI</image:caption>
+      <image:loc>https://deepernova.com/logo512.png</image:loc>
+      <image:title>Logo Resmi DeeperNova AI — Dokumentasi Bantuan</image:title>
+      <image:caption>Dokumentasi Lengkap Bantuan dan Solusi DeeperNova AI</image:caption>
     </image:image>
   </url>
 
@@ -57,9 +57,9 @@
     <changefreq>daily</changefreq>
     <priority>0.95</priority>
     <image:image>
-      <image:loc>https://deepernova.com/ceo.jpg</image:loc>
-      <image:title>Ferry Fernando - Creator of AI Agent</image:title>
-      <image:caption>Ferry Fernando, Pemimpin Desain dan Arsitektur AI AI Agent Monaco Sandbox</image:caption>
+      <image:loc>https://deepernova.com/logo512.png</image:loc>
+      <image:title>Logo Resmi DeeperNova AI Agent</image:title>
+      <image:caption>DeeperNova AI Agent Autonomous Cloud Sandbox</image:caption>
     </image:image>
   </url>
 
