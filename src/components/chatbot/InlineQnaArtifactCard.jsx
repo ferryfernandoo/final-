@@ -470,3 +470,4 @@ export const InlineQnaArtifactCard = React.memo(({
 });
 
 export default InlineQnaArtifactCard;
+

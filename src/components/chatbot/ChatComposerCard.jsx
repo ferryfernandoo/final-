@@ -53,11 +53,38 @@ const ChatComposerCard = ({
 }) => {
   const cardRef = useRef(null);
   const attachBtnRef = useRef(null);
+  const cameraInputRef = useRef(null);
+  const imageInputRef = useRef(null);
+  const fileInputRef = useRef(null);
   const [attachMenuPos, setAttachMenuPos] = useState(null);
   const [isFocused, setIsFocused] = useState(false);
   const [isKeyboardReadyForExpand, setIsKeyboardReadyForExpand] = useState(false);
   const [specModalModel, setSpecModalModel] = useState(null);
   const expandDelayTimerRef = useRef(null);
+
+  const computeAttachMenuPos = useCallback(() => {
+    const anchor = attachBtnRef.current || cardRef.current;
+    if (!anchor || typeof window === 'undefined') {
+      return { left: 16, top: 'auto', bottom: 88, width: 276, maxHeight: 300, openBelow: false };
+    }
+    const rect = anchor.getBoundingClientRect();
+    const vw = window.innerWidth || 360;
+    const vh = window.innerHeight || 640;
+    const menuW = Math.min(284, Math.max(236, vw - 24));
+    const estimatedH = 268;
+    const spaceAbove = rect.top - 14;
+    const spaceBelow = vh - rect.bottom - 14;
+    const openBelow = syncHeroRef
+      ? (spaceBelow >= 210 || spaceBelow >= spaceAbove)
+      : (spaceAbove < estimatedH && spaceBelow > spaceAbove);
+    const left = Math.max(12, Math.min(Math.round(rect.left), vw - menuW - 12));
+    if (openBelow) {
+      const top = Math.max(12, Math.min(vh - 180, Math.round(rect.bottom + 8)));
+      return { left, top, bottom: 'auto', width: menuW, maxHeight: Math.max(180, vh - top - 14), openBelow: true };
+    }
+    const bottom = Math.max(14, Math.min(vh - 160, Math.round(vh - rect.top + 8)));
+    return { left, top: 'auto', bottom, width: menuW, maxHeight: Math.max(180, rect.top - 20), openBelow: false };
+  }, [syncHeroRef]);
 
   // Viewport-clamped fixed coordinates for the "+" attachment menu (prevents mobile greeting offside!)
   useEffect(() => {
@@ -65,36 +92,21 @@ const ChatComposerCard = ({
       setAttachMenuPos(null);
       return;
     }
-    const computePos = () => {
-      const anchor = attachBtnRef.current || cardRef.current;
-      if (!anchor || typeof window === 'undefined') return;
-      const rect = anchor.getBoundingClientRect();
-      const vw = window.innerWidth || 360;
-      const vh = window.innerHeight || 640;
-      const menuW = Math.min(284, vw - 24);
-      const estimatedH = 268;
-      const spaceAbove = rect.top - 14;
-      const spaceBelow = vh - rect.bottom - 14;
-      const openBelow = syncHeroRef
-        ? (spaceBelow >= 210 || spaceBelow >= spaceAbove)
-        : (spaceAbove < estimatedH && spaceBelow > spaceAbove);
-      const left = Math.max(12, Math.min(rect.left, vw - menuW - 12));
-      if (openBelow) {
-        const top = Math.min(vh - 140, rect.bottom + 8);
-        setAttachMenuPos({ left, top, bottom: 'auto', width: menuW, maxHeight: Math.max(180, vh - top - 14), openBelow: true });
-      } else {
-        const bottom = Math.max(14, vh - rect.top + 8);
-        setAttachMenuPos({ left, top: 'auto', bottom, width: menuW, maxHeight: Math.max(180, rect.top - 20), openBelow: false });
-      }
+    const updatePos = () => {
+      setAttachMenuPos(computeAttachMenuPos());
     };
-    computePos();
-    window.addEventListener('resize', computePos);
-    window.addEventListener('scroll', computePos, true);
+    updatePos();
+    const rafId = requestAnimationFrame(updatePos);
+    const settleTimer = setTimeout(updatePos, 140);
+    window.addEventListener('resize', updatePos);
+    window.addEventListener('scroll', updatePos, true);
     return () => {
-      window.removeEventListener('resize', computePos);
-      window.removeEventListener('scroll', computePos, true);
+      cancelAnimationFrame(rafId);
+      clearTimeout(settleTimer);
+      window.removeEventListener('resize', updatePos);
+      window.removeEventListener('scroll', updatePos, true);
     };
-  }, [showInputMenu, syncHeroRef]);
+  }, [showInputMenu, computeAttachMenuPos]);
 
   useEffect(() => {
     if (!specModalModel) return;
@@ -336,7 +348,10 @@ const ChatComposerCard = ({
 
       {/* Hidden file inputs so uploads work cleanly from both hero and active chat */}
       <input
-        ref={(input) => { if (input) window.cameraCaptureInput = input; }}
+        ref={(input) => {
+          cameraInputRef.current = input;
+          if (input) window.cameraCaptureInput = input;
+        }}
         type="file"
         id="camera-capture-input"
         className="file-upload-input"
@@ -346,7 +361,10 @@ const ChatComposerCard = ({
         style={{ display: 'none' }}
       />
       <input
-        ref={(input) => { if (input) window.imageUploadInput = input; }}
+        ref={(input) => {
+          imageInputRef.current = input;
+          if (input) window.imageUploadInput = input;
+        }}
         type="file"
         id="image-upload-input"
         className="file-upload-input"
@@ -356,7 +374,10 @@ const ChatComposerCard = ({
         style={{ display: 'none' }}
       />
       <input
-        ref={(input) => { if (input) window.fileUploadInput = input; }}
+        ref={(input) => {
+          fileInputRef.current = input;
+          if (input) window.fileUploadInput = input;
+        }}
         type="file"
         id="unified-upload-input"
         className="file-upload-input"
@@ -435,8 +456,12 @@ const ChatComposerCard = ({
               onMouseDown={handleKeepFocusMouseDown}
               onClick={(e) => {
                 e.stopPropagation();
+                const nextOpen = !showInputMenu;
+                if (nextOpen) {
+                  setAttachMenuPos(computeAttachMenuPos());
+                }
                 setIsFocused(true);
-                setShowInputMenu(!showInputMenu);
+                setShowInputMenu(nextOpen);
                 setShowModelMenu(false);
               }}
               title={userLanguage === 'id' ? 'Opsi & Lampiran' : 'Options & Attachments'}
@@ -572,99 +597,109 @@ const ChatComposerCard = ({
       </div>
 
       {/* Render "+" attach popover via viewport-clamped portal so it NEVER overflows offscreen on mobile greeting! */}
-      {showInputMenu && attachMenuPos && typeof document !== 'undefined' && createPortal(
-        <div
-          data-composer-portal="true"
-          className={`file-menu-dropdown claude-dropdown dpn-attach-portal ${attachMenuPos.openBelow ? 'opens-below' : 'opens-above'}`}
-          style={{
-            position: 'fixed',
-            left: `${attachMenuPos.left}px`,
-            top: attachMenuPos.top === 'auto' ? 'auto' : `${attachMenuPos.top}px`,
-            bottom: attachMenuPos.bottom === 'auto' ? 'auto' : `${attachMenuPos.bottom}px`,
-            width: `${attachMenuPos.width}px`,
-            maxWidth: 'calc(100vw - 24px)',
-            maxHeight: `${attachMenuPos.maxHeight}px`,
-            right: 'auto',
-            zIndex: 999999
-          }}
-          onClick={(e) => e.stopPropagation()}
-        >
-          {currentModelObj?.supportsVision !== false ? (
-            <>
-              <button
-                type="button"
-                className="menu-item"
-                onClick={() => {
-                  handleOpenCamera();
-                  setShowInputMenu(false);
-                }}
-                disabled={loading}
-              >
-                <span className="menu-icon"><i className="fas fa-camera" style={{ color: '#ef4444' }}></i></span>
-                <div className="menu-item-text">
-                  <span className="menu-item-title">{userLanguage === 'id' ? 'Ambil Foto (Kamera Live)' : 'Take Photo (Live Camera)'}</span>
-                  <span className="menu-item-desc">{userLanguage === 'id' ? 'Foto langsung objek / dokumen' : 'Live camera capture'}</span>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                className="menu-item"
-                onClick={() => {
-                  window.imageUploadInput?.click();
-                  setShowInputMenu(false);
-                }}
-                disabled={loading}
-              >
-                <span className="menu-icon"><i className="fas fa-image" style={{ color: '#3b82f6' }}></i></span>
-                <div className="menu-item-text">
-                  <span className="menu-item-title">{userLanguage === 'id' ? 'Upload Gambar / Galeri' : 'Upload Image / Gallery'}</span>
-                  <span className="menu-item-desc">{userLanguage === 'id' ? 'Analisis visual & reasoning' : 'Visual analysis'}</span>
-                </div>
-              </button>
-            </>
-          ) : (
-            <div className="menu-item-disabled-notice" style={{ padding: '8px 14px', fontSize: '11.5px', color: '#94a3b8', background: 'rgba(255,255,255,0.03)', borderRadius: '6px', margin: '4px 8px' }}>
-              <i className="fas fa-info-circle" style={{ marginRight: '6px', color: '#38bdf8' }}></i>
-              {userLanguage === 'id' ? `Model ${currentModelObj.name} hanya teks (fitur gambar nonaktif)` : `${currentModelObj.name} is text-only (image upload disabled)`}
-            </div>
-          )}
-
-          <button
-            type="button"
-            className="menu-item"
-            onClick={() => {
-              window.fileUploadInput?.click();
-              setShowInputMenu(false);
+      {showInputMenu && typeof document !== 'undefined' && (() => {
+        const resolvedPos = attachMenuPos || computeAttachMenuPos();
+        const topCss = resolvedPos.top === 'auto' ? 'auto' : `${resolvedPos.top}px`;
+        const bottomCss = resolvedPos.bottom === 'auto' ? 'auto' : `${resolvedPos.bottom}px`;
+        return createPortal(
+          <div
+            data-composer-portal="true"
+            className={`file-menu-dropdown claude-dropdown dpn-attach-portal ${resolvedPos.openBelow ? 'opens-below' : 'opens-above'}`}
+            style={{
+              position: 'fixed',
+              left: `${resolvedPos.left}px`,
+              top: topCss,
+              bottom: bottomCss,
+              width: `${resolvedPos.width}px`,
+              maxWidth: 'calc(100vw - 24px)',
+              maxHeight: `${resolvedPos.maxHeight}px`,
+              right: 'auto',
+              zIndex: 2147483000,
+              '--dpn-attach-left': `${resolvedPos.left}px`,
+              '--dpn-attach-top': topCss,
+              '--dpn-attach-bottom': bottomCss,
+              '--dpn-attach-width': `${resolvedPos.width}px`,
+              '--dpn-attach-max-h': `${resolvedPos.maxHeight}px`
             }}
-            disabled={loading}
+            onClick={(e) => e.stopPropagation()}
           >
-            <span className="menu-icon"><i className="fas fa-file-alt" style={{ color: '#ff6b00' }}></i></span>
-            <div className="menu-item-text">
-              <span className="menu-item-title">{userLanguage === 'id' ? 'Upload Dokumen / Berkas' : 'Upload Document / File'}</span>
-              <span className="menu-item-desc">PDF, Word, Excel, PPTX, .ZIP</span>
-            </div>
-          </button>
+            {currentModelObj?.supportsVision !== false ? (
+              <>
+                <button
+                  type="button"
+                  className="menu-item"
+                  onClick={() => {
+                    handleOpenCamera();
+                    setShowInputMenu(false);
+                  }}
+                  disabled={loading}
+                >
+                  <span className="menu-icon"><i className="fas fa-camera" style={{ color: '#ef4444' }}></i></span>
+                  <div className="menu-item-text">
+                    <span className="menu-item-title">{userLanguage === 'id' ? 'Ambil Foto (Kamera Live)' : 'Take Photo (Live Camera)'}</span>
+                    <span className="menu-item-desc">{userLanguage === 'id' ? 'Foto langsung objek / dokumen' : 'Live camera capture'}</span>
+                  </div>
+                </button>
 
-          <div className="menu-divider"></div>
+                <button
+                  type="button"
+                  className="menu-item"
+                  onClick={() => {
+                    (imageInputRef.current || window.imageUploadInput)?.click();
+                    setShowInputMenu(false);
+                  }}
+                  disabled={loading}
+                >
+                  <span className="menu-icon"><i className="fas fa-image" style={{ color: '#3b82f6' }}></i></span>
+                  <div className="menu-item-text">
+                    <span className="menu-item-title">{userLanguage === 'id' ? 'Upload Gambar / Galeri' : 'Upload Image / Gallery'}</span>
+                    <span className="menu-item-desc">{userLanguage === 'id' ? 'Analisis visual & reasoning' : 'Visual analysis'}</span>
+                  </div>
+                </button>
+              </>
+            ) : (
+              <div className="menu-item-disabled-notice" style={{ padding: '8px 14px', fontSize: '11.5px', color: '#94a3b8', background: 'rgba(255,255,255,0.03)', borderRadius: '6px', margin: '4px 8px' }}>
+                <i className="fas fa-info-circle" style={{ marginRight: '6px', color: '#38bdf8' }}></i>
+                {userLanguage === 'id' ? `Model ${currentModelObj.name} hanya teks (fitur gambar nonaktif)` : `${currentModelObj.name} is text-only (image upload disabled)`}
+              </div>
+            )}
 
-          <button
-            type="button"
-            className="menu-item"
-            onClick={() => {
-              setShowGlobalMemorySettings(true);
-              setShowInputMenu(false);
-            }}
-          >
-            <span className="menu-icon"><i className="fas fa-dna" style={{ color: '#8b5cf6' }}></i></span>
-            <div className="menu-item-text">
-              <span className="menu-item-title">{userLanguage === 'id' ? 'Fine-Tune AI & Memori' : 'Fine-Tune AI & Memory'}</span>
-              <span className="menu-item-desc">{userLanguage === 'id' ? 'Atur instruksi kustom Deepernova' : 'Custom AI instructions'}</span>
-            </div>
-          </button>
-        </div>,
-        document.body
-      )}
+            <button
+              type="button"
+              className="menu-item"
+              onClick={() => {
+                (fileInputRef.current || window.fileUploadInput)?.click();
+                setShowInputMenu(false);
+              }}
+              disabled={loading}
+            >
+              <span className="menu-icon"><i className="fas fa-file-alt" style={{ color: '#ff6b00' }}></i></span>
+              <div className="menu-item-text">
+                <span className="menu-item-title">{userLanguage === 'id' ? 'Upload Dokumen / Berkas' : 'Upload Document / File'}</span>
+                <span className="menu-item-desc">PDF, Word, Excel, PPTX, .ZIP</span>
+              </div>
+            </button>
+
+            <div className="menu-divider"></div>
+
+            <button
+              type="button"
+              className="menu-item"
+              onClick={() => {
+                setShowGlobalMemorySettings(true);
+                setShowInputMenu(false);
+              }}
+            >
+              <span className="menu-icon"><i className="fas fa-dna" style={{ color: '#8b5cf6' }}></i></span>
+              <div className="menu-item-text">
+                <span className="menu-item-title">{userLanguage === 'id' ? 'Fine-Tune AI & Memori' : 'Fine-Tune AI & Memory'}</span>
+                <span className="menu-item-desc">{userLanguage === 'id' ? 'Atur instruksi kustom Deepernova' : 'Custom AI instructions'}</span>
+              </div>
+            </button>
+          </div>,
+          document.body
+        );
+      })()}
 
       {showModelMenu && (
         <div className="claude-model-dropdown" onClick={(e) => e.stopPropagation()}>

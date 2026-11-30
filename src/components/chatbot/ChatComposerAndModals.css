@@ -2602,9 +2602,6 @@
 
 /* Claude Dropdown Menu */
 .claude-dropdown {
-  position: absolute !important;
-  bottom: calc(100% + 12px) !important;
-  left: 0 !important;
   min-width: 260px !important;
   background: rgba(255, 255, 255, 0.96) !important;
   backdrop-filter: blur(10px) saturate(140%) !important;
@@ -2617,6 +2614,12 @@
     0 0 0 1px rgba(0, 0, 0, 0.04) !important;
   z-index: 1000 !important;
   animation: claudePopIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) !important;
+}
+
+.claude-dropdown:not(.dpn-attach-portal) {
+  position: absolute !important;
+  bottom: calc(100% + 12px) !important;
+  left: 0 !important;
 }
 
 [data-theme="dark"] .claude-dropdown {

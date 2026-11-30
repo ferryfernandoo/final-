@@ -5662,8 +5662,11 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
 
     const handleClickOutside = (e) => {
       if (showInputMenu) {
-        const fileMenuContainer = document.querySelector('.file-menu-container');
-        if (fileMenuContainer && !fileMenuContainer.contains(e.target) && !e.target.closest('.file-menu-dropdown')) {
+        if (
+          !e.target.closest('.file-menu-container') &&
+          !e.target.closest('.file-menu-dropdown') &&
+          !e.target.closest('[data-composer-portal="true"]')
+        ) {
           setShowInputMenu(false);
         }
       }

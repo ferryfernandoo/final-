@@ -3227,7 +3227,7 @@
     gap: 5px !important;
   }
 
-  .file-menu-dropdown.claude-dropdown {
+  .file-menu-dropdown.claude-dropdown:not(.dpn-attach-portal) {
     position: absolute !important;
     left: 0 !important;
     right: auto !important;
@@ -4888,6 +4888,16 @@
 
 /* Viewport-clamped Attachment Portal Dropdown (zero mobile offside!) */
 .file-menu-dropdown.claude-dropdown.dpn-attach-portal {
+  position: fixed !important;
+  left: var(--dpn-attach-left, 16px) !important;
+  top: var(--dpn-attach-top, auto) !important;
+  bottom: var(--dpn-attach-bottom, auto) !important;
+  right: auto !important;
+  width: var(--dpn-attach-width, 276px) !important;
+  min-width: 236px !important;
+  max-width: calc(100vw - 24px) !important;
+  max-height: var(--dpn-attach-max-h, 320px) !important;
+  z-index: 2147483000 !important;
   overflow-y: auto !important;
   -webkit-overflow-scrolling: touch !important;
   border-radius: 16px !important;
@@ -5290,6 +5300,16 @@
 
 /* Viewport-clamped Attachment Portal Dropdown (zero mobile offside!) */
 .file-menu-dropdown.claude-dropdown.dpn-attach-portal {
+  position: fixed !important;
+  left: var(--dpn-attach-left, 16px) !important;
+  top: var(--dpn-attach-top, auto) !important;
+  bottom: var(--dpn-attach-bottom, auto) !important;
+  right: auto !important;
+  width: var(--dpn-attach-width, 276px) !important;
+  min-width: 236px !important;
+  max-width: calc(100vw - 24px) !important;
+  max-height: var(--dpn-attach-max-h, 320px) !important;
+  z-index: 2147483000 !important;
   overflow-y: auto !important;
   -webkit-overflow-scrolling: touch !important;
   border-radius: 16px !important;
