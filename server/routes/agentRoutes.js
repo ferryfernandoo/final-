@@ -30,6 +30,40 @@ function escapeXml(unsafe) {
     .replace(/'/g, '&apos;');
 }
 
+const AGENT_BLOCK_TAGS = 'think|thought|thinking|reasoning|plan|update_plan|todo_write|internal|scratchpad|write_file|subagent_file|edit_file|patch_file|apply_patch|multi_edit|delete_file|remove_file|run_command|command|terminal|execute_code|run_code|spawn_subagent|parallel_subagents|action_pill|SUBAGENT_PLAN|SUBAGENT_COT|SUBAGENT_FILE|SUBAGENT_SUMMARY';
+const AGENT_INLINE_TAGS = 'check_file|verify_file|test_file|send_file|deliver_file|read_file|list_files|glob_files|grep_search|read_skill|search_skill|read_help|help_guide|search_web|deep_search|browse_web|fetch_url|http_request|install_package|checkpoint|rewind_checkpoint|review_changes|screenshot|preview|zip_project|unzip_file|ask_user|clarify_user';
+
+export function sanitizeAgentFinalAnswer(raw = '') {
+  if (!raw || typeof raw !== 'string') return '';
+  const pairedBlockRe = new RegExp(`<(${AGENT_BLOCK_TAGS})\\b[^>]*>[\\s\\S]*?<\\/\\1>`, 'gi');
+  const unclosedBlockRe = new RegExp(`<(${AGENT_BLOCK_TAGS})\\b[^>]*>[\\s\\S]*$`, 'gi');
+  const orphanClosingRe = new RegExp(`<\\/(?:${AGENT_BLOCK_TAGS}|${AGENT_INLINE_TAGS})\\b[^>]*>`, 'gi');
+  const pairedInlineRe = new RegExp(`<(${AGENT_INLINE_TAGS})\\b[^>]*>[\\s\\S]*?<\\/\\1>`, 'gi');
+  const selfClosingInlineRe = new RegExp(`<\\/?(?:${AGENT_INLINE_TAGS})\\b[^>]*\\/?>`, 'gi');
+
+  let cleaned = raw
+    // Strip markdown fences that ONLY wrap raw XML tool tags or patches
+    .replace(/```(?:xml|patch|diff)?\s*\n\s*(?:<(?:write_file|edit_file|patch_file|apply_patch|run_command|execute_code|check_file|send_file|update_plan|deep_search|browse_web)\b[\s\S]*?|\*\*\*\s*Begin Patch[\s\S]*?)```/gi, '')
+    .replace(pairedBlockRe, '')
+    .replace(pairedInlineRe, '')
+    .replace(selfClosingInlineRe, '')
+    .replace(unclosedBlockRe, '')
+    .replace(orphanClosingRe, '')
+    .replace(/<\/?(?:analysis|final_answer|answer|response|output|summary|result)\b[^>]*>/gi, '')
+    .replace(/\*\*\*\s*Begin Patch[\s\S]*?\*\*\*\s*End Patch/gi, '')
+    .replace(/\*\*\*\s*Begin Patch[\s\S]*$/gi, '')
+    .replace(/\[(?:AI_ORCHESTRATOR_INTENT|PRELIMINARY_WEB_RESEARCH|DEEP_SEARCH_ESCALATION|HASIL OBSERVASI[^\]]*|OBSERVASI TINDAKAN SELESAI[^\]]*|SINTESIS FINAL WAJIB[^\]]*|ALARM[^\]]*|BUKU PANDUAN SKILL[^\]]*)\][^\n]*\n?/gi, '')
+    .replace(/\[(?:SUBAGENT_ORCHESTRATE|ACTIVATE_SUBAGENT|SEARCH_REQUEST|EXECUTE_SEARCH|BROWSER_AGENT|READ_SKILL|READ_HELP|SEARCH_MEMORY|SEARCH_SESSION|PLAN_MODE|CODE_REVIEW):[^\]]*\]\s*/gi, '')
+    .replace(/\((?:do|do_search)\)\s*/gi, '')
+    .replace(/^(?:[-*•]\s*)?(?:✅|📊|🚀)?\s*\*{0,2}Status:?\*{0,2}\s*Konfirmasi[^\n]*\n?/gim, '')
+    .replace(/^(?:Seluruh\s+tugas\s+berhasil\s+dieksekusi|Tugas\s+berhasil\s+dieksekusi|Konfirmasi\s+pengerjaan\s+tuntas)[^\n]*\n?/gim, '')
+    .replace(/```(?:xml|html|bash|sh|diff|patch)?\s*```/gi, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+
+  return cleaned;
+}
+
 const router = express.Router();
 
 function getUserId(req) {
@@ -2551,11 +2585,11 @@ ${upfrontSearchContext ? `\n\n${upfrontSearchContext}\n\nCATATAN RISET: Data di 
       const streamParser = createStreamActionParser({
         onText: async (plainText) => {
           if (isAborted) return;
-          // Strip accidental (do) markers or any raw <action_pill> XML emitted by model
+          // Preserve exact streaming whitespace while stripping any accidental (do) or raw agent XML tags
           const clean = plainText
             .replace(/\((?:do|do_search)\)\s*/gi, '')
             .replace(/<action_pill\b[^>]*>[\s\S]*?<\/action_pill>/gi, '')
-            .replace(/<\/?action_pill\b[^>]*>/gi, '');
+            .replace(/<\/?(?:action_pill|write_file|subagent_file|edit_file|patch_file|apply_patch|multi_edit|run_command|execute_code|check_file|verify_file|send_file|update_plan|deep_search|browse_web|SUBAGENT_PLAN|SUBAGENT_COT|SUBAGENT_FILE|SUBAGENT_SUMMARY)\b[^>]*\/?>/gi, '');
           if (clean) {
             turnAnswerText += clean;
             if (!deferDeltaUntilDone) {
@@ -2904,7 +2938,7 @@ Langsung tulis jawaban final yang LENGKAP, MENDALAM, TERSTRUKTUR RAPI (ringkasan
         });
         if (synthDispatch.response && synthDispatch.response.ok) {
           const synthJson = await synthDispatch.response.json().catch(() => null);
-          const synthText = synthJson?.choices?.[0]?.message?.content || '';
+          const synthText = sanitizeAgentFinalAnswer(synthJson?.choices?.[0]?.message?.content || '');
           if (synthText && synthText.trim().length > 30) {
             accumulatedAnswer = synthText.trim();
             if (!deferDeltaUntilDone) {
@@ -2923,20 +2957,8 @@ Langsung tulis jawaban final yang LENGKAP, MENDALAM, TERSTRUKTUR RAPI (ringkasan
       return;
     }
 
-    // Clean accumulated answer: strip reasoning, orphaned closing tags, action pills, subagent tags, and confirmation clutter
-    accumulatedAnswer = accumulatedAnswer
-      .replace(/<(?:think|thought|thinking|reasoning|plan)[^>]*>[\s\S]*?<\/(?:think|thought|thinking|reasoning|plan)>/gi, '')
-      .replace(/<(?:think|thought|thinking|reasoning|plan)[^>]*>[\s\S]*/gi, '')
-      .replace(/<\/(?:think|thought|thinking|reasoning|plan)>/gi, '')
-      .replace(/<\/?(?:SUBAGENT_PLAN|SUBAGENT_COT|SUBAGENT_FILE|SUBAGENT_SUMMARY)\b[^>]*>/gi, '')
-      .replace(/<action_pill\b[^>]*>[\s\S]*?<\/action_pill>/gi, '')
-      .replace(/<\/?action_pill\b[^>]*>/gi, '')
-      .replace(/<action_pill[\s\S]*$/i, '')
-      .replace(/\((?:do|do_search)\)\s*/gi, '')
-      .replace(/^(?:[-*•]\s*)?(?:✅|📊|🚀)?\s*\*{0,2}Status:?\*{0,2}\s*Konfirmasi[^\n]*\n?/gim, '')
-      .replace(/^(?:Seluruh\s+tugas\s+berhasil\s+dieksekusi|Tugas\s+berhasil\s+dieksekusi|Konfirmasi\s+pengerjaan\s+tuntas)[^\n]*\n?/gim, '')
-      .replace(/\n{3,}/g, '\n\n')
-      .trim();
+    // Clean accumulated answer: strictly strip ALL internal agent XML tags, patches, prompt markers & clutter
+    accumulatedAnswer = sanitizeAgentFinalAnswer(accumulatedAnswer);
 
     // Final verification of files
     let finalFiles = agentSandboxService.listFiles(sessionId);
@@ -3348,9 +3370,18 @@ Langsung tulis jawaban final yang LENGKAP, MENDALAM, TERSTRUKTUR RAPI (ringkasan
       relevantFiles = [];
     }
 
+    // Final safety sanitization pass right before saving & emitting done
+    accumulatedAnswer = sanitizeAgentFinalAnswer(accumulatedAnswer);
+
     if (!accumulatedAnswer) {
-      if (relevantFiles.length > 0) {
-        accumulatedAnswer = `Berikut berkas yang disiapkan:\n${relevantFiles.map((f) => `- \`${f.name}\``).join('\n')}`;
+      if (relevantFiles.length >= 3) {
+        accumulatedAnswer = reqLang === 'en'
+          ? `Project built cleanly with **${relevantFiles.length} files** organized in the interactive folder tree above (ready to inspect, preview, or download as \`.ZIP\`).`
+          : `Proyek selesai disusun dengan **${relevantFiles.length} berkas** rapi dalam struktur folder proyek di atas — silakan jelajahi berkasnya, buka preview, atau unduh sebagai \`.ZIP\`.`;
+      } else if (relevantFiles.length > 0) {
+        accumulatedAnswer = reqLang === 'en'
+          ? `Deliverable ready to preview or download above: ${relevantFiles.map((f) => `\`${f.name}\``).join(', ')}.`
+          : `Berkas sudah siap ditinjau dan diunduh di atas: ${relevantFiles.map((f) => `\`${f.name}\``).join(', ')}.`;
       } else {
         accumulatedAnswer = '';
       }

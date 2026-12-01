@@ -16,6 +16,99 @@ import FileViewer from '../FileViewer';
 import { buildDeliverableBlob } from '../../utils/subAgentOfficeBuilder';
 import { API_BASE_URL } from '../../apiConfig';
 
+// Defensive client-side sanitizer so internal agent XML tags/tool dumps NEVER leak into the chat bubble
+function sanitizeSubAgentFinalText(raw = '') {
+  if (!raw || typeof raw !== 'string') return '';
+  return raw
+    .replace(/<(?:think|thought|thinking|reasoning|plan|update_plan|todo_write)[^>]*>[\s\S]*?<\/(?:think|thought|thinking|reasoning|plan|update_plan|todo_write)>/gi, '')
+    .replace(/<(?:think|thought|thinking|reasoning|plan|update_plan|todo_write)[^>]*>[\s\S]*/gi, '')
+    .replace(/<\/(?:think|thought|thinking|reasoning|plan|update_plan|todo_write)>/gi, '')
+    .replace(/<(?:write_file|subagent_file|edit_file|patch_file|apply_patch|multi_edit|run_command|command|terminal|execute_code|run_code|spawn_subagent|parallel_subagents|action_pill)[^>]*>[\s\S]*?<\/(?:write_file|subagent_file|edit_file|patch_file|apply_patch|multi_edit|run_command|command|terminal|execute_code|run_code|spawn_subagent|parallel_subagents|action_pill)>/gi, '')
+    .replace(/<(?:write_file|subagent_file|edit_file|patch_file|apply_patch|multi_edit|run_command|command|terminal|execute_code|run_code|action_pill)\b[^>]*>[\s\S]*$/gi, '')
+    .replace(/<\/?(?:check_file|verify_file|test_file|send_file|deliver_file|read_file|list_files|glob_files|grep_search|read_skill|search_skill|read_help|help_guide|search_web|deep_search|browse_web|fetch_url|http_request|install_package|checkpoint|rewind_checkpoint|review_changes|screenshot|preview|zip_project|unzip_file|ask_user|clarify_user|SUBAGENT_PLAN|SUBAGENT_COT|SUBAGENT_FILE|SUBAGENT_SUMMARY)\b[^>]*\/?>/gi, '')
+    .replace(/<\/?(?:analysis|final_answer|answer|response|output|summary|result)\b[^>]*>/gi, '')
+    .replace(/\*\*\*\s*Begin Patch[\s\S]*?\*\*\*\s*End Patch/gi, '')
+    .replace(/\[(?:AI_ORCHESTRATOR_INTENT|PRELIMINARY_WEB_RESEARCH|DEEP_SEARCH_ESCALATION|HASIL OBSERVASI[^\]]*|SINTESIS FINAL WAJIB[^\]]*|OBSERVASI TINDAKAN SELESAI[^\]]*|ALARM[^\]]*|BUKU PANDUAN SKILL[^\]]*)\][^\n]*\n?/gi, '')
+    .replace(/\[(?:SUBAGENT_ORCHESTRATE|ACTIVATE_SUBAGENT|SEARCH_REQUEST|EXECUTE_SEARCH|BROWSER_AGENT|READ_SKILL|READ_HELP|SEARCH_MEMORY|SEARCH_SESSION|PLAN_MODE|CODE_REVIEW):[^\]]*\]\s*/gi, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+function detectProjectFrameworkMeta(files = [], isEn = false) {
+  const paths = files.map((f) => String(f.path || f.name || '').toLowerCase());
+  const names = files.map((f) => String(f.name || '').toLowerCase());
+  const hasPkg = names.includes('package.json');
+  const hasNext = names.some((n) => n.startsWith('next.config'));
+  const hasVite = names.some((n) => n.startsWith('vite.config'));
+  const hasReact = paths.some((p) => /\.(jsx|tsx)$/.test(p));
+  const hasVue = paths.some((p) => /\.vue$/.test(p));
+  const hasPy = paths.some((p) => /\.py$/.test(p));
+  const hasHtml = paths.some((p) => /\.html?$/.test(p));
+  const hasServer = paths.some((p) => /(?:^|\/)(?:server|app|index|main)\.(?:js|ts|py)$/.test(p));
+
+  if (hasNext) return { label: 'Next.js Framework', icon: 'fa-solid fa-layer-group', color: '#0f172a', bg: '#f1f5f9' };
+  if (hasVite && hasReact) return { label: 'React + Vite Project', icon: 'fa-brands fa-react', color: '#0284c7', bg: '#e0f2fe' };
+  if (hasReact) return { label: 'React Framework', icon: 'fa-brands fa-react', color: '#0284c7', bg: '#e0f2fe' };
+  if (hasVue) return { label: 'Vue.js Framework', icon: 'fa-brands fa-vuejs', color: '#059669', bg: '#d1fae5' };
+  if (hasPy && hasHtml) return { label: 'Fullstack Python Web', icon: 'fa-brands fa-python', color: '#2563eb', bg: '#dbeafe' };
+  if (hasPy) return { label: 'Python Project', icon: 'fa-brands fa-python', color: '#2563eb', bg: '#dbeafe' };
+  if (hasPkg && hasServer) return { label: 'Node.js Framework', icon: 'fa-brands fa-node-js', color: '#16a34a', bg: '#dcfce7' };
+  if (hasHtml) return { label: 'Web Project', icon: 'fa-solid fa-globe', color: '#ea580c', bg: '#ffedd5' };
+  return {
+    label: isEn ? 'Project Workspace' : 'Struktur Proyek',
+    icon: 'fa-solid fa-folder-tree',
+    color: '#ea580c',
+    bg: '#fff7ed'
+  };
+}
+
+function buildProjectFileTree(files = []) {
+  const root = { name: '', path: '', folders: new Map(), files: [] };
+  const allFolderPaths = [];
+
+  for (const file of files) {
+    const rawPath = String(file.path || file.name || '').replace(/\\/g, '/').replace(/^\/+/, '');
+    const parts = rawPath.split('/').filter(Boolean);
+    if (parts.length <= 1) {
+      root.files.push({ ...file, displayName: parts[0] || file.name || 'file' });
+      continue;
+    }
+    let node = root;
+    let accum = '';
+    for (let i = 0; i < parts.length - 1; i++) {
+      const seg = parts[i];
+      accum = accum ? `${accum}/${seg}` : seg;
+      if (!node.folders.has(seg)) {
+        node.folders.set(seg, { name: seg, path: accum, folders: new Map(), files: [] });
+        allFolderPaths.push(accum);
+      }
+      node = node.folders.get(seg);
+    }
+    node.files.push({ ...file, displayName: parts[parts.length - 1] });
+  }
+
+  const finalize = (node) => {
+    const sortedFolders = Array.from(node.folders.values())
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map(finalize);
+    const sortedFiles = [...node.files].sort((a, b) => a.displayName.localeCompare(b.displayName));
+    const totalFiles = sortedFiles.length + sortedFolders.reduce((sum, f) => sum + f.totalFiles, 0);
+    return {
+      name: node.name,
+      path: node.path,
+      folders: sortedFolders,
+      files: sortedFiles,
+      totalFiles
+    };
+  };
+
+  return {
+    tree: finalize(root),
+    folderCount: allFolderPaths.length,
+    allFolderPaths
+  };
+}
+
 export const SubAgentOrchestratorCard = React.memo(({
   subAgentData,
   userLanguage = 'id',
@@ -31,6 +124,8 @@ export const SubAgentOrchestratorCard = React.memo(({
   const [showRawLog, setShowRawLog] = useState(false);
   const [inspectedFileId, setInspectedFileId] = useState(null);
   const [inspectViewMode, setInspectViewMode] = useState('code');
+  const [isFrameworkTreeOpen, setIsFrameworkTreeOpen] = useState(true);
+  const [collapsedFolders, setCollapsedFolders] = useState({});
   const [rewindingCpId, setRewindingCpId] = useState(null);
   const [rewindNotice, setRewindNotice] = useState('');
   const [copiedFileId, setCopiedFileId] = useState(null);
@@ -72,13 +167,52 @@ export const SubAgentOrchestratorCard = React.memo(({
   const sandboxSessionId = subAgentData?.sandboxSessionId || null;
   const cotText = subAgentData?.cotText || '';
   const activeWritingFile = subAgentData?.activeWritingFile || null;
-  const finalAnswer = subAgentData?.finalAnswer || '';
+  const finalAnswer = useMemo(
+    () => sanitizeSubAgentFinalText(subAgentData?.finalAnswer || ''),
+    [subAgentData?.finalAnswer]
+  );
   const elapsedSec = subAgentData?.elapsedSec || '0.2';
   const isEn = userLanguage === 'en';
 
-  const primaryHtmlFile = useMemo(
-    () => files.find((f) => /\.(html?|svg)$/i.test(f.name)) || null,
+  const visibleFiles = useMemo(
+    () => files.filter((f) => {
+      if (!f || !f.name) return false;
+      const lower = String(f.name).toLowerCase();
+      if (/^spec(?:_(?:docx|pdf|xlsx|pptx)_auto)?\.json$/i.test(lower) && files.some((x) => /\.(docx?|pdf|xlsx?|pptx?)$/i.test(x.name || ''))) {
+        return false;
+      }
+      return true;
+    }),
     [files]
+  );
+
+  const isProjectFramework = useMemo(
+    () => visibleFiles.length >= 3 || visibleFiles.some((f) => String(f.path || '').includes('/')),
+    [visibleFiles]
+  );
+
+  const projectMeta = useMemo(
+    () => detectProjectFrameworkMeta(visibleFiles, isEn),
+    [visibleFiles, isEn]
+  );
+
+  const projectTreeData = useMemo(
+    () => buildProjectFileTree(visibleFiles),
+    [visibleFiles]
+  );
+
+  const inspectedFileObj = useMemo(
+    () => visibleFiles.find((f) => f.id === inspectedFileId) || null,
+    [visibleFiles, inspectedFileId]
+  );
+
+  const toggleProjectFolder = (folderPath) => {
+    setCollapsedFolders((prev) => ({ ...prev, [folderPath]: !prev[folderPath] }));
+  };
+
+  const primaryHtmlFile = useMemo(
+    () => visibleFiles.find((f) => /\.(html?|svg)$/i.test(f.name)) || null,
+    [visibleFiles]
   );
 
   const bundledPreviewHtml = useMemo(() => {
@@ -600,13 +734,237 @@ export const SubAgentOrchestratorCard = React.memo(({
         </div>
       )}
 
-      {/* Clean Compact Deliverables Hub (Only rendered when files are produced) */}
-      {files.length > 0 && (
+      {/* Clean Compact Deliverables Hub OR Interactive Project Framework Folder Tree */}
+      {visibleFiles.length > 0 && isProjectFramework && (
+        <div className="dpn-project-framework-card">
+          <div className="dpn-proj-header">
+            <div className="dpn-proj-title-group">
+              <span
+                className="dpn-proj-framework-badge"
+                style={{ background: projectMeta.bg, color: projectMeta.color }}
+              >
+                <i className={projectMeta.icon} />
+              </span>
+              <div className="dpn-proj-title-meta">
+                <span className="dpn-proj-title">{projectMeta.label}</span>
+                <span className="dpn-proj-subtitle">
+                  {projectTreeData.folderCount > 0
+                    ? `${projectTreeData.folderCount} ${isEn ? (projectTreeData.folderCount === 1 ? 'folder' : 'folders') : 'folder'} • `
+                    : ''}
+                  {visibleFiles.length} {isEn ? (visibleFiles.length === 1 ? 'file' : 'files') : 'berkas'}
+                </span>
+              </div>
+            </div>
+            <div className="subagent-files-bulk-actions">
+              <button
+                type="button"
+                className="subagent-action-pill"
+                onClick={() => setIsFrameworkTreeOpen((prev) => !prev)}
+                title={isFrameworkTreeOpen ? (isEn ? 'Collapse tree' : 'Lipat struktur') : (isEn ? 'Expand tree' : 'Buka struktur')}
+              >
+                <i className={`fa-solid ${isFrameworkTreeOpen ? 'fa-chevron-up' : 'fa-chevron-down'}`} style={{ fontSize: '10px' }} />
+                <span>{isFrameworkTreeOpen ? (isEn ? 'Hide' : 'Tutup') : (isEn ? 'Files' : 'Struktur')}</span>
+              </button>
+              {primaryHtmlFile && (
+                <button
+                  type="button"
+                  className="subagent-action-pill primary"
+                  onClick={() => setPreviewModalFile(primaryHtmlFile)}
+                >
+                  <i className="fa-solid fa-play" style={{ fontSize: '10px' }} />
+                  <span>Preview Web</span>
+                </button>
+              )}
+              <button
+                type="button"
+                className="subagent-action-pill"
+                onClick={handleDownloadZip}
+                disabled={isZipping}
+              >
+                <i className={`fa-solid ${isZipping ? 'fa-spinner fa-spin' : 'fa-file-zipper'}`} />
+                <span>{isZipping ? '...' : '.ZIP'}</span>
+              </button>
+            </div>
+          </div>
+
+          {isFrameworkTreeOpen && (
+            <div className="dpn-proj-tree-scroll" role="tree" aria-label={projectMeta.label}>
+              {(() => {
+                const renderTreeNode = (node, depth = 0) => (
+                  <React.Fragment key={node.path || 'root'}>
+                    {node.folders.map((folder) => {
+                      const isCollapsed = Boolean(collapsedFolders[folder.path]);
+                      return (
+                        <div key={`dir_${folder.path}`} className="dpn-proj-tree-branch">
+                          <button
+                            type="button"
+                            className="dpn-proj-folder-row"
+                            style={{ paddingLeft: `${10 + depth * 16}px` }}
+                            onClick={() => toggleProjectFolder(folder.path)}
+                            aria-expanded={!isCollapsed}
+                          >
+                            <i className={`fa-solid ${isCollapsed ? 'fa-chevron-right' : 'fa-chevron-down'} dpn-proj-chevron`} />
+                            <i className={`fa-solid ${isCollapsed ? 'fa-folder' : 'fa-folder-open'} dpn-proj-folder-icon`} />
+                            <span className="dpn-proj-folder-name">{folder.name}</span>
+                            <span className="dpn-proj-folder-count">{folder.totalFiles}</span>
+                          </button>
+                          {!isCollapsed && renderTreeNode(folder, depth + 1)}
+                        </div>
+                      );
+                    })}
+                    {node.files.map((file) => {
+                      const isInspecting = inspectedFileId === file.id;
+                      const isHtmlOrSvg = /\.(html?|svg)$/i.test(file.name);
+                      const isBinaryFile = /\.(zip|rar|7z|pdf|docx?|xlsx?|pptx?|png|jpe?g|webp|gif|mp4|mp3)$/i.test(file.name);
+                      const canInspectCode = Boolean(file.content && !isBinaryFile);
+                      const diffEntry = diffLedger.find((d) => d.path === file.path || d.path === file.name || (d.path && file.name && d.path.endsWith(`/${file.name}`)));
+                      return (
+                        <div
+                          key={file.id}
+                          className={`dpn-proj-file-row${isInspecting ? ' is-selected' : ''}`}
+                          style={{ paddingLeft: `${12 + depth * 16}px` }}
+                          onClick={() => {
+                            if (canInspectCode) {
+                              if (isInspecting) {
+                                setInspectedFileId(null);
+                              } else {
+                                setInspectedFileId(file.id);
+                                setInspectViewMode('code');
+                              }
+                            } else {
+                              handleOpenInFileViewer(file);
+                            }
+                          }}
+                        >
+                          <div className="dpn-proj-file-left">
+                            <span
+                              className="dpn-proj-file-icon"
+                              style={{ background: file.bg || '#fff7ed', color: file.color || '#ea580c' }}
+                            >
+                              <i className={file.icon || 'fa-solid fa-file-code'} />
+                            </span>
+                            <span className="dpn-proj-file-name" title={file.path || file.name}>{file.displayName || file.name}</span>
+                            {diffEntry && (diffEntry.additions > 0 || diffEntry.deletions > 0) && (
+                              <span className="dpn-diff-stat-inline">
+                                <span className="dpn-diff-add">+{diffEntry.additions}</span>
+                                <span className="dpn-diff-del">-{diffEntry.deletions}</span>
+                              </span>
+                            )}
+                          </div>
+                          <div className="dpn-proj-file-right" onClick={(e) => e.stopPropagation()}>
+                            <span className="dpn-proj-file-size">{file.sizeFormatted}</span>
+                            {canInspectCode && (
+                              <button
+                                type="button"
+                                className={`dpn-proj-mini-btn${isInspecting ? ' active' : ''}`}
+                                onClick={() => {
+                                  if (isInspecting) {
+                                    setInspectedFileId(null);
+                                  } else {
+                                    setInspectedFileId(file.id);
+                                    setInspectViewMode('code');
+                                  }
+                                }}
+                                title={isEn ? 'Inspect code' : 'Lihat kode'}
+                              >
+                                {isInspecting ? (isEn ? 'Hide' : 'Tutup') : (isEn ? 'Code' : 'Kode')}
+                              </button>
+                            )}
+                            {isHtmlOrSvg && (
+                              <button
+                                type="button"
+                                className="dpn-proj-mini-btn accent"
+                                onClick={() => (file.content ? setPreviewModalFile(file) : handleOpenInFileViewer(file))}
+                                title="Preview"
+                              >
+                                Preview
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              className="dpn-proj-mini-btn"
+                              onClick={() => handleDownloadSingleFile(file)}
+                              disabled={downloadingFileId === (file.id || file.name)}
+                              title={isEn ? 'Download file' : 'Unduh berkas'}
+                            >
+                              <i className={`fa-solid ${downloadingFileId === (file.id || file.name) ? 'fa-spinner fa-spin' : 'fa-download'}`} />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </React.Fragment>
+                );
+                return renderTreeNode(projectTreeData.tree, 0);
+              })()}
+            </div>
+          )}
+
+          {/* Single Shared Inline Code / Diff Drawer below the folder tree */}
+          {inspectedFileObj && inspectedFileObj.content && (() => {
+            const diffEntry = diffLedger.find((d) => d.path === inspectedFileObj.path || d.path === inspectedFileObj.name || (d.path && inspectedFileObj.name && d.path.endsWith(`/${inspectedFileObj.name}`)));
+            const hasDiffText = Boolean(diffEntry?.diff);
+            return (
+              <div className="subagent-code-inspector dpn-proj-inline-inspector">
+                <div className="subagent-code-toolbar">
+                  <span>{inspectedFileObj.path || inspectedFileObj.name}{inspectedFileObj.lineCount > 0 ? ` (${inspectedFileObj.lineCount} ${isEn ? 'lines' : 'baris'})` : ''}</span>
+                  <div className="dpn-code-toolbar-right">
+                    {hasDiffText && (
+                      <div className="dpn-code-view-switch">
+                        <button
+                          type="button"
+                          className={inspectViewMode === 'code' ? 'active' : ''}
+                          onClick={() => setInspectViewMode('code')}
+                        >
+                          {isEn ? 'Code' : 'Kode'}
+                        </button>
+                        <button
+                          type="button"
+                          className={inspectViewMode === 'diff' ? 'active' : ''}
+                          onClick={() => setInspectViewMode('diff')}
+                        >
+                          Diff
+                        </button>
+                      </div>
+                    )}
+                    <button type="button" onClick={() => handleCopyFileCode(inspectedFileObj)}>
+                      {copiedFileId === inspectedFileObj.id ? '✓ Tersalin' : (isEn ? 'Copy' : 'Salin')}
+                    </button>
+                    <button type="button" onClick={() => setInspectedFileId(null)}>
+                      {isEn ? 'Close' : 'Tutup'}
+                    </button>
+                  </div>
+                </div>
+                {inspectViewMode === 'diff' && hasDiffText ? (
+                  <pre className="subagent-code-pre dpn-diff-pre">
+                    {diffEntry.diff.split('\n').map((ln, lIdx) => (
+                      <div
+                        key={lIdx}
+                        className={`dpn-diff-line${ln.startsWith('+') && !ln.startsWith('+++') ? ' is-add' : ln.startsWith('-') && !ln.startsWith('---') ? ' is-del' : ln.startsWith('@@') ? ' is-hunk' : ''}`}
+                      >
+                        {ln || ' '}
+                      </div>
+                    ))}
+                  </pre>
+                ) : (
+                  <pre className="subagent-code-pre">
+                    <code>
+                      {renderHighlightedCode(highlightCode(inspectedFileObj.content || '', inspectedFileObj.language || 'javascript'))}
+                    </code>
+                  </pre>
+                )}
+              </div>
+            );
+          })()}
+        </div>
+      )}
+
+      {visibleFiles.length > 0 && !isProjectFramework && (
         <div className="subagent-files-card">
           <div className="subagent-files-header">
             <span className="subagent-files-title">
               <i className="fa-regular fa-folder-open" style={{ marginRight: '6px', color: '#ea580c' }} />
-              {isEn ? `Generated Files (${files.length})` : `Berkas Hasil (${files.length})`}
+              {isEn ? `Generated Files (${visibleFiles.length})` : `Berkas Hasil (${visibleFiles.length})`}
             </span>
             <div className="subagent-files-bulk-actions">
               {primaryHtmlFile && (
@@ -619,7 +977,7 @@ export const SubAgentOrchestratorCard = React.memo(({
                   <span>Preview Web</span>
                 </button>
               )}
-              {files.length > 1 && (
+              {visibleFiles.length > 1 && (
                 <button
                   type="button"
                   className="subagent-action-pill"
@@ -634,7 +992,7 @@ export const SubAgentOrchestratorCard = React.memo(({
           </div>
 
           <div className="subagent-files-list">
-            {files.map((file) => {
+            {visibleFiles.map((file) => {
               const isInspecting = inspectedFileId === file.id;
               const isHtmlOrSvg = /\.(html?|svg)$/i.test(file.name);
               const isBinaryFile = /\.(zip|rar|7z|pdf|docx?|xlsx?|pptx?|png|jpe?g|webp|gif|mp4|mp3)$/i.test(file.name);

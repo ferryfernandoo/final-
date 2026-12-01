@@ -164,8 +164,53 @@ function cleanAssistantStreamingText(raw = '', modelId = '') {
   return out;
 }
 
+const SUBAGENT_LEAK_BLOCK_TAGS = 'think|thought|thinking|reasoning|plan|update_plan|todo_write|internal|scratchpad|write_file|subagent_file|edit_file|patch_file|apply_patch|multi_edit|delete_file|remove_file|run_command|command|terminal|execute_code|run_code|spawn_subagent|parallel_subagents|action_pill|SUBAGENT_PLAN|SUBAGENT_COT|SUBAGENT_FILE|SUBAGENT_SUMMARY';
+const SUBAGENT_LEAK_INLINE_TAGS = 'check_file|verify_file|test_file|send_file|deliver_file|read_file|list_files|glob_files|grep_search|read_skill|search_skill|read_help|help_guide|search_web|deep_search|browse_web|fetch_url|http_request|install_package|checkpoint|rewind_checkpoint|review_changes|screenshot|preview|zip_project|unzip_file|ask_user|clarify_user';
+
+export function sanitizeSubAgentTextServer(raw = '') {
+  if (!raw || typeof raw !== 'string') return '';
+  const pairedBlockRe = new RegExp(`<(${SUBAGENT_LEAK_BLOCK_TAGS})\\b[^>]*>[\\s\\S]*?<\\/\\1>`, 'gi');
+  const unclosedBlockRe = new RegExp(`<(${SUBAGENT_LEAK_BLOCK_TAGS})\\b[^>]*>[\\s\\S]*$`, 'gi');
+  const orphanClosingRe = new RegExp(`<\\/(?:${SUBAGENT_LEAK_BLOCK_TAGS}|${SUBAGENT_LEAK_INLINE_TAGS})\\b[^>]*>`, 'gi');
+  const pairedInlineRe = new RegExp(`<(${SUBAGENT_LEAK_INLINE_TAGS})\\b[^>]*>[\\s\\S]*?<\\/\\1>`, 'gi');
+  const selfClosingInlineRe = new RegExp(`<\\/?(?:${SUBAGENT_LEAK_INLINE_TAGS})\\b[^>]*\\/?>`, 'gi');
+  return raw
+    .replace(/```(?:xml|patch|diff)?\s*\n\s*(?:<(?:write_file|edit_file|patch_file|apply_patch|run_command|execute_code|check_file|send_file|update_plan|deep_search|browse_web)\b[\s\S]*?|\*\*\*\s*Begin Patch[\s\S]*?)```/gi, '')
+    .replace(pairedBlockRe, '')
+    .replace(pairedInlineRe, '')
+    .replace(selfClosingInlineRe, '')
+    .replace(unclosedBlockRe, '')
+    .replace(orphanClosingRe, '')
+    .replace(/<\/?(?:analysis|final_answer|answer|response|output|summary|result)\b[^>]*>/gi, '')
+    .replace(/\*\*\*\s*Begin Patch[\s\S]*?\*\*\*\s*End Patch/gi, '')
+    .replace(/\*\*\*\s*Begin Patch[\s\S]*$/gi, '')
+    .replace(/\[(?:AI_ORCHESTRATOR_INTENT|PRELIMINARY_WEB_RESEARCH|DEEP_SEARCH_ESCALATION|HASIL OBSERVASI[^\]]*|OBSERVASI TINDAKAN SELESAI[^\]]*|SINTESIS FINAL WAJIB[^\]]*|ALARM[^\]]*|BUKU PANDUAN SKILL[^\]]*)\][^\n]*\n?/gi, '')
+    .replace(/\[(?:SUBAGENT_ORCHESTRATE|ACTIVATE_SUBAGENT|SEARCH_REQUEST|EXECUTE_SEARCH|BROWSER_AGENT|READ_SKILL|READ_HELP|SEARCH_MEMORY|SEARCH_SESSION|PLAN_MODE|CODE_REVIEW):[^\]]*\]\s*/gi, '')
+    .replace(/```(?:xml|html|bash|sh|diff|patch)?\s*```/gi, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+export function isSearchGiveUpResponse(text = '') {
+  const s = String(text || '').trim();
+  if (!s) return true;
+  // If response is already rich, substantive, and backed by multiple verified citations, do NOT falsely treat as give-up
+  const citationMatches = s.match(/\[\d+\]/g) || [];
+  if (s.length >= 650 && citationMatches.length >= 2) return false;
+
+  const giveUpPatterns = [
+    /\b(?:tidak|belum)\s+(?:ditemukan|menemukan|berhasil\s+menemukan|dapat\s+menemukan)\s+(?:informasi|data|sumber|hasil|detail|referensi|fakta|berita|jawaban)/i,
+    /\b(?:hasil\s+pencarian|pencarian\s+web)\s+(?:tidak|belum)\s+(?:menemukan|menghasilkan|memuat|menampilkan|memberikan)/i,
+    /\b(?:tidak|belum)\s+(?:memiliki|ada|tersedia)\s+(?:informasi|data|sumber|referensi|fakta)\s+(?:pasti|spesifik|relevan|akurat|resmi|terverifikasi|terkini|terbaru|yang\s+relevan)/i,
+    /\b(?:maaf,?\s+)?(?:saya|aku)\s+(?:tidak|belum)\s+(?:mengetahui|tahu|memiliki\s+informasi|menemukan\s+informasi|memiliki\s+data)/i,
+    /\b(?:informasi|data)\s+(?:spesifik|pasti|terbaru|relevan)\s+(?:mengenai|tentang|terkait)[^.]{0,80}(?:tidak|belum)\s+(?:ditemukan|tersedia|ada)/i,
+    /\b(?:could\s+not\s+find|couldn't\s+find|unable\s+to\s+find|no\s+relevant\s+(?:results|sources|information)|do\s+not\s+have\s+verified\s+information|no\s+specific\s+information\s+(?:available|found)|search\s+(?:did\s+not|didn't)\s+(?:return|find|yield))\b/i
+  ];
+  return giveUpPatterns.some((re) => re.test(s));
+}
+
 function cleanAssistantFinalText(raw = '', modelId = '') {
-  return stripRawUrlsOutsideCode(cleanAssistantStreamingText(raw, modelId)).trim();
+  return stripRawUrlsOutsideCode(sanitizeSubAgentTextServer(cleanAssistantStreamingText(raw, modelId))).trim();
 }
 
 function formatBubbleDomainServer(rawDomain = '') {
@@ -831,18 +876,24 @@ function buildSearchConclusionMessages(job, sources, verifiedImages, browserCont
     : '';
 
   if (opts.noRelevantSources || (!browserContextBlock && (!Array.isArray(sources) || sources.length === 0))) {
+    const canDeepSearch = Boolean(opts.canDeepSearchEscalate);
     const honestSysPrompt =
       `Kamu adalah asisten AI yang berjalan pada model ${job.model || 'Qwen 2.5 VL 72B'} melalui platform DeeperNova AI.\n` +
       `${realtimeStamp}\n` +
-      `ATURAN MUTLAK KEJUJURAN & ANTI-NYAMPAH:\n` +
-      `1. Pencarian web (multi-tahap) TIDAK menemukan sumber yang relevan untuk pertanyaan pengguna.\n` +
+      `ATURAN MUTLAK KEJUJURAN, PANTANG MENYERAH & ANTI-NYAMPAH:\n` +
+      `1. Pencarian web cepat tahap awal TIDAK menemukan sumber yang relevan untuk pertanyaan pengguna.\n` +
       `2. DILARANG KERAS membacakan, menyebut, atau menyinggung hasil pencarian yang tidak nyambung.\n` +
-      `3. Jawablah murni berdasarkan pengetahuan yang BENAR-BENAR kamu ketahui dengan pasti (dan hubungkan dengan konteks obrolan sebelumnya jika relevan).\n` +
-      `4. JANGAN MENGARANG / JANGAN HALUSINASI (jangan garang): Jika kamu memang tidak tahu atau data terbaru tidak tersedia, katakan dengan jujur, singkat, dan sopan bahwa kamu tidak mengetahui/belum memiliki data pastinya.\n` +
+      (canDeepSearch
+        ? `3. INSTING DEEP SEARCH (PANTANG MENYERAH!): Jika pertanyaan ini menyangkut fakta nyata, produk, berita, tokoh, teknologi, dokumentasi, harga, riset, atau informasi spesifik yang mungkin bisa ditemukan lewat pencarian lebih dalam (multi-kata kunci Indonesia & Inggris + browsing sumber primer Headless Chromium), JANGAN MENYERAH dengan bilang "tidak tahu"! Langsung keluarkan HANYA 1 baris:\n` +
+          `   [SUBAGENT_ORCHESTRATE: Deep Searching mendalam multi-sudut (Indonesia & Inggris + buka sumber primer) untuk menjawab: ${String(job.userPrompt || '').replace(/[\r\n\]]+/g, ' ').slice(0, 180)}]\n` +
+          `   di baris pertama lalu BERHENTI!\n` +
+          `4. Hanya jika pertanyaan ini murni bersifat konseptual/pengetahuan umum pasti yang kamu sudah 100% tahu jawabannya tanpa perlu web, barulah jawab langsung tanpa mengarang.\n`
+        : `3. Jawablah murni berdasarkan pengetahuan yang BENAR-BENAR kamu ketahui dengan pasti (dan hubungkan dengan konteks obrolan sebelumnya jika relevan).\n` +
+          `4. JANGAN MENGARANG / JANGAN HALUSINASI: Jika memang tidak tahu atau data terbaru tidak tersedia, katakan dengan jujur, singkat, dan sopan.\n`) +
       `5. DILARANG mengetik URL mentah dan DILARANG memicu [SEARCH_REQUEST] lagi.`;
     return [
       { role: 'system', content: honestSysPrompt },
-      { role: 'user', content: `Pertanyaan Pengguna: "${job.userPrompt}"${recentContextNote}\n\n(Catatan sistem: Tidak ada sumber web yang relevan. Jawab murni dari pengetahuan pasti kamu, atau akui jujur jika memang tidak tahu.)` }
+      { role: 'user', content: `Pertanyaan Pengguna: "${job.userPrompt}"${recentContextNote}\n\n(Catatan sistem: Pencarian cepat awal belum menemukan sumber relevan. ${canDeepSearch ? 'JANGAN MENYERAH — delegasikan ke Agent untuk Deep Searching lewat [SUBAGENT_ORCHESTRATE: ...] jika fakta ini butuh riset lebih dalam, atau jawab jika 100% yakin.' : 'Jawab murni dari pengetahuan pasti kamu, atau akui jujur jika memang tidak tahu.'})` }
     ];
   }
 
@@ -851,10 +902,10 @@ function buildSearchConclusionMessages(job, sources, verifiedImages, browserCont
     `${realtimeStamp}\n` +
     `PERAN SINTESIS RISET MENDALAM & TEGAS (MUTLAK):\n` +
     `1. PERCAYA SUMBER RELEVAN (ANTI OVER-SKEPTIS): Semua berita dan halaman web di bawah ini adalah data aktual hasil pencarian real-time. Selama isinya relevan dengan pertanyaan pengguna, PERCAYAI dan sampaikan faktanya secara tegas, lugas, dan langsung dengan sitasi [1], [2]. DILARANG meragukan berita nyata yang sudah tertulis di sumber atau menambahkan disclaimer berlebihan seperti "perlu menunggu sumber resmi/terpercaya" atau "belum dapat diverifikasi secara independen"!\n` +
-    `2. ANTI-NYAMPAH & JUJUR: Abaikan hanya sumber yang topiknya melenceng jauh (jangan dibacakan). Jangan mengarang angka/fakta yang tidak ada di sumber; jika memang benar-benar tidak ada data sama sekali, baru katakan jujur tidak tahu.\n` +
+    `2. ANTI-NYAMPAH & PANTANG MENYERAH: Abaikan hanya sumber yang topiknya melenceng jauh (jangan dibacakan). Jangan mengarang angka/fakta yang tidak ada di sumber. Jika hasil pencarian cepat ini MASIH KURANG LENGKAP, terlalu dangkal, atau belum menjawab inti pertanyaan pengguna -> JANGAN MENYERAH! Segera delegasikan ke Agent untuk Deep Searching (aturan #5)!\n` +
     `3. LANGSUNG KE JAWABAN: Mulai paragraf pertama langsung menjawab inti pertanyaan dan hubungkan secara alami dengan konteks obrolan sebelumnya jika pertanyaan ini merupakan lanjutan.\n` +
     `4. ZERO-URL SPEED POLICY: DILARANG KERAS mengetik URL mentah (http://, https://, www.) — gunakan sitasi angka singkat [1], [2], dst.\n` +
-    `5. ESKALASI AGENT OTONOM (OPSIONAL): Jika setelah membaca hasil web kamu menyadari tugas pengguna membutuhkan scraping/fetching kompleks lanjutan, pengolahan data Python, pembuatan file/dokumen/aplikasi, keluarkan HANYA \`[SUBAGENT_ORCHESTRATE: deskripsi tugas lengkap]\` di baris pertama lalu berhenti.\n` +
+    `5. INSTING ESKALASI DEEP SEARCH & AGENT OTONOM: Jika hasil web di bawah belum menemukan jawaban yang dicari, terlalu tipis, butuh verifikasi lintas bahasa (ID & EN), butuh membuka halaman web primer via Headless Chromium, scraping/fetching kompleks, pengolahan data Python, atau pembuatan file/dokumen/aplikasi -> JANGAN menyerah bilang "tidak ditemukan"! Keluarkan HANYA \`[SUBAGENT_ORCHESTRATE: Deep Searching mendalam / deskripsi tugas lengkap]\` di baris pertama lalu berhenti.\n` +
     `6. FORMAT RAPI: Awali ringkasan inti, gunakan subjudul \`###\` dan poin **tebal**. DILARANG memicu [SEARCH_REQUEST] atau [BROWSER_AGENT] lagi.`;
 
   let userMsg;
@@ -1996,7 +2047,9 @@ async function executeJobInBackground(job, params) {
               currentFiles = [];
             }
             if (typeof data.content === 'string' && data.content.trim()) {
-              finalAnswer = data.content.trim();
+              finalAnswer = sanitizeSubAgentTextServer(data.content);
+            } else {
+              finalAnswer = sanitizeSubAgentTextServer(finalAnswer);
             }
             if (Array.isArray(data.planItems)) planItems = data.planItems;
             if (Array.isArray(data.diffLedger)) diffLedger = data.diffLedger;
@@ -2261,52 +2314,89 @@ async function executeJobInBackground(job, params) {
         throw Object.assign(new Error('Stopped by user'), { name: 'AbortError' });
       }
 
-      job.status = 'thinking';
-      job.phaseDetail = noRelevantSources
-        ? (job.language === 'id' ? 'Menjawab dari pengetahuan terverifikasi...' : 'Answering from verified knowledge...')
-        : (job.language === 'id' ? 'Merangkum fakta mendalam terverifikasi...' : 'Synthesizing verified deep research...');
-      broadcastJobEvent(job, 'status', { status: 'thinking', phaseDetail: job.phaseDetail });
-      flushJobToDb(job, true);
+      const canAutoDeepSearch = Boolean(
+        isSubAgentModelAllowed &&
+        typeof deps.executeAutonomousAgentRun === 'function' &&
+        !isSimpleAcknowledgementPrompt(job.userPrompt) &&
+        !isCasualOrCapabilityQuestion(job.userPrompt) &&
+        String(job.userPrompt || '').trim().length >= 8
+      );
 
-      const conclusionMessages = buildSearchConclusionMessages(
-        job,
-        sources,
-        verifiedImages,
-        deepContextBlock,
-        {
-          noRelevantSources,
-          recentConversationSummary: buildRecentConversationSummary(params.preparedMessages)
+      let autoEscalatedTask = null;
+      let autoEscalationReason = '';
+      let conclusionPass = null;
+
+      // NEVER GIVE UP ON EMPTY WEB SEARCH:
+      // If fast web search returned 0 relevant sources, auto-escalate straight to Deep-Searching Sub-Agent!
+      if ((noRelevantSources || (!deepContextBlock && (!Array.isArray(sources) || sources.length === 0))) && canAutoDeepSearch) {
+        autoEscalatedTask = job.language === 'en'
+          ? `Deep Search (multi-angle queries + primary web browsing) for: ${String(job.userPrompt || runSearchWithQuery).slice(0, 220)}`
+          : `Deep Searching mendalam (multi-sudut ID & EN + telusur sumber primer) untuk: ${String(job.userPrompt || runSearchWithQuery).slice(0, 220)}`;
+        autoEscalationReason = 'empty_web_search';
+      } else {
+        job.status = 'thinking';
+        job.phaseDetail = noRelevantSources
+          ? (job.language === 'id' ? 'Menjawab dari pengetahuan terverifikasi...' : 'Answering from verified knowledge...')
+          : (job.language === 'id' ? 'Merangkum fakta mendalam terverifikasi...' : 'Synthesizing verified deep research...');
+        broadcastJobEvent(job, 'status', { status: 'thinking', phaseDetail: job.phaseDetail });
+        flushJobToDb(job, true);
+
+        const conclusionMessages = buildSearchConclusionMessages(
+          job,
+          sources,
+          verifiedImages,
+          deepContextBlock,
+          {
+            noRelevantSources,
+            canDeepSearchEscalate: canAutoDeepSearch,
+            recentConversationSummary: buildRecentConversationSummary(params.preparedMessages)
+          }
+        );
+        conclusionPass = await streamLlmToJob(
+          job,
+          conclusionMessages,
+          {
+            model: job.model,
+            enableReasoning: false,
+            hasImages: false,
+            temperature: 0.35,
+            maxTokens: 4096,
+            detectSearchFlag: false,
+            detectSubAgentOnly: isSubAgentModelAllowed && typeof deps.executeAutonomousAgentRun === 'function'
+          },
+          signal
+        );
+
+        if (signal.aborted || job.stopped) {
+          throw Object.assign(new Error('Stopped by user'), { name: 'AbortError' });
         }
-      );
-      const conclusionPass = await streamLlmToJob(
-        job,
-        conclusionMessages,
-        {
-          model: job.model,
-          enableReasoning: false,
-          hasImages: false,
-          temperature: 0.35,
-          maxTokens: 4096,
-          detectSearchFlag: false,
-          detectSubAgentOnly: isSubAgentModelAllowed && typeof deps.executeAutonomousAgentRun === 'function'
-        },
-        signal
-      );
 
-      if (signal.aborted || job.stopped) {
-        throw Object.assign(new Error('Stopped by user'), { name: 'AbortError' });
+        if (conclusionPass.subAgentTagFound && isSubAgentModelAllowed && typeof deps.executeAutonomousAgentRun === 'function') {
+          autoEscalatedTask = conclusionPass.subAgentTagFound;
+          autoEscalationReason = 'ai_instinct_flag';
+        } else if (canAutoDeepSearch && isSearchGiveUpResponse(conclusionPass.rawText || job.text)) {
+          // Even if the LLM forgot to emit [SUBAGENT_ORCHESTRATE] and tried to give up ("tidak ditemukan"),
+          // automatically escalate to Deep Searching Sub-Agent instead of surrendering!
+          autoEscalatedTask = job.language === 'en'
+            ? `Deep Search (multi-angle queries + Headless Chromium verification) because quick web search missed key details for: ${String(job.userPrompt || runSearchWithQuery).slice(0, 220)}`
+            : `Deep Searching mendalam (pencarian multi-sudut ID & EN + verifikasi sumber primer) karena pencarian cepat belum menemukan detail untuk: ${String(job.userPrompt || runSearchWithQuery).slice(0, 220)}`;
+          autoEscalationReason = 'defeatist_search_recovery';
+        }
       }
 
-      if (conclusionPass.subAgentTagFound && isSubAgentModelAllowed && typeof deps.executeAutonomousAgentRun === 'function') {
-        // Escalate seamlessly to PERSISTENT room sandbox when AI emits [SUBAGENT_ORCHESTRATE: ...] after research
-        const escalatedTask = conclusionPass.subAgentTagFound;
+      if (autoEscalatedTask && isSubAgentModelAllowed && typeof deps.executeAutonomousAgentRun === 'function') {
+        // Escalate seamlessly to PERSISTENT room sandbox for Deep Searching / autonomous execution
+        const escalatedTask = autoEscalatedTask;
         const sandboxSessionId = roomWorkspaceService.getRoomSandboxId(job.sessionId);
         const escStartMs = Date.now();
+        const isDeepSearchEscalation = autoEscalationReason === 'empty_web_search' || autoEscalationReason === 'defeatist_search_recovery' || /\bdeep\s*search/i.test(escalatedTask);
         let escSteps = [{
           id: 'sb_esc_init',
-          agent: 'Planner Sub-Agent',
-          badge: 'AGENT',
-          title: job.language === 'en' ? 'Escalating Research to Autonomous Sandbox' : 'Mengeksekusi Riset Lanjutan di Sandbox Otonom',
+          agent: isDeepSearchEscalation ? 'Deep Search Sub-Agent' : 'Planner Sub-Agent',
+          badge: isDeepSearchEscalation ? 'DEEP SEARCH' : 'AGENT',
+          title: isDeepSearchEscalation
+            ? (job.language === 'en' ? 'Quick web search came up short — launching Autonomous Deep Search' : 'Pencarian cepat belum menemukan hasil optimal — meluncurkan Deep Searching Otonom')
+            : (job.language === 'en' ? 'Escalating Research to Autonomous Sandbox' : 'Mengeksekusi Riset Lanjutan di Sandbox Otonom'),
           detail: escalatedTask.slice(0, 180),
           status: 'running'
         }];
@@ -2314,6 +2404,7 @@ async function executeJobInBackground(job, params) {
         let escFinal = '';
         job.text = '';
         job.status = 'streaming';
+        job.phaseDetail = escSteps[0].title;
         job.subAgentData = {
           status: 'running',
           taskDescription: escalatedTask,
@@ -2325,10 +2416,13 @@ async function executeJobInBackground(job, params) {
           finalAnswer: ''
         };
         broadcastJobEvent(job, 'status', { status: 'streaming', phaseDetail: escSteps[0].title, subAgentData: job.subAgentData });
+        const deepSearchDirective = isDeepSearchEscalation
+          ? `\n\n[DEEP_SEARCH_ESCALATION]:\nPencarian web cepat tahap awal (query: "${runSearchWithQuery}") belum menemukan jawaban yang utuh/relevan. JANGAN MENYERAH!\nWAJIB lakukan riset mendalam otonom:\n1. Jalankan <deep_search> dengan minimal 2-3 variasi kata kunci BERBEDA (Bahasa Indonesia + Bahasa Inggris + sinonim/istilah resmi/nama situs resmi).\n2. Buka halaman/sumber paling menjanjikan menggunakan <browse_web> atau <http_request> untuk membaca isi lengkapnya (bukan cuma snippet pendek).\n3. Gabungkan semua fakta terverifikasi menjadi jawaban final yang komprehensif, rapi, dan jujur (hanya laporkan tidak tersedia jika setelah eksplorasi multi-sudut datanya memang benar-benar belum ada di internet).`
+          : '';
         await deps.executeAutonomousAgentRun({
           sessionId: sandboxSessionId,
           chatSessionId: job.sessionId,
-          prompt: `${job.userPrompt || escalatedTask}\n\n[AI_ORCHESTRATOR_INTENT]: ${escalatedTask}\n\n[PRELIMINARY_WEB_RESEARCH]:\n${String(deepContextBlock || '').slice(0, 3500)}`,
+          prompt: `${job.userPrompt || escalatedTask}\n\n[AI_ORCHESTRATOR_INTENT]: ${escalatedTask}${deepSearchDirective}\n\n[PRELIMINARY_WEB_RESEARCH]:\n${String(deepContextBlock || '(Pencarian cepat awal belum menemukan sumber relevan.)').slice(0, 3500)}`,
           model: job.model || 'north-mini-code',
           history: [],
           effort: 'high',
@@ -2337,14 +2431,29 @@ async function executeJobInBackground(job, params) {
           deferDeltaUntilDone: true,
           onEvent: (ev, d = {}) => {
             if (ev === 'step') {
+              if (escSteps.length === 1 && escSteps[0].id === 'sb_esc_init') {
+                escSteps[0] = { ...escSteps[0], status: 'done' };
+              }
               escSteps.push(mapSandboxStepServer(d, escSteps.length));
+              if (d.title) job.phaseDetail = d.title;
+            } else if (ev === 'step_update') {
+              if (escSteps.length > 0) {
+                const lastIdx = escSteps.length - 1;
+                escSteps[lastIdx] = {
+                  ...escSteps[lastIdx],
+                  status: d.status === 'completed' || d.status === 'done' ? 'done' : d.status === 'failed' ? 'error' : escSteps[lastIdx].status,
+                  detail: d.detail || escSteps[lastIdx].detail
+                };
+              }
             } else if (ev === 'files_update' || ev === 'done') {
               const rf = Array.isArray(d.files) ? d.files : [];
               if (rf.length > 0) {
                 const enriched = typeof deps.buildEnrichedSandboxFiles === 'function' ? deps.buildEnrichedSandboxFiles(sandboxSessionId, rf) : rf;
                 escFiles = enriched.map((f, idx) => mapSandboxFileServer(f, idx));
               }
-              if (typeof d.content === 'string' && d.content.trim()) escFinal = d.content.trim();
+              if (typeof d.content === 'string' && d.content.trim()) {
+                escFinal = sanitizeSubAgentTextServer(d.content);
+              }
             }
             job.subAgentData = {
               status: ev === 'done' ? 'completed' : 'running',
@@ -2368,11 +2477,11 @@ async function executeJobInBackground(job, params) {
           status: 'completed',
           currentStage: 3,
           thoughtSteps: escSteps.map(s => ({ ...s, status: s.status === 'running' ? 'done' : s.status })),
-          finalAnswer: escFinal || 'Eksekusi riset otonom di sandbox selesai.'
+          finalAnswer: sanitizeSubAgentTextServer(escFinal) || (job.language === 'en' ? 'Autonomous deep search completed.' : 'Eksekusi Deep Searching otonom selesai.')
         };
         job.text = '';
       } else {
-        let finalSearchText = replaceCitationsServer(cleanAssistantFinalText(conclusionPass.rawText || job.text), sources);
+        let finalSearchText = replaceCitationsServer(cleanAssistantFinalText(conclusionPass?.rawText || job.text, job.model), sources);
         if (!finalSearchText || !finalSearchText.trim()) {
           finalSearchText = job.language === 'en'
             ? 'I do not have verified information on this topic right now.'

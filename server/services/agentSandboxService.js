@@ -2139,13 +2139,16 @@ export function getRelevantDeliverables(files = [], userPrompt = '') {
   const wantAll = /\b(semua|all|seluruh|lengkap|arsip|zip|semuanya)\b/i.test(promptLower);
   const wantCode = /\b(script|skrip|kode|codingan|program|python|javascript|node|source\s*code)\b/i.test(promptLower);
 
-  // Exclude system and cache files always
+  // Exclude system, cache, lock, and internal kit-spec files always
   const cleanFiles = (files || []).filter(f => {
     if (!f || !f.name) return false;
+    const lowerName = String(f.name).toLowerCase();
     if (f.name === 'SKILL.md' || f.name === 'CLAUDE.md') return false;
     if (f.name.startsWith('_runner_temp')) return false;
     if (f.ext === 'pyc' || (f.path && f.path.includes('__pycache__'))) return false;
     if (f.name === '.DS_Store' || f.name === 'Thumbs.db') return false;
+    if (/^spec(?:_(?:docx|pdf|xlsx|pptx)_auto)?\.json$/i.test(lowerName)) return false;
+    if (!wantAll && (lowerName === 'package-lock.json' || lowerName === 'yarn.lock' || lowerName === 'pnpm-lock.yaml')) return false;
     return true;
   });
 
