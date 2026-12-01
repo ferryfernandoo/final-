@@ -1,6 +1,13 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { DEEPERNOVA_MODELS } from './chatConstants';
+import {
+  mergeSpeechSegments,
+  deduplicateSpeechTranscript,
+  transcribeRecordedVoice
+} from '../../services/deepernovaSttService';
+
+const VOICE_BAR_COUNT = 24;
 
 const noop = () => { };
 
@@ -61,6 +68,490 @@ const ChatComposerCard = ({
   const [isKeyboardReadyForExpand, setIsKeyboardReadyForExpand] = useState(false);
   const [specModalModel, setSpecModalModel] = useState(null);
   const expandDelayTimerRef = useRef(null);
+
+  // Record-First Audio-Reactive Voice Silhouette Recorder State
+  const [voiceRecordState, setVoiceRecordState] = useState('idle'); // 'idle' | 'recording' | 'transcribing'
+  const [isVoiceSpeaking, setIsVoiceSpeaking] = useState(false);
+  const [recordingSeconds, setRecordingSeconds] = useState(0);
+  const [voiceErrorMsg, setVoiceErrorMsg] = useState('');
+
+  const voicePanelRef = useRef(null);
+  const waveBarsRef = useRef([]);
+  const isRecordingActiveRef = useRef(false);
+  const mediaStreamRef = useRef(null);
+  const mediaRecorderRef = useRef(null);
+  const audioChunksRef = useRef([]);
+  const audioMimeTypeRef = useRef('audio/webm');
+  const audioContextRef = useRef(null);
+  const analyserRef = useRef(null);
+  const animFrameRef = useRef(null);
+  const timerIntervalRef = useRef(null);
+  const recognitionRef = useRef(null);
+  const committedUtterancesRef = useRef([]);
+  const currentSessionTranscriptRef = useRef('');
+  const syntheticSpeechPulseUntilRef = useRef(0);
+  const speakingStateRef = useRef(false);
+
+  const formatRecordingTimer = (secs) => {
+    const mins = Math.floor(secs / 60);
+    const rem = secs % 60;
+    return `${String(mins).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+  };
+
+  const cleanupVoiceResources = useCallback(() => {
+    isRecordingActiveRef.current = false;
+    if (animFrameRef.current) {
+      clearInterval(animFrameRef.current);
+      animFrameRef.current = null;
+    }
+    if (timerIntervalRef.current) {
+      clearInterval(timerIntervalRef.current);
+      timerIntervalRef.current = null;
+    }
+    if (recognitionRef.current) {
+      const rec = recognitionRef.current;
+      recognitionRef.current = null;
+      try {
+        rec.onend = null;
+        rec.onerror = null;
+        rec.onresult = null;
+        rec.stop();
+      } catch (_e) {}
+    }
+    if (mediaRecorderRef.current) {
+      const mr = mediaRecorderRef.current;
+      mediaRecorderRef.current = null;
+      try {
+        if (mr.state && mr.state !== 'inactive') {
+          mr.stop();
+        }
+      } catch (_e) {}
+    }
+    if (mediaStreamRef.current) {
+      try {
+        mediaStreamRef.current.getTracks().forEach((t) => t.stop());
+      } catch (_e) {}
+      mediaStreamRef.current = null;
+    }
+    if (audioContextRef.current) {
+      try {
+        audioContextRef.current.close().catch(() => {});
+      } catch (_e) {}
+      audioContextRef.current = null;
+      analyserRef.current = null;
+    }
+    speakingStateRef.current = false;
+    setIsVoiceSpeaking(false);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      cleanupVoiceResources();
+    };
+  }, [cleanupVoiceResources]);
+
+  const startAudioReactiveLoop = useCallback(() => {
+    let freqData = null;
+    let timeData = null;
+    let smoothedEnergy = 0;
+
+    const tick = () => {
+      if (!isRecordingActiveRef.current) return;
+      const now = performance.now();
+
+      if (analyserRef.current && (!freqData || freqData.length !== analyserRef.current.frequencyBinCount)) {
+        freqData = new Uint8Array(analyserRef.current.frequencyBinCount);
+        timeData = new Uint8Array(analyserRef.current.fftSize);
+      }
+
+      let rawEnergy = 0;
+      if (analyserRef.current && freqData && timeData) {
+        analyserRef.current.getByteFrequencyData(freqData);
+        analyserRef.current.getByteTimeDomainData(timeData);
+
+        // Compute RMS from time domain for true vocal loudness
+        let sumSq = 0;
+        for (let i = 0; i < timeData.length; i++) {
+          const norm = (timeData[i] - 128) / 128;
+          sumSq += norm * norm;
+        }
+        const rms = Math.sqrt(sumSq / timeData.length);
+
+        // Compute vocal band energy (bins 2..28)
+        let vocalSum = 0;
+        const binLimit = Math.min(28, freqData.length);
+        for (let i = 2; i < binLimit; i++) {
+          vocalSum += freqData[i] / 255;
+        }
+        const vocalAvg = binLimit > 2 ? vocalSum / (binLimit - 2) : 0;
+        rawEnergy = Math.min(1, Math.max(rms * 3.8, vocalAvg * 1.65));
+      }
+
+      // Blend synthetic speech impulse if SpeechRecognition detected active voice frames
+      if (now < syntheticSpeechPulseUntilRef.current) {
+        const pulseWave = 0.42 + 0.34 * Math.abs(Math.sin(now * 0.011)) + 0.18 * Math.abs(Math.cos(now * 0.019));
+        rawEnergy = Math.max(rawEnergy, pulseWave);
+      }
+
+      const noiseFloor = 0.038;
+      const activeEnergy = rawEnergy > noiseFloor
+        ? Math.min(1, (rawEnergy - noiseFloor) / (1 - noiseFloor))
+        : 0;
+
+      smoothedEnergy = smoothedEnergy * 0.62 + activeEnergy * 0.38;
+      const isNowSpeaking = smoothedEnergy > 0.045;
+
+      if (speakingStateRef.current !== isNowSpeaking) {
+        speakingStateRef.current = isNowSpeaking;
+        setIsVoiceSpeaking(isNowSpeaking);
+      }
+
+      if (voicePanelRef.current) {
+        voicePanelRef.current.style.setProperty('--dpn-voice-energy', smoothedEnergy.toFixed(3));
+      }
+
+      // Drive 24 symmetric audio-reactive silhouette waveform bars
+      const half = VOICE_BAR_COUNT / 2;
+      for (let i = 0; i < VOICE_BAR_COUNT; i++) {
+        const barEl = waveBarsRef.current[i];
+        if (!barEl) continue;
+        const distFromCenter = Math.abs(i - (half - 0.5)) / half;
+        let bandVal = 0.14;
+        if (isNowSpeaking) {
+          if (freqData && freqData.length > 0 && freqData[2] > 0) {
+            const binIdx = Math.min(freqData.length - 1, Math.max(1, Math.floor((1 - distFromCenter * 0.85) * 18) + (i % 3)));
+            const freqNorm = freqData[binIdx] / 255;
+            const envelope = 1 - distFromCenter * 0.52;
+            bandVal = Math.min(1, Math.max(0.18, (freqNorm * 0.85 + smoothedEnergy * 0.55) * envelope));
+          } else {
+            const wave = Math.abs(Math.sin(now * 0.012 + i * 0.55));
+            const envelope = 1 - distFromCenter * 0.5;
+            bandVal = Math.min(1, Math.max(0.18, (0.25 + smoothedEnergy * 0.75 * wave) * envelope));
+          }
+        }
+        barEl.style.setProperty('--bar-scale', bandVal.toFixed(3));
+      }
+    };
+
+    if (animFrameRef.current) clearInterval(animFrameRef.current);
+    tick();
+    animFrameRef.current = setInterval(tick, 42);
+  }, []);
+
+  const handleCancelVoiceRecording = useCallback((e) => {
+    if (e) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    cleanupVoiceResources();
+    audioChunksRef.current = [];
+    committedUtterancesRef.current = [];
+    currentSessionTranscriptRef.current = '';
+    setVoiceRecordState('idle');
+    setRecordingSeconds(0);
+    setVoiceErrorMsg('');
+    toggleSpeechToText(false);
+  }, [cleanupVoiceResources, toggleSpeechToText]);
+
+  const handleStartVoiceRecording = useCallback((e) => {
+    if (e) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    if (isTokenLimited) return;
+
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const hasGetUserMedia = Boolean(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+
+    if (!SpeechRecognition && !hasGetUserMedia) {
+      setVoiceErrorMsg(
+        userLanguage === 'id'
+          ? 'Browser ini belum mendukung perekaman suara.'
+          : 'Voice recording is not supported in this browser.'
+      );
+      return;
+    }
+
+    setVoiceErrorMsg('');
+    committedUtterancesRef.current = [];
+    currentSessionTranscriptRef.current = '';
+    audioChunksRef.current = [];
+    setRecordingSeconds(0);
+
+    // 1. Enter Recording Mode IMMEDIATELY on click (0ms latency + preserves user gesture activation!)
+    isRecordingActiveRef.current = true;
+    setVoiceRecordState('recording');
+    setIsFocused(true);
+    toggleSpeechToText(true);
+
+    // 2. Start Segment-Locked Silent Background SpeechRecognition synchronously inside user gesture
+    if (SpeechRecognition) {
+      const launchRecognitionSession = () => {
+        if (!isRecordingActiveRef.current) return;
+        try {
+          const recognition = new SpeechRecognition();
+          recognition.lang = userLanguage === 'zh' ? 'zh-CN' : userLanguage === 'id' ? 'id-ID' : 'en-US';
+          recognition.continuous = true;
+          recognition.interimResults = true;
+          recognition.maxAlternatives = 1;
+
+          recognition.onspeechstart = () => {
+            syntheticSpeechPulseUntilRef.current = performance.now() + 900;
+          };
+
+          recognition.onresult = (event) => {
+            if (!isRecordingActiveRef.current) return;
+            syntheticSpeechPulseUntilRef.current = performance.now() + 700;
+
+            // Rebuild full session segment list from index 0..length-1 (never += appending across events!)
+            const sessionParts = [];
+            for (let i = 0; i < event.results.length; i++) {
+              const res = event.results[i];
+              const chunk = String(res?.[0]?.transcript || '').replace(/\s+/g, ' ').trim();
+              if (chunk) {
+                sessionParts.push(chunk);
+              }
+            }
+            // Collapse Android/Chrome cumulative prefix ladders in-place
+            currentSessionTranscriptRef.current = mergeSpeechSegments(sessionParts);
+          };
+
+          recognition.onerror = (event) => {
+            if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+              console.warn('[VoiceRecorder] SpeechRecognition permission error:', event.error);
+            }
+          };
+
+          recognition.onend = () => {
+            if (currentSessionTranscriptRef.current) {
+              committedUtterancesRef.current = [
+                mergeSpeechSegments([
+                  ...committedUtterancesRef.current,
+                  currentSessionTranscriptRef.current
+                ])
+              ].filter(Boolean);
+              currentSessionTranscriptRef.current = '';
+            }
+            if (isRecordingActiveRef.current) {
+              setTimeout(() => {
+                if (isRecordingActiveRef.current) {
+                  launchRecognitionSession();
+                }
+              }, 120);
+            }
+          };
+
+          recognitionRef.current = recognition;
+          recognition.start();
+        } catch (err) {
+          console.warn('[VoiceRecorder] Recognition start warning:', err);
+        }
+      };
+
+      launchRecognitionSession();
+    }
+
+    // 3. Start recording duration timer & 60fps silhouette loop immediately
+    if (timerIntervalRef.current) clearInterval(timerIntervalRef.current);
+    timerIntervalRef.current = setInterval(() => {
+      setRecordingSeconds((prev) => prev + 1);
+    }, 1000);
+
+    startAudioReactiveLoop();
+
+    // 4. Attach real microphone stream (Web Audio AnalyserNode + MediaRecorder) asynchronously in parallel
+    if (hasGetUserMedia) {
+      navigator.mediaDevices
+        .getUserMedia({
+          audio: {
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true
+          }
+        })
+        .then((stream) => {
+          if (!isRecordingActiveRef.current) {
+            stream.getTracks().forEach((t) => t.stop());
+            return;
+          }
+          mediaStreamRef.current = stream;
+
+          // Attach Web Audio API AnalyserNode for real-time frequency silhouette reactivity
+          try {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) {
+              const ctx = new AudioCtx();
+              if (ctx.state === 'suspended') {
+                ctx.resume().catch(() => {});
+              }
+              const source = ctx.createMediaStreamSource(stream);
+              const analyser = ctx.createAnalyser();
+              analyser.fftSize = 128;
+              analyser.smoothingTimeConstant = 0.72;
+              source.connect(analyser);
+              audioContextRef.current = ctx;
+              analyserRef.current = analyser;
+            }
+          } catch (audioCtxErr) {
+            console.warn('[VoiceRecorder] AudioContext init warning:', audioCtxErr);
+          }
+
+          // Attach MediaRecorder to capture raw audio blob for ML Speech-to-Text
+          try {
+            if (typeof window.MediaRecorder !== 'undefined') {
+              const preferredMimes = [
+                'audio/webm;codecs=opus',
+                'audio/webm',
+                'audio/mp4',
+                'audio/ogg;codecs=opus'
+              ];
+              const supportedMime =
+                preferredMimes.find((m) => {
+                  try {
+                    return window.MediaRecorder.isTypeSupported(m);
+                  } catch (_e) {
+                    return false;
+                  }
+                }) || '';
+
+              const recorder = supportedMime
+                ? new window.MediaRecorder(stream, { mimeType: supportedMime })
+                : new window.MediaRecorder(stream);
+
+              audioMimeTypeRef.current = recorder.mimeType || supportedMime || 'audio/webm';
+              recorder.ondataavailable = (ev) => {
+                if (ev.data && ev.data.size > 0) {
+                  audioChunksRef.current.push(ev.data);
+                }
+              };
+              recorder.start(250);
+              mediaRecorderRef.current = recorder;
+            }
+          } catch (recErr) {
+            console.warn('[VoiceRecorder] MediaRecorder warning:', recErr);
+          }
+        })
+        .catch((permErr) => {
+          console.warn('[VoiceRecorder] getUserMedia error:', permErr);
+          if (!SpeechRecognition) {
+            cleanupVoiceResources();
+            setVoiceRecordState('idle');
+            toggleSpeechToText(false);
+            setVoiceErrorMsg(
+              userLanguage === 'id'
+                ? 'Izin mikrofon ditolak atau tidak tersedia.'
+                : 'Microphone permission denied or unavailable.'
+            );
+          }
+        });
+    }
+  }, [isTokenLimited, userLanguage, toggleSpeechToText, startAudioReactiveLoop, cleanupVoiceResources]);
+
+  const handleConfirmVoiceRecording = useCallback(async (e) => {
+    if (e) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    if (voiceRecordState !== 'recording') return;
+
+    isRecordingActiveRef.current = false;
+    setVoiceRecordState('transcribing');
+
+    // Stop recognition first and snapshot segments
+    if (recognitionRef.current) {
+      const rec = recognitionRef.current;
+      recognitionRef.current = null;
+      try {
+        rec.onend = null;
+        rec.stop();
+      } catch (_e) {}
+    }
+
+    // Wait briefly for final MediaRecorder dataavailable chunk
+    let recordedBlob = null;
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+      const mr = mediaRecorderRef.current;
+      mediaRecorderRef.current = null;
+      await new Promise((resolve) => {
+        const timer = setTimeout(resolve, 320);
+        mr.onstop = () => {
+          clearTimeout(timer);
+          resolve();
+        };
+        try {
+          mr.stop();
+        } catch (_e) {
+          clearTimeout(timer);
+          resolve();
+        }
+      });
+    }
+
+    if (audioChunksRef.current.length > 0) {
+      try {
+        recordedBlob = new Blob(audioChunksRef.current, {
+          type: audioMimeTypeRef.current || 'audio/webm'
+        });
+      } catch (_e) {}
+    }
+
+    cleanupVoiceResources();
+
+    const allSegments = [
+      ...committedUtterancesRef.current,
+      currentSessionTranscriptRef.current
+    ]
+      .map((s) => String(s || '').trim())
+      .filter(Boolean);
+
+    const draftMerged = deduplicateSpeechTranscript('', allSegments);
+
+    const sttResponse = await transcribeRecordedVoice({
+      audioBlob: recordedBlob,
+      mimeType: audioMimeTypeRef.current || 'audio/webm',
+      language: userLanguage || 'id',
+      draftTranscript: draftMerged,
+      segments: allSegments
+    });
+
+    const cleanFinalText = deduplicateSpeechTranscript(sttResponse?.text || draftMerged, []);
+
+    audioChunksRef.current = [];
+    committedUtterancesRef.current = [];
+    currentSessionTranscriptRef.current = '';
+    setVoiceRecordState('idle');
+    setRecordingSeconds(0);
+    toggleSpeechToText(false);
+
+    if (cleanFinalText) {
+      const currentVal = String(inputValue || '').trim();
+      const nextVal = currentVal ? `${currentVal} ${cleanFinalText}` : cleanFinalText;
+      setInputValue(nextVal);
+      requestAnimationFrame(() => {
+        const el = textareaElementRef?.current || cardRef.current?.querySelector('textarea');
+        if (el) {
+          scheduleTextareaResize(el);
+          el.focus();
+        }
+      });
+    } else {
+      setVoiceErrorMsg(
+        userLanguage === 'id'
+          ? 'Suara belum terdengar jelas. Silakan coba rekam kembali.'
+          : 'No clear speech detected. Please try recording again.'
+      );
+      setTimeout(() => setVoiceErrorMsg(''), 3200);
+    }
+  }, [
+    voiceRecordState,
+    cleanupVoiceResources,
+    userLanguage,
+    toggleSpeechToText,
+    inputValue,
+    setInputValue,
+    textareaElementRef,
+    scheduleTextareaResize
+  ]);
 
   const computeAttachMenuPos = useCallback(() => {
     const anchor = attachBtnRef.current || cardRef.current;
@@ -159,6 +650,7 @@ const ChatComposerCard = ({
     };
   }, [isFocused, isKeyboardReadyForExpand, clearPendingExpandWait]);
 
+  const isVoiceModeActive = voiceRecordState !== 'idle';
   const hasText = Boolean((inputValue || '').trim().length > 0 || textQueue.length > 0);
   const hasAttachments = uploadedFiles.length > 0 || uploadedImages.length > 0;
   const canSend = hasText || hasAttachments;
@@ -169,7 +661,8 @@ const ChatComposerCard = ({
     showInputMenu ||
     showModelMenu ||
     showSlashMenu ||
-    isSttListening
+    isSttListening ||
+    isVoiceModeActive
   );
 
   const blurComposerInputs = () => {
@@ -227,7 +720,7 @@ const ChatComposerCard = ({
 
   // Collapse cleanly and dismiss popups when tapping anywhere outside the composer card
   useEffect(() => {
-    if (!isExpanded) return;
+    if (!isExpanded || isVoiceModeActive) return;
     const handleOutsidePointer = (e) => {
       if (e.target && e.target.closest && e.target.closest('[data-composer-portal="true"]')) {
         return;
@@ -387,7 +880,159 @@ const ChatComposerCard = ({
         style={{ display: 'none' }}
       />
 
-      <div className="textarea-wrapper">
+      {voiceErrorMsg && (
+        <div className="dpn-voice-error-banner" role="status">
+          <span>⚠️ {voiceErrorMsg}</span>
+        </div>
+      )}
+
+      {isVoiceModeActive && (
+        <div
+          ref={voicePanelRef}
+          className={`dpn-voice-recorder-panel ${voiceRecordState} ${isVoiceSpeaking ? 'is-speaking' : 'is-silent'}`}
+          onClick={(e) => e.stopPropagation()}
+        >
+          {/* Left: Audio-Reactive Moving Voice Silhouette */}
+          <div className="dpn-voice-silhouette-stage" aria-hidden="true">
+            <span className="dpn-silhouette-aura ring-outer" />
+            <span className="dpn-silhouette-aura ring-mid" />
+            <span className="dpn-silhouette-aura ring-inner" />
+            <div className="dpn-silhouette-core">
+              <svg
+                className="dpn-silhouette-svg"
+                viewBox="0 0 64 64"
+                width="36"
+                height="36"
+                fill="none"
+              >
+                {/* Left & Right Audio-Reactive Acoustic Silhouette Wings */}
+                <path
+                  className="dpn-silhouette-wing wing-left"
+                  d="M11 22C7.5 26.5 7.5 37.5 11 42"
+                  stroke="currentColor"
+                  strokeWidth="2.4"
+                  strokeLinecap="round"
+                />
+                <path
+                  className="dpn-silhouette-wing wing-left-inner"
+                  d="M16.5 25.5C14.2 28.8 14.2 35.2 16.5 38.5"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                />
+                <path
+                  className="dpn-silhouette-wing wing-right-inner"
+                  d="M47.5 25.5C49.8 28.8 49.8 35.2 47.5 38.5"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                />
+                <path
+                  className="dpn-silhouette-wing wing-right"
+                  d="M53 22C56.5 26.5 56.5 37.5 53 42"
+                  stroke="currentColor"
+                  strokeWidth="2.4"
+                  strokeLinecap="round"
+                />
+                {/* Moving Human/AI Speaker Silhouette Head & Shoulders */}
+                <g className="dpn-silhouette-figure">
+                  <circle cx="32" cy="23" r="8.2" fill="currentColor" />
+                  <path
+                    d="M18.5 47.5C18.5 39.8 24.3 34.5 32 34.5C39.7 34.5 45.5 39.8 45.5 47.5C45.5 49.2 44.2 50.5 42.5 50.5H21.5C19.8 50.5 18.5 49.2 18.5 47.5Z"
+                    fill="currentColor"
+                  />
+                </g>
+              </svg>
+            </div>
+          </div>
+
+          {/* Center: Live Timer, Voice Detection Status & 24-Bar Audio-Reactive Silhouette Waveform */}
+          <div className="dpn-voice-center-stage">
+            <div className="dpn-voice-status-row">
+              <span className="dpn-voice-rec-badge">
+                <span className="dpn-voice-rec-dot" />
+                <span className="dpn-voice-rec-timer">{formatRecordingTimer(recordingSeconds)}</span>
+              </span>
+              <span className="dpn-voice-status-label">
+                {voiceRecordState === 'transcribing'
+                  ? (userLanguage === 'zh'
+                    ? 'ML 语音转文字处理中...'
+                    : userLanguage === 'id'
+                      ? 'ML Speech-to-Text memproses suara...'
+                      : 'Processing with ML Speech-to-Text...')
+                  : isVoiceSpeaking
+                    ? (userLanguage === 'zh'
+                      ? '检测到声音 • 动态剪影已激活'
+                      : userLanguage === 'id'
+                        ? 'Suara terdeteksi • Siluet aktif merekam'
+                        : 'Voice detected • Silhouette active')
+                    : (userLanguage === 'zh'
+                      ? '请说话 • 点击发送后填入输入框'
+                      : userLanguage === 'id'
+                        ? 'Silakan bicara • Klik kirim untuk masukkan teks'
+                        : 'Speak now • Send to insert into text box')}
+              </span>
+            </div>
+
+            <div className="dpn-voice-bars-row" aria-hidden="true">
+              {Array.from({ length: VOICE_BAR_COUNT }).map((_, idx) => (
+                <span
+                  key={idx}
+                  ref={(el) => {
+                    waveBarsRef.current[idx] = el;
+                  }}
+                  className="dpn-voice-bar"
+                />
+              ))}
+            </div>
+          </div>
+
+          {/* Right: Cancel & Confirm (Send to Text Input) Actions */}
+          <div className="dpn-voice-actions">
+            <button
+              type="button"
+              className="dpn-voice-cancel-btn"
+              onMouseDown={handleKeepFocusMouseDown}
+              onClick={handleCancelVoiceRecording}
+              disabled={voiceRecordState === 'transcribing'}
+              title={userLanguage === 'id' ? 'Batal rekam' : 'Cancel recording'}
+            >
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                <line x1="18" y1="6" x2="6" y2="18"></line>
+                <line x1="6" y1="6" x2="18" y2="18"></line>
+              </svg>
+            </button>
+
+            <button
+              type="button"
+              className="dpn-voice-confirm-btn"
+              onMouseDown={handleKeepFocusMouseDown}
+              onClick={handleConfirmVoiceRecording}
+              disabled={voiceRecordState === 'transcribing'}
+              title={
+                userLanguage === 'id'
+                  ? 'Selesai rekam & masukkan ke input teks'
+                  : 'Finish recording & insert into text input'
+              }
+            >
+              {voiceRecordState === 'transcribing' ? (
+                <span className="dpn-voice-spinner" />
+              ) : (
+                <>
+                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
+                    <polyline points="20 6 9 17 4 12"></polyline>
+                  </svg>
+                  <span className="dpn-voice-confirm-label">
+                    {userLanguage === 'zh' ? '填入' : userLanguage === 'id' ? 'Masukkan' : 'Insert'}
+                  </span>
+                </>
+              )}
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div className="textarea-wrapper" style={isVoiceModeActive ? { display: 'none' } : undefined}>
         <textarea
           ref={setTextareaRefs}
           value={inputValue}
@@ -539,14 +1184,14 @@ const ChatComposerCard = ({
 
           <button
             type="button"
-            className={`claude-tool-btn mic-btn ${isSttListening ? 'listening' : ''}`}
+            className={`claude-tool-btn mic-btn ${isVoiceModeActive || isSttListening ? 'listening' : ''}`}
             onMouseDown={handleKeepFocusMouseDown}
-            onClick={toggleSpeechToText}
-            disabled={isTokenLimited}
+            onClick={isVoiceModeActive ? handleConfirmVoiceRecording : handleStartVoiceRecording}
+            disabled={isTokenLimited || voiceRecordState === 'transcribing'}
             title={
-              isSttListening
-                ? (userLanguage === 'id' ? 'Sedang mendengarkan... (Klik untuk berhenti)' : 'Listening... (Click to stop)')
-                : (userLanguage === 'id' ? 'Bicara untuk ketik pesan' : 'Speak to type message')
+              isVoiceModeActive
+                ? (userLanguage === 'id' ? 'Selesai & masukkan suara ke teks' : 'Finish & insert speech into text')
+                : (userLanguage === 'id' ? 'Rekam suara (ML Speech-to-Text)' : 'Record voice (ML Speech-to-Text)')
             }
           >
             <svg className="tool-icon" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">

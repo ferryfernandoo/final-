@@ -52,6 +52,7 @@ import externalFinanceService from './externalFinanceService.js';
 import sourceTracker from './sourceTracker.js';
 import DocumentGeneratorService from './documentGeneratorService.js';
 import agentSkillService from './services/agentSkillService.js';
+import mlSttService from './services/mlSttService.js';
 let sharp = null;
 try {
   sharp = (await import('sharp')).default;
@@ -4971,6 +4972,41 @@ app.post('/api/tts', express.json(), async (req, res) => {
   } catch (err) {
     console.error('[TTS SERVER EXCEPTION]', err);
     return res.status(500).json({ error: 'Failed to generate speech: ' + err.message, fallbackToWebSpeech: true });
+  }
+});
+
+// 🎙️ MACHINE LEARNING SPEECH-TO-TEXT (STT) & ANTI-DUPLICATION ENDPOINT
+app.post('/api/stt/transcribe', express.json({ limit: '25mb' }), async (req, res) => {
+  try {
+    const {
+      audioBase64 = '',
+      mimeType = 'audio/webm',
+      language = 'id',
+      draftTranscript = '',
+      segments = []
+    } = req.body || {};
+
+    const result = await mlSttService.transcribeAudioWithMl({
+      audioBase64,
+      mimeType,
+      language,
+      draftTranscript,
+      segments
+    });
+
+    return res.json(result);
+  } catch (err) {
+    console.error('[ML-STT] Transcription error:', err);
+    const fallbackText = mlSttService.deduplicateSpeechTranscript(
+      req.body?.draftTranscript || '',
+      Array.isArray(req.body?.segments) ? req.body.segments : []
+    );
+    return res.json({
+      success: Boolean(fallbackText),
+      text: fallbackText,
+      engine: 'fallback-dedup',
+      error: err.message
+    });
   }
 });
 

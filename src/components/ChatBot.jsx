@@ -404,107 +404,12 @@ const ChatBot = ({ onLogout, onLoginRequest, user, isAuthenticated, isGuest, onN
     setIsSttListening(false);
   };
 
-  const toggleSpeechToText = async () => {
-    if (isSttListening) {
-      stopSpeechToText();
+  const toggleSpeechToText = (nextState) => {
+    if (typeof nextState === 'boolean') {
+      setIsSttListening(nextState);
       return;
     }
-
-    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-
-    if (!SpeechRecognition) {
-      // Fallback: If browser/web view doesn't support Web Speech API, open Voice Chat Modal
-      setShowVoiceChat(true);
-      return;
-    }
-
-    // 1. Request microphone permission via getUserMedia first (triggers native permission prompt on Android WebView)
-    try {
-      if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        // Stop stream tracks immediately so hardware microphone isn't locked by getUserMedia
-        stream.getTracks().forEach(track => track.stop());
-      }
-    } catch (permErr) {
-      console.warn('[STT] Mic permission denied:', permErr);
-      showAlert(
-        userLanguage === 'id'
-          ? '⚠️ Izin mikrofon ditolak. Mohon beri izin akses mikrofon di pengaturan HP/browser.'
-          : '⚠️ Microphone permission denied. Please allow microphone access in app settings.',
-        'warning',
-        4000
-      );
-      return;
-    }
-
-    // 2. Initialize SpeechRecognition
-    try {
-      const recognition = new SpeechRecognition();
-      recognition.lang = userLanguage === 'zh' ? 'zh-CN' : userLanguage === 'id' ? 'id-ID' : 'en-US';
-      recognition.continuous = true;
-      recognition.interimResults = true;
-      recognition.maxAlternatives = 1;
-
-      let baseText = inputValue || '';
-
-      recognition.onstart = () => {
-        setIsSttListening(true);
-        showAlert(
-          userLanguage === 'zh' ? '🎙️ 正在聆听... (再次点击麦克风停止)' : userLanguage === 'id' ? '🎙️ Bicara sekarang... (Klik mikrofon lagi untuk berhenti)' : '🎙️ Listening... (Click mic again to stop)',
-          'info',
-          3000
-        );
-      };
-
-      recognition.onresult = (event) => {
-        let interim = '';
-        let finalChunk = '';
-
-        for (let i = event.resultIndex; i < event.results.length; i++) {
-          const res = event.results[i];
-          if (res.isFinal) {
-            finalChunk += res[0].transcript + ' ';
-          } else {
-            interim += res[0].transcript;
-          }
-        }
-
-        if (finalChunk) {
-          baseText = (baseText + ' ' + finalChunk).trim();
-          setInputValue(baseText);
-        } else if (interim) {
-          setInputValue((baseText + ' ' + interim).trim());
-        }
-
-        if (textareaElementRef.current) {
-          scheduleTextareaResize(textareaElementRef.current);
-        }
-      };
-
-      recognition.onerror = (event) => {
-        console.warn('[STT] Speech recognition error:', event.error);
-        if (event.error !== 'no-speech') {
-          showAlert(
-            userLanguage === 'zh' ? `⚠️ 语音识别: ${event.error}` : userLanguage === 'id' ? `⚠️ Rekaman suara: ${event.error}` : `⚠️ Speech recognition: ${event.error}`,
-            'warning',
-            3000
-          );
-        }
-        stopSpeechToText();
-      };
-
-      recognition.onend = () => {
-        setIsSttListening(false);
-        sttRecognitionRef.current = null;
-      };
-
-      sttRecognitionRef.current = recognition;
-      recognition.start();
-    } catch (err) {
-      console.error('[STT] Failed to start recognition:', err);
-      setIsSttListening(false);
-      setShowVoiceChat(true);
-    }
+    setIsSttListening((prev) => !prev);
   };
 
   // Visual Reasoning Payload Overlay state
