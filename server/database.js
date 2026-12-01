@@ -403,6 +403,34 @@ export function initializeDatabase() {
   db.exec(`CREATE INDEX IF NOT EXISTS idx_chat_jobs_user ON chat_jobs(userId, updatedAt)`);
   db.exec(`CREATE INDEX IF NOT EXISTS idx_chat_jobs_device ON chat_jobs(deviceId, updatedAt)`);
 
+  // Honest Real-Time Site Visitor & Active IP Analytics (Zero Fake Baselines)
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS site_analytics_counters (
+      metric TEXT PRIMARY KEY,
+      value INTEGER NOT NULL DEFAULT 0,
+      updatedAt INTEGER NOT NULL
+    )
+  `);
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS site_visitor_ips (
+      ipHash TEXT PRIMARY KEY,
+      maskedIp TEXT,
+      visitCount INTEGER NOT NULL DEFAULT 1,
+      firstSeenAt INTEGER NOT NULL,
+      lastSeenAt INTEGER NOT NULL
+    )
+  `);
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_site_visitor_ips_last_seen ON site_visitor_ips(lastSeenAt)`);
+
+  const nowInit = Date.now();
+  const seedCounterStmt = db.prepare(`
+    INSERT OR IGNORE INTO site_analytics_counters (metric, value, updatedAt)
+    VALUES (?, 0, ?)
+  `);
+  seedCounterStmt.run('total_page_views', nowInit);
+  seedCounterStmt.run('extra_tokens_generated', nowInit);
+
   console.log('✅ Database initialized');
 }
 
@@ -1902,6 +1930,124 @@ export const agentMessageDb = {
       sandboxFiles: r.sandboxFiles ? JSON.parse(r.sandboxFiles) : [],
       reasoning: r.reasoning || null
     }));
+  }
+};
+
+function normalizeAnalyticsIp(rawIp = '') {
+  let ip = String(rawIp || '').trim();
+  if (!ip) return '';
+  if (ip.startsWith('::ffff:')) ip = ip.slice(7);
+  if (ip === '::1') ip = '127.0.0.1';
+  // Strip optional port on IPv4 (e.g. "203.0.113.5:54321")
+  if (/^\d{1,3}(?:\.\d{1,3}){3}:\d+$/.test(ip)) {
+    ip = ip.split(':')[0];
+  }
+  return ip.toLowerCase();
+}
+
+function maskIpForAudit(ip = '') {
+  if (!ip) return 'unknown';
+  if (ip.includes('.')) {
+    const parts = ip.split('.');
+    return parts.length === 4 ? `${parts[0]}.${parts[1]}.x.x` : ip;
+  }
+  if (ip.includes(':')) {
+    const parts = ip.split(':').filter(Boolean);
+    return `${parts.slice(0, 2).join(':')}::x`;
+  }
+  return 'masked';
+}
+
+export const siteAnalyticsDb = {
+  recordVisit: (rawIp = '') => {
+    const now = Date.now();
+    const cleanIp = normalizeAnalyticsIp(rawIp);
+    const tx = db.transaction(() => {
+      db.prepare(`
+        INSERT INTO site_analytics_counters (metric, value, updatedAt)
+        VALUES ('total_page_views', 1, ?)
+        ON CONFLICT(metric) DO UPDATE SET
+          value = value + 1,
+          updatedAt = excluded.updatedAt
+      `).run(now);
+
+      if (cleanIp && cleanIp !== 'unknown') {
+        const ipHash = crypto.createHash('sha256').update(`dpn_ip_v1:${cleanIp}`).digest('hex');
+        const masked = maskIpForAudit(cleanIp);
+        db.prepare(`
+          INSERT INTO site_visitor_ips (ipHash, maskedIp, visitCount, firstSeenAt, lastSeenAt)
+          VALUES (?, ?, 1, ?, ?)
+          ON CONFLICT(ipHash) DO UPDATE SET
+            visitCount = visitCount + 1,
+            lastSeenAt = excluded.lastSeenAt
+        `).run(ipHash, masked, now, now);
+      }
+    });
+    tx();
+    return siteAnalyticsDb.getHonestStats();
+  },
+
+  touchActiveIp: (rawIp = '') => {
+    const cleanIp = normalizeAnalyticsIp(rawIp);
+    if (!cleanIp || cleanIp === 'unknown') return;
+    try {
+      const now = Date.now();
+      const ipHash = crypto.createHash('sha256').update(`dpn_ip_v1:${cleanIp}`).digest('hex');
+      const masked = maskIpForAudit(cleanIp);
+      db.prepare(`
+        INSERT INTO site_visitor_ips (ipHash, maskedIp, visitCount, firstSeenAt, lastSeenAt)
+        VALUES (?, ?, 1, ?, ?)
+        ON CONFLICT(ipHash) DO UPDATE SET
+          lastSeenAt = excluded.lastSeenAt
+      `).run(ipHash, masked, now, now);
+    } catch (_) { }
+  },
+
+  addGeneratedTokens: (tokenCount = 0) => {
+    const delta = Math.max(0, Math.round(Number(tokenCount) || 0));
+    if (delta <= 0) return;
+    try {
+      db.prepare(`
+        INSERT INTO site_analytics_counters (metric, value, updatedAt)
+        VALUES ('extra_tokens_generated', ?, ?)
+        ON CONFLICT(metric) DO UPDATE SET
+          value = value + excluded.value,
+          updatedAt = excluded.updatedAt
+      `).run(delta, Date.now());
+    } catch (_) { }
+  },
+
+  getHonestStats: () => {
+    const now = Date.now();
+    const totalVisitors = db.prepare(`SELECT value FROM site_analytics_counters WHERE metric = 'total_page_views'`).get()?.value || 0;
+    const extraTokens = db.prepare(`SELECT value FROM site_analytics_counters WHERE metric = 'extra_tokens_generated'`).get()?.value || 0;
+    const activeIpUsers = db.prepare(`SELECT COUNT(*) as c FROM site_visitor_ips`).get()?.c || 0;
+    const activeIps24h = db.prepare(`SELECT COUNT(*) as c FROM site_visitor_ips WHERE lastSeenAt >= ?`).get(now - 86400000)?.c || 0;
+
+    let chatMsgCount = 0;
+    let agentMsgCount = 0;
+    let chatChars = 0;
+    let agentChars = 0;
+    try {
+      chatMsgCount = db.prepare(`SELECT COUNT(*) as c FROM chat_messages`).get()?.c || 0;
+      chatChars = db.prepare(`SELECT COALESCE(SUM(LENGTH(content)), 0) as s FROM chat_messages`).get()?.s || 0;
+    } catch (_) { }
+    try {
+      agentMsgCount = db.prepare(`SELECT COUNT(*) as c FROM agent_messages`).get()?.c || 0;
+      agentChars = db.prepare(`SELECT COALESCE(SUM(LENGTH(content)), 0) as s FROM agent_messages`).get()?.s || 0;
+    } catch (_) { }
+
+    const totalMessages = chatMsgCount + agentMsgCount;
+    // Honest token count strictly derived from real stored chat + agent text (~4 chars/token) + tracked live API tokens (ZERO fake baseline!)
+    const totalTokens = Math.round((chatChars + agentChars) / 4) + extraTokens;
+
+    return {
+      totalVisitors,
+      activeIpUsers,
+      activeIps24h,
+      totalMessages,
+      totalTokens
+    };
   }
 };
 

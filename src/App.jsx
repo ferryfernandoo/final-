@@ -148,9 +148,32 @@ class ErrorBoundary extends React.Component {
   }
 }
 
+let __dpnBootVisitRecorded = false;
+
 function App() {
   const isNative = isNativePlatform();
   const [userLanguage, setUserLanguage] = useState(() => detectLanguageSync());
+
+  // Record 1 honest unfiltered web visit + deduplicated visitor IP per page load
+  useEffect(() => {
+    if (__dpnBootVisitRecorded) return;
+    __dpnBootVisitRecorded = true;
+    const base = (API_BASE_URL || '').replace(/\/+$/, '');
+    fetch(`${base}/api/public-stats/visit`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path: typeof window !== 'undefined' ? window.location.pathname : '/' }),
+      keepalive: true
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data?.success && data?.stats && typeof window !== 'undefined') {
+          window.__dpnLatestPublicStats = data.stats;
+          window.dispatchEvent(new CustomEvent('dpn_public_stats_updated', { detail: data.stats }));
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     const handleLanguageChanged = (e) => {

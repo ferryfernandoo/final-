@@ -35,26 +35,42 @@ const LandingPage = ({
   const [scrolled, setScrolled] = useState(false);
   const [currentLang, setCurrentLang] = useState(() => detectLanguageSync());
   const [langDropdownOpen, setLangDropdownOpen] = useState(false);
-  const [liveStats, setLiveStats] = useState({
-    totalUsers: 2018,
-    totalTokens: 201535851,
-    totalMessages: 2372,
-    uptime: '99.98%',
-    serverStatus: 'online'
-  });
+  const [liveStats, setLiveStats] = useState(() => (
+    typeof window !== 'undefined' && window.__dpnLatestPublicStats
+      ? window.__dpnLatestPublicStats
+      : null
+  ));
 
   useEffect(() => {
     let active = true;
     const base = (API_BASE_URL || '').replace(/\/+$/, '');
-    fetch(`${base}/api/public-stats`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (active && data?.success && data?.stats) {
-          setLiveStats((prev) => ({ ...prev, ...data.stats }));
-        }
-      })
-      .catch(() => {});
-    return () => { active = false; };
+
+    const onVisitStats = (e) => {
+      if (active && e?.detail) {
+        setLiveStats((prev) => ({ ...(prev || {}), ...e.detail }));
+      }
+    };
+    window.addEventListener('dpn_public_stats_updated', onVisitStats);
+
+    const fetchLatestStats = () => {
+      fetch(`${base}/api/public-stats`, { cache: 'no-store' })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (active && data?.success && data?.stats) {
+            window.__dpnLatestPublicStats = data.stats;
+            setLiveStats((prev) => ({ ...(prev || {}), ...data.stats }));
+          }
+        })
+        .catch(() => {});
+    };
+
+    fetchLatestStats();
+    const pollTimer = setInterval(fetchLatestStats, 25000);
+    return () => {
+      active = false;
+      clearInterval(pollTimer);
+      window.removeEventListener('dpn_public_stats_updated', onVisitStats);
+    };
   }, []);
 
   useEffect(() => {
@@ -340,68 +356,68 @@ const LandingPage = ({
           </div>
         </section>
 
-        {/* ===== LIVE TRANSPARENCY STATS (USERS, TOKENS COMPUTED, MESSAGES, UPTIME) ===== */}
+        {/* ===== HONEST LIVE PLATFORM STATS (UNFILTERED WEB VISITORS & UNIQUE VISITOR IPS) ===== */}
         <section id="statistik" className="lp-section lp-section-subtle">
           <div className="lp-container">
             <div className="lp-section-head">
               <h2>
                 {currentLang === 'en'
-                  ? 'Live Platform Transparency'
+                  ? 'Live Platform Traffic & Transparency'
                   : currentLang === 'zh'
-                    ? '实时平台运行数据'
-                    : 'Laporan Statistik Platform Real-Time'}
+                    ? '实时访问与活跃用户统计'
+                    : 'Statistik Kunjungan & Pengguna Real-Time'}
               </h2>
               <p>
                 {currentLang === 'en'
-                  ? 'Real-time compute telemetry synced directly from DeeperNova servers.'
+                  ? '100% honest telemetry recorded directly from DeeperNova servers — zero artificial baselines.'
                   : currentLang === 'zh'
-                    ? '直接同步自 DeeperNova 服务器的实时计算与用户统计。'
-                    : 'Data pengguna aktif dan total token yang telah dikomputasi langsung dari server DeeperNova.'}
+                    ? '100% 来自 DeeperNova 服务器的真实实时统计，无任何虚增基数。'
+                    : 'Data 100% jujur dan murni langsung dari server DeeperNova — tanpa angka tambahan buatan.'}
               </p>
             </div>
 
             <div className="lp-live-stats-grid">
               <div className="lp-live-stat-card">
                 <span className="lp-live-stat-label">
-                  {currentLang === 'en' ? 'Registered Users' : currentLang === 'zh' ? '注册用户数' : 'Total Pengguna'}
+                  {currentLang === 'en' ? 'Total Web Visits' : currentLang === 'zh' ? '网站总访问次数' : 'Jumlah Pengunjung Web'}
                 </span>
                 <strong className="lp-live-stat-val">
-                  {Number(liveStats.totalUsers || 0).toLocaleString()}
+                  {liveStats ? Number(liveStats.totalVisitors ?? 0).toLocaleString() : '—'}
                 </strong>
                 <span className="lp-live-stat-sub">
-                  {currentLang === 'en' ? 'Active accounts' : currentLang === 'zh' ? '活跃账号' : 'Akun terdaftar'}
+                  {currentLang === 'en' ? 'All incoming web hits (unfiltered)' : currentLang === 'zh' ? '全部进入网站访问（不过滤 IP）' : 'Seluruh kunjungan masuk web (tanpa filter IP)'}
                 </span>
               </div>
 
               <div className="lp-live-stat-card">
                 <span className="lp-live-stat-label">
-                  {currentLang === 'en' ? 'Tokens Computed' : currentLang === 'zh' ? '累计计算 Token' : 'Total Token Dikomputasi'}
+                  {currentLang === 'en' ? 'Active Users (Unique IP)' : currentLang === 'zh' ? '活跃用户（独立 IP）' : 'Pengguna Aktif'}
                 </span>
                 <strong className="lp-live-stat-val">
-                  {Number(liveStats.totalTokens || 0).toLocaleString()}
+                  {liveStats ? Number(liveStats.activeIpUsers ?? 0).toLocaleString() : '—'}
                 </strong>
                 <span className="lp-live-stat-sub">
-                  {currentLang === 'en' ? 'Processed across models' : currentLang === 'zh' ? '跨模型推理总量' : 'Diproses lintas model AI'}
+                  {currentLang === 'en' ? 'Unique visitor IPs recorded' : currentLang === 'zh' ? '按访问者真实 IP 去重统计' : 'IP pengunjung unik yang masuk'}
                 </span>
               </div>
 
               <div className="lp-live-stat-card">
                 <span className="lp-live-stat-label">
-                  {currentLang === 'en' ? 'Messages Processed' : currentLang === 'zh' ? '处理消息总数' : 'Pesan Diproses'}
+                  {currentLang === 'en' ? 'Messages Processed' : currentLang === 'zh' ? '真实处理消息数' : 'Pesan AI Diproses'}
                 </span>
                 <strong className="lp-live-stat-val">
-                  {Number(liveStats.totalMessages || 0).toLocaleString()}
+                  {liveStats ? Number(liveStats.totalMessages ?? 0).toLocaleString() : '—'}
                 </strong>
                 <span className="lp-live-stat-sub">
-                  {currentLang === 'en' ? 'Live server sessions' : currentLang === 'zh' ? '实时会话记录' : 'Interaksi tersimpan di server'}
+                  {currentLang === 'en' ? 'Real chat & agent interactions' : currentLang === 'zh' ? '服务器真实对话与代理记录' : 'Interaksi nyata di database server'}
                 </span>
               </div>
 
               <div className="lp-live-stat-card">
                 <span className="lp-live-stat-label">
-                  {currentLang === 'en' ? 'Server Uptime' : currentLang === 'zh' ? '服务器在线率' : 'Status & Uptime'}
+                  {currentLang === 'en' ? 'Server Status & Uptime' : currentLang === 'zh' ? '服务器状态与运行时间' : 'Status & Uptime Server'}
                 </span>
-                <strong className="lp-live-stat-val">{liveStats.uptime || '99.98%'}</strong>
+                <strong className="lp-live-stat-val">{liveStats?.uptime || 'Online'}</strong>
                 <span className="lp-live-stat-sub lp-live-online">
                   ● {currentLang === 'en' ? 'All Systems Operational' : currentLang === 'zh' ? '所有服务正常在线' : 'Semua Sistem Online'}
                 </span>

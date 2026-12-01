@@ -789,12 +789,19 @@ export const buildBackendChatPayload = ({
       : '';
 
     const HONEST_MODEL_LABELS = {
+      'deepernova-altern': 'model Altern dari DeeperNova',
       'qwen2.5-vl-72b': 'Qwen 2.5 VL 72B',
       'nemotron-3-ultra-550b': 'NVIDIA Nemotron 3 Ultra 550B',
       'nemotron-3.5-lightning': 'NVIDIA Nemotron 3.5 Lightning',
       'north-mini-code': 'Cohere North Mini Code',
       'free-router': 'FreeRouter Auto (FreeLLM)',
-      'nemotron-3.5-super-vl': 'NVIDIA Nemotron 3.5 Super VL'
+      'nemotron-3.5-super-vl': 'NVIDIA Nemotron 3.5 Super VL',
+      'llama-3.3-70b': 'Meta Llama 3.3 70B Turbo',
+      'mistral-small-3.2-24b': 'Mistral Small 3.2 24B',
+      'llm7-turbo': 'Turbo Peak Flash',
+      'nemotron-3-nano-omni-reasoning': 'NVIDIA Nemotron 3 Nano Omni 30B',
+      'qwen3.8-27b': 'Qwen 3.8 27B',
+      'gpt-oss-120b': 'OpenAI GPT-OSS 120B'
     };
     const modelNameLabel = HONEST_MODEL_LABELS[mLower] || normalizedRequestModel || 'Qwen 2.5 VL 72B';
 

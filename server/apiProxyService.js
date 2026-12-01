@@ -115,10 +115,42 @@ export function getEffectiveFreeLlmTargets() {
         label: p.label,
         url: p.url,
         apiKey,
+        keyless: false,
         extraHeaders: p.extraHeaders || {}
       });
     });
   }
+
+  // Built-in Zero-Key Multi-Cloud Peak-Hour Failover Pools (Independent 200 req/hr + 100 req/hr + Multi-Model Buckets)
+  targets.push(
+    {
+      id: 'kilo_keyless_0',
+      platform: 'kilo',
+      label: 'Kilo Free Gateway',
+      url: 'https://api.kilo.ai/api/gateway/v1/chat/completions',
+      apiKey: '__KEYLESS_KILO__',
+      keyless: true,
+      extraHeaders: {}
+    },
+    {
+      id: 'llm7_keyless_0',
+      platform: 'llm7',
+      label: 'LLM7 Fast Pool',
+      url: 'https://api.llm7.io/v1/chat/completions',
+      apiKey: '__KEYLESS_LLM7__',
+      keyless: true,
+      extraHeaders: {}
+    },
+    {
+      id: 'ovh_keyless_0',
+      platform: 'ovh',
+      label: 'OVH AI Fast Endpoints',
+      url: 'https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions',
+      apiKey: '__KEYLESS_OVH__',
+      keyless: true,
+      extraHeaders: {}
+    }
+  );
 
   const sig = targets.map(t => `${t.id}:${t.url}:${t.apiKey}`).join('|');
   if (sig !== lastLoadedTargetSignature) {
@@ -169,7 +201,7 @@ export function getUpstreamModelPlan(requestedModel = '', options = {}) {
   const {
     hasImages = false,
     enableReasoning = false,
-    fastDefaultModel = 'qwen2.5-vl-72b'
+    fastDefaultModel = 'nemotron-3.5-lightning'
   } = options || {};
   const raw = String(requestedModel || '').trim();
   const lower = raw.toLowerCase();
@@ -179,52 +211,72 @@ export function getUpstreamModelPlan(requestedModel = '', options = {}) {
   const isGrok = lower.includes('grok-4.6') || lower === 'grok';
   const isVisionReq = hasImages || lower.includes('image') || (lower === 'qwen2.5-vl-72b' && hasImages);
 
-  const FAST_POOL = ['qwen2.5-vl-72b', 'nemotron-3-ultra-550b', 'free-router', 'nemotron-3.5-lightning', 'nemotron-3.5-super-vl', 'north-mini-code'];
+  // Peak-hour resilient order: sub-second & 1s multi-cloud models first; slow/flaky routes pushed to tail
+  const FAST_POOL = [
+    'nemotron-3.5-lightning',
+    'llama-3.3-70b',
+    'mistral-small-3.2-24b',
+    'nemotron-3-nano-omni-reasoning',
+    'nemotron-3.5-super-vl',
+    'qwen3.8-27b',
+    'gpt-oss-120b',
+    'gpt-oss-20b',
+    'qwen2.5-vl-72b',
+    'free-router'
+  ];
   const REAL_DIRECT_MODELS = new Set([
+    'nemotron-3.5-lightning',
+    'llama-3.3-70b',
+    'mistral-small-3.2-24b',
+    'nemotron-3-nano-omni-reasoning',
+    'qwen3.8-27b',
+    'qwen3.6-27b',
+    'gpt-oss-120b',
+    'gpt-oss-20b',
     'qwen2.5-vl-72b',
     'nemotron-3-ultra-550b',
-    'nemotron-3.5-lightning',
     'north-mini-code',
     'free-router',
     'nemotron-3.5-super-vl',
-    'dots3-note-preview',
-    'gpt-oss-120b',
-    'gpt-oss-20b',
-    'llama-3.3-70b',
-    'mistral-small-3.2-24b',
     'auto',
     'auto:balanced',
     'auto:smart'
   ]);
 
-  let tier = 'qwen2.5-vl-72b';
+  let tier = 'nemotron-3.5-lightning';
   let gatewayModels;
+  let preferFastPeakPool = false;
+
   if (isVisionReq) {
     tier = 'vision';
-    gatewayModels = ['qwen2.5-vl-72b', 'nemotron-3.5-super-vl'];
+    gatewayModels = ['nemotron-3.5-super-vl', 'mistral-small-3.2-24b', 'nemotron-3.5-lightning', 'qwen2.5-vl-72b'];
+  } else if (lower === 'llm7-turbo' || lower === 'turbo-peak' || lower === 'beam-free') {
+    tier = 'llm7-turbo';
+    preferFastPeakPool = true;
+    gatewayModels = ['nemotron-3.5-lightning', 'llama-3.3-70b', 'mistral-small-3.2-24b', 'nemotron-3-nano-omni-reasoning', 'free-router'];
   } else if (lower === 'deepernova-altern' || lower === 'altern' || lower === 'deepernova-altern-27b') {
     tier = 'free-router';
-    gatewayModels = ['free-router', 'qwen2.5-vl-72b', 'nemotron-3.5-lightning', 'nemotron-3-ultra-550b'];
+    gatewayModels = ['nemotron-3.5-lightning', 'llama-3.3-70b', 'mistral-small-3.2-24b', 'qwen3.8-27b', 'free-router'];
   } else if (REAL_DIRECT_MODELS.has(lower)) {
     tier = lower;
     gatewayModels = [lower, ...FAST_POOL];
   } else if (lower.includes('4.6-giga') || lower.includes('giga') || (lower.includes('gold') && lower.includes('pro'))) {
-    tier = 'nemotron-3-ultra-550b';
-    gatewayModels = ['nemotron-3-ultra-550b', 'qwen2.5-vl-72b', 'nemotron-3.5-lightning', 'free-router'];
+    tier = 'gpt-oss-120b';
+    gatewayModels = ['gpt-oss-120b', 'llama-3.3-70b', 'nemotron-3.5-super-vl', 'nemotron-3.5-lightning'];
   } else if (lower.includes('2.3-pro') || lower.includes('2.3') || lower.includes('code')) {
-    tier = 'north-mini-code';
-    gatewayModels = ['north-mini-code', 'nemotron-3-ultra-550b', 'qwen2.5-vl-72b', 'free-router'];
+    tier = 'gpt-oss-120b';
+    gatewayModels = ['gpt-oss-120b', 'llama-3.3-70b', 'nemotron-3.5-lightning', 'qwen3.8-27b'];
   } else if (lower.includes('silicon') || lower.includes('flash') || lower.includes('lightning')) {
     tier = 'nemotron-3.5-lightning';
-    gatewayModels = ['nemotron-3.5-lightning', 'nemotron-3-ultra-550b', 'qwen2.5-vl-72b', 'north-mini-code'];
+    gatewayModels = ['nemotron-3.5-lightning', 'mistral-small-3.2-24b', 'llama-3.3-70b', 'nemotron-3-nano-omni-reasoning'];
   } else if (isGrok) {
-    tier = 'nemotron-3-ultra-550b';
-    gatewayModels = ['nemotron-3-ultra-550b', 'free-router', 'qwen2.5-vl-72b'];
+    tier = 'llama-3.3-70b';
+    gatewayModels = ['llama-3.3-70b', 'gpt-oss-120b', 'nemotron-3.5-lightning', 'free-router'];
   } else {
-    tier = enableReasoning ? 'nemotron-3-ultra-550b' : 'qwen2.5-vl-72b';
+    tier = enableReasoning ? 'nemotron-3-nano-omni-reasoning' : 'nemotron-3.5-lightning';
     const baseModels = enableReasoning
-      ? ['nemotron-3-ultra-550b', 'nemotron-3.5-super-vl', 'qwen2.5-vl-72b', 'free-router']
-      : ['qwen2.5-vl-72b', 'nemotron-3-ultra-550b', 'north-mini-code', 'free-router'];
+      ? ['nemotron-3-nano-omni-reasoning', 'nemotron-3.5-super-vl', 'qwen3.8-27b', 'gpt-oss-120b', 'nemotron-3.5-lightning']
+      : ['nemotron-3.5-lightning', 'llama-3.3-70b', 'mistral-small-3.2-24b', 'nemotron-3-nano-omni-reasoning', 'free-router'];
     gatewayModels = hasCustomDefault ? [customEnvModel, ...baseModels] : baseModels;
     if (!enableReasoning && fastDefaultModel && !gatewayModels.includes(fastDefaultModel)) {
       gatewayModels.unshift(fastDefaultModel);
@@ -232,9 +284,34 @@ export function getUpstreamModelPlan(requestedModel = '', options = {}) {
   }
 
   gatewayModels = Array.from(new Set(gatewayModels));
-  const isSmart = lower.includes('550b') || lower.includes('super') || isGrok || enableReasoning;
+  const isSmart = lower.includes('550b') || lower.includes('120b') || lower.includes('super') || isGrok || enableReasoning;
+
+  // Map requested model cleanly onto direct Kilo / LLM7 / OVH keyless pools for zero-downtime peak-hour failover
+  const ovhPreferred = lower === 'mistral-small-3.2-24b'
+    ? ['Mistral-Small-3.2-24B-Instruct-2506', 'Meta-Llama-3_3-70B-Instruct', 'Qwen3.8-27B', 'gpt-oss-20b']
+    : lower === 'qwen3.8-27b'
+      ? ['Qwen3.8-27B', 'Meta-Llama-3_3-70B-Instruct', 'Mistral-Small-3.2-24B-Instruct-2506', 'Qwen3.6-27B']
+      : lower === 'gpt-oss-120b'
+        ? ['gpt-oss-120b', 'gpt-oss-20b', 'Meta-Llama-3_3-70B-Instruct', 'Qwen3.8-27B']
+        : ['Meta-Llama-3_3-70B-Instruct', 'Mistral-Small-3.2-24B-Instruct-2506', 'Qwen3.8-27B', 'gpt-oss-20b', 'gpt-oss-120b'];
+
+  const kiloPreferred = lower === 'nemotron-3-nano-omni-reasoning'
+    ? ['nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free', 'nvidia/nemotron-3.5-lightning:free', 'reflection/beam-free', 'nvidia/nemotron-3.5-super-vl:free']
+    : lower === 'llm7-turbo'
+      ? ['reflection/beam-free', 'nvidia/nemotron-3.5-lightning:free', 'liquid/lfm-3-1.7b:free', 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free']
+      : ['nvidia/nemotron-3.5-lightning:free', 'reflection/beam-free', 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free', 'nvidia/nemotron-3.5-super-vl:free', 'liquid/lfm-3-1.7b:free'];
+
   const modelsByPlatform = {
     freellmapi: gatewayModels,
+    kilo: isVisionReq
+      ? ['nvidia/nemotron-3.5-super-vl:free', 'nvidia/nemotron-3.5-lightning:free']
+      : kiloPreferred,
+    llm7: isVisionReq
+      ? []
+      : ['fast', 'default'],
+    ovh: isVisionReq
+      ? ['Mistral-Small-3.2-24B-Instruct-2506']
+      : ovhPreferred,
     groq: isVisionReq
       ? ['meta-llama/llama-4-maverick-17b-128e-instruct', 'meta-llama/llama-4-scout-17b-16e-instruct']
       : ['llama-3.1-8b-instant', 'llama-3.3-70b-versatile'],
@@ -253,6 +330,7 @@ export function getUpstreamModelPlan(requestedModel = '', options = {}) {
   return {
     isGrok,
     tier,
+    preferFastPeakPool,
     primaryModel: gatewayModels[0],
     candidateModels: gatewayModels,
     modelsByPlatform
@@ -312,6 +390,14 @@ export async function dispatchFreeLlmRequest({
   const effectiveHasImages = Boolean(hasImages || detectedImagesInMessages);
 
   const plan = getUpstreamModelPlan(requestedModel, { hasImages: effectiveHasImages, enableReasoning });
+  // When user picks Turbo Peak Flash ('llm7-turbo'), prioritize ultra-fast independent keyless pools first (~0.6s response even at peak hour!)
+  const effectiveOrderedTargets = plan.preferFastPeakPool && !effectiveHasImages
+    ? [
+      ...orderedTargets.filter(({ target }) => target.platform === 'llm7' || target.platform === 'kilo' || target.platform === 'ovh'),
+      ...orderedTargets.filter(({ target }) => target.platform !== 'llm7' && target.platform !== 'kilo' && target.platform !== 'ovh')
+    ]
+    : orderedTargets;
+
   // Zero-token-waste JIT SVG Spatial Mastercraft injection + DeeperNova Altern strict identity lock!
   const effectiveMessages = applyAlternIdentityPrompt(applyJitSvgMasterPrompt(messages), requestedModel);
   const deadTargets = new Set();
@@ -320,11 +406,12 @@ export async function dispatchFreeLlmRequest({
   const totalBudgetMs = timeoutMs ? Math.max(timeoutMs * 2, 24000) : 28000;
   const dispatchDeadline = Date.now() + totalBudgetMs;
 
-  for (const { target, index } of orderedTargets) {
+  for (const { target, index } of effectiveOrderedTargets) {
     const targetKey = `${target.id}:${target.apiKey}`;
     if (deadTargets.has(targetKey)) continue;
 
     const baseCandidateModels = plan.modelsByPlatform[target.platform] || plan.candidateModels;
+    if (!Array.isArray(baseCandidateModels) || baseCandidateModels.length === 0) continue;
     const nowMs = Date.now();
     const healthyModels = baseCandidateModels.filter(m => (modelCooldownUntilMap.get(`${target.platform}:${m}`) || 0) <= nowMs);
     const candidateModels = healthyModels.length > 0 ? healthyModels : baseCandidateModels;
@@ -345,8 +432,8 @@ export async function dispatchFreeLlmRequest({
 
       const baseAttemptTimeout = timeoutMs || (
         (plan.isGrok || modelToTry.includes('smart') || modelToTry.includes('550b') || modelToTry.includes('120b') || modelToTry.includes('397b'))
-          ? 17000
-          : (stream ? 9000 : 10000)
+          ? 11000
+          : (stream ? 7500 : 8500)
       );
       const effectiveTimeout = timeoutMs
         ? timeoutMs
@@ -374,13 +461,15 @@ export async function dispatchFreeLlmRequest({
           bodyPayload.frequency_penalty = frequency_penalty;
         }
 
+        const reqHeaders = {
+          'Content-Type': 'application/json',
+          ...(target.keyless ? {} : { 'Authorization': `Bearer ${target.apiKey}` }),
+          ...(target.extraHeaders || {})
+        };
+
         const resp = await fetch(target.url, {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${target.apiKey}`,
-            ...(target.extraHeaders || {})
-          },
+          headers: reqHeaders,
           signal: attemptAbort.signal,
           body: JSON.stringify(bodyPayload)
         });
@@ -404,16 +493,17 @@ export async function dispatchFreeLlmRequest({
 
         const errText = await resp.text().catch(() => '');
         const status = resp.status;
+        const isPerModelQuotaPool = target.platform === 'freellmapi' || target.platform === 'ovh' || target.platform === 'kilo';
         if (status === 401 || status === 403) {
           markFreeLlmTargetError(target, status);
           deadTargets.add(targetKey);
-        } else if (status === 404 && target.platform === 'freellmapi') {
+        } else if (status === 404 && isPerModelQuotaPool) {
           modelCooldownUntilMap.set(`${target.platform}:${modelToTry}`, Date.now() + 10 * 60 * 1000);
-        } else if (status === 429 && target.platform === 'freellmapi') {
-          modelCooldownUntilMap.set(`${target.platform}:${modelToTry}`, Date.now() + 3 * 60 * 1000);
-        } else if ((status === 402 || status === 429) && target.platform !== 'freellmapi') {
-          // Only cool down direct provider keys; freellmapi gateway manages per-model upstream limits internally.
+        } else if (status === 429 && isPerModelQuotaPool) {
+          modelCooldownUntilMap.set(`${target.platform}:${modelToTry}`, Date.now() + 65 * 1000);
+        } else if ((status === 402 || status === 429) && !isPerModelQuotaPool) {
           markFreeLlmTargetError(target, status);
+          deadTargets.add(targetKey);
         }
         lastError = new Error(`${target.platform} model ${modelToTry} status ${status}: ${errText.slice(0, 160)}`);
         console.warn(`[FREELLM] ⚠️ ${lastError.message}`);
@@ -1300,6 +1390,67 @@ ATURAN KOMUNIKASI MUTLAK:
           root: 'nemotron-3.5-super-vl',
           parent: null,
           description: 'NVIDIA Nemotron 3.5 Super VL — Deep analytical & long-context engine'
+        },
+        {
+          id: 'llama-3.3-70b',
+          object: 'model',
+          created: 1764374400,
+          owned_by: 'meta',
+          permission: [],
+          root: 'llama-3.3-70b',
+          parent: null,
+          description: 'Llama 3.3 70B Turbo — ~0.5s ultra-fast peak-hour resilient 70B model'
+        },
+        {
+          id: 'mistral-small-3.2-24b',
+          object: 'model',
+          created: 1764374400,
+          owned_by: 'mistral',
+          permission: [],
+          root: 'mistral-small-3.2-24b',
+          parent: null,
+          vision: true,
+          description: 'Mistral Small 3.2 24B — ~0.6s ultra-fast multimodal text & vision model'
+        },
+        {
+          id: 'llm7-turbo',
+          object: 'model',
+          created: 1764374400,
+          owned_by: 'deepernova-router',
+          permission: [],
+          root: 'llm7-turbo',
+          parent: null,
+          description: 'Turbo Peak Flash — ~0.6s multi-cloud rush-hour bypass engine'
+        },
+        {
+          id: 'nemotron-3-nano-omni-reasoning',
+          object: 'model',
+          created: 1764374400,
+          owned_by: 'nvidia',
+          permission: [],
+          root: 'nemotron-3-nano-omni-reasoning',
+          parent: null,
+          description: 'NVIDIA Nemotron 3 Nano Omni 30B — Fast sparse MoE reasoning (~1.2s)'
+        },
+        {
+          id: 'qwen3.8-27b',
+          object: 'model',
+          created: 1764374400,
+          owned_by: 'qwen',
+          permission: [],
+          root: 'qwen3.8-27b',
+          parent: null,
+          description: 'Qwen 3.8 27B — Next-gen Qwen 3.8 fast analytical & Indonesian fluency (~1.4s)'
+        },
+        {
+          id: 'gpt-oss-120b',
+          object: 'model',
+          created: 1764374400,
+          owned_by: 'openai-oss',
+          permission: [],
+          root: 'gpt-oss-120b',
+          parent: null,
+          description: 'GPT-OSS 120B — High-capacity 120B open-weight coding & reasoning engine (~1.8s)'
         }
       ]
     };

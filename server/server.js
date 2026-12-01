@@ -24,7 +24,7 @@ import XLSX from 'xlsx';
 import fetch from 'node-fetch';
 import session from 'express-session';
 import passport, { hashPassword, comparePassword } from './auth.js';
-import { initializeDatabase, userDb, sessionDb, messageDb, chatJobDb, apiKeyDb, artifactDb, imageDb, uploadedImageDb, memoryDb, globalMemoryDb, checkRateLimiting, cloudDb } from './database.js';
+import { initializeDatabase, userDb, sessionDb, messageDb, chatJobDb, apiKeyDb, artifactDb, imageDb, uploadedImageDb, memoryDb, globalMemoryDb, checkRateLimiting, cloudDb, siteAnalyticsDb } from './database.js';
 import { initChatJobService, startChatJob, subscribeToJobStream, getJobSnapshot, listActiveOrRecentJobs, stopChatJobs } from './chatJobService.js';
 import db from './database.js';
 import { SQLiteSessionStore } from './sessionStore.js';
@@ -484,12 +484,42 @@ const ipTokenUsageMap = new Map(); // ip -> { usedTokens: number, resetTime: num
 const IP_MAX_TOKEN_LIMIT = 2000000; // 2 Million tokens limit
 const IP_TOKEN_RESET_MS = 4 * 60 * 60 * 1000; // 4 hours
 
+const isPrivateOrLoopbackIp = (ip = '') => {
+  const s = String(ip || '').trim().toLowerCase().replace(/^::ffff:/, '');
+  return (
+    !s ||
+    s === '127.0.0.1' ||
+    s === '::1' ||
+    s === 'localhost' ||
+    s.startsWith('10.') ||
+    s.startsWith('192.168.') ||
+    /^172\.(?:1[6-9]|2\d|3[0-1])\./.test(s)
+  );
+};
+
 const getClientIp = (req) => {
+  // 1. Vercel Edge sets x-vercel-forwarded-for to the true browser IP before rewriting to Cloudflare Tunnel
+  const vercelFwd = req.headers['x-vercel-forwarded-for'];
+  if (vercelFwd) {
+    const first = String(vercelFwd).split(',')[0].trim().replace(/^::ffff:/, '');
+    if (first && !isPrivateOrLoopbackIp(first)) return first;
+  }
+  // 2. Standard X-Forwarded-For chain: leftmost public IP is the original client
   const forwarded = req.headers['x-forwarded-for'];
   if (forwarded) {
-    return forwarded.split(',')[0].trim();
+    const chain = String(forwarded)
+      .split(',')
+      .map((p) => p.trim().replace(/^::ffff:/, ''))
+      .filter(Boolean);
+    const publicClient = chain.find((ip) => !isPrivateOrLoopbackIp(ip));
+    if (publicClient) return publicClient;
+    if (chain[0]) return chain[0];
   }
-  return req.ip || req.socket?.remoteAddress || '127.0.0.1';
+  // 3. Direct Cloudflare Tunnel / Nginx headers (e.g. Android APK or direct domain)
+  const cfIp = String(req.headers['cf-connecting-ip'] || req.headers['x-real-ip'] || '').trim().replace(/^::ffff:/, '');
+  if (cfIp) return cfIp;
+
+  return String(req.ip || req.socket?.remoteAddress || '127.0.0.1').replace(/^::ffff:/, '');
 };
 
 const checkIpTokenLimit = (ip) => {
@@ -1089,49 +1119,64 @@ app.all(['/api/serp-search', '/api/google-search'], async (req, res) => {
   }
 });
 
-// GET /api/public-stats - Public Transparency Statistics (Live Tokens Computed & Registered Users)
-app.get('/api/public-stats', (req, res) => {
+const AUTOMATED_BOT_UA_RE = /\b(?:Googlebot|bingbot|YandexBot|Baiduspider|DuckDuckBot|Slurp|AhrefsBot|SemrushBot|MJ12bot|DotBot|UptimeRobot|Pingdom|StatusCake)\b/i;
+
+function formatHonestUptimeLabel() {
+  const sec = Math.max(1, Math.floor(process.uptime()));
+  const days = Math.floor(sec / 86400);
+  const hours = Math.floor((sec % 86400) / 3600);
+  const mins = Math.floor((sec % 3600) / 60);
+  if (days > 0) return `${days}h ${hours}j`;
+  if (hours > 0) return `${hours}j ${mins}m`;
+  return `${Math.max(1, mins)}m`;
+}
+
+function buildPublicStatsPayload(honest) {
+  return {
+    success: true,
+    stats: {
+      // Honest unfiltered web visits (every genuine page entry)
+      totalVisitors: honest.totalVisitors,
+      // Honest active users filtered strictly by unique visitor IP
+      activeIpUsers: honest.activeIpUsers,
+      activeIps24h: honest.activeIps24h,
+      // Honest real messages & real tokens stored on DeeperNova (ZERO +2000 or +200M fake baselines!)
+      totalMessages: honest.totalMessages,
+      totalTokens: honest.totalTokens,
+      serverStatus: 'online',
+      uptime: formatHonestUptimeLabel(),
+      lastUpdated: new Date().toISOString()
+    }
+  };
+}
+
+// POST /api/public-stats/visit - Records 1 unfiltered web visit + deduplicated visitor IP
+app.post('/api/public-stats/visit', express.json({ limit: '16kb' }), (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+  res.setHeader('Access-Control-Allow-Origin', '*');
   try {
-    let userCount = 0;
-    let msgCount = 0;
-    let totalChars = 0;
-
-    try {
-      userCount = db.prepare('SELECT count(*) as c FROM users').get()?.c || 0;
-      msgCount = db.prepare('SELECT count(*) as c FROM chat_messages').get()?.c || 0;
-      totalChars = db.prepare('SELECT SUM(LENGTH(content)) as totalLen FROM chat_messages').get()?.totalLen || 0;
-    } catch (_) { }
-
-    // Calculation: 1 token ~ 3.2 chars in ID/multilingual + prompt context overhead (~3.5x turns)
-    const baseTokensFromChat = Math.round((totalChars / 3.2) * 3.5);
-    // Add baseline historical compute from system initialization (200,000,000 baseline)
-    const totalTokensComputed = 200000000 + baseTokensFromChat;
-
-    res.setHeader('Cache-Control', 'public, max-age=30');
-    res.setHeader('Access-Control-Allow-Origin', '*');
-    return res.json({
-      success: true,
-      stats: {
-        totalUsers: Math.max(2018, userCount),
-        totalTokens: totalTokensComputed,
-        totalMessages: Math.max(2372, msgCount),
-        serverStatus: 'online',
-        uptime: '99.98%',
-        lastUpdated: new Date().toISOString()
-      }
-    });
+    const ua = String(req.headers['user-agent'] || '');
+    const clientIp = getClientIp(req);
+    const honest = AUTOMATED_BOT_UA_RE.test(ua)
+      ? siteAnalyticsDb.getHonestStats()
+      : siteAnalyticsDb.recordVisit(clientIp);
+    return res.json(buildPublicStatsPayload(honest));
   } catch (err) {
-    return res.json({
-      success: true,
-      stats: {
-        totalUsers: 2018,
-        totalTokens: 201535851,
-        totalMessages: 2372,
-        serverStatus: 'online',
-        uptime: '99.98%',
-        lastUpdated: new Date().toISOString()
-      }
-    });
+    console.warn('[PublicStats Visit] Error:', err.message);
+    return res.status(500).json({ success: false, error: 'Failed to record visit' });
+  }
+});
+
+// GET /api/public-stats - 100% Honest Live Platform Statistics (Zero Fake Baselines)
+app.get('/api/public-stats', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  try {
+    const honest = siteAnalyticsDb.getHonestStats();
+    return res.json(buildPublicStatsPayload(honest));
+  } catch (err) {
+    console.warn('[PublicStats] Error:', err.message);
+    return res.status(500).json({ success: false, error: 'Failed to read stats' });
   }
 });
 
@@ -3628,6 +3673,7 @@ function prepareServerChatMessages(reqBody, rawMessages) {
 app.post('/api/chat/jobs/start', express.json({ limit: '50mb' }), (req, res) => {
   try {
     const clientIp = getClientIp(req);
+    siteAnalyticsDb.touchActiveIp(clientIp);
     const ipStatus = checkIpTokenLimit(clientIp);
     if (ipStatus.isLimited) {
       return res.status(429).json({

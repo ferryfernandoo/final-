@@ -12,8 +12,11 @@ import './AgentChat.css';
 
 const CODEX_MODELS = [
   { id: 'nemotron-3.5-lightning', label: 'Nemotron 3.5 Lightning', badge: 'Recommended', desc: 'Cepat, stabil, dan akurat untuk eksekusi agent asinkron.' },
-  { id: 'north-mini-code', label: 'North Mini Code', badge: 'Code', desc: 'Spesialis koding, debugging, dan skrip sandbox.' },
-  { id: 'nemotron-3-ultra-550b', label: 'Nemotron 3 Ultra 550B', badge: 'Deep', desc: 'Penalaran arsitektur & analisis kompleks tingkat lanjut.' },
+  { id: 'llama-3.3-70b', label: 'Llama 3.3 70B Turbo', badge: 'Turbo ~0.5s', desc: 'Respons kilat & tahan antrean padat di jam sibuk.' },
+  { id: 'gpt-oss-120b', label: 'GPT-OSS 120B', badge: '120B Code', desc: 'Kapasitas 120B kuat untuk koding multi-file & debugging.' },
+  { id: 'mistral-small-3.2-24b', label: 'Mistral Small 3.2 24B', badge: 'Fast VL', desc: 'Multimodal teks & visual super responsif (~0.6s).' },
+  { id: 'llm7-turbo', label: 'Turbo Peak Flash', badge: 'Anti-Padat', desc: 'Jalur 4-cloud independen bebas antre saat jam sibuk.' },
+  { id: 'qwen3.8-27b', label: 'Qwen 3.8 27B', badge: 'Gen 3.8', desc: 'Penalaran presisi & sintesis riset tajam.' },
   { id: 'free-router', label: 'FreeRouter Auto', badge: 'Auto', desc: 'Routing otomatis ke engine paling responsif.' },
   { id: 'qwen2.5-vl-72b', label: 'Qwen 2.5 VL 72B', badge: 'Multimodal', desc: 'Analisis dokumen visual & sintesis umum.' }
 ];
