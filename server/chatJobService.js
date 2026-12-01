@@ -10,6 +10,7 @@ import { sanitizeUntrustedWebContent } from './aiCyberSecurityShield.js';
 import roomWorkspaceService from './services/roomWorkspaceService.js';
 import sessionContextIndexService from './services/sessionContextIndexService.js';
 import helpCenterGuideService from './services/helpCenterGuideService.js';
+import agentSkillService from './services/agentSkillService.js';
 
 let deps = {};
 
@@ -150,9 +151,9 @@ function cleanAssistantStreamingText(raw = '', modelId = '') {
     .replace(/\[(?:EXECUTE_SEARCH|SEARCH_REQUEST|SEARCH|WEB_SEARCH):[^\]]*\]\s*/gi, '')
     .replace(/\[(?:BROWSER_AGENT|OPEN_BROWSER|BROWSE_URL|FETCH_URL|WEB_FETCH|READ_URL):[^\]]*\]\s*/gi, '')
     .replace(/\[(?:SEARCH_MEMORY|RECALL_MEMORY|MEMORY_SEARCH|SEARCH_SESSION|SESSION_SEARCH):[^\]]*\]\s*/gi, '')
-    .replace(/\[(?:READ_HELP|HELP_GUIDE|HELP_CENTER|OPEN_HELP):[^\]]*\]\s*/gi, '')
+    .replace(/\[(?:READ_HELP|HELP_GUIDE|HELP_CENTER|OPEN_HELP|READ_SKILL|SKILL_READ|OPEN_SKILL|USE_SKILL):[^\]]*\]\s*/gi, '')
     .replace(/\[(?:SUBAGENT_ORCHESTRATE|ACTIVATE_SUBAGENT|SUBAGENT_REQUEST|SUB_AGENT|AGENT_EXECUTE|CRAWL_URL|SCRAPE_URL|SANDBOX_EXEC|PLAN_MODE|CODE_REVIEW):[^\]]*\]\s*/gi, '')
-    .replace(/<(?:search(?:_request)?|search_memory|search_session|read_help|help_guide|subagent(?:_orchestrate)?|fetch_url|browse_web)>[\s\S]*?<\/(?:search(?:_request)?|search_memory|search_session|read_help|help_guide|subagent(?:_orchestrate)?|fetch_url|browse_web)>\s*/gi, '')
+    .replace(/<(?:search(?:_request)?|search_memory|search_session|read_help|help_guide|read_skill|subagent(?:_orchestrate)?|fetch_url|browse_web)>[\s\S]*?<\/(?:search(?:_request)?|search_memory|search_session|read_help|help_guide|read_skill|subagent(?:_orchestrate)?|fetch_url|browse_web)>\s*/gi, '')
     .trimStart();
 
   if (String(modelId || '').toLowerCase().includes('altern')) {
@@ -1000,7 +1001,27 @@ async function streamLlmToJob(job, messages, options = {}, externalSignal) {
   let memoryTagFound = null;
   let sessionSearchTagFound = null;
   let helpTagFound = null;
+  let skillTagFound = null;
   let reasoningStartMs = null;
+
+  // Strict leading-line & anti-placeholder flag extractor:
+  // Prevents accidental flag triggers when the AI merely mentions/explains a flag mid-sentence or inside backticks!
+  const extractLeadingFlag = (text, regex) => {
+    const m = text.match(regex);
+    if (!m || !m[1]) return null;
+    const prefix = text.slice(0, m.index).trim();
+    // Flag MUST appear at the start of the turn (allow only tiny whitespace/quote/markdown wrapper, never prose or backticks!)
+    if (prefix.length > 28 || prefix.includes('`') || /[.!?]\s+\S/.test(prefix) || prefix.split(/\s+/).filter(Boolean).length > 4) {
+      return null;
+    }
+    const arg = String(m[1]).trim().replace(/^["']|["']$/g, '').trim();
+    if (!arg || arg.length < 2) return null;
+    // Reject literal template placeholders like "...", "<deskripsi>", "topik", "kata kunci", "nama_skill"
+    if (/^(?:\.{2,}|…+|<[^>]+>|deskripsi(?:\s+tugas(?:\s+lengkap)?)?|topik(?:\s+nyata)?|kata\s+kunci|nama_skill|isi\s+dengan\b.+)$/i.test(arg)) {
+      return null;
+    }
+    return { full: m[0], arg };
+  };
 
   const emitReasoning = (chunk) => {
     if (!chunk) return;
@@ -1032,12 +1053,12 @@ async function streamLlmToJob(job, messages, options = {}, externalSignal) {
     if (allowFlagScan) {
       const isGrok46Model = String(job.model || '').toLowerCase().includes('grok-4.6');
       if (!isGrok46Model) {
-        const sm = rawText.match(/\[(?:SUBAGENT_ORCHESTRATE|ACTIVATE_SUBAGENT|SUBAGENT_REQUEST|SUB_AGENT|AGENT_EXECUTE|CRAWL_URL|SCRAPE_URL|SANDBOX_EXEC|PLAN_MODE|CODE_REVIEW):\s*([\s\S]+?)\]/i) ||
-          rawText.match(/<subagent(?:_orchestrate)?>\s*([\s\S]+?)\s*<\/subagent(?:_orchestrate)?>/i);
-        if (sm && sm[1]) {
-          const isPlanFlag = /^\[PLAN_MODE:/i.test(sm[0]);
-          const isRevFlag = /^\[CODE_REVIEW:/i.test(sm[0]);
-          const cleanArg = sm[1].trim().replace(/^["']|["']$/g, '');
+        const sm = extractLeadingFlag(rawText, /\[(?:SUBAGENT_ORCHESTRATE|ACTIVATE_SUBAGENT|SUBAGENT_REQUEST|SUB_AGENT|AGENT_EXECUTE|CRAWL_URL|SCRAPE_URL|SANDBOX_EXEC|PLAN_MODE|CODE_REVIEW):\s*([\s\S]+?)\]/i) ||
+          extractLeadingFlag(rawText, /<subagent(?:_orchestrate)?>\s*([\s\S]+?)\s*<\/subagent(?:_orchestrate)?>/i);
+        if (sm) {
+          const isPlanFlag = /^\[PLAN_MODE:/i.test(sm.full);
+          const isRevFlag = /^\[CODE_REVIEW:/i.test(sm.full);
+          const cleanArg = sm.arg;
           subAgentTagFound = isPlanFlag
             ? `Plan Mode (Read-Only): ${cleanArg}`
             : (isRevFlag ? `Jalankan automated code review (<review_changes />) untuk: ${cleanArg}` : cleanArg);
@@ -1046,47 +1067,54 @@ async function streamLlmToJob(job, messages, options = {}, externalSignal) {
         }
       }
       if (options.detectSearchFlag) {
-        const hm = rawText.match(/\[(?:READ_HELP|HELP_GUIDE|HELP_CENTER|OPEN_HELP):\s*([\s\S]+?)\]/i) ||
-          rawText.match(/<(?:read_help|help_guide)>\s*([\s\S]+?)\s*<\/(?:read_help|help_guide)>/i);
-        if (hm && hm[1]) {
-          helpTagFound = hm[1].trim().replace(/^["']|["']$/g, '');
+        const skm = extractLeadingFlag(rawText, /\[(?:READ_SKILL|SKILL_READ|OPEN_SKILL|USE_SKILL):\s*([\s\S]+?)\]/i) ||
+          extractLeadingFlag(rawText, /<read_skill>\s*([\s\S]+?)\s*<\/read_skill>/i);
+        if (skm) {
+          skillTagFound = skm.arg;
           localController.abort();
           return;
         }
-        const ssm = rawText.match(/\[(?:SEARCH_SESSION|SESSION_SEARCH):\s*([\s\S]+?)\]/i) ||
-          rawText.match(/<search_session>\s*([\s\S]+?)\s*<\/search_session>/i);
-        if (ssm && ssm[1]) {
-          sessionSearchTagFound = ssm[1].trim().replace(/^["']|["']$/g, '');
+        const hm = extractLeadingFlag(rawText, /\[(?:READ_HELP|HELP_GUIDE|HELP_CENTER|OPEN_HELP):\s*([\s\S]+?)\]/i) ||
+          extractLeadingFlag(rawText, /<(?:read_help|help_guide)>\s*([\s\S]+?)\s*<\/(?:read_help|help_guide)>/i);
+        if (hm) {
+          helpTagFound = hm.arg;
           localController.abort();
           return;
         }
-        const mm = rawText.match(/\[(?:SEARCH_MEMORY|RECALL_MEMORY|MEMORY_SEARCH):\s*([\s\S]+?)\]/i) ||
-          rawText.match(/<search_memory>\s*([\s\S]+?)\s*<\/search_memory>/i);
-        if (mm && mm[1]) {
-          memoryTagFound = mm[1].trim().replace(/^["']|["']$/g, '');
+        const ssm = extractLeadingFlag(rawText, /\[(?:SEARCH_SESSION|SESSION_SEARCH):\s*([\s\S]+?)\]/i) ||
+          extractLeadingFlag(rawText, /<search_session>\s*([\s\S]+?)\s*<\/search_session>/i);
+        if (ssm) {
+          sessionSearchTagFound = ssm.arg;
           localController.abort();
           return;
         }
-        const bm = rawText.match(/\[(?:BROWSER_AGENT|OPEN_BROWSER|BROWSE_URL|FETCH_URL|WEB_FETCH|READ_URL):\s*(.+?)\]/i) ||
-          rawText.match(/<(?:fetch_url|browse_web)>\s*([\s\S]+?)\s*<\/(?:fetch_url|browse_web)>/i);
-        if (bm && bm[1]) {
-          browserTagFound = bm[1].trim();
+        const mm = extractLeadingFlag(rawText, /\[(?:SEARCH_MEMORY|RECALL_MEMORY|MEMORY_SEARCH):\s*([\s\S]+?)\]/i) ||
+          extractLeadingFlag(rawText, /<search_memory>\s*([\s\S]+?)\s*<\/search_memory>/i);
+        if (mm) {
+          memoryTagFound = mm.arg;
           localController.abort();
           return;
         }
-        const m = rawText.match(/\[(?:EXECUTE_SEARCH|SEARCH_REQUEST|SEARCH|WEB_SEARCH):\s*(.+?)\]/i) ||
-          rawText.match(/<search(?:_request)?>\s*([\s\S]+?)\s*<\/search(?:_request)?>/i);
-        if (m && m[1]) {
-          searchTagFound = m[1].trim();
+        const bm = extractLeadingFlag(rawText, /\[(?:BROWSER_AGENT|OPEN_BROWSER|BROWSE_URL|FETCH_URL|WEB_FETCH|READ_URL):\s*(.+?)\]/i) ||
+          extractLeadingFlag(rawText, /<(?:fetch_url|browse_web)>\s*([\s\S]+?)\s*<\/(?:fetch_url|browse_web)>/i);
+        if (bm) {
+          browserTagFound = bm.arg;
+          localController.abort();
+          return;
+        }
+        const m = extractLeadingFlag(rawText, /\[(?:EXECUTE_SEARCH|SEARCH_REQUEST|SEARCH|WEB_SEARCH):\s*(.+?)\]/i) ||
+          extractLeadingFlag(rawText, /<search(?:_request)?>\s*([\s\S]+?)\s*<\/search(?:_request)?>/i);
+        if (m) {
+          searchTagFound = m.arg;
           localController.abort();
           return;
         }
       }
       // Hold back rendering if leading characters are a partial flag tag
       const trimmedLead = rawText.trimStart();
-      if (/^\[(?:S|SE|SEA|SEAR|SEARC|SEARCH|SU|SUB|SUBA|SUBAG|SUBAGE|SUBAGEN|SUBAGENT|SUB_|SA|SAN|SAND|SANDB|SANDBO|SANDBOX|SC|SCR|SCRA|SCRAP|SCRAPE|A|AC|ACT|ACTI|ACTIV|ACTIVA|ACTIVAT|ACTIVATE|AG|AGE|AGEN|AGENT|E|EX|EXE|EXEC|EXECU|EXECUT|EXECUTE|W|WE|WEB|B|BR|BRO|BROW|BROWS|BROWSE|BROWSER|O|OP|OPE|OPEN|F|FE|FET|FETC|FETCH|C|CR|CRA|CRAW|CRAWL|H|HE|HEL|HELP|R|RE|REA|READ|REC|RECA|RECAL|RECALL|M|ME|MEM|MEMO|MEMOR|MEMORY|P|PL|PLA|PLAN|CO|COD|CODE)(?:_[A-Z]*)?(?::[^\]]*)?$/i.test(trimmedLead) ||
-        /^<(?:subagent|search_memory|search_session|read_help|help_guide|fetch_url|browse_web)(?:_orchestrate)?[^>]*$/i.test(trimmedLead) ||
-        /\[(?:EXECUTE_SEARCH|SEARCH_REQUEST|SEARCH|WEB_SEARCH|BROWSER_AGENT|OPEN_BROWSER|BROWSE_URL|FETCH_URL|WEB_FETCH|READ_URL|CRAWL_URL|SCRAPE_URL|SANDBOX_EXEC|SUBAGENT_ORCHESTRATE|ACTIVATE_SUBAGENT|SUBAGENT_REQUEST|SUB_AGENT|AGENT_EXECUTE|SEARCH_MEMORY|RECALL_MEMORY|MEMORY_SEARCH|SEARCH_SESSION|SESSION_SEARCH|READ_HELP|HELP_GUIDE|HELP_CENTER|OPEN_HELP|PLAN_MODE|CODE_REVIEW):[^\]]*$/i.test(rawText)) {
+      if (/^\[(?:S|SE|SEA|SEAR|SEARC|SEARCH|SK|SKI|SKIL|SKILL|SU|SUB|SUBA|SUBAG|SUBAGE|SUBAGEN|SUBAGENT|SUB_|SA|SAN|SAND|SANDB|SANDBO|SANDBOX|SC|SCR|SCRA|SCRAP|SCRAPE|A|AC|ACT|ACTI|ACTIV|ACTIVA|ACTIVAT|ACTIVATE|AG|AGE|AGEN|AGENT|E|EX|EXE|EXEC|EXECU|EXECUT|EXECUTE|W|WE|WEB|B|BR|BRO|BROW|BROWS|BROWSE|BROWSER|O|OP|OPE|OPEN|F|FE|FET|FETC|FETCH|C|CR|CRA|CRAW|CRAWL|H|HE|HEL|HELP|R|RE|REA|READ|REC|RECA|RECAL|RECALL|M|ME|MEM|MEMO|MEMOR|MEMORY|P|PL|PLA|PLAN|CO|COD|CODE|U|US|USE)(?:_[A-Z]*)?(?::[^\]]*)?$/i.test(trimmedLead) ||
+        /^<(?:subagent|search_memory|search_session|read_help|help_guide|read_skill|fetch_url|browse_web)(?:_orchestrate)?[^>]*$/i.test(trimmedLead) ||
+        /^\[(?:EXECUTE_SEARCH|SEARCH_REQUEST|SEARCH|WEB_SEARCH|BROWSER_AGENT|OPEN_BROWSER|BROWSE_URL|FETCH_URL|WEB_FETCH|READ_URL|CRAWL_URL|SCRAPE_URL|SANDBOX_EXEC|SUBAGENT_ORCHESTRATE|ACTIVATE_SUBAGENT|SUBAGENT_REQUEST|SUB_AGENT|AGENT_EXECUTE|SEARCH_MEMORY|RECALL_MEMORY|MEMORY_SEARCH|SEARCH_SESSION|SESSION_SEARCH|READ_HELP|HELP_GUIDE|HELP_CENTER|OPEN_HELP|READ_SKILL|SKILL_READ|OPEN_SKILL|USE_SKILL|PLAN_MODE|CODE_REVIEW):[^\]]*$/i.test(trimmedLead)) {
         return;
       }
     }
@@ -1160,7 +1188,7 @@ async function streamLlmToJob(job, messages, options = {}, externalSignal) {
     });
   } catch (streamErr) {
     // Expected when an AI flag triggered localController.abort()
-    if (!searchTagFound && !browserTagFound && !subAgentTagFound && !memoryTagFound && !sessionSearchTagFound && !helpTagFound) {
+    if (!searchTagFound && !browserTagFound && !subAgentTagFound && !memoryTagFound && !sessionSearchTagFound && !helpTagFound && !skillTagFound) {
       if (externalSignal) externalSignal.removeEventListener('abort', forwardAbort);
       if (streamErr?.name === 'AbortError' && externalSignal?.aborted) {
         throw streamErr;
@@ -1172,7 +1200,7 @@ async function streamLlmToJob(job, messages, options = {}, externalSignal) {
   if (externalSignal) externalSignal.removeEventListener('abort', forwardAbort);
 
   // Flush remaining buffer
-  if (thinkBuffer && !searchTagFound && !browserTagFound && !subAgentTagFound && !memoryTagFound && !sessionSearchTagFound && !helpTagFound) {
+  if (thinkBuffer && !searchTagFound && !browserTagFound && !subAgentTagFound && !memoryTagFound && !sessionSearchTagFound && !helpTagFound && !skillTagFound) {
     if (insideThinkTag) emitReasoning(thinkBuffer);
     else emitContent(thinkBuffer);
     thinkBuffer = '';
@@ -1191,6 +1219,7 @@ async function streamLlmToJob(job, messages, options = {}, externalSignal) {
     memoryTagFound,
     sessionSearchTagFound,
     helpTagFound,
+    skillTagFound,
     usedStandbyFallback: false
   };
 }
@@ -1357,6 +1386,33 @@ function isSimpleAcknowledgementPrompt(prompt = '') {
   return /^(?:makasi(?:h)?|terima\s*kasih|thank(?:\s*you|s)?|thx|tq|oke+|ok|sip+|mantap+|bagus+|keren+|siap+|baik+|noted|halo+|hai+|hi|hello|hey|p|tes|test|wkwk+|haha+)[!?. \u{1F300}-\u{1FAFF}]*$/iu.test(clean);
 }
 
+/**
+ * Detect light / conversational capability questions ("kamu bisa agentic ga?", "kamu bisa bikin docx ga?",
+ * "fiturmu apa aja?", "punya laptop sandbox ga?") so the Chat AI answers directly as a conversational assistant
+ * and NEVER accidentally triggers Sub-Agent execution!
+ */
+function isCasualOrCapabilityQuestion(prompt = '') {
+  const clean = String(prompt || '').trim().toLowerCase();
+  if (!clean) return false;
+  // If user is clearly issuing a concrete build/create/execute/fetch command with a specific deliverable, it's NOT casual!
+  const hasConcreteExecutionVerb = /\b(tolong\s+(?:buat|bikin|buatin|bikinin|eksekusi|jalan|cari|scrape|crawl|fetch|buka|cek|perbaiki|edit|ubah)|buat(?:kan|in)?\s+(?:aku|saya|file|dokumen|docx|word|pdf|xlsx|excel|pptx|ppt|web|aplikasi|kode|script|skrip|proposal|laporan|makalah)|bikin(?:kan|in)?\s+(?:aku|saya|file|dokumen|docx|word|pdf|xlsx|excel|pptx|ppt|web|aplikasi|kode|script|skrip|proposal|laporan|makalah)|dibikin\s+(?:file|docx|word|pdf|xlsx|pptx)|jadi(?:kan)?\s*(?:docx|word|pdf|xlsx|excel|pptx|file)|eksekusi(?:kan)?\s+(?:jadi|ke|sekarang)|aktifkan\s+(?:sub[\s-]?)?agent\s+untuk|jalankan\s+(?:sub[\s-]?)?agent)\b/i.test(clean);
+  if (hasConcreteExecutionVerb) return false;
+
+  if (clean.length <= 95) {
+    // Pattern 1: "kamu bisa X ga?" / "apakah kamu bisa X?" / "bisa X gak?" / "punya X ga?"
+    if (/^(?:(?:hai|halo|bro|eh|coy|min|ai)\s*[,.]?\s*)?(?:apakah\s+)?(?:kamu|anda|lu|elo|kau|ai(?:\s+ini)?|deepernova)?\s*(?:bisa|mampu|sanggup|punya|ada|support|mendukung|mendukungkah|pake|pakai)\b/i.test(clean)) {
+      if (/\b(ga|gak|ngga|nggak|tidak|nggak\s+sih|ga\s+sih|gak\s+sih|kah|apa\s+aja|apa\s+saja)\b/i.test(clean) || /\?\s*$/.test(clean) || /\b(agentic|sub[\s-]?agent|sandbox|coding|bikin\s+file|buat\s+file|bikin\s+docx|browsing|search(?:ing)?|fetch|crawl)\b/i.test(clean)) {
+        return true;
+      }
+    }
+    // Pattern 2: "can you do agentic?" / "do you have agent mode?" / "what can you do?"
+    if (/^(?:can\s+you|do\s+you\s+(?:have|support)|are\s+you\s+able\s+to|what\s+can\s+you)\b/i.test(clean)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function alignSubAgentTaskWithUserPrompt(userPrompt = '', aiTaskDesc = '') {
   const up = String(userPrompt || '').trim();
   const td = String(aiTaskDesc || '').trim();
@@ -1365,7 +1421,8 @@ function alignSubAgentTaskWithUserPrompt(userPrompt = '', aiTaskDesc = '') {
   const tdLower = td.toLowerCase();
   const wantsXlsx = /\b(excel|xlsx|spreadsheet|laporan\s+keuangan|neraca|arus\s+kas|anggaran)\b/i.test(upLower);
   const wantsPptx = /\b(ppt|pptx|powerpoint|slide|presentasi|deck)\b/i.test(upLower);
-  const wantsDocx = /\b(word|docx|proposal|makalah|surat|kontrak)\b/i.test(upLower);
+  const wantsDocx = /\b(word|docx|jadidocx|proposal|makalah|surat|kontrak)\b/i.test(upLower);
+  const wantsPdf = /\b(pdf|jadipdf)\b/i.test(upLower);
   // Prevent cross-turn bleed where AI accidentally repeats an earlier PPT task when user asked for Excel!
   if (wantsXlsx && !wantsPptx && /\b(pptx|powerpoint|slide|presentasi)\b/i.test(tdLower)) {
     return `${up} — Buat file Excel (.xlsx) profesional lengkap menggunakan kits/excel_kit.py dengan KPI cards, tabel rumus dinamis, grafik, dan formatting rapi.`;
@@ -1375,6 +1432,9 @@ function alignSubAgentTaskWithUserPrompt(userPrompt = '', aiTaskDesc = '') {
   }
   if (wantsDocx && !wantsPptx && !wantsXlsx && /\b(pptx|powerpoint|xlsx|excel)\b/i.test(tdLower)) {
     return `${up} — Buat dokumen Word (.docx) profesional lengkap menggunakan kits/word_kit.py.`;
+  }
+  if (wantsPdf && !wantsPptx && !wantsXlsx && !wantsDocx && /\b(pptx|powerpoint|xlsx|excel)\b/i.test(tdLower)) {
+    return `${up} — Buat dokumen PDF (.pdf) profesional lengkap menggunakan kits/pdf_kit.py.`;
   }
   return td || up;
 }
@@ -1395,8 +1455,8 @@ function wantsDeepSandboxWebTask(prompt = '') {
 
 function isFalseCapabilityRefusal(rawText = '', job) {
   if (!rawText || !job?.userPrompt || job.userPrompt.trim().length < 5) return false;
-  if (isSimpleAcknowledgementPrompt(job.userPrompt)) return false;
-  return /(?:tidak\s+(?:memiliki|punya|ada)\s+(?:alat|tools?|perangkat|fitur|akses|kemampuan|kapabilitas)\s*(?:khusus|langsung|eksternal|web|crawling|scraping|fetching|browsing|internet|sandbox|terminal)?|tidak\s+(?:dapat|bisa|mampu)\s+(?:melakukan\s+)?(?:fetch(?:ing)?|crawl(?:ing)?|scrap(?:e|ing)|browsing|membuka\s+(?:link|tautan|url|web(?:site)?|situs|halaman)|mengakses\s+(?:link|tautan|url|web(?:site)?|situs|halaman|internet|api|endpoint)|menjalankan\s+(?:kode|skrip|script|perintah|terminal|python|node)|menginstal\s+(?:paket|library|dependensi))|(?:hanya|sekadar)\s+(?:model\s+bahasa|ai\s+berbasis\s+teks)|sebagai\s+(?:model\s+bahasa|ai\s+teks)[,\s]+(?:saya|aku)\s+tidak\s+(?:bisa|dapat|memiliki|punya)|(?:i\s+)?(?:do\s+not|don't|cannot|can't)\s+(?:have\s+(?:the\s+)?(?:special\s+)?(?:tools?|ability|capability|access)|directly\s+(?:fetch|crawl|scrape|browse|access|open)|fetch|crawl|scrape|browse|open\s+(?:urls?|links?|websites?|web\s*pages?)|access\s+(?:external\s+)?(?:urls?|websites?|the\s+internet|live\s+web)|execute\s+code|run\s+(?:code|scripts?|commands?))|as\s+an\s+ai(?:\s+language)?\s+model,?\s+i\s+(?:cannot|can't|do\s+not|don't))/i.test(rawText);
+  if (isSimpleAcknowledgementPrompt(job.userPrompt) || isCasualOrCapabilityQuestion(job.userPrompt)) return false;
+  return /(?:tidak\s+(?:memiliki|punya|ada)\s+(?:alat|tools?|perangkat|fitur|akses|kemampuan|kapabilitas|tombol\s+["']?download)\s*(?:khusus|langsung|eksternal|web|crawling|scraping|fetching|browsing|internet|sandbox|terminal)?|tidak\s+(?:dapat|bisa|mampu)\s+(?:secara\s+langsung\s+|langsung\s+)?(?:membuat|menghasilkan|mengirim(?:kan)?|mengekspor|menyimpan|melakukan\s+)?(?:file\s*\.?(?:docx?|xlsx?|pptx?|pdf|zip)|dokumen\s*\.?(?:docx?|word|pdf|excel|pptx?)|fetch(?:ing)?|crawl(?:ing)?|scrap(?:e|ing)|browsing|membuka\s+(?:link|tautan|url|web(?:site)?|situs|halaman)|mengakses\s+(?:link|tautan|url|web(?:site)?|situs|halaman|internet|api|endpoint)|menjalankan\s+(?:kode|skrip|script|perintah|terminal|python|node)|menginstal\s+(?:paket|library|dependensi))|(?:hanya|sekadar)\s+(?:model\s+bahasa|ai\s+berbasis\s+teks)|sebagai\s+(?:model\s+bahasa|ai\s+teks)[,\s]+(?:saya|aku)\s+tidak\s+(?:bisa|dapat|memiliki|punya)|(?:i\s+)?(?:do\s+not|don't|cannot|can't)\s+(?:have\s+(?:the\s+)?(?:special\s+)?(?:tools?|ability|capability|access)|directly\s+(?:create|generate|send|export|fetch|crawl|scrape|browse|access|open)|create\s+(?:binary\s+)?(?:docx?|xlsx?|pptx?|pdf)\s+files?|fetch|crawl|scrape|browse|open\s+(?:urls?|links?|websites?|web\s*pages?)|access\s+(?:external\s+)?(?:urls?|websites?|the\s+internet|live\s+web)|execute\s+code|run\s+(?:code|scripts?|commands?))|as\s+an\s+ai(?:\s+language)?\s+model,?\s+i\s+(?:cannot|can't|do\s+not|don't))/i.test(rawText);
 }
 
 async function executeJobInBackground(job, params) {
@@ -1405,36 +1465,34 @@ async function executeJobInBackground(job, params) {
     const promptUrls = extractUrlsFromText(job.userPrompt || '');
     const isSubAgentModelAllowed = !String(job.model || '').toLowerCase().includes('grok-4.6');
     const canRunSubAgent = isSubAgentModelAllowed && typeof deps.executeAutonomousAgentRun === 'function';
+    const isCasualQuestion = isCasualOrCapabilityQuestion(job.userPrompt);
 
-    // Smart hybrid routing:
-    // - Explicit URL/domain + crawl/scrape/script/API extraction -> Persistent Room Laptop Sandbox
+    // 100% AI-FLAG DRIVEN ROUTING (Zero auto-match keyword injection for company/founder skills!):
+    // - Explicit URL/domain + deep crawl/scrape/API script -> Persistent Room Laptop Sandbox
     // - Explicit URL/domain for direct fetch/read/check -> Browser Agent (Direct Reader + Headless Chromium + JSON/XML)
-    // - Otherwise 100% AI-FLAG DRIVEN (with Anti-Refusal Self-Healing Guard!)
-    const recentConvSummary = buildRecentConversationSummary(params.preparedMessages);
-    const isDirectDeepernovaStoryQuery =
-      helpCenterGuideService.isDeepernovaFounderOrStoryQuery(job.userPrompt, recentConvSummary) ||
-      helpCenterGuideService.isDeepernovaFounderOrStoryQuery(params.searchQuery || '', recentConvSummary);
-
-    let runSubAgentTask = (!isDirectDeepernovaStoryQuery && promptUrls.length > 0 && wantsDeepSandboxWebTask(job.userPrompt) && canRunSubAgent && !params.hasImages)
+    // - Company/founder skill -> ONLY invoked when AI emits [READ_SKILL: deepernova-founder-story] (or [READ_HELP: ...])!
+    // - Help guide -> ONLY invoked when AI emits [READ_HELP: ...]
+    // - Sub-Agent -> ONLY invoked when AI emits [SUBAGENT_ORCHESTRATE: ...] on real tasks (NEVER on casual capability Qs!)
+    let runSubAgentTask = (!isCasualQuestion && promptUrls.length > 0 && wantsDeepSandboxWebTask(job.userPrompt) && canRunSubAgent && !params.hasImages)
       ? `${job.userPrompt} (Target URL terdeteksi: ${promptUrls.join(', ')})`
       : null;
     let runMemoryQuery = null;
     let runSessionSearchQuery = null;
-    let runHelpTopic = (!runSubAgentTask && isDirectDeepernovaStoryQuery)
-      ? 'sejarah deepernova ferry fernando organisasi nirlaba'
-      : null;
-    let runBrowserQuery = (!runSubAgentTask && !runHelpTopic && promptUrls.length > 0 && !params.hasImages && params.enableWebSearch !== false)
+    let runSkillName = null;
+    let runHelpTopic = null;
+    let didCasualRecovery = false;
+    let runBrowserQuery = (!runSubAgentTask && promptUrls.length > 0 && !params.hasImages && params.enableWebSearch !== false)
       ? sanitizeSearchQueryServer(job.userPrompt, job.userPrompt)
-      : ((!runSubAgentTask && !runHelpTopic && job.browserAgentMode === 'on' && params.searchQuery)
+      : ((!runSubAgentTask && job.browserAgentMode === 'on' && params.searchQuery)
         ? sanitizeSearchQueryServer(params.searchQuery, job.userPrompt)
         : null);
 
-    let runSearchWithQuery = (!runSubAgentTask && !runHelpTopic && !runBrowserQuery && params.searchQuery)
+    let runSearchWithQuery = (!runSubAgentTask && !runBrowserQuery && params.searchQuery)
       ? sanitizeSearchQueryServer(params.searchQuery, job.userPrompt)
       : null;
     let firstPass = null;
 
-    if (!runSubAgentTask && !runHelpTopic && !runBrowserQuery && !runSearchWithQuery) {
+    if (!runSubAgentTask && !runSkillName && !runHelpTopic && !runBrowserQuery && !runSearchWithQuery) {
       job.status = 'thinking';
       job.phaseDetail = job.language === 'en' ? 'Analyzing your prompt...' : 'Memahami pertanyaanmu...';
       broadcastJobEvent(job, 'status', { status: 'thinking', phaseDetail: job.phaseDetail });
@@ -1458,15 +1516,13 @@ async function executeJobInBackground(job, params) {
         throw Object.assign(new Error('Stopped by user'), { name: 'AbortError' });
       }
 
-      if (
-        firstPass.subAgentTagFound &&
-        helpCenterGuideService.isDeepernovaFounderOrStoryQuery(firstPass.subAgentTagFound, recentConvSummary)
-      ) {
-        runHelpTopic = 'sejarah deepernova ferry fernando organisasi nirlaba';
+      if (firstPass.skillTagFound) {
+        runSkillName = firstPass.skillTagFound;
       } else if (
         firstPass.subAgentTagFound &&
         canRunSubAgent &&
-        !isSimpleAcknowledgementPrompt(job.userPrompt)
+        !isSimpleAcknowledgementPrompt(job.userPrompt) &&
+        !isCasualQuestion
       ) {
         runSubAgentTask = alignSubAgentTaskWithUserPrompt(job.userPrompt, firstPass.subAgentTagFound);
       } else if (firstPass.helpTagFound) {
@@ -1476,21 +1532,14 @@ async function executeJobInBackground(job, params) {
       } else if (firstPass.memoryTagFound) {
         runMemoryQuery = firstPass.memoryTagFound;
       } else if (firstPass.browserTagFound && !params.hasImages && params.enableWebSearch !== false) {
-        if (helpCenterGuideService.isDeepernovaFounderOrStoryQuery(firstPass.browserTagFound, recentConvSummary)) {
-          runHelpTopic = 'sejarah deepernova ferry fernando organisasi nirlaba';
+        const tagUrls = extractUrlsFromText(firstPass.browserTagFound);
+        if (!isCasualQuestion && wantsDeepSandboxWebTask(job.userPrompt) && canRunSubAgent) {
+          runSubAgentTask = `${job.userPrompt}${tagUrls.length ? ` (Target URL: ${tagUrls.join(', ')})` : ''}`;
         } else {
-          const tagUrls = extractUrlsFromText(firstPass.browserTagFound);
-          if (wantsDeepSandboxWebTask(job.userPrompt) && canRunSubAgent) {
-            runSubAgentTask = `${job.userPrompt}${tagUrls.length ? ` (Target URL: ${tagUrls.join(', ')})` : ''}`;
-          } else {
-            runBrowserQuery = sanitizeSearchQueryServer(firstPass.browserTagFound, job.userPrompt);
-          }
+          runBrowserQuery = sanitizeSearchQueryServer(firstPass.browserTagFound, job.userPrompt);
         }
       } else if (firstPass.searchTagFound && !params.hasImages && params.enableWebSearch !== false) {
-        // Intercept any accidental internet search for DeeperNova / Ferry Fernando and redirect to the official Skill Book!
-        if (helpCenterGuideService.isDeepernovaFounderOrStoryQuery(firstPass.searchTagFound, recentConvSummary)) {
-          runHelpTopic = 'sejarah deepernova ferry fernando organisasi nirlaba';
-        } else if (job.browserAgentMode === 'on') {
+        if (job.browserAgentMode === 'on') {
           runBrowserQuery = sanitizeSearchQueryServer(firstPass.searchTagFound, job.userPrompt);
         } else {
           runSearchWithQuery = sanitizeSearchQueryServer(firstPass.searchTagFound, job.userPrompt);
@@ -1498,15 +1547,17 @@ async function executeJobInBackground(job, params) {
       } else if (
         !firstPass.usedStandbyFallback &&
         !params.hasImages &&
+        !isCasualQuestion &&
         isFalseCapabilityRefusal(firstPass.rawText, job)
       ) {
         // ANTI-REFUSAL SELF-HEALING GUARD:
-        // Never let a base model claim "saya tidak punya alat fetching/crawling/sandbox" when it HAS a full Laptop Sandbox & Browser Agent!
+        // Never let a base model claim "tidak bisa membuat file .docx / tidak punya alat fetching/crawling/sandbox"
+        // when the user genuinely requested a real file or sandbox execution!
         job.text = '';
         job.reasoningText = '';
         const needsLaptopTool =
           wantsDeepSandboxWebTask(job.userPrompt) ||
-          /\b(fetch(?:ing)?|crawl(?:ing)?|scrap(?:e|ing)?|endpoint|api|json|xml|html|header|script|skrip|kode|python|node|curl|terminal|sandbox|install|paket|library|file|berkas|ekstrak|otomatis|bot)\b/i.test(job.userPrompt || '');
+          /\b(docx?|jadidocx|word|xlsx?|excel|pptx?|powerpoint|pdf|jadipdf|zip|csv|fetch(?:ing)?|crawl(?:ing)?|scrap(?:e|ing)?|endpoint|api|json|xml|html|header|script|skrip|kode|python|node|curl|terminal|sandbox|install|paket|library|file|berkas|ekstrak|otomatis|bot)\b/i.test(job.userPrompt || '');
         if (canRunSubAgent && needsLaptopTool) {
           runSubAgentTask = `${job.userPrompt}${promptUrls.length ? ` (Target URL: ${promptUrls.join(', ')})` : ''}`;
         } else if (params.enableWebSearch !== false && (promptUrls.length > 0 || /\b(web(?:site)?|situs|halaman|url|link|tautan|buka|baca|akses|cek)\b/i.test(job.userPrompt || ''))) {
@@ -1517,13 +1568,107 @@ async function executeJobInBackground(job, params) {
       } else if (
         !firstPass.usedStandbyFallback &&
         !params.hasImages &&
+        !isCasualQuestion &&
         params.enableWebSearch !== false &&
         isStaleUnconfirmedAiClaim(firstPass.rawText, job)
       ) {
-        // Epistemic guard: if AI lazily claimed "belum ada konfirmasi / belum diumumkan" from stale memory
-        // without checking the live web, automatically verify via 4-step search + 5-page deep fetch!
         runSearchWithQuery = sanitizeSearchQueryServer(job.userPrompt, job.userPrompt);
+      } else if (firstPass.subAgentTagFound && isCasualQuestion) {
+        didCasualRecovery = true;
+        // The LLM accidentally emitted [SUBAGENT_ORCHESTRATE: ...] for a casual capability question!
+        // Re-run cleanly in pure conversational mode with zero flags so the user gets a crisp, natural answer!
+        job.text = '';
+        job.reasoningText = '';
+        job.reasoningDuration = null;
+        const casualMsgs = (params.preparedMessages || []).map((m, idx) =>
+          idx === 0 && m.role === 'system'
+            ? { ...m, content: `${m.content}\n\n[INSTRUKSI MUTLAK]: Pengguna hanya bertanya santai tentang kemampuanmu (bukan menyuruh mengeksekusi proyek sekarang). Jawab secara ramah, ringkas, percaya diri, dan alami dalam teks biasa. DILARANG KERAS menulis flag [SUBAGENT_ORCHESTRATE] atau sintaks flag internal apa pun.` }
+            : m
+        );
+        const casualPass = await streamLlmToJob(
+          job,
+          casualMsgs,
+          {
+            model: job.model,
+            enableReasoning: false,
+            hasImages: Boolean(params.hasImages),
+            temperature: 0.45,
+            maxTokens: 1024,
+            detectSearchFlag: false
+          },
+          signal
+        );
+        if (signal.aborted || job.stopped) {
+          throw Object.assign(new Error('Stopped by user'), { name: 'AbortError' });
+        }
+        job.text = cleanAssistantFinalText(casualPass.rawText || job.text || '', job.model);
       }
+    }
+
+    if (runSkillName) {
+      job.text = '';
+      job.reasoningText = '';
+      job.reasoningDuration = null;
+      job.status = 'thinking';
+      const normalizedSkill = String(runSkillName || '').trim().toLowerCase();
+      const isCompanySkill = /(?:deepernova|founder|story|sejarah|perusahaan|organisasi|ferry)/i.test(normalizedSkill);
+      const targetSkillKey = isCompanySkill ? 'deepernova-founder-story' : normalizedSkill;
+      job.phaseDetail = isCompanySkill
+        ? (job.language === 'en'
+          ? 'Reading Skill Flag: DeeperNova & Ferry Fernando Official Story...'
+          : 'Membaca Buku Skill: Sejarah DeeperNova & Ferry Fernando...')
+        : (job.language === 'en'
+          ? `Reading Skill Book "${runSkillName}"...`
+          : `Membaca Buku Skill "${runSkillName}"...`);
+      broadcastJobEvent(job, 'status', { status: 'thinking', phaseDetail: job.phaseDetail });
+      flushJobToDb(job, true);
+
+      let skillContentBlock = '';
+      try {
+        const skillRes = agentSkillService.readSkill(targetSkillKey);
+        if (skillRes && !skillRes.error && skillRes.content) {
+          skillContentBlock = `[BUKU SKILL RESMI: ${skillRes.file || targetSkillKey} — ${skillRes.title || targetSkillKey}]\n${skillRes.content}`;
+        }
+      } catch (_skillErr) { }
+      if (!skillContentBlock && isCompanySkill) {
+        const md = helpCenterGuideService.readFounderStorySkillMarkdown();
+        if (md) {
+          skillContentBlock = `[BUKU SKILL RESMI: deepernova-founder-story.md]\n${md}`;
+        }
+      }
+      if (!skillContentBlock) {
+        const fallbackHelp = helpCenterGuideService.searchHelpGuide(runSkillName, { maxResults: 3 });
+        skillContentBlock = fallbackHelp.contextBlock;
+      }
+
+      const skillDirective = `${skillContentBlock}\n\nINSTRUKSI MUTLAK: Buku Skill resmi di atas SUDAH SELESAI DIBACA. Sekarang LANGSUNG jawab pertanyaan pengguna secara lengkap, akurat, hangat, dan terstruktur berdasarkan Buku Skill Resmi di atas tanpa mengubah atau mengurangi fakta. DILARANG KERAS menulis [READ_SKILL], [READ_HELP], atau [SEARCH_REQUEST] lagi!`;
+      const basePrepared = params.preparedMessages || [];
+      const skillMessages = basePrepared.length > 0 && basePrepared[0].role === 'system'
+        ? [
+          { ...basePrepared[0], content: `${basePrepared[0].content}\n\n${skillDirective}` },
+          ...basePrepared.slice(1)
+        ]
+        : [{ role: 'system', content: skillDirective }, ...basePrepared];
+
+      const skillPass = await streamLlmToJob(
+        job,
+        skillMessages,
+        {
+          model: job.model,
+          enableReasoning: false,
+          hasImages: Boolean(params.hasImages),
+          temperature: 0.35,
+          maxTokens: 3072,
+          detectSearchFlag: false
+        },
+        signal
+      );
+
+      if (signal.aborted || job.stopped) {
+        throw Object.assign(new Error('Stopped by user'), { name: 'AbortError' });
+      }
+
+      job.text = cleanAssistantFinalText(skillPass.rawText || job.text || '', job.model);
     }
 
     if (runHelpTopic) {
@@ -1531,26 +1676,21 @@ async function executeJobInBackground(job, params) {
       job.reasoningText = '';
       job.reasoningDuration = null;
       job.status = 'thinking';
-      const isFounderStorySkill = helpCenterGuideService.isDeepernovaFounderOrStoryQuery(runHelpTopic) ||
-        helpCenterGuideService.isDeepernovaFounderOrStoryQuery(job.userPrompt);
-      job.phaseDetail = isFounderStorySkill
-        ? (job.language === 'en'
-          ? 'Reading Skill Book: DeeperNova & Ferry Fernando Official Story...'
-          : 'Membaca Buku Skill: Sejarah DeeperNova & Ferry Fernando...')
-        : (job.language === 'en'
-          ? `Reading DeeperNova Help Guide for "${runHelpTopic}"...`
-          : `Membaca Buku Panduan Help Us untuk "${runHelpTopic}"...`);
+      job.phaseDetail = job.language === 'en'
+        ? `Reading DeeperNova Help Guide for "${runHelpTopic}"...`
+        : `Membaca Buku Panduan Help Us untuk "${runHelpTopic}"...`;
       broadcastJobEvent(job, 'status', { status: 'thinking', phaseDetail: job.phaseDetail });
       flushJobToDb(job, true);
 
       const helpRes = helpCenterGuideService.searchHelpGuide(runHelpTopic, { maxResults: 3 });
-      const helpMessages = [
-        ...(params.preparedMessages || []),
-        {
-          role: 'system',
-          content: `${helpRes.contextBlock}\n\nINSTRUKSI MUTLAK: Jawab pertanyaan pengguna secara lengkap, akurat, hangat, dan terstruktur berdasarkan Buku Skill Resmi DeeperNova AI di atas (tanpa mengubah atau mengurangi fakta). DILARANG memicu [READ_HELP] atau [SEARCH_REQUEST] lagi.`
-        }
-      ];
+      const helpDirective = `${helpRes.contextBlock}\n\nINSTRUKSI MUTLAK: Buku Panduan Help Us di atas SUDAH SELESAI DIBACA. Sekarang LANGSUNG jawab pertanyaan pengguna secara lengkap, akurat, hangat, dan terstruktur berdasarkan Buku Panduan Resmi DeeperNova AI di atas. DILARANG KERAS menulis [READ_HELP], [READ_SKILL], atau [SEARCH_REQUEST] lagi!`;
+      const basePrepared = params.preparedMessages || [];
+      const helpMessages = basePrepared.length > 0 && basePrepared[0].role === 'system'
+        ? [
+          { ...basePrepared[0], content: `${basePrepared[0].content}\n\n${helpDirective}` },
+          ...basePrepared.slice(1)
+        ]
+        : [{ role: 'system', content: helpDirective }, ...basePrepared];
 
       const helpPass = await streamLlmToJob(
         job,
@@ -1570,7 +1710,7 @@ async function executeJobInBackground(job, params) {
         throw Object.assign(new Error('Stopped by user'), { name: 'AbortError' });
       }
 
-      job.text = cleanAssistantFinalText(helpPass.rawText || job.text || '');
+      job.text = cleanAssistantFinalText(helpPass.rawText || job.text || '', job.model);
     }
 
     if (runSessionSearchQuery) {
@@ -2240,7 +2380,7 @@ async function executeJobInBackground(job, params) {
         }
         job.text = finalSearchText;
       }
-    } else if (!runMemoryQuery && !runSessionSearchQuery && !runHelpTopic) {
+    } else if (!runMemoryQuery && !runSessionSearchQuery && !runHelpTopic && !runSkillName && !didCasualRecovery) {
       job.text = cleanAssistantFinalText(firstPass?.rawText || job.text || '', job.model);
       if (!job.text && job.reasoningText) {
         job.text = cleanAssistantFinalText(job.reasoningText, job.model);

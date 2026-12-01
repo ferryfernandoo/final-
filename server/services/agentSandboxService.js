@@ -691,13 +691,23 @@ export function getSandboxDir(sessionId) {
     }
   }
 
-  // Ensure kits/ folder exists in session sandbox for instant Python automation
+  // Ensure kits/ folder exists in session sandbox and keep core document kits up-to-date
   const sessionKitsDir = path.join(dir, 'kits');
   if (fs.existsSync(KITS_SOURCE_DIR)) {
     if (!fs.existsSync(sessionKitsDir) || !fs.existsSync(path.join(sessionKitsDir, 'pptx_designer.py'))) {
       try {
         fs.cpSync(KITS_SOURCE_DIR, sessionKitsDir, { recursive: true });
       } catch (_) { }
+    } else {
+      for (const kitFile of ['pdf_kit.py', 'word_kit.py', 'excel_kit.py', 'pptx_designer.py']) {
+        try {
+          const srcKit = path.join(KITS_SOURCE_DIR, kitFile);
+          const dstKit = path.join(sessionKitsDir, kitFile);
+          if (fs.existsSync(srcKit) && (!fs.existsSync(dstKit) || fs.statSync(srcKit).mtimeMs > fs.statSync(dstKit).mtimeMs)) {
+            fs.copyFileSync(srcKit, dstKit);
+          }
+        } catch (_) { }
+      }
     }
   }
 
@@ -1441,6 +1451,9 @@ export async function executeInSandbox(sessionId, { language = 'node', code = ''
       }
     }
     execCommand = command.trim();
+    if (process.platform === 'win32') {
+      execCommand = execCommand.replace(/(^|[;&|]\s*)python3\b/gi, '$1python');
+    }
 
     // Per-room persistent dependency isolation ("personal laptop" pip/npm support):
     // Redirect `pip install <pkg>` cleanly into `<sandboxDir>/_env/py_libs` so packages persist across turns!
@@ -1714,6 +1727,13 @@ export function extractSequentialActions(text, options = {}) {
     const rawMatch = match[0];
     const index = match.index;
 
+    // Guard against inline-backtick documentation examples (e.g. `<browse_web url="..." />` or `<zip_project />` mentioned in prose!)
+    const charBefore = index > 0 ? text[index - 1] : '';
+    const charAfter = text[index + rawMatch.length] || '';
+    if (charBefore === '`' && charAfter === '`') {
+      continue;
+    }
+
     if (match[1]) {
       // Paired tag: <tag attr>body</tag>
       const tagName = match[1].toLowerCase();
@@ -1940,11 +1960,13 @@ export function extractSequentialActions(text, options = {}) {
       } else if (tagName === 'browse_web' || tagName === 'fetch_url' || tagName === 'read_webpage') {
         const url = getAttr('url') || getAttr('href') || '';
         const query = getAttr('query') || getAttr('q') || getAttr('topic') || url;
+        if (!url && !query) continue;
         const maxPages = parseInt(getAttr('maxpages') || getAttr('max_pages') || '4', 10) || 4;
         actions.push({ type: 'browse_web', url, query, maxPages, rawMatch, index });
       } else if (tagName === 'http_request' || tagName === 'fetch_api') {
         const method = (getAttr('method') || 'GET').toUpperCase();
         const url = getAttr('url') || getAttr('href') || '';
+        if (!url) continue;
         const headers = getAttr('headers') || '';
         actions.push({ type: 'http_request', method, url, headers, body: '', rawMatch, index });
       } else if (tagName === 'memory_search') {

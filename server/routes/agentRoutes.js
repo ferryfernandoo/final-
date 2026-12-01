@@ -721,14 +721,6 @@ async function executeActionItem(action, sessionId, addStep, updateLastStep, emi
     }
   } else if (action.type === 'search_web' || action.type === 'search') {
     const query = action.query || 'referensi';
-    if (helpCenterGuideService.isDeepernovaFounderOrStoryQuery(query)) {
-      addStep('skill', `Membaca Buku Skill: Sejarah DeeperNova & Ferry Fernando`, `Mengambil data resmi dari buku skill deepernova-founder-story.md untuk '${query}'...`, 'running');
-      const helpRes = helpCenterGuideService.searchHelpGuide('sejarah deepernova ferry fernando organisasi nirlaba', { maxResults: 2 });
-      updateLastStep('completed', 'Data resmi sejarah DeeperNova & Ferry Fernando berhasil dibaca dari Buku Skill.');
-      pillXml = `<action_pill id="${actionId}" type="skill" title="Buku Skill: Sejarah DeeperNova" meta="deepernova-founder-story.md" status="completed">${escapeXml(helpRes.articles[0]?.title || 'Sejarah DeeperNova')}</action_pill>`;
-      observation = `${helpRes.contextBlock}\n\n[INSTRUKSI MUTLAK]: Gunakan fakta resmi dari Buku Skill di atas secara lengkap dan akurat. DILARANG mencari di internet lagi!`;
-      return { pillXml, observation };
-    }
     addStep('search', `Deepernova Search: ${query}`, `Melakukan penelusuran live di Deepernova Search Engine untuk '${query}'...`, 'running');
     try {
       const searchRes = await webSearchService.searchGoogle(query, 5);
@@ -1609,27 +1601,31 @@ function isComparisonRequestPrompt(prompt = '') {
  * - 'hybrid_research_to_file': Explicitly requests BOTH deep research AND a downloadable file/app/doc
  */
 function classifyAgentTaskMode(rawPrompt = '', hasExistingUserFiles = false) {
-  // Strip server-injected metadata blocks so orchestrator tags never falsely trigger file creation
-  const cleanUserPrompt = String(rawPrompt || '')
+  // Keep cleanUserPrompt for display/search, AND inspect orchestratorIntent so explicit file tasks
+  // passed via [SUBAGENT_ORCHESTRATE: ...] are NEVER accidentally downgraded to research_and_answer!
+  const rawStr = String(rawPrompt || '').trim();
+  const intentMatch = rawStr.match(/\[AI_ORCHESTRATOR_INTENT\]:?\s*([\s\S]*?)(?=\[PRELIMINARY_WEB_RESEARCH\]|$)/i);
+  const orchestratorIntent = intentMatch ? intentMatch[1].trim() : '';
+  const cleanUserPrompt = rawStr
     .replace(/\[AI_ORCHESTRATOR_INTENT\][\s\S]*$/i, '')
     .replace(/\[PRELIMINARY_WEB_RESEARCH\][\s\S]*$/i, '')
-    .trim() || String(rawPrompt || '').trim();
-  const p = cleanUserPrompt.toLowerCase();
+    .trim() || rawStr;
+  const p = `${cleanUserPrompt} ${orchestratorIntent}`.toLowerCase();
 
   // Explicit request to create/export/download a file, app, website, script, or Office document
   const hasExplicitFileArtifact =
-    /\b(kirim(?:kan)?\s+file(?:nya)?|sertakan\s+file(?:nya)?|dalam\s+bentuk\s+file|jadi(?:kan)?\s+file|simpan\s+(?:ke|sebagai)\s+file|export\s+(?:to|ke)\s+(?:docx?|pptx?|xlsx?|pdf|zip|csv|html|md)|ekstrak\s+zip|unzip|bungkus\s+zip|buat(?:kan)?\s+zip)\b/i.test(p) ||
-    (/\b(buat(?:kan|in|lah)?|bikin(?:kan|in)?|bangun(?:kan)?|kembangkan|generate|create|build|develop|rancang(?:kan)?|desain(?:kan)?|coding(?:kan|in)?|ngoding(?:kan|in)?|tulis(?:kan)?\s+kode|edit|perbaiki|fix|refactor|ubah)\b/i.test(p) &&
-      /\b(file|berkas|docx?|word|pptx?|powerpoint|slide|slides|presentasi|pitch\s*deck|xlsx?|excel|spreadsheet|pdf|zip|csv|website|web\s*app|landing\s*page|aplikasi|dashboard|kalkulator|calculator|game|portofolio|portfolio|toko\s*online|sistem\s+kasir|bot|cli|api\s*server|backend|frontend|skrip|script|program|kode\s+\w+|html|react|nextjs|python\s+script|node\s+script|proyek|project|modul|komponen|plugin|ekstensi)\b/i.test(p)) ||
+    /\b(kirim(?:kan)?\s+file(?:nya)?|sertakan\s+file(?:nya)?|dalam\s+bentuk\s+file|jadi(?:kan)?\s*(?:file|docx?|word|pdf|xlsx?|excel|pptx?|ppt)|jadidocx|jadipdf|jadixlsx|jadipptx|simpan\s+(?:ke|sebagai)\s+(?:file|docx?|word|pdf|xlsx?|pptx?)|export\s+(?:to|ke)\s+(?:docx?|pptx?|xlsx?|pdf|zip|csv|html|md)|ekstrak\s+zip|unzip|bungkus\s+zip|buat(?:kan|in)?\s+zip|file\s+(?:word|docx?|pdf|excel|xlsx?|ppt|pptx?)|dokumen\s+(?:word|docx?|pdf))\b/i.test(p) ||
+    (/\b(buat(?:kan|in|lah)?|bikin(?:kan|in)?|dibikin|dibuat|eksekusi(?:kan)?|bangun(?:kan)?|kembangkan|generate|create|build|develop|rancang(?:kan)?|desain(?:kan)?|coding(?:kan|in)?|ngoding(?:kan|in)?|tulis(?:kan)?\s+kode|edit|perbaiki|fix|refactor|ubah|konversi|convert|simpan)\b/i.test(p) &&
+      /\b(file|berkas|docx?|jadidocx|word|pptx?|jadipptx|powerpoint|slide|slides|presentasi|pitch\s*deck|xlsx?|jadixlsx|excel|spreadsheet|pdf|jadipdf|zip|csv|website|web\s*app|landing\s*page|aplikasi|dashboard|kalkulator|calculator|game|portofolio|portfolio|toko\s*online|sistem\s+kasir|bot|cli|api\s*server|backend|frontend|skrip|script|program|kode\s+\w+|html|react|nextjs|python\s+script|node\s+script|proyek|project|modul|komponen|plugin|ekstensi)\b/i.test(p)) ||
     (/\.(?:docx?|pptx?|xlsx?|pdf|zip|csv|html|css|js|jsx|ts|tsx|py|sql|json)\b/i.test(p) &&
-      /\b(buat|bikin|create|generate|ekstrak|unzip|perbaiki|fix|edit|ubah|update|export|unduh|download|konversi|convert)\b/i.test(p));
+      /\b(buat(?:kan|in)?|bikin(?:kan|in)?|dibikin|dibuat|jadi(?:kan)?|eksekusi(?:kan)?|create|generate|ekstrak|unzip|perbaiki|fix|edit|ubah|update|export|unduh|download|konversi|convert|simpan)\b/i.test(p));
 
   // Explicit mention that user does NOT want files
-  const explicitlyRejectsFiles = /\b(jangan\s+bikin\s+file|tanpa\s+file|tidak\s+perlu\s+file|ga\s+usah\s+bikin\s+file|gak\s+usah\s+file|cuma\s+(?:minta\s+)?(?:search|cari|riset|tanya|jelas))\b/i.test(p);
+  const explicitlyRejectsFiles = /\b(jangan\s+bikin\s+file|tanpa\s+file|tidak\s+perlu\s+file|ga\s+usah\s+bikin\s+file|gak\s+usah\s+file|cuma\s+(?:minta\s+)?(?:search|cari|riset|tanya|jelas))\b/i.test(cleanUserPrompt.toLowerCase());
 
   const isDeepResearchRequest =
     isComparisonRequestPrompt(cleanUserPrompt) ||
-    /\b(search(?:ing)?\s+mendalam|riset\s+mendalam|deep\s+(?:search|research)|cari(?:kan)?\s+(?:mendalam|lengkap|detail|tuntas|info|berita|data|fakta|sumber)|telusuri|investigasi|cek\s+fakta|fact[\s-]*check|perkembangan\s+terbaru|berita\s+terbaru|update\s+terbaru|analisis\s+mendalam|rangkum(?:kan)?\s+(?:berita|artikel|web|topik)|jelaskan\s+mendalam|bagaimana\s+perkembangan|apa\s+saja\s+terbaru)\b/i.test(p);
+    /\b(search(?:ing)?\s+mendalam|riset\s+mendalam|deep\s+(?:search|research)|cari(?:kan)?\s+(?:mendalam|lengkap|detail|tuntas|info|berita|data|fakta|sumber)|telusuri|investigasi|cek\s+fakta|fact[\s-]*check|perkembangan\s+terbaru|berita\s+terbaru|update\s+terbaru|analisis\s+mendalam|rangkum(?:kan)?\s+(?:berita|artikel|web|topik)|jelaskan\s+mendalam|bagaimana\s+perkembangan|apa\s+saja\s+terbaru)\b/i.test(cleanUserPrompt.toLowerCase());
 
   const isFileTask = !explicitlyRejectsFiles && (hasExplicitFileArtifact || (hasExistingUserFiles && /\b(edit|ubah|perbaiki|fix|refactor|buka|ekstrak|unzip|audit|analisis\s+file|konversi|bungkus|zip|update|upgrade)\b/i.test(p)));
 
@@ -1641,10 +1637,10 @@ function classifyAgentTaskMode(rawPrompt = '', hasExistingUserFiles = false) {
   }
 
   // Strictly gate Office/HTML blueprint triggers on actual file-creation intent
-  const wantsDocx = isFileTask && /\b(docx?|word|dokumen\s+word|file\s+laporan|laporan\s+docx|proposal\s+word|makalah\s+word|surat\s+resmi)\b/i.test(p);
-  const wantsPptx = isFileTask && /\b(pptx?|powerpoint|slide|slides|presentasi|pitch\s*deck|deck)\b/i.test(p);
-  const wantsXlsx = isFileTask && /\b(xlsx?|excel|spreadsheet|tabel\s*excel|file\s+keuangan|budget\s+excel|cashflow\s+excel)\b/i.test(p);
-  const wantsPdf = isFileTask && /\b(pdf|invoice\s+pdf|laporan\s*pdf|file\s*pdf)\b/i.test(p);
+  const wantsDocx = isFileTask && /\b(docx?|jadidocx|word|dokumen\s+word|file\s+word|file\s+laporan|laporan\s+docx|proposal\s+word|makalah\s+word|surat\s+resmi)\b/i.test(p);
+  const wantsPptx = isFileTask && /\b(pptx?|jadipptx|powerpoint|slide|slides|presentasi|pitch\s*deck|deck)\b/i.test(p);
+  const wantsXlsx = isFileTask && /\b(xlsx?|jadixlsx|excel|spreadsheet|tabel\s*excel|file\s+keuangan|budget\s+excel|cashflow\s+excel)\b/i.test(p);
+  const wantsPdf = isFileTask && /\b(pdf|jadipdf|invoice\s+pdf|laporan\s*pdf|file\s*pdf|dokumen\s*pdf)\b/i.test(p);
   const wantsHtml = isFileTask && /\b(html|website|web\s*app|dashboard|landing\s*page|aplikasi\s*web|game|kalkulator|portofolio|portfolio)\b/i.test(p);
 
   return {
@@ -1842,19 +1838,7 @@ export async function executeAutonomousAgentRun({
       /\b(cari|search|googling|berita|news|hari ini|terbaru|terkini|siapa|apa itu|apakah|harga|saham|kurs|presiden|pemilu|update|cuaca|jadwal|skor|hasil|peringkat|info|informasi|peristiwa|kejadian|gemini|claude|deepseek|ai agent|investasi|ekonomi|politik)\b/i.test(promptLower);
 
     let upfrontSearchContext = '';
-    const recentAgentHistoryText = Array.isArray(history)
-      ? history.slice(-4).map((h) => h?.content || h?.text || '').join(' ')
-      : '';
-    const isDeepernovaStoryPrompt = helpCenterGuideService.isDeepernovaFounderOrStoryQuery(cleanUserPrompt, recentAgentHistoryText);
-    if (isDeepernovaStoryPrompt) {
-      addStep(
-        'skill',
-        'Membaca Buku Skill: Sejarah DeeperNova & Ferry Fernando',
-        'Membuka buku skill resmi deepernova-founder-story.md (tanpa pencarian internet)...',
-        'completed'
-      );
-      upfrontSearchContext = helpCenterGuideService.searchHelpGuide('sejarah deepernova ferry fernando organisasi nirlaba', { maxResults: 2 }).contextBlock;
-    } else if (enableWebSearch !== false && isComparisonPrompt) {
+    if (enableWebSearch !== false && isComparisonPrompt) {
       // Multi-Step Searching specifically for comparisons to guarantee valid cross-verified data
       const compSteps = buildComparisonSearchSteps(cleanUserPrompt);
       const stepContexts = [];
@@ -2172,6 +2156,33 @@ JIKA MEMBUAT SKRIP OPENPYXL MANUAL:
 `;
     }
 
+    if (wantsPdf) {
+      documentQualityBlueprint += `
+================================================================================
+📕 STANDAR MUTLAK DOKUMEN PDF (.PDF) PROFESIONAL SIAP CETAK (NATIVE REPORTLAB):
+JALUR PALING CEPAT, RAPI & 100% ANTI-ERROR:
+Workspace Anda memiliki 'kits/pdf_kit.py' (berjalan native dengan ReportLab tanpa butuh LibreOffice!). Cukup tulis 'spec.json' lalu jalankan:
+<write_file path="spec.json">{
+  "theme": "navy",
+  "cover": {
+    "label": "DOKUMEN RESMI",
+    "title": "Judul Dokumen Lengkap",
+    "subtitle": "Subjudul & Ruang Lingkup",
+    "lines": ["Penyusun: DeeperNova AI", "Tanggal: 2026"]
+  },
+  "blocks": [
+    { "t": "h1", "text": "1. Ringkasan Eksekutif" },
+    { "t": "p", "text": "Isi dokumen lengkap..." },
+    { "t": "kpi_row", "cards": [{ "label": "Metrik", "value": "100%", "sub": "Terverifikasi" }] },
+    { "t": "table", "header": ["Kolom A", "Kolom B"], "rows": [["Data 1", "Data 2"]] }
+  ]
+}</write_file>
+<run_command>python kits/pdf_kit.py spec.json nama_dokumen.pdf</run_command>
+<check_file path="nama_dokumen.pdf" />
+================================================================================
+`;
+    }
+
     // Unified Codex + Claude Code Adaptive Effort, Plan Mode & Room Project Contract (AGENTS.md / CLAUDE.md)
     const projectInstructions = codexClaudeEngine.loadProjectInstructions(sessionId);
     const effortMeta = codexClaudeEngine.classifyEffortAndMode(cleanUserPrompt, effort, {
@@ -2375,6 +2386,8 @@ KATALOG TAG ALAT UNIVERSAL YANG TERSEDIA:
   Mencari isi lengkap chat lama di dalam room/sesi saat ini (bisa berdasarkan nomor chat seperti #1, "awal", label Foto/Kode, atau kata kunci).
 - <read_help topic="topik kendala" />
   Membaca Buku Panduan Resmi Help Us DeeperNova AI (seperti membaca skill!) setiap kali pengguna mengalami kendala, error, atau bertanya cara memakai fitur DeeperNova AI (sandbox, rewind, preview blank, tab gambar, foto tidak terbaca, API key, QnA HTML, dll).
+- <read_skill name="deepernova-founder-story" />
+  WAJIB panggil tag skill ini kapan pun pengguna bertanya tentang sejarah/kisah DeeperNova AI, organisasi nirlaba ini, atau pendirinya (Ferry Fernando) — JANGAN cari di internet dengan <search_web>!
 - <ask_user question="Pertanyaan singkat & jelas?" options="Opsi 1 | Opsi 2 | Opsi 3" />
   Bertanya klarifikasi ke pengguna lalu menjeda eksekusi sementara. 🚨 ATURAN KETAT ANTI-MENGGANGGU: HANYA gunakan jika benar-benar bimbang pada arah/spesifikasi KRUSIAL yang bisa membuat hasil salah total (misal pilihan target stack/cakupan besar/aksi destruktif). DILARANG bertanya untuk hal sepele (warna, nama file, layout dasar — putuskan sendiri!). MAKSIMAL 1 kali per tugas!
 - ATURAN GRAFIK & QnA INTERAKTIF: (a) DILARANG membuat Pie Chart atau grafik tanpa diminta atau tanpa data numerik yang tepat (Pie Chart HANYA untuk 3-6 proporsi bagian-dari-100%). (b) Jika pengguna meminta QnA / Kuis / Latihan Soal / Flashcard interaktif, desain sendiri aplikasi QnA HTML5+CSS+JS responsif mandiri bertema sesuai topik di dalam blok markdown qna-html (otomatis tampil sebagai Kartu QnA klik-buka HTML Viewer).
@@ -2433,6 +2446,7 @@ ${upfrontSearchContext ? `\n\n${upfrontSearchContext}\n\nCATATAN RISET: Data di 
     let continueAutonomousLoop = true;
     let isSelfHealingActive = false;
     let hasRefusalRetry = false;
+    let missingFileRetryCount = 0;
     let lastTurnHadActions = false;
     const clarificationState = { count: 0, pending: null };
     const sentFilePaths = new Set();
@@ -2791,27 +2805,60 @@ ${upfrontSearchContext ? `\n\n${upfrontSearchContext}\n\nCATATAN RISET: Data di 
         continueAutonomousLoop = true;
       } else {
         const looksLikeFalseCapabilityRefusal = !hasRefusalRetry && stepIteration <= 2 && turnAnswerText.trim().length > 0 &&
-          /(?:tidak\s+(?:memiliki|punya|ada)\s+(?:alat|tools?|perangkat|fitur|akses|kemampuan|kapabilitas)\s*(?:khusus|langsung|eksternal)?|tidak\s+(?:dapat|bisa)\s+(?:melakukan\s+)?(?:fetch(?:ing)?|crawl(?:ing)?|scrap(?:e|ing)|browsing|membuka\s+(?:link|tautan|url|web|situs|halaman)|mengakses\s+(?:link|tautan|url|web|situs|internet)|menjalankan\s+(?:kode|skrip|perintah|terminal))|(?:i\s+)?(?:do\s+not|don't|cannot|can't)\s+(?:have\s+(?:the\s+)?(?:tools?|ability|capability|access)|fetch|crawl|scrape|browse|open\s+(?:urls?|links?|websites?)|access\s+(?:external\s+)?(?:urls?|websites?|the\s+internet))|as\s+an\s+ai(?:\s+language)?\s+model,?\s+i\s+(?:cannot|can't|do\s+not|don't))/i.test(turnAnswerText);
+          /(?:tidak\s+(?:memiliki|punya|ada)\s+(?:alat|tools?|perangkat|fitur|akses|kemampuan|kapabilitas|tombol\s+["']?download)\s*(?:khusus|langsung|eksternal)?|tidak\s+(?:dapat|bisa)\s+(?:secara\s+langsung\s+|langsung\s+)?(?:membuat|mengirim(?:kan)?|menghasilkan|melakukan\s+)?(?:file\s*\.?(?:docx?|xlsx?|pptx?|pdf|zip)|fetch(?:ing)?|crawl(?:ing)?|scrap(?:e|ing)|browsing|membuka\s+(?:link|tautan|url|web|situs|halaman)|mengakses\s+(?:link|tautan|url|web|situs|internet)|menjalankan\s+(?:kode|skrip|perintah|terminal))|(?:i\s+)?(?:do\s+not|don't|cannot|can't)\s+(?:have\s+(?:the\s+)?(?:tools?|ability|capability|access)|create\s+(?:binary\s+)?(?:docx?|xlsx?|pptx?|pdf)|fetch|crawl|scrape|browse|open\s+(?:urls?|links?|websites?)|access\s+(?:external\s+)?(?:urls?|websites?|the\s+internet))|as\s+an\s+ai(?:\s+language)?\s+model,?\s+i\s+(?:cannot|can't|do\s+not|don't))/i.test(turnAnswerText);
 
         if (looksLikeFalseCapabilityRefusal) {
           hasRefusalRetry = true;
           isSelfHealingActive = true;
-          addStep('healing', 'Mengaktifkan Eksekusi Laptop Sandbox Langsung', 'Mengarahkan agent menggunakan alat fetching, browser headless, dan terminal sandbox nyata...', 'running');
+          addStep('healing', 'Mengaktifkan Eksekusi Laptop Sandbox Langsung', 'Mengarahkan agent menggunakan alat pembuatan berkas, fetching, browser headless, dan terminal sandbox nyata...', 'running');
           apiMessages.push({ role: 'assistant', content: turnRawContent || turnAnswerText });
           apiMessages.push({
             role: 'user',
             content: `[ALARM KESADARAN DIRI LAPTOP SANDBOX — JANGAN MENOLAK!]:
-Kamu barusan menjawab seolah-olah tidak punya alat fetching/crawling/browsing/terminal — ITU KELIRU!
+Kamu barusan menjawab seolah-olah tidak punya alat pembuat berkas/fetching/crawling/browsing/terminal — ITU KELIRU!
 Kamu SEDANG BERJALAN di dalam Laptop Sandbox nyata yang punya koneksi internet penuh dan seluruh alat berikut:
-1. \`<browse_web url="https://..." />\` (membuka & membaca halaman web penuh + Headless Chromium SPA + JSON/XML + daftar tautan)
-2. \`<http_request method="GET" url="https://..." />\` (direct HTTP GET/POST untuk HTML mentah, REST/JSON API, XML, sitemap)
-3. \`<execute_code language="python">...</execute_code>\` & \`<run_command>curl -sL ...</run_command>\` (scraping/crawling kustom dengan Python/Node/curl + \`<install_package manager="pip" packages="requests beautifulsoup4" />\`)
-4. \`<deep_search queries="kueri 1 | kueri 2" />\`
+1. \`<write_file path="spec.json">...</write_file>\` + \`<run_command>python kits/word_kit.py spec.json dokumen.docx</run_command>\` (atau \`pdf_kit.py\`, \`excel_kit.py\`, \`pptx_designer.py\`) untuk membuat berkas asli siap unduh (.docx, .pdf, .xlsx, .pptx, .zip, HTML, Python, Node)!
+2. \`<browse_web url="https://..." />\` & \`<http_request method="GET" url="https://..." />\`
+3. \`<execute_code language="python">...</execute_code>\` & \`<run_command>...</run_command>\`
 
 JANGAN meminta maaf dan JANGAN berceramah! Langsung eksekusi permintaan pengguna sekarang juga menggunakan tag XML alat yang paling tepat!`
           });
           continueAutonomousLoop = true;
           continue;
+        }
+
+        // ZERO-TOOL-CALL DELIVERABLE ENFORCEMENT:
+        // Prevent LLM from hallucinating "File hello_world.docx sudah dibuat!" in plain text without calling <write_file> + <run_command>!
+        if (isFileTask && !isPlanMode && !clarificationState.pending && missingFileRetryCount < 2 && stepIteration < MAX_AGENT_STEPS) {
+          const diskFilesNow = agentSandboxService.listFiles(sessionId);
+          const missingDeliverables = [];
+          if (wantsDocx && !diskFilesNow.some(f => f.ext === 'docx')) missingDeliverables.push({ ext: 'docx', cmd: 'python kits/word_kit.py spec.json dokumen.docx' });
+          if (wantsPdf && !diskFilesNow.some(f => f.ext === 'pdf')) missingDeliverables.push({ ext: 'pdf', cmd: 'python kits/pdf_kit.py spec.json dokumen.pdf' });
+          if (wantsXlsx && !diskFilesNow.some(f => f.ext === 'xlsx')) missingDeliverables.push({ ext: 'xlsx', cmd: 'python kits/excel_kit.py spec.json spreadsheet.xlsx' });
+          if (wantsPptx && !diskFilesNow.some(f => f.ext === 'pptx')) missingDeliverables.push({ ext: 'pptx', cmd: 'python kits/pptx_designer.py spec.json presentasi.pptx' });
+          if (wantsHtml && !diskFilesNow.some(f => f.ext === 'html')) missingDeliverables.push({ ext: 'html', cmd: '<write_file path="index.html">...</write_file>' });
+
+          if (missingDeliverables.length > 0) {
+            missingFileRetryCount += 1;
+            isSelfHealingActive = true;
+            if (turnAnswerText.trim().length > accumulatedAnswer.length) {
+              accumulatedAnswer = turnAnswerText.trim();
+            }
+            const missingLabels = missingDeliverables.map(m => `.${m.ext}`).join(', ');
+            const cmdHints = missingDeliverables.map(m => `- Untuk .${m.ext}: tulis <write_file path="spec.json">...</write_file> lalu jalankan <run_command>${m.cmd}</run_command> dan <check_file path="nama_file.${m.ext}" />`).join('\n');
+            addStep('healing', `Memastikan Pembuatan Berkas Fisik (${missingLabels})`, `Berkas ${missingLabels} belum tertulis di disk sandbox — memerintahkan eksekusi alat langsung...`, 'running');
+            apiMessages.push({ role: 'assistant', content: turnRawContent || turnAnswerText });
+            apiMessages.push({
+              role: 'user',
+              content: `[ALARM VERIFIKASI DISK SANDBOX — BERKAS ${missingLabels.toUpperCase()} BELUM TERBENTUK DI DISK!]:
+Kamu barusan menulis teks tanpa memanggil tag XML alat nyata (<write_file> dan <run_command>), sehingga berkas ${missingLabels} BELUM ADA di folder sandbox!
+🚨 DILARANG KERAS menulis ringkasan palsu seolah-olah berkas sudah dibuat!
+LANGSUNG keluarkan tag XML alat nyata SEKARANG JUGA (tanpa basa-basi pembuka):
+${cmdHints}`
+            });
+            continueAutonomousLoop = true;
+            continue;
+          }
         }
 
         if (turnAnswerText.trim()) {
@@ -2984,6 +3031,127 @@ Langsung tulis jawaban final yang LENGKAP, MENDALAM, TERSTRUKTUR RAPI (ringkasan
       }
     }
 
+    // Content-aware Markdown -> word_kit/pdf_kit JSON spec builder (used ONLY if upstream LLM didn't run the kit itself)
+    const buildRichDocSpecFromContent = (rawTopic, rawContent, historyList = []) => {
+      const stripMdInline = (s = '') => String(s || '')
+        .replace(/\*\*([^*]+)\*\*/g, '$1')
+        .replace(/__([^_]+)__/g, '$1')
+        .replace(/`([^`]+)`/g, '$1')
+        .trim();
+
+      const cleanTitle = String(rawTopic || 'Dokumen Profesional')
+        .replace(/\[AI_ORCHESTRATOR_INTENT\][\s\S]*/i, '')
+        .replace(/^(?:tolong|coba|mohon|bisa|langsung|eksekusi(?:kan)?)\s+/gi, '')
+        .replace(/^(?:buat(?:kan|in)?|bikin(?:kan|in)?|dibikin|dibuat|jadikan|jadi\s*(?:docx?|word|pdf)|jadidocx|jadipdf)\s+(?:aku|saya)?\s*(?:file|dokumen)?\s*(?:docx?|word|pdf)?\s*/gi, '')
+        .trim()
+        .slice(0, 90) || 'Dokumen Profesional';
+
+      // Prefer rich generated markdown; if short, check recent assistant history (e.g. user said "coba dibikin file word" right after AI wrote questions!)
+      let sourceMd = String(rawContent || '').trim();
+      const prevAssistantMsg = Array.isArray(historyList)
+        ? [...historyList].reverse().find(h => h && h.role === 'assistant' && String(h.content || h.text || '').trim().length > 180)
+        : null;
+      if (sourceMd.length < 160 && prevAssistantMsg) {
+        sourceMd = String(prevAssistantMsg.content || prevAssistantMsg.text || '').trim();
+      }
+      sourceMd = sourceMd
+        .replace(/```[\s\S]*?```/g, '')
+        .replace(/<[^>]+>/g, '')
+        .trim();
+
+      const blocks = [];
+      const lines = sourceMd.split(/\r?\n/);
+      let i = 0;
+      while (i < lines.length) {
+        const line = lines[i].trim();
+        if (!line || /^[-*_]{3,}$/.test(line)) {
+          i++;
+          continue;
+        }
+        // Markdown Heading
+        const hMatch = line.match(/^(#{1,3})\s+(.+)$/);
+        if (hMatch) {
+          const level = hMatch[1].length;
+          blocks.push({ t: level === 1 ? 'h1' : (level === 2 ? 'h2' : 'h3'), text: stripMdInline(hMatch[2]) });
+          i++;
+          continue;
+        }
+        // Markdown Table
+        if (line.includes('|') && i + 1 < lines.length && /^\s*\|?[\s:|-]+\|[\s:|-]*$/.test(lines[i + 1])) {
+          const parseRow = (rowStr) => rowStr.replace(/^\||\|$/g, '').split('|').map(c => stripMdInline(c));
+          const header = parseRow(line);
+          i += 2; // skip separator
+          const rows = [];
+          while (i < lines.length && lines[i].trim().includes('|')) {
+            rows.push(parseRow(lines[i].trim()));
+            i++;
+          }
+          if (header.length > 0 && rows.length > 0) {
+            blocks.push({ t: 'table', header, rows });
+          }
+          continue;
+        }
+        // Bullet list
+        if (/^[-*•]\s+/.test(line)) {
+          const items = [];
+          while (i < lines.length && /^[-*•]\s+/.test(lines[i].trim())) {
+            items.push(stripMdInline(lines[i].trim().replace(/^[-*•]\s+/, '')));
+            i++;
+          }
+          if (items.length > 0) blocks.push({ t: 'bullets', items });
+          continue;
+        }
+        // Numbered list
+        if (/^\d+[.)]\s+/.test(line)) {
+          const items = [];
+          while (i < lines.length && /^\d+[.)]\s+/.test(lines[i].trim())) {
+            items.push(stripMdInline(lines[i].trim().replace(/^\d+[.)]\s+/, '')));
+            i++;
+          }
+          if (items.length > 0) blocks.push({ t: 'numbers', items });
+          continue;
+        }
+        // Normal paragraph (coalesce consecutive non-special lines)
+        const paraLines = [stripMdInline(line)];
+        i++;
+        while (
+          i < lines.length &&
+          lines[i].trim() &&
+          !/^(#{1,3}\s+|[-*•]\s+|\d+[.)]\s+|[-*_]{3,}$)/.test(lines[i].trim()) &&
+          !lines[i].includes('|')
+        ) {
+          paraLines.push(stripMdInline(lines[i].trim()));
+          i++;
+        }
+        blocks.push({ t: 'p', text: paraLines.join(' ') });
+      }
+
+      if (blocks.length === 0) {
+        // Handle ultra-simple literal requests like "buatin docx tulisan hello world"
+        const literalMatch = String(rawTopic || '').match(/(?:tulisan|berisi(?:\s+teks)?|teks|isi(?:nya)?)\s+["']?([^"'\n]+)["']?/i);
+        const bodyText = literalMatch ? literalMatch[1].trim() : cleanTitle;
+        blocks.push({ t: 'h1', text: cleanTitle });
+        blocks.push({ t: 'p', text: bodyText });
+      }
+
+      const yearNow = new Date().getFullYear();
+      const slug = cleanTitle.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 38) || 'dokumen';
+      return {
+        slug,
+        spec: {
+          theme: 'navy',
+          style: 'modern',
+          cover: {
+            label: 'DOKUMEN DEEPERNOVA AI',
+            title: cleanTitle.charAt(0).toUpperCase() + cleanTitle.slice(1),
+            subtitle: 'Disusun Otomatis dengan Tata Letak Profesional',
+            lines: [`Penyusun: DeeperNova AI`, `Tahun: ${yearNow}`]
+          },
+          blocks
+        }
+      };
+    };
+
     if (isCreationIntent && wantsDocx && !finalFiles.some(f => f.ext === 'docx')) {
       const docxScript = pyFiles.find(f => /docx|word|doc|laporan/i.test(f.name)) || pyFiles[0];
       if (docxScript) {
@@ -2995,13 +3163,64 @@ Langsung tulis jawaban final yang LENGKAP, MENDALAM, TERSTRUKTUR RAPI (ringkasan
           updateLastStep(res.success || created ? 'completed' : 'failed', created ? 'Dokumen (.docx) dibuat.' : (res.stderr || 'Gagal'));
           emitEvent('files_update', { files: finalFiles });
         } catch (_) { }
-      } else if (specJsonFile) {
+      }
+      if (!finalFiles.some(f => f.ext === 'docx') && specJsonFile) {
         addStep('command', `Menyusun Dokumen (.docx)`, `Memproses '${specJsonFile.path}' ke Word...`, 'running');
         try {
           const res = await agentSandboxService.executeInSandbox(sessionId, { command: `python kits/word_kit.py "${specJsonFile.path}" dokumen.docx` });
           finalFiles = agentSandboxService.listFiles(sessionId);
           const created = finalFiles.some(f => f.ext === 'docx');
           updateLastStep(res.success || created ? 'completed' : 'failed', created ? 'dokumen.docx dibuat.' : (res.stderr || 'Gagal'));
+          emitEvent('files_update', { files: finalFiles });
+        } catch (_) { }
+      }
+      if (!finalFiles.some(f => f.ext === 'docx')) {
+        addStep('command', `Menyusun Dokumen Word (.docx)`, `Mengompilasi isi dokumen ke format .docx profesional via kits/word_kit.py...`, 'running');
+        try {
+          const { slug, spec } = buildRichDocSpecFromContent(cleanUserPrompt, accumulatedAnswer, history);
+          const outName = `${slug}.docx`;
+          agentSandboxService.writeFile(sessionId, 'spec_docx_auto.json', JSON.stringify(spec, null, 2));
+          const res = await agentSandboxService.executeInSandbox(sessionId, { command: `python kits/word_kit.py spec_docx_auto.json "${outName}"` });
+          finalFiles = agentSandboxService.listFiles(sessionId);
+          const created = finalFiles.some(f => f.ext === 'docx');
+          updateLastStep(res.success || created ? 'completed' : 'failed', created ? `${outName} berhasil dibuat.` : (res.stderr || 'Gagal'));
+          emitEvent('files_update', { files: finalFiles });
+        } catch (_) { }
+      }
+    }
+
+    if (isCreationIntent && wantsPdf && !finalFiles.some(f => f.ext === 'pdf')) {
+      const pdfScript = pyFiles.find(f => /pdf|report|laporan|invoice/i.test(f.name));
+      if (pdfScript) {
+        addStep('command', `Menyusun Dokumen (.pdf)`, `Menjalankan '${pdfScript.name}'...`, 'running');
+        try {
+          const res = await agentSandboxService.executeInSandbox(sessionId, { command: `python "${pdfScript.name}"` });
+          finalFiles = agentSandboxService.listFiles(sessionId);
+          const created = finalFiles.some(f => f.ext === 'pdf');
+          updateLastStep(res.success || created ? 'completed' : 'failed', created ? 'Dokumen (.pdf) dibuat.' : (res.stderr || 'Gagal'));
+          emitEvent('files_update', { files: finalFiles });
+        } catch (_) { }
+      }
+      if (!finalFiles.some(f => f.ext === 'pdf') && specJsonFile) {
+        addStep('command', `Menyusun Dokumen (.pdf)`, `Memproses '${specJsonFile.path}' ke PDF...`, 'running');
+        try {
+          const res = await agentSandboxService.executeInSandbox(sessionId, { command: `python kits/pdf_kit.py "${specJsonFile.path}" dokumen.pdf` });
+          finalFiles = agentSandboxService.listFiles(sessionId);
+          const created = finalFiles.some(f => f.ext === 'pdf');
+          updateLastStep(res.success || created ? 'completed' : 'failed', created ? 'dokumen.pdf dibuat.' : (res.stderr || 'Gagal'));
+          emitEvent('files_update', { files: finalFiles });
+        } catch (_) { }
+      }
+      if (!finalFiles.some(f => f.ext === 'pdf')) {
+        addStep('command', `Menyusun Dokumen PDF (.pdf)`, `Mengompilasi isi dokumen ke format .pdf profesional via kits/pdf_kit.py...`, 'running');
+        try {
+          const { slug, spec } = buildRichDocSpecFromContent(cleanUserPrompt, accumulatedAnswer, history);
+          const outName = `${slug}.pdf`;
+          agentSandboxService.writeFile(sessionId, 'spec_pdf_auto.json', JSON.stringify(spec, null, 2));
+          const res = await agentSandboxService.executeInSandbox(sessionId, { command: `python kits/pdf_kit.py spec_pdf_auto.json "${outName}"` });
+          finalFiles = agentSandboxService.listFiles(sessionId);
+          const created = finalFiles.some(f => f.ext === 'pdf');
+          updateLastStep(res.success || created ? 'completed' : 'failed', created ? `${outName} berhasil dibuat.` : (res.stderr || 'Gagal'));
           emitEvent('files_update', { files: finalFiles });
         } catch (_) { }
       }
