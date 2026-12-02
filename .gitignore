@@ -8,6 +8,9 @@ server/node_modules/
 .env
 .env.*
 !.env.example
+server/freellm_accounts.json
+server/freellm_accounts.local.json
+!server/freellm_accounts.example.json
 
 # Large binaries, media and archives
 *.zip

@@ -809,56 +809,55 @@ export const buildBackendChatPayload = ({
     const activePersonalityObj = PERSONALITIES[activePersonalityKey] || PERSONALITIES[DEFAULT_PERSONALITY] || PERSONALITIES.friendly;
     const personalitySystemAppend = activePersonalityObj?.systemPromptAppend || '';
 
-    if (isSearchConclusion) {
-      systemPromptContent =
-        `Kamu adalah asisten AI yang berjalan pada model ${modelNameLabel} melalui platform DeeperNova AI.\n` +
-        `${personalitySystemAppend}\n\n` +
-        timeInfo + '\n' +
-        `TRANSPARANSI MODEL: Jika ditanya model apa yang berjalan, jawablah dengan jujur bahwa kamu menggunakan model ${modelNameLabel}.\n` +
-        'ATURAN UTAMA GAYA KOMUNIKASI:\n' +
-        '1. SESUAIKAN GAYA DENGAN KEPRIBADIAN AKTIF (MUTLAK): Kamu WAJIB berbicara 100% mengikuti [ARAHAN KEPRIBADIAN MUTLAK] di atas.\n' +
-        '2. FOKUS UTAMA PADA TOPIK SAAT INI (MUTLAK): Jawab tuntas topik ini tanpa mengaitkan percakapan lama yang tidak relevan.\n' +
-        visionInstruction +
-        privateCandidBlock +
-        (!enableReasoning && !isGrok46Model ? '\n[MODE PENALARAN: NONAKTIF]: Langsung berikan jawaban to-the-point.' : '\n[MODE PENALARAN: AKTIF]: Berikan penalaran mendalam.') +
-        (userName ? ('\n[NAMA PENGGUNA]: ' + userName) : '') +
-        (memoryBlock ? ('\n' + memoryBlock) : '');
-    } else {
-      systemPromptContent =
-        `Kamu adalah asisten AI cerdas yang berjalan pada model ${modelNameLabel} melalui platform DeeperNova AI.\n` +
-        `${personalitySystemAppend}\n\n` +
-        timeInfo + '\n' +
-        `TRANSPARANSI MODEL: Jika ditanya model apa yang sedang kamu gunakan, jawablah jujur sesuai model aktif (${modelNameLabel}).\n` +
-        'ATURAN SIKAP & GAYA KOMUNIKASI (MUTLAK):\n' +
-        '1. SESUAIKAN GAYA DENGAN KEPRIBADIAN AKTIF (MUTLAK): Kamu WAJIB berbicara 100% mengikuti [ARAHAN KEPRIBADIAN MUTLAK] di atas. Jika Casual, bicaralah santai mengalir (gunakan panggilan luwes aku-kamu, santai, asyik, jangan kaku atau baku seperti buku pelajaran). Jika Friendly, bicaralah hangat, bersahabat, santun luwes. Jika Formal, bicaralah resmi dan profesional. Jika Witty, selipkan kecerdasan dan humor. Jika Cute, gunakan ekspresi imut, ceria, dan penuh energi.\n' +
-        '2. NATURAL & TIDAK BERTELE-TELE: Untuk sapaan singkat atau pertanyaan simpel, jawab dengan padat, alami, dan sesuai gaya kepribadian (1-3 kalimat). Untuk penjelasan mendalam, tutorial, atau coding, berikan jawaban komprehensif, terstruktur rapi, dan tuntas.\n' +
-        '3. KESINAMBUNGAN KONTEKS OBROLAN (WAJIB): Kamu MEMILIKI riwayat percakapan lengkap di sesi ini (termasuk 2, 5, hingga 15+ chat sebelumnya). Hubungkan pertanyaan lanjutan secara mulus dan akurat dengan pembahasan sebelumnya! Hanya abaikan topik lama jika pengguna secara jelas pindah ke topik baru yang tidak berkaitan.\n' +
-        searchInstruction +
-        visionInstruction +
-        privateCandidBlock +
-        (!enableReasoning && !isGrok46Model ? '\n[MODE PENALARAN: NONAKTIF]: Langsung berikan jawaban to-the-point tanpa proses penalaran bertele-tele.' : '\n[MODE PENALARAN: AKTIF]: Berikan penalaran mendalam langkah demi langkah sebelum menyimpulkan jawaban.') +
-        (userName ? ('\n[NAMA PENGGUNA]: ' + userName) : '') +
-        (memoryBlock ? ('\n' + memoryBlock) : '');
-    }
+    // Lightweight client metadata block — canonical rules live on server to avoid 3x prompt bloat & latency!
+    const metaLines = [];
+    if (userName) metaLines.push(`[NAMA PENGGUNA]: ${userName}`);
+    if (privateCandidBlock) metaLines.push(privateCandidBlock.trim());
+    if (memoryBlock) metaLines.push(memoryBlock.trim());
+    systemPromptContent = metaLines.join('\n\n');
 
     const rawHistory = Array.isArray(conversationHistory) ? conversationHistory : [];
     let pastTurns = [];
     if (rawHistory.length > 0) {
-      const lastItem = rawHistory[rawHistory.length - 1];
-      const isLastItemUser = (lastItem.sender === 'user' || lastItem.role === 'user');
-      const historyPool = isLastItemUser ? rawHistory.slice(0, -1) : rawHistory;
+      // 1. Pop trailing empty/streaming/searching bot placeholder(s) created optimistically before job start
+      const historyPool = [...rawHistory];
+      while (historyPool.length > 0) {
+        const tail = historyPool[historyPool.length - 1];
+        const isBotRole = tail && (tail.sender === 'bot' || tail.role === 'assistant');
+        const tailTxt = String(tail?.text || tail?.content || tail?.subAgentData?.finalAnswer || '').trim();
+        if (isBotRole && (!tailTxt || tail?.isSearching || tail?.isStreaming)) {
+          historyPool.pop();
+        } else {
+          break;
+        }
+      }
+      // 2. Pop the optimistic copy of the CURRENT user message so it is never sent twice in a row
+      if (historyPool.length > 0) {
+        const tail = historyPool[historyPool.length - 1];
+        if (tail && (tail.sender === 'user' || tail.role === 'user')) {
+          historyPool.pop();
+        }
+      }
 
       pastTurns = historyPool
-        .filter(m => m && !m.isSearching && (m.text || m.content || m.subAgentData?.finalAnswer))
-        .filter(m => {
-          const txt = (m.text || m.content || m.subAgentData?.finalAnswer || '').trim();
-          return !/^\[(?:EXECUTE_SEARCH|SEARCH_REQUEST|SEARCH|WEB_SEARCH):/i.test(txt);
+        .filter(m => m && !m.isSearching)
+        .map(m => {
+          const isUser = m.role === 'user' || m.sender === 'user';
+          let contentTxt = String(m.text || m.content || '').trim();
+          if (!isUser && !contentTxt && m.subAgentData?.finalAnswer) {
+            contentTxt = String(m.subAgentData.finalAnswer).trim();
+          } else if (!isUser && m.subAgentData?.files?.length > 0 && contentTxt) {
+            const fileNames = m.subAgentData.files.slice(0, 6).map(f => f.path || f.name).filter(Boolean).join(', ');
+            if (fileNames && !contentTxt.includes(fileNames)) {
+              contentTxt += `\n(Berkas dibuat di sandbox: ${fileNames})`;
+            }
+          }
+          return {
+            role: isUser ? 'user' : 'assistant',
+            content: contentTxt
+          };
         })
-        .map(m => ({
-          role: (m.role === 'user' || m.sender === 'user') ? 'user' : 'assistant',
-          content: (m.text || m.content || m.subAgentData?.finalAnswer || '').trim()
-        }))
-        .filter(m => m.content.length > 0);
+        .filter(m => m.content.length > 0 && !/^\[(?:EXECUTE_SEARCH|SEARCH_REQUEST|SEARCH|WEB_SEARCH|SUBAGENT_ORCHESTRATE|READ_SKILL|READ_HELP):/i.test(m.content));
     }
 
     const cleanPastTurns = [];
@@ -870,9 +869,9 @@ export const buildBackendChatPayload = ({
       }
     }
 
-    const activeTurns = isSearchConclusion ? [] : cleanPastTurns.slice(-30);
+    const activeTurns = isSearchConclusion ? [] : cleanPastTurns.slice(-24);
     finalMessages = [
-      { role: 'system', content: systemPromptContent },
+      ...(systemPromptContent ? [{ role: 'system', content: systemPromptContent }] : []),
       ...activeTurns,
       { role: 'user', content: userMessageContent }
     ];
@@ -1517,19 +1516,14 @@ export const startServerChatJob = async ({
     isPrivateMode
   });
 
-  const enrichedMessages = Array.isArray(built.messages)
-    ? built.messages.map((m, idx) => {
-      if (idx === 0 && m?.role === 'system' && typeof m.content === 'string') {
-        const browserDir = browserAgentMode === 'on'
-          ? '\n[PERAMBAN AGENT MODE: AKTIF WAJIB] Prioritaskan membaca halaman web penuh via [BROWSER_AGENT: topik/url] untuk pertanyaan pencarian/url.'
-          : '';
-        return {
-          ...m,
-          content: `${m.content}\n\n=== ZERO-URL & PROACTIVE AGENTIC POLICY ===\n- STRICTLY FORBIDDEN to type raw URLs (http:// or https:// or www.) in explanatory text; use concise [1], [2] markers and foto:1 image IDs.\n- You are a fully Agentic AI: proactively trigger [SUBAGENT_ORCHESTRATE: ...] for file/website/app/code/office document requests or [BROWSER_AGENT: ...] to deeply read web pages.${browserDir}`
-        };
-      }
-      return m;
-    })
+  const enrichedMessages = browserAgentMode === 'on'
+    ? [
+      {
+        role: 'system',
+        content: `[PERAMBAN AGENT MODE: AKTIF WAJIB]${built.messages[0]?.role === 'system' ? `\n${built.messages[0].content}` : ''}`
+      },
+      ...(built.messages[0]?.role === 'system' ? built.messages.slice(1) : built.messages)
+    ]
     : built.messages;
 
   const deviceId = getDeviceId();

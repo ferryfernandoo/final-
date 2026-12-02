@@ -21,6 +21,8 @@ import { fileURLToPath } from 'url';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ENV_FILE_PATH = path.join(__dirname, '..', '.env');
+const ACCOUNTS_FILE_PATH = path.join(__dirname, 'freellm_accounts.json');
+const ACCOUNTS_LOCAL_FILE_PATH = path.join(__dirname, 'freellm_accounts.local.json');
 dotenv.config({ path: ENV_FILE_PATH });
 
 const sanitizeApiKey = (k) => (k ? String(k).trim() : '');
@@ -29,7 +31,10 @@ const DEFAULT_FREELLM_CHAT_URL = 'http://127.0.0.1:3005/v1/chat/completions';
 let activeProxyTargetIndex = 0;
 const keyCooldownUntilMap = new Map();
 const modelCooldownUntilMap = new Map();
+const targetInFlightMap = new Map();
 let lastEnvMtimeMs = 0;
+let lastAccountsMtimeSig = '';
+let cachedFileAccounts = [];
 let lastLoadedTargetSignature = '';
 
 function reloadEnvIfChanged() {
@@ -45,9 +50,99 @@ function reloadEnvIfChanged() {
 
 function splitEnvKeys(raw) {
   return String(raw || '')
-    .split(',')
+    .split(/[\n,;]+/)
     .map(sanitizeApiKey)
     .filter(Boolean);
+}
+
+function normalizePlatformAlias(rawPlatform = '') {
+  const p = String(rawPlatform || '').trim().toLowerCase();
+  if (p === 'google' || p === 'aistudio') return 'gemini';
+  if (p === 'freellm' || p === 'gateway') return 'freellmapi';
+  return p;
+}
+
+function parseAccountsJsonPayload(parsed) {
+  const normalized = [];
+  if (!parsed || typeof parsed !== 'object') return normalized;
+
+  const pushEntry = (entry, fallbackPlatform = '') => {
+    if (!entry) return;
+    if (typeof entry === 'string') {
+      const apiKey = sanitizeApiKey(entry);
+      if (apiKey && fallbackPlatform) {
+        normalized.push({ platform: normalizePlatformAlias(fallbackPlatform), apiKey, enabled: true });
+      }
+      return;
+    }
+    if (typeof entry === 'object') {
+      if (entry.enabled === false) return;
+      const platform = normalizePlatformAlias(entry.platform || entry.provider || fallbackPlatform);
+      const url = entry.url ? String(entry.url).trim() : '';
+      const label = entry.label ? String(entry.label).trim() : '';
+      const rawKeys = Array.isArray(entry.keys)
+        ? entry.keys
+        : [entry.apiKey || entry.key || entry.token || ''];
+      for (const rk of rawKeys) {
+        const apiKey = sanitizeApiKey(rk);
+        if (!apiKey || !platform) continue;
+        normalized.push({ platform, apiKey, url, label, enabled: true });
+      }
+    }
+  };
+
+  if (Array.isArray(parsed)) {
+    parsed.forEach((item) => pushEntry(item));
+    return normalized;
+  }
+
+  if (Array.isArray(parsed.accounts)) {
+    parsed.accounts.forEach((item) => pushEntry(item));
+  }
+
+  const reservedKeys = new Set(['accounts', 'version', 'updatedAt', '_comment', 'description']);
+  for (const [k, val] of Object.entries(parsed)) {
+    if (reservedKeys.has(k)) continue;
+    if (Array.isArray(val)) {
+      val.forEach((item) => pushEntry(item, k));
+    } else if (typeof val === 'string') {
+      splitEnvKeys(val).forEach((item) => pushEntry(item, k));
+    }
+  }
+  return normalized;
+}
+
+function loadHotReloadedFileAccounts() {
+  try {
+    const files = [ACCOUNTS_FILE_PATH, ACCOUNTS_LOCAL_FILE_PATH];
+    const sigParts = [];
+    for (const fp of files) {
+      if (fs.existsSync(fp)) {
+        const st = fs.statSync(fp);
+        sigParts.push(`${fp}:${st.mtimeMs}:${st.size}`);
+      } else {
+        sigParts.push(`${fp}:missing`);
+      }
+    }
+    const sig = sigParts.join('|');
+    if (sig === lastAccountsMtimeSig) return cachedFileAccounts;
+    lastAccountsMtimeSig = sig;
+
+    const merged = [];
+    for (const fp of files) {
+      if (!fs.existsSync(fp)) continue;
+      try {
+        const rawText = fs.readFileSync(fp, 'utf8');
+        if (!rawText.trim()) continue;
+        const parsed = JSON.parse(rawText);
+        merged.push(...parseAccountsJsonPayload(parsed));
+      } catch (err) {
+        console.warn(`[FREELLM-POOL] Failed to parse ${path.basename(fp)}: ${err.message}`);
+      }
+    }
+    cachedFileAccounts = merged;
+  } catch (_) { }
+  return cachedFileAccounts;
 }
 
 export function getFreeLlmGatewayUrl() {
@@ -57,12 +152,14 @@ export function getFreeLlmGatewayUrl() {
 
 export function getFreeLlmImageConfig() {
   const gatewayUrl = getFreeLlmGatewayUrl();
+  const fileAccounts = loadHotReloadedFileAccounts();
   let gatewayOrigin = 'http://127.0.0.1:3005';
   try {
     gatewayOrigin = new URL(gatewayUrl).origin;
   } catch (_) { }
 
   const gatewayKeys = Array.from(new Set([
+    ...fileAccounts.filter((a) => a.platform === 'freellmapi').map((a) => a.apiKey),
     ...splitEnvKeys(process.env.FREELLM_API_KEYS),
     sanitizeApiKey(process.env.FREELLM_API_KEY)
   ].filter(Boolean)));
@@ -74,88 +171,140 @@ export function getFreeLlmImageConfig() {
   };
 }
 
+const DIRECT_PROVIDER_SPECS = [
+  { envs: ['GROQ_API_KEYS', 'GROQ_API_KEY'], platform: 'groq', label: 'Groq Free Tier', url: 'https://api.groq.com/openai/v1/chat/completions' },
+  { envs: ['GEMINI_API_KEYS', 'GEMINI_API_KEY', 'GOOGLE_API_KEYS', 'GOOGLE_API_KEY'], platform: 'gemini', label: 'Google AI Studio', url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions' },
+  { envs: ['CEREBRAS_API_KEYS', 'CEREBRAS_API_KEY'], platform: 'cerebras', label: 'Cerebras Cloud', url: 'https://api.cerebras.ai/v1/chat/completions' },
+  { envs: ['OPENROUTER_API_KEYS', 'OPENROUTER_API_KEY'], platform: 'openrouter', label: 'OpenRouter Free', url: 'https://openrouter.ai/api/v1/chat/completions', extraHeaders: { 'HTTP-Referer': 'https://deepernova.com', 'X-Title': 'DeeperNova AI' } },
+  { envs: ['MISTRAL_API_KEYS', 'MISTRAL_API_KEY'], platform: 'mistral', label: 'Mistral Free Tier', url: 'https://api.mistral.ai/v1/chat/completions' },
+  { envs: ['COHERE_API_KEYS', 'COHERE_API_KEY'], platform: 'cohere', label: 'Cohere Free Tier', url: 'https://api.cohere.ai/compatibility/v1/chat/completions' },
+  { envs: ['NVIDIA_API_KEYS', 'NVIDIA_API_KEY'], platform: 'nvidia', label: 'NVIDIA NIM', url: 'https://integrate.api.nvidia.com/v1/chat/completions' },
+  { envs: ['LLM7_API_KEYS', 'LLM7_API_KEY'], platform: 'llm7', label: 'LLM7 Keyed Account', url: 'https://api.llm7.io/v1/chat/completions' },
+  { envs: ['SILICONFLOW_API_KEYS', 'SILICONFLOW_API_KEY'], platform: 'siliconflow', label: 'SiliconFlow Cloud', url: 'https://api.siliconflow.com/v1/chat/completions' },
+  { envs: ['GITHUB_MODELS_TOKENS', 'GITHUB_MODELS_TOKEN'], platform: 'github', label: 'GitHub Models', url: 'https://models.inference.ai.azure.com/chat/completions' }
+];
+
 export function getEffectiveFreeLlmTargets() {
   reloadEnvIfChanged();
+  const fileAccounts = loadHotReloadedFileAccounts();
   const gatewayUrl = getFreeLlmGatewayUrl();
-  const gatewayKeys = Array.from(new Set([
+  const gatewayUrlsFromEnv = splitEnvKeys(process.env.FREELLM_API_URLS || '');
+
+  const seenTargetDedupe = new Set();
+  const targets = [];
+
+  const pushUniqueTarget = (targetObj) => {
+    const dedupeKey = `${targetObj.platform}|${targetObj.url}|${targetObj.apiKey}`;
+    if (seenTargetDedupe.has(dedupeKey)) return;
+    seenTargetDedupe.add(dedupeKey);
+    targets.push(targetObj);
+  };
+
+  // 1. FreeLLMAPI Gateway accounts (from freellm_accounts.json + .env multi-keys & multi-URLs)
+  const fileGatewayAccounts = fileAccounts.filter((a) => a.platform === 'freellmapi');
+  fileGatewayAccounts.forEach((acc, i) => {
+    pushUniqueTarget({
+      id: `freellmapi_file_${i}`,
+      platform: 'freellmapi',
+      label: acc.label || `FreeLLMAPI Account #${i + 1}`,
+      url: acc.url || gatewayUrl,
+      apiKey: acc.apiKey,
+      keyless: false,
+      extraHeaders: {}
+    });
+  });
+
+  const envGatewayKeys = Array.from(new Set([
     ...splitEnvKeys(process.env.FREELLM_API_KEYS),
     sanitizeApiKey(process.env.FREELLM_API_KEY),
     sanitizeApiKey(process.env.FREELLM_SECONDARY_API_KEY),
     sanitizeApiKey(process.env.FREELLM_FALLBACK_API_KEY)
   ].filter(Boolean)));
 
-  const targets = [];
-  gatewayKeys.forEach((apiKey, i) => {
-    targets.push({
-      id: `freellmapi_${i}`,
-      platform: 'freellmapi',
-      label: 'FreeLLMAPI Gateway',
-      url: gatewayUrl,
-      apiKey,
-      extraHeaders: {}
+  const effectiveGatewayUrls = gatewayUrlsFromEnv.length > 0 ? gatewayUrlsFromEnv : [gatewayUrl];
+  effectiveGatewayUrls.forEach((gUrl, uIdx) => {
+    envGatewayKeys.forEach((apiKey, kIdx) => {
+      pushUniqueTarget({
+        id: `freellmapi_${uIdx}_${kIdx}`,
+        platform: 'freellmapi',
+        label: effectiveGatewayUrls.length > 1 ? `FreeLLMAPI Node #${uIdx + 1}` : 'FreeLLMAPI Gateway',
+        url: gUrl,
+        apiKey,
+        keyless: false,
+        extraHeaders: {}
+      });
     });
   });
 
-  const directProviders = [
-    { env: 'GROQ_API_KEY', platform: 'groq', label: 'Groq Free Tier', url: 'https://api.groq.com/openai/v1/chat/completions' },
-    { env: 'GEMINI_API_KEY', platform: 'gemini', label: 'Google AI Studio', url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions' },
-    { env: 'OPENROUTER_API_KEY', platform: 'openrouter', label: 'OpenRouter Free', url: 'https://openrouter.ai/api/v1/chat/completions', extraHeaders: { 'HTTP-Referer': 'https://deepernova.com', 'X-Title': 'DeeperNova AI' } },
-    { env: 'CEREBRAS_API_KEY', platform: 'cerebras', label: 'Cerebras Cloud', url: 'https://api.cerebras.ai/v1/chat/completions' },
-    { env: 'MISTRAL_API_KEY', platform: 'mistral', label: 'Mistral Free Tier', url: 'https://api.mistral.ai/v1/chat/completions' },
-    { env: 'NVIDIA_API_KEY', platform: 'nvidia', label: 'NVIDIA NIM', url: 'https://integrate.api.nvidia.com/v1/chat/completions' },
-    { env: 'GITHUB_MODELS_TOKEN', platform: 'github', label: 'GitHub Models', url: 'https://models.inference.ai.azure.com/chat/completions' }
-  ];
+  // 2. Direct multi-account provider keys (hot-reloaded from freellm_accounts.json + .env)
+  for (const spec of DIRECT_PROVIDER_SPECS) {
+    const envKeys = [];
+    for (const envName of spec.envs) {
+      envKeys.push(...splitEnvKeys(process.env[envName]));
+    }
+    const jsonEntries = fileAccounts.filter((a) => a.platform === spec.platform);
 
-  for (const p of directProviders) {
-    const keys = splitEnvKeys(process.env[p.env]);
-    keys.forEach((apiKey, i) => {
-      targets.push({
-        id: `${p.platform}_${i}`,
-        platform: p.platform,
-        label: p.label,
-        url: p.url,
+    jsonEntries.forEach((acc, idx) => {
+      pushUniqueTarget({
+        id: `${spec.platform}_acct_${idx}`,
+        platform: spec.platform,
+        label: acc.label || `${spec.label} #${idx + 1}`,
+        url: acc.url || spec.url,
+        apiKey: acc.apiKey,
+        keyless: false,
+        extraHeaders: spec.extraHeaders || {}
+      });
+    });
+
+    envKeys.forEach((apiKey, idx) => {
+      pushUniqueTarget({
+        id: `${spec.platform}_env_${idx}`,
+        platform: spec.platform,
+        label: `${spec.label} #${idx + 1}`,
+        url: spec.url,
         apiKey,
         keyless: false,
-        extraHeaders: p.extraHeaders || {}
+        extraHeaders: spec.extraHeaders || {}
       });
     });
   }
 
-  // Built-in Zero-Key Multi-Cloud Peak-Hour Failover Pools (Independent 200 req/hr + 100 req/hr + Multi-Model Buckets)
-  targets.push(
-    {
-      id: 'kilo_keyless_0',
-      platform: 'kilo',
-      label: 'Kilo Free Gateway',
-      url: 'https://api.kilo.ai/api/gateway/v1/chat/completions',
-      apiKey: '__KEYLESS_KILO__',
-      keyless: true,
-      extraHeaders: {}
-    },
-    {
-      id: 'llm7_keyless_0',
-      platform: 'llm7',
-      label: 'LLM7 Fast Pool',
-      url: 'https://api.llm7.io/v1/chat/completions',
-      apiKey: '__KEYLESS_LLM7__',
-      keyless: true,
-      extraHeaders: {}
-    },
-    {
-      id: 'ovh_keyless_0',
-      platform: 'ovh',
-      label: 'OVH AI Fast Endpoints',
-      url: 'https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions',
-      apiKey: '__KEYLESS_OVH__',
-      keyless: true,
-      extraHeaders: {}
-    }
-  );
+  // 3. Built-in Zero-Key Multi-Cloud Peak-Hour Failover Pools
+  pushUniqueTarget({
+    id: 'kilo_keyless_0',
+    platform: 'kilo',
+    label: 'Kilo Free Gateway',
+    url: 'https://api.kilo.ai/api/gateway/v1/chat/completions',
+    apiKey: '__KEYLESS_KILO__',
+    keyless: true,
+    extraHeaders: {}
+  });
+  pushUniqueTarget({
+    id: 'llm7_keyless_0',
+    platform: 'llm7',
+    label: 'LLM7 Fast Pool',
+    url: 'https://api.llm7.io/v1/chat/completions',
+    apiKey: '__KEYLESS_LLM7__',
+    keyless: true,
+    extraHeaders: {}
+  });
+  pushUniqueTarget({
+    id: 'ovh_keyless_0',
+    platform: 'ovh',
+    label: 'OVH AI Fast Endpoints',
+    url: 'https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions',
+    apiKey: '__KEYLESS_OVH__',
+    keyless: true,
+    extraHeaders: {}
+  });
 
   const sig = targets.map(t => `${t.id}:${t.url}:${t.apiKey}`).join('|');
   if (sig !== lastLoadedTargetSignature) {
     lastLoadedTargetSignature = sig;
     keyCooldownUntilMap.clear();
+    const keyedCount = targets.filter((t) => !t.keyless).length;
+    const keylessCount = targets.filter((t) => t.keyless).length;
+    console.log(`[FREELLM-POOL] 🔄 Loaded ${targets.length} active upstream accounts/pools (${keyedCount} keyed, ${keylessCount} keyless)`);
   }
   return targets;
 }
@@ -167,7 +316,27 @@ export function getEffectiveFreeLlmKeys() {
 function targetCooldownKey(target) {
   if (!target) return '';
   if (typeof target === 'string') return target;
-  return `${target.platform || 'freellmapi'}:${target.apiKey || ''}`;
+  return `${target.platform || 'freellmapi'}:${target.url || ''}:${target.apiKey || ''}`;
+}
+
+function incrementTargetInFlight(target) {
+  const key = targetCooldownKey(target);
+  if (!key) return () => { };
+  targetInFlightMap.set(key, (targetInFlightMap.get(key) || 0) + 1);
+  let released = false;
+  const release = () => {
+    if (released) return;
+    released = true;
+    const cur = targetInFlightMap.get(key) || 0;
+    if (cur <= 1) targetInFlightMap.delete(key);
+    else targetInFlightMap.set(key, cur - 1);
+  };
+  const safetyTimer = setTimeout(release, 45000);
+  if (typeof safetyTimer?.unref === 'function') safetyTimer.unref();
+  return () => {
+    clearTimeout(safetyTimer);
+    release();
+  };
 }
 
 export function markFreeLlmTargetError(target, status = 500) {
@@ -184,6 +353,27 @@ export function clearFreeLlmTargetCooldown(target) {
   if (k) keyCooldownUntilMap.delete(k);
 }
 
+const targetEmaMsMap = new Map();
+
+function defaultTargetBaselineMs(target) {
+  if (!target) return 1500;
+  // Direct keyed cloud providers (groq/gemini/cerebras/openrouter/mistral/cohere/nvidia) have zero gateway hop
+  if (!target.keyless && target.platform !== 'freellmapi') return 650;
+  // Direct Kilo Nemotron 3.5 Lightning (~850ms TTFT) & LLM7 Fast (~580ms TTFT) beat double-hop local gateway
+  if (target.platform === 'kilo') return 900;
+  if (target.platform === 'llm7') return 950;
+  if (target.platform === 'freellmapi') return 1450;
+  if (target.platform === 'ovh') return 1900;
+  return 1300;
+}
+
+function recordTargetLatencyMs(target, sampleMs) {
+  const ck = targetCooldownKey(target);
+  if (!ck || !Number.isFinite(sampleMs) || sampleMs <= 0) return;
+  const prev = targetEmaMsMap.get(ck) ?? defaultTargetBaselineMs(target);
+  targetEmaMsMap.set(ck, Math.round(prev * 0.65 + sampleMs * 0.35));
+}
+
 export function getOrderedFreeLlmTargets(startIdx = 0) {
   const targets = getEffectiveFreeLlmTargets();
   if (targets.length === 0) return [];
@@ -191,10 +381,44 @@ export function getOrderedFreeLlmTargets(startIdx = 0) {
   const ordered = [];
   for (let i = 0; i < targets.length; i++) {
     const idx = (startIdx + i) % targets.length;
-    ordered.push({ target: targets[idx], index: idx });
+    const target = targets[idx];
+    const ck = targetCooldownKey(target);
+    const inFlight = targetInFlightMap.get(ck) || 0;
+    const emaMs = targetEmaMsMap.get(ck) ?? defaultTargetBaselineMs(target);
+    ordered.push({ target, index: idx, inFlight, emaMs, rrOrder: i });
   }
   const healthy = ordered.filter(({ target }) => (keyCooldownUntilMap.get(targetCooldownKey(target)) || 0) <= now);
-  return healthy.length > 0 ? healthy : ordered;
+  const pool = healthy.length > 0 ? healthy : ordered;
+  // Least-In-Flight + Latency-Band + Round-Robin:
+  // 1) Spread concurrent requests across idle accounts first
+  // 2) Prefer sub-second direct/fast pools over multi-second routes (450ms bucket)
+  // 3) Rotate round-robin within the same speed band
+  pool.sort((a, b) => {
+    if (a.inFlight !== b.inFlight) return a.inFlight - b.inFlight;
+    const bandA = Math.floor(a.emaMs / 450);
+    const bandB = Math.floor(b.emaMs / 450);
+    if (bandA !== bandB) return bandA - bandB;
+    return a.rrOrder - b.rrOrder;
+  });
+  return pool;
+}
+
+export function getFreeLlmPoolStatus() {
+  const targets = getEffectiveFreeLlmTargets();
+  const now = Date.now();
+  return targets.map((t) => {
+    const ck = targetCooldownKey(t);
+    const cooldownUntil = keyCooldownUntilMap.get(ck) || 0;
+    return {
+      id: t.id,
+      platform: t.platform,
+      label: t.label,
+      keyless: Boolean(t.keyless),
+      inFlight: targetInFlightMap.get(ck) || 0,
+      healthy: cooldownUntil <= now,
+      cooldownRemainingSec: cooldownUntil > now ? Math.ceil((cooldownUntil - now) / 1000) : 0
+    };
+  });
 }
 
 export function getUpstreamModelPlan(requestedModel = '', options = {}) {
@@ -206,7 +430,12 @@ export function getUpstreamModelPlan(requestedModel = '', options = {}) {
   const raw = String(requestedModel || '').trim();
   const lower = raw.toLowerCase();
   const customEnvModel = (process.env.FREELLM_CHAT_MODEL || '').trim();
-  const hasCustomDefault = Boolean(customEnvModel && customEnvModel !== 'auto' && !customEnvModel.toLowerCase().includes('deepseek'));
+  const customEnvLower = customEnvModel.toLowerCase();
+  const isLegacySlowDefault =
+    customEnvLower === 'qwen2.5-vl-72b' ||
+    customEnvLower === 'nemotron-3-ultra-550b' ||
+    customEnvLower.includes('deepseek');
+  const hasCustomDefault = Boolean(customEnvModel && customEnvLower !== 'auto' && !isLegacySlowDefault);
 
   const isGrok = lower.includes('grok-4.6') || lower === 'grok';
   const isVisionReq = hasImages || lower.includes('image') || (lower === 'qwen2.5-vl-72b' && hasImages);
@@ -259,7 +488,9 @@ export function getUpstreamModelPlan(requestedModel = '', options = {}) {
     gatewayModels = ['nemotron-3.5-lightning', 'llama-3.3-70b', 'mistral-small-3.2-24b', 'qwen3.8-27b', 'free-router'];
   } else if (REAL_DIRECT_MODELS.has(lower)) {
     tier = lower;
-    gatewayModels = [lower, ...FAST_POOL];
+    gatewayModels = lower === 'qwen2.5-vl-72b'
+      ? ['nemotron-3.5-lightning', ...FAST_POOL]
+      : [lower, ...FAST_POOL];
   } else if (lower.includes('4.6-giga') || lower.includes('giga') || (lower.includes('gold') && lower.includes('pro'))) {
     tier = 'gpt-oss-120b';
     gatewayModels = ['gpt-oss-120b', 'llama-3.3-70b', 'nemotron-3.5-super-vl', 'nemotron-3.5-lightning'];
@@ -295,11 +526,10 @@ export function getUpstreamModelPlan(requestedModel = '', options = {}) {
         ? ['gpt-oss-120b', 'gpt-oss-20b', 'Meta-Llama-3_3-70B-Instruct', 'Qwen3.8-27B']
         : ['Meta-Llama-3_3-70B-Instruct', 'Mistral-Small-3.2-24B-Instruct-2506', 'Qwen3.8-27B', 'gpt-oss-20b', 'gpt-oss-120b'];
 
+  // Verified stream-compatible Kilo Free Gateway models (reflection/beam-free 404s on stream:true, so excluded)
   const kiloPreferred = lower === 'nemotron-3-nano-omni-reasoning'
-    ? ['nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free', 'nvidia/nemotron-3.5-lightning:free', 'reflection/beam-free', 'nvidia/nemotron-3.5-super-vl:free']
-    : lower === 'llm7-turbo'
-      ? ['reflection/beam-free', 'nvidia/nemotron-3.5-lightning:free', 'liquid/lfm-3-1.7b:free', 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free']
-      : ['nvidia/nemotron-3.5-lightning:free', 'reflection/beam-free', 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free', 'nvidia/nemotron-3.5-super-vl:free', 'liquid/lfm-3-1.7b:free'];
+    ? ['nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free', 'nvidia/nemotron-3.5-lightning:free', 'nvidia/nemotron-3.5-super-vl:free', 'liquid/lfm-3-1.7b:free']
+    : ['nvidia/nemotron-3.5-lightning:free', 'nvidia/nemotron-3.5-super-vl:free', 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free', 'liquid/lfm-3-1.7b:free'];
 
   const modelsByPlatform = {
     freellmapi: gatewayModels,
@@ -314,7 +544,7 @@ export function getUpstreamModelPlan(requestedModel = '', options = {}) {
       : ovhPreferred,
     groq: isVisionReq
       ? ['meta-llama/llama-4-maverick-17b-128e-instruct', 'meta-llama/llama-4-scout-17b-16e-instruct']
-      : ['llama-3.1-8b-instant', 'llama-3.3-70b-versatile'],
+      : ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant'],
     gemini: isVisionReq
       ? ['gemini-2.5-flash']
       : (isSmart ? ['gemini-2.5-flash'] : ['gemini-2.5-flash-lite', 'gemini-2.5-flash']),
@@ -323,7 +553,9 @@ export function getUpstreamModelPlan(requestedModel = '', options = {}) {
       : ['openrouter/free', 'meta-llama/llama-3.3-70b-instruct:free'],
     cerebras: isVisionReq ? [] : (isSmart ? ['llama-3.3-70b'] : ['llama3.1-8b', 'llama-3.3-70b']),
     mistral: isVisionReq ? ['pixtral-12b-2409'] : (isSmart ? ['mistral-large-latest', 'mistral-small-latest'] : ['mistral-small-latest']),
+    cohere: isVisionReq ? ['command-a-vision-07-2025'] : ['command-a-03-2025', 'command-r-08-2024'],
     nvidia: isVisionReq ? ['meta/llama-3.2-90b-vision-instruct'] : ['meta/llama-3.3-70b-instruct'],
+    siliconflow: isVisionReq ? [] : ['Qwen/Qwen2.5-7B-Instruct'],
     github: isVisionReq ? ['gpt-4o', 'gpt-4o-mini'] : (isSmart ? ['gpt-4o', 'gpt-4o-mini'] : ['gpt-4o-mini'])
   };
 
@@ -361,7 +593,7 @@ function applyAlternIdentityPrompt(messages = [], requestedModel = '') {
 }
 
 export async function dispatchFreeLlmRequest({
-  requestedModel = 'qwen2.5-vl-72b',
+  requestedModel = 'nemotron-3.5-lightning',
   messages = [],
   temperature = 0.6,
   max_tokens = 4096,
@@ -390,7 +622,7 @@ export async function dispatchFreeLlmRequest({
   const effectiveHasImages = Boolean(hasImages || detectedImagesInMessages);
 
   const plan = getUpstreamModelPlan(requestedModel, { hasImages: effectiveHasImages, enableReasoning });
-  // When user picks Turbo Peak Flash ('llm7-turbo'), prioritize ultra-fast independent keyless pools first (~0.6s response even at peak hour!)
+  // When user picks Turbo Peak Flash ('llm7-turbo'), prioritize ultra-fast independent keyless pools first (~0.8s response even at peak hour!)
   const effectiveOrderedTargets = plan.preferFastPeakPool && !effectiveHasImages
     ? [
       ...orderedTargets.filter(({ target }) => target.platform === 'llm7' || target.platform === 'kilo' || target.platform === 'ovh'),
@@ -431,17 +663,19 @@ export async function dispatchFreeLlmRequest({
       if (signal) signal.addEventListener('abort', onParentAbort, { once: true });
 
       const baseAttemptTimeout = timeoutMs || (
-        (plan.isGrok || modelToTry.includes('smart') || modelToTry.includes('550b') || modelToTry.includes('120b') || modelToTry.includes('397b'))
+        (plan.isGrok || enableReasoning || modelToTry.includes('smart') || modelToTry.includes('550b') || modelToTry.includes('120b') || modelToTry.includes('397b'))
           ? 11000
-          : (stream ? 7500 : 8500)
+          : (stream ? 5800 : 7500)
       );
       const effectiveTimeout = timeoutMs
         ? timeoutMs
-        : Math.max(3000, Math.min(baseAttemptTimeout, remainingBudget));
+        : Math.max(2800, Math.min(baseAttemptTimeout, remainingBudget));
       const timer = setTimeout(() => {
         attemptTimedOut = true;
         attemptAbort.abort();
       }, effectiveTimeout);
+
+      const releaseInFlight = incrementTargetInFlight(target);
 
       try {
         const effectiveMaxTokens = target.platform === 'freellmapi'
@@ -461,28 +695,53 @@ export async function dispatchFreeLlmRequest({
           bodyPayload.frequency_penalty = frequency_penalty;
         }
 
+        // Fast-TTFT Zero-Thinking Mode: prevent reasoning-by-default models (Nemotron 3.5 / Omni)
+        // from burning 5-10 seconds generating hidden thinking tokens when user didn't request Reasoning!
+        const supportsReasoningEffortKnob =
+          target.platform === 'freellmapi' ||
+          target.platform === 'kilo' ||
+          target.platform === 'openrouter';
+        if (supportsReasoningEffortKnob) {
+          if (!enableReasoning) {
+            bodyPayload.reasoning_effort = 'none';
+            bodyPayload.reasoning = { effort: 'none' };
+          } else {
+            bodyPayload.reasoning_effort = 'medium';
+          }
+        }
+
         const reqHeaders = {
           'Content-Type': 'application/json',
           ...(target.keyless ? {} : { 'Authorization': `Bearer ${target.apiKey}` }),
           ...(target.extraHeaders || {})
         };
 
+        const fetchStartedAt = Date.now();
         const resp = await fetch(target.url, {
           method: 'POST',
           headers: reqHeaders,
           signal: attemptAbort.signal,
           body: JSON.stringify(bodyPayload)
         });
+        const ttfbMs = Date.now() - fetchStartedAt;
 
         clearTimeout(timer);
         if (signal) signal.removeEventListener('abort', onParentAbort);
 
         if (resp.ok) {
+          recordTargetLatencyMs(target, ttfbMs);
+          if (stream && resp.body && typeof resp.body.once === 'function') {
+            resp.body.once('end', releaseInFlight);
+            resp.body.once('close', releaseInFlight);
+            resp.body.once('error', releaseInFlight);
+          } else {
+            releaseInFlight();
+          }
           clearFreeLlmTargetCooldown(target);
           modelCooldownUntilMap.delete(`${target.platform}:${modelToTry}`);
           activeProxyTargetIndex = (index + 1) % Math.max(1, getEffectiveFreeLlmTargets().length);
           const routedVia = resp.headers?.get?.('x-routed-via') || `${target.platform}/${modelToTry}`;
-          console.log(`[FREELLM] ✅ Responded via ${routedVia} (requested=${requestedModel})`);
+          console.log(`[FREELLM] ✅ Responded via ${routedVia} in ${ttfbMs}ms (acct=${target.id}, requested=${requestedModel})`);
           return {
             response: resp,
             modelUsed: modelToTry,
@@ -491,6 +750,7 @@ export async function dispatchFreeLlmRequest({
           };
         }
 
+        releaseInFlight();
         const errText = await resp.text().catch(() => '');
         const status = resp.status;
         const isPerModelQuotaPool = target.platform === 'freellmapi' || target.platform === 'ovh' || target.platform === 'kilo';
@@ -511,6 +771,7 @@ export async function dispatchFreeLlmRequest({
         // Invalid credentials for this target: jump to next provider/key immediately
         if (status === 401 || status === 403) break;
       } catch (err) {
+        releaseInFlight();
         clearTimeout(timer);
         if (signal) signal.removeEventListener('abort', onParentAbort);
         if (signal?.aborted) {

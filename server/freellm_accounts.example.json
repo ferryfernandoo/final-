@@ -1,0 +1,28 @@
+{
+  "_comment": "Salin file ini ke server/freellm_accounts.json (otomatis hot-reload TANPA restart server!) atau gunakan: node scripts/manage_accounts.mjs add auto <key1,key2,...>",
+  "version": 1,
+  "groq": [
+    "PASTE_GROQ_KEY_AKUN_1",
+    "PASTE_GROQ_KEY_AKUN_2"
+  ],
+  "gemini": [
+    "PASTE_GEMINI_AISTUDIO_KEY_AKUN_1",
+    "PASTE_GEMINI_AISTUDIO_KEY_AKUN_2"
+  ],
+  "cerebras": [],
+  "openrouter": [],
+  "mistral": [],
+  "cohere": [],
+  "nvidia": [],
+  "llm7": [],
+  "siliconflow": [],
+  "accounts": [
+    {
+      "platform": "freellmapi",
+      "label": "FreeLLMAPI Gateway Secondary Node",
+      "url": "http://127.0.0.1:3005/v1/chat/completions",
+      "apiKey": "",
+      "enabled": false
+    }
+  ]
+}

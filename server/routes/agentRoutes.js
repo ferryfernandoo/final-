@@ -2501,9 +2501,10 @@ ${upfrontSearchContext ? `\n\n${upfrontSearchContext}\n\nCATATAN RISET: Data di 
       const failoverModels = Array.from(new Set([
         primaryModel,
         'nemotron-3.5-lightning',
+        'llama-3.3-70b',
+        'mistral-small-3.2-24b',
         'north-mini-code',
-        'free-router',
-        'nemotron-3-ultra-550b'
+        'free-router'
       ]));
 
       for (const candidateModel of failoverModels) {

@@ -853,6 +853,34 @@ async function runServerSearchPipeline(job, query, userPrompt, language, signal)
   };
 }
 
+function extractPriorTurnMessages(preparedMessages = [], maxMessages = 8) {
+  if (!Array.isArray(preparedMessages) || preparedMessages.length === 0) return [];
+  const nonSystem = preparedMessages.filter((m) => m && m.role !== 'system');
+  // Exclude the trailing current user prompt since buildSearchConclusionMessages builds the enriched current user prompt
+  const withoutCurrent = nonSystem.length > 0 && nonSystem[nonSystem.length - 1].role === 'user'
+    ? nonSystem.slice(0, -1)
+    : nonSystem;
+  const recent = withoutCurrent.slice(-maxMessages);
+  const out = [];
+  for (const m of recent) {
+    const role = m.role === 'user' ? 'user' : 'assistant';
+    let txt = '';
+    if (typeof m.content === 'string') {
+      txt = m.content;
+    } else if (Array.isArray(m.content)) {
+      txt = m.content.filter((p) => p && p.type === 'text' && p.text).map((p) => p.text).join(' ');
+    }
+    txt = String(txt || '').replace(/^\[Chat #\d+(?:\s*\|\s*[^\]]*)?\]\s*/i, '').trim().slice(0, 2200);
+    if (!txt) continue;
+    if (out.length > 0 && out[out.length - 1].role === role) {
+      out[out.length - 1].content += `\n${txt}`;
+    } else {
+      out.push({ role, content: txt });
+    }
+  }
+  return out;
+}
+
 function buildSearchConclusionMessages(job, sources, verifiedImages, browserContextBlock = null, opts = {}) {
   const nowTime = new Date();
   const currentYear = nowTime.getFullYear();
@@ -869,44 +897,50 @@ function buildSearchConclusionMessages(job, sources, verifiedImages, browserCont
     minute: '2-digit',
     hour12: false
   }).replace(/\./g, ':');
-  const realtimeStamp = `[WAKTU REAL-TIME SEKARANG]: Hari ${weekdayId}, tanggal ${dateFormattedId}, pukul ${timeWib} WIB (Tahun ${currentYear}).`;
+  const realtimeStamp = `[WAKTU REAL-TIME]: ${weekdayId}, ${dateFormattedId}, ${timeWib} WIB (${currentYear}).`;
 
-  const recentContextNote = opts.recentConversationSummary
-    ? `\n--- KONTEKS OBROLAN SEBELUMNYA DI SESI INI (HUBUNGKAN JIKA RELEVAN) ---\n${opts.recentConversationSummary}\n`
+  const pKey = String(job.personality || 'friendly').toLowerCase();
+  const pMap = {
+    casual: 'Gaya: CASUAL & AKRAB (aku-kamu luwes, santai).',
+    friendly: 'Gaya: FRIENDLY & HANGAT (ramah, santun, mengalir).',
+    witty: 'Gaya: WITTY & CERDAS.',
+    cute: 'Gaya: CUTE & CERIA ✨.',
+    formal: 'Gaya: FORMAL & PROFESIONAL.',
+    toxic: 'Gaya: TOXIC EXTREME.',
+    mentor: 'Gaya: MENTOR BIJAKSANA.'
+  };
+  const pNote = pMap[pKey] || pMap.friendly;
+  const priorTurns = extractPriorTurnMessages(opts.preparedMessages, 8);
+
+  const recentContextNote = (!priorTurns.length && opts.recentConversationSummary)
+    ? `\n--- KONTEKS OBROLAN SEBELUMNYA ---\n${opts.recentConversationSummary}\n`
     : '';
 
   if (opts.noRelevantSources || (!browserContextBlock && (!Array.isArray(sources) || sources.length === 0))) {
     const canDeepSearch = Boolean(opts.canDeepSearchEscalate);
     const honestSysPrompt =
-      `Kamu adalah asisten AI yang berjalan pada model ${job.model || 'Qwen 2.5 VL 72B'} melalui platform DeeperNova AI.\n` +
+      `Kamu adalah asisten DeeperNova AI pada model ${job.model || 'Nemotron 3.5 Lightning'}. ${pNote}\n` +
       `${realtimeStamp}\n` +
-      `ATURAN MUTLAK KEJUJURAN, PANTANG MENYERAH & ANTI-NYAMPAH:\n` +
-      `1. Pencarian web cepat tahap awal TIDAK menemukan sumber yang relevan untuk pertanyaan pengguna.\n` +
-      `2. DILARANG KERAS membacakan, menyebut, atau menyinggung hasil pencarian yang tidak nyambung.\n` +
+      `ATURAN: Pencarian cepat belum menemukan sumber relevan. DILARANG membaca hasil tak nyambung atau mengarang fakta.\n` +
       (canDeepSearch
-        ? `3. INSTING DEEP SEARCH (PANTANG MENYERAH!): Jika pertanyaan ini menyangkut fakta nyata, produk, berita, tokoh, teknologi, dokumentasi, harga, riset, atau informasi spesifik yang mungkin bisa ditemukan lewat pencarian lebih dalam (multi-kata kunci Indonesia & Inggris + browsing sumber primer Headless Chromium), JANGAN MENYERAH dengan bilang "tidak tahu"! Langsung keluarkan HANYA 1 baris:\n` +
-        `   [SUBAGENT_ORCHESTRATE: Deep Searching mendalam multi-sudut (Indonesia & Inggris + buka sumber primer) untuk menjawab: ${String(job.userPrompt || '').replace(/[\r\n\]]+/g, ' ').slice(0, 180)}]\n` +
-        `   di baris pertama lalu BERHENTI!\n` +
-        `4. Hanya jika pertanyaan ini murni bersifat konseptual/pengetahuan umum pasti yang kamu sudah 100% tahu jawabannya tanpa perlu web, barulah jawab langsung tanpa mengarang.\n`
-        : `3. Jawablah murni berdasarkan pengetahuan yang BENAR-BENAR kamu ketahui dengan pasti (dan hubungkan dengan konteks obrolan sebelumnya jika relevan).\n` +
-        `4. JANGAN MENGARANG / JANGAN HALUSINASI: Jika memang tidak tahu atau data terbaru tidak tersedia, katakan dengan jujur, singkat, dan sopan.\n`) +
-      `5. DILARANG mengetik URL mentah dan DILARANG memicu [SEARCH_REQUEST] lagi.`;
+        ? `- Jika fakta ini bisa ditemukan lewat pencarian lebih dalam (multi-kata kunci ID & EN + sumber primer), JANGAN MENYERAH: keluarkan HANYA \`[SUBAGENT_ORCHESTRATE: Deep Searching mendalam multi-sudut untuk menjawab: ${String(job.userPrompt || '').replace(/[\r\n\]]+/g, ' ').slice(0, 180)}]\` di baris pertama lalu BERHENTI!\n` +
+          `- Hanya jika ini pertanyaan konseptual pasti yang kamu 100% tahu jawabannya, jawab langsung & sambungkan dengan riwayat percakapan.`
+        : `- Jawab murni dari pengetahuan pasti yang nyambung dengan riwayat obrolan, atau akui jujur jika belum tersedia.`);
     return [
       { role: 'system', content: honestSysPrompt },
-      { role: 'user', content: `Pertanyaan Pengguna: "${job.userPrompt}"${recentContextNote}\n\n(Catatan sistem: Pencarian cepat awal belum menemukan sumber relevan. ${canDeepSearch ? 'JANGAN MENYERAH — delegasikan ke Agent untuk Deep Searching lewat [SUBAGENT_ORCHESTRATE: ...] jika fakta ini butuh riset lebih dalam, atau jawab jika 100% yakin.' : 'Jawab murni dari pengetahuan pasti kamu, atau akui jujur jika memang tidak tahu.'})` }
+      ...priorTurns,
+      { role: 'user', content: `Pertanyaan Pengguna: "${job.userPrompt}"${recentContextNote}` }
     ];
   }
 
   const sysPrompt =
-    `Kamu adalah asisten AI yang berjalan pada model ${job.model || 'Qwen 2.5 VL 72B'} melalui platform DeeperNova AI.\n` +
+    `Kamu adalah asisten DeeperNova AI pada model ${job.model || 'Nemotron 3.5 Lightning'}. ${pNote}\n` +
     `${realtimeStamp}\n` +
-    `PERAN SINTESIS RISET MENDALAM & TEGAS (MUTLAK):\n` +
-    `1. PERCAYA SUMBER RELEVAN (ANTI OVER-SKEPTIS): Semua berita dan halaman web di bawah ini adalah data aktual hasil pencarian real-time. Selama isinya relevan dengan pertanyaan pengguna, PERCAYAI dan sampaikan faktanya secara tegas, lugas, dan langsung dengan sitasi [1], [2]. DILARANG meragukan berita nyata yang sudah tertulis di sumber atau menambahkan disclaimer berlebihan seperti "perlu menunggu sumber resmi/terpercaya" atau "belum dapat diverifikasi secara independen"!\n` +
-    `2. ANTI-NYAMPAH & PANTANG MENYERAH: Abaikan hanya sumber yang topiknya melenceng jauh (jangan dibacakan). Jangan mengarang angka/fakta yang tidak ada di sumber. Jika hasil pencarian cepat ini MASIH KURANG LENGKAP, terlalu dangkal, atau belum menjawab inti pertanyaan pengguna -> JANGAN MENYERAH! Segera delegasikan ke Agent untuk Deep Searching (aturan #5)!\n` +
-    `3. LANGSUNG KE JAWABAN: Mulai paragraf pertama langsung menjawab inti pertanyaan dan hubungkan secara alami dengan konteks obrolan sebelumnya jika pertanyaan ini merupakan lanjutan.\n` +
-    `4. ZERO-URL SPEED POLICY: DILARANG KERAS mengetik URL mentah (http://, https://, www.) — gunakan sitasi angka singkat [1], [2], dst.\n` +
-    `5. INSTING ESKALASI DEEP SEARCH & AGENT OTONOM: Jika hasil web di bawah belum menemukan jawaban yang dicari, terlalu tipis, butuh verifikasi lintas bahasa (ID & EN), butuh membuka halaman web primer via Headless Chromium, scraping/fetching kompleks, pengolahan data Python, atau pembuatan file/dokumen/aplikasi -> JANGAN menyerah bilang "tidak ditemukan"! Keluarkan HANYA \`[SUBAGENT_ORCHESTRATE: Deep Searching mendalam / deskripsi tugas lengkap]\` di baris pertama lalu berhenti.\n` +
-    `6. FORMAT RAPI: Awali ringkasan inti, gunakan subjudul \`###\` dan poin **tebal**. DILARANG memicu [SEARCH_REQUEST] atau [BROWSER_AGENT] lagi.`;
+    `ATURAN SINTESIS RISET:\n` +
+    `1. Jawab langsung ke inti, sambungkan mulus dengan alur riwayat percakapan sebelumnya!\n` +
+    `2. Percaya & sampaikan tegas fakta dari sumber relevan dengan sitasi [1], [2] (DILARANG tulis URL http/www mentah). Abaikan sumber yang melenceng & jangan mengarang.\n` +
+    `3. Jika cuplikan sumber masih terlalu dangkal/belum menjawab inti pertanyaan -> JANGAN MENYERAH, keluarkan HANYA \`[SUBAGENT_ORCHESTRATE: Deep Searching mendalam untuk ...]\` di baris pertama lalu berhenti.\n` +
+    `4. Gunakan subjudul \`###\` dan poin **tebal** bila perlu. DILARANG memicu [SEARCH_REQUEST] atau [BROWSER_AGENT] lagi.`;
 
   let userMsg;
   if (browserContextBlock) {
@@ -933,6 +967,7 @@ function buildSearchConclusionMessages(job, sources, verifiedImages, browserCont
 
   return [
     { role: 'system', content: sysPrompt },
+    ...priorTurns,
     { role: 'user', content: userMsg }
   ];
 }
@@ -2176,6 +2211,7 @@ async function executeJobInBackground(job, params) {
       flushJobToDb(job, true);
 
       const browserConclusionMessages = buildSearchConclusionMessages(job, bSources, bImages, browserRes?.llmContextBlock || null, {
+        preparedMessages: params.preparedMessages,
         recentConversationSummary: buildRecentConversationSummary(params.preparedMessages)
       });
 
@@ -2349,6 +2385,7 @@ async function executeJobInBackground(job, params) {
           {
             noRelevantSources,
             canDeepSearchEscalate: canAutoDeepSearch,
+            preparedMessages: params.preparedMessages,
             recentConversationSummary: buildRecentConversationSummary(params.preparedMessages)
           }
         );
