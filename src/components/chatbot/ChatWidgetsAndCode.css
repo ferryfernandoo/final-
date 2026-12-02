@@ -1494,7 +1494,44 @@ body.dark-mode .reasoning-pill-btn.active {
 }
 
 .reasoning-pill-icon {
-  font-size: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  color: #f97316;
+}
+
+body.dark-mode .reasoning-pill-icon {
+  color: #fb923c;
+}
+
+.reasoning-pill-icon.is-done {
+  color: #64748b;
+}
+
+body.dark-mode .reasoning-pill-icon.is-done {
+  color: #94a3b8;
+}
+
+.reasoning-pill-btn.active .reasoning-pill-icon.is-done,
+.reasoning-pill-btn:hover .reasoning-pill-icon.is-done {
+  color: currentColor;
+}
+
+.reasoning-spinner-svg {
+  animation: reasoningLoaderSpin 0.75s linear infinite;
+  transform-origin: center;
+}
+
+@keyframes reasoningLoaderSpin {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
 }
 
 .reasoning-pill-label {

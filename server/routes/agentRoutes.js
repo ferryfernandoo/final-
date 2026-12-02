@@ -52,7 +52,7 @@ export function sanitizeAgentFinalAnswer(raw = '') {
     .replace(/<\/?(?:analysis|final_answer|answer|response|output|summary|result)\b[^>]*>/gi, '')
     .replace(/\*\*\*\s*Begin Patch[\s\S]*?\*\*\*\s*End Patch/gi, '')
     .replace(/\*\*\*\s*Begin Patch[\s\S]*$/gi, '')
-    .replace(/\[(?:AI_ORCHESTRATOR_INTENT|PRELIMINARY_WEB_RESEARCH|DEEP_SEARCH_ESCALATION|HASIL OBSERVASI[^\]]*|OBSERVASI TINDAKAN SELESAI[^\]]*|SINTESIS FINAL WAJIB[^\]]*|ALARM[^\]]*|BUKU PANDUAN SKILL[^\]]*)\][^\n]*\n?/gi, '')
+    .replace(/\[(?:AI_ORCHESTRATOR_INTENT|API_EXECUTION_DIRECTIVE|PRELIMINARY_WEB_RESEARCH|DEEP_SEARCH_ESCALATION|HASIL OBSERVASI[^\]]*|OBSERVASI TINDAKAN SELESAI[^\]]*|SINTESIS FINAL WAJIB[^\]]*|ALARM[^\]]*|BUKU PANDUAN SKILL[^\]]*)\][^\n]*\n?/gi, '')
     .replace(/\[(?:SUBAGENT_ORCHESTRATE|ACTIVATE_SUBAGENT|SEARCH_REQUEST|EXECUTE_SEARCH|BROWSER_AGENT|READ_SKILL|READ_HELP|SEARCH_MEMORY|SEARCH_SESSION|PLAN_MODE|CODE_REVIEW):[^\]]*\]\s*/gi, '')
     .replace(/\((?:do|do_search)\)\s*/gi, '')
     .replace(/^(?:[-*•]\s*)?(?:✅|📊|🚀)?\s*\*{0,2}Status:?\*{0,2}\s*Konfirmasi[^\n]*\n?/gim, '')

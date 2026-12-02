@@ -184,7 +184,7 @@ export function sanitizeSubAgentTextServer(raw = '') {
     .replace(/<\/?(?:analysis|final_answer|answer|response|output|summary|result)\b[^>]*>/gi, '')
     .replace(/\*\*\*\s*Begin Patch[\s\S]*?\*\*\*\s*End Patch/gi, '')
     .replace(/\*\*\*\s*Begin Patch[\s\S]*$/gi, '')
-    .replace(/\[(?:AI_ORCHESTRATOR_INTENT|PRELIMINARY_WEB_RESEARCH|DEEP_SEARCH_ESCALATION|HASIL OBSERVASI[^\]]*|OBSERVASI TINDAKAN SELESAI[^\]]*|SINTESIS FINAL WAJIB[^\]]*|ALARM[^\]]*|BUKU PANDUAN SKILL[^\]]*)\][^\n]*\n?/gi, '')
+    .replace(/\[(?:AI_ORCHESTRATOR_INTENT|API_EXECUTION_DIRECTIVE|PRELIMINARY_WEB_RESEARCH|DEEP_SEARCH_ESCALATION|HASIL OBSERVASI[^\]]*|OBSERVASI TINDAKAN SELESAI[^\]]*|SINTESIS FINAL WAJIB[^\]]*|ALARM[^\]]*|BUKU PANDUAN SKILL[^\]]*)\][^\n]*\n?/gi, '')
     .replace(/\[(?:SUBAGENT_ORCHESTRATE|ACTIVATE_SUBAGENT|SEARCH_REQUEST|EXECUTE_SEARCH|BROWSER_AGENT|READ_SKILL|READ_HELP|SEARCH_MEMORY|SEARCH_SESSION|PLAN_MODE|CODE_REVIEW):[^\]]*\]\s*/gi, '')
     .replace(/```(?:xml|html|bash|sh|diff|patch)?\s*```/gi, '')
     .replace(/\n{3,}/g, '\n\n')
@@ -194,18 +194,23 @@ export function sanitizeSubAgentTextServer(raw = '') {
 export function isSearchGiveUpResponse(text = '') {
   const s = String(text || '').trim();
   if (!s) return true;
-  // If response is already rich, substantive, and backed by multiple verified citations, do NOT falsely treat as give-up
+
+  const giveUpPatterns = [
+    /\b(?:tidak|belum|tak|ga|gak|nggak)\s+(?:ditemukan|menemukan|berhasil\s+menemukan|dapat\s+menemukan|berhasil\s+mendapatkan)\s+(?:informasi|data|sumber|hasil|detail|referensi|fakta|berita|jawaban|dokumentasi|endpoint)/i,
+    /\b(?:hasil\s+pencarian|pencarian\s+web|pencarian\s+cepat|sumber\s+yang\s+tersedia)\s+(?:tidak|belum)\s+(?:menemukan|menghasilkan|memuat|menampilkan|memberikan|membahas|mencantumkan|membuahkan)/i,
+    /\b(?:tidak|belum)\s+(?:memiliki|ada|tersedia)\s+(?:informasi|data|sumber|referensi|fakta|hasil)\s+(?:pasti|spesifik|relevan|akurat|resmi|terverifikasi|terkini|terbaru|yang\s+relevan|yang\s+cocok)/i,
+    /\b(?:maaf,?\s+)?(?:saya|aku)\s+(?:tidak|belum|ga|gak|nggak)\s+(?:mengetahui|tahu|memiliki\s+informasi|menemukan\s+informasi|memiliki\s+data|menemukan\s+hasil)/i,
+    /\b(?:informasi|data|hasil)\s+(?:spesifik|pasti|terbaru|relevan)?\s*(?:mengenai|tentang|terkait|untuk)[^.]{0,90}(?:tidak|belum)\s+(?:ditemukan|tersedia|ada)/i,
+    /\b(?:could\s+not\s+find|couldn't\s+find|unable\s+to\s+find|no\s+relevant\s+(?:results|sources|information)|do\s+not\s+have\s+verified\s+information|no\s+specific\s+information\s+(?:available|found)|search\s+(?:did\s+not|didn't)\s+(?:return|find|yield))\b/i
+  ];
+
+  // If the opening paragraph immediately surrenders ("Maaf, tidak ditemukan..."), always escalate regardless of trailing filler length!
+  const leadSlice = s.slice(0, 340);
+  if (giveUpPatterns.some((re) => re.test(leadSlice))) return true;
+
   const citationMatches = s.match(/\[\d+\]/g) || [];
   if (s.length >= 650 && citationMatches.length >= 2) return false;
 
-  const giveUpPatterns = [
-    /\b(?:tidak|belum)\s+(?:ditemukan|menemukan|berhasil\s+menemukan|dapat\s+menemukan)\s+(?:informasi|data|sumber|hasil|detail|referensi|fakta|berita|jawaban)/i,
-    /\b(?:hasil\s+pencarian|pencarian\s+web)\s+(?:tidak|belum)\s+(?:menemukan|menghasilkan|memuat|menampilkan|memberikan)/i,
-    /\b(?:tidak|belum)\s+(?:memiliki|ada|tersedia)\s+(?:informasi|data|sumber|referensi|fakta)\s+(?:pasti|spesifik|relevan|akurat|resmi|terverifikasi|terkini|terbaru|yang\s+relevan)/i,
-    /\b(?:maaf,?\s+)?(?:saya|aku)\s+(?:tidak|belum)\s+(?:mengetahui|tahu|memiliki\s+informasi|menemukan\s+informasi|memiliki\s+data)/i,
-    /\b(?:informasi|data)\s+(?:spesifik|pasti|terbaru|relevan)\s+(?:mengenai|tentang|terkait)[^.]{0,80}(?:tidak|belum)\s+(?:ditemukan|tersedia|ada)/i,
-    /\b(?:could\s+not\s+find|couldn't\s+find|unable\s+to\s+find|no\s+relevant\s+(?:results|sources|information)|do\s+not\s+have\s+verified\s+information|no\s+specific\s+information\s+(?:available|found)|search\s+(?:did\s+not|didn't)\s+(?:return|find|yield))\b/i
-  ];
   return giveUpPatterns.some((re) => re.test(s));
 }
 
@@ -1384,6 +1389,9 @@ const SANDBOX_STEP_BADGE_MAP_SERVER = {
   edit_file: 'EDIT',
   command: 'BASH',
   run_python: 'PYTHON',
+  http: 'API',
+  browse: 'WEB',
+  deep_search: 'DEEP SEARCH',
   test_file: 'VERIFY',
   search: 'SEARCH',
   screenshot: 'CAPTURE',
@@ -1533,16 +1541,101 @@ function isStaleUnconfirmedAiClaim(rawText = '', job) {
   return /(?:(?:sampai|hingga)\s+(?:saat\s+ini|sekarang|kini)\s+(?:belum|tidak)\s+(?:ada\s+)?(?:konfirmasi|kepastian|pengumuman|kejelasan|informasi\s+resmi|rilis|dirilis)|belum\s+ada\s+(?:konfirmasi|pengumuman|kepastian|berita|info(?:rmasi)?)\s+resmi|belum\s+(?:resmi\s+)?(?:dikonfirmasi|diumumkan|dirilis|dipastikan)|masih\s+(?:berupa\s+|sebatas\s+)?(?:rumor|spekulasi|belum\s+pasti)|sejauh\s+(?:pengetahuan|informasi)\s+(?:saya|aku)|pengetahuan\s+(?:saya|aku)\s+(?:hanya\s+)?(?:sampai|terbatas)|keterbatasan\s+(?:pengetahuan|data)|tidak\s+(?:memiliki|punya)\s+(?:akses|informasi|data)\s+(?:terbaru|terkini|real-?time|internet)|no\s+official\s+confirmation|not\s+(?:yet\s+)?(?:confirmed|announced|released)|as\s+of\s+my\s+(?:last\s+)?knowledge|beyond\s+my\s+knowledge(?:\s+cutoff)?)/i.test(rawText);
 }
 
+function isDeferredExecutionPrompt(prompt = '') {
+  const p = String(prompt || '').trim().toLowerCase();
+  if (!p) return false;
+  return /\b(belum\s+usah\s+dibuat|jangan\s+dibuat\s+dulu|jangan\s+dieksekusi\s+dulu|jangan\s+dijalankan\s+dulu|jawab\s+singkat\s+dulu|jelaskan\s+(?:saja\s+)?dulu)\b/i.test(p);
+}
+
 function wantsDeepSandboxWebTask(prompt = '') {
   const p = String(prompt || '').toLowerCase();
-  if (!p) return false;
+  if (!p || isDeferredExecutionPrompt(p)) return false;
   return /\b(crawl(?:ing|er)?|scrap(?:e|ing|er)?|ekstrak\s+(?:semua|seluruh|banyak|data|tabel|harga|produk|daftar|link)|curl\b|beautifulsoup|bs4\b|playwright|puppeteer|requests\b|pakai\s+(?:python|node|script|skrip|sandbox|laptop|terminal)|gunakan\s+(?:python|node|script|skrip|sandbox|terminal)|simpan\s+(?:ke|sebagai)\s+(?:csv|json|excel|xlsx|file|berkas)|unduh\s+data|download\s+data|multi[\s-]*halaman|semua\s+halaman)\b/i.test(p);
 }
 
+/**
+ * Zero-Token API Hit / Endpoint Execution / Technical Sandbox Detector:
+ * Ensures prompts like "hit API ini + dokumentasi" NEVER get hijacked into Google/Web Search
+ * and instead route immediately to Persistent Laptop Sandbox (<http_request> / curl / Python / Node)!
+ */
+function detectApiHitOrSandboxIntent(userPrompt = '', preparedMessages = []) {
+  const raw = String(userPrompt || '').trim();
+  if (!raw || raw.length < 4) return null;
+  if (isSimpleAcknowledgementPrompt(raw) || isCasualOrCapabilityQuestion(raw) || isDeferredExecutionPrompt(raw)) {
+    return null;
+  }
+
+  const low = raw.toLowerCase();
+
+  // Exclude clear cyber-abuse / attack requests against third-party systems
+  if (/\b(ddos|flood|sql\s*injection|sqli|brute\s*force|ransomware|malware|exploit\s+target)\b/i.test(low)) {
+    return null;
+  }
+
+  // Gather recent prior turn text in case API docs/URL were pasted in the previous turn ("coba hit api tadi!")
+  const priorText = Array.isArray(preparedMessages)
+    ? preparedMessages
+      .filter((m) => m && m.role !== 'system')
+      .slice(-5, -1)
+      .map((m) => (typeof m.content === 'string' ? m.content : ''))
+      .join('\n')
+      .slice(-6000)
+    : '';
+  const combinedWithRecent = `${priorText}\n${raw}`;
+
+  // 1. Direct API Hit / Endpoint Invocation commands
+  const explicitApiAction =
+    /\b(?:hit|tembak|panggil|tes|test|uji|call|invoke|consume|ping)\s+(?:ke\s+|langsung\s+)?(?:api|endpoint|webhook|route|url\s+api|rest\s*api|graphql)\b/i.test(low) ||
+    /\b(?:coba|tolong|bisa|langsung|bantu)\s+(?:hit|tembak|panggil|tes|test|uji|request\s+ke|kirim\s+request\s+ke)\s+(?:api|endpoint|url|webhook|nya|itu|ini|tadi)\b/i.test(low) ||
+    /\b(?:api|endpoint|webhook)(?:[\s-]*(?:nya|ini|itu|tadi|tersebut|di\s+atas))?\s+(?:tolong\s+|coba\s+|langsung\s+)?(?:di[\s-]?(?:hit|tembak|panggil|tes|test|uji|coba|eksekusi|jalan(?:kan)?)|hit|tembak|tes|test)\b/i.test(low) ||
+    /\b(?:kirim(?:kan)?|lakukan|jalankan|eksekusi)\s+(?:http\s+|api\s+)?(?:request|post|get|put|patch|delete|curl)\b/i.test(low) ||
+    /\b(?:post|put|patch|delete)\s+(?:data\s+|json\s+|payload\s+|body\s+|request\s+)?ke\s+(?:https?:\/\/|endpoint|api|url)\b/i.test(low);
+
+  // 2. Pasted API documentation / curl / HTTP spec + action verb
+  const hasApiSpecShape =
+    /\bcurl\s+(?:-[A-Za-z]+\s+|['"]?https?:\/\/)/i.test(combinedWithRecent) ||
+    /\b(?:GET|POST|PUT|PATCH|DELETE)\s+(?:https?:\/\/|\/v\d+\/|\/api\/)/i.test(combinedWithRecent) ||
+    /\bAuthorization\s*:\s*(?:Bearer|Basic|Token|ApiKey)\b/i.test(combinedWithRecent) ||
+    /\b(?:x-api-key|api[-_]?key)\s*[:=]\s*['"]?[A-Za-z0-9._-]{6,}/i.test(combinedWithRecent) ||
+    /Content-Type\s*:\s*application\/json/i.test(combinedWithRecent) ||
+    /\bhttps?:\/\/[^\s"'<>]+\/(?:api|v\d+|graphql|webhook)(?:\/|\b|\?)/i.test(combinedWithRecent);
+
+  const hasExecutionCue = /\b(hit|tembak|panggil|tes|test|uji|coba(?:in)?|jalan(?:kan|in)?|eksekusi|kirim|request|fetch|ambil\s+(?:data|respon|response)|cek\s+(?:respon|response|hasil|status|output|endpoint|api))\b/i.test(low);
+
+  if (explicitApiAction || (hasApiSpecShape && hasExecutionCue)) {
+    const urls = extractUrlsFromText(combinedWithRecent);
+    return {
+      isApiExecution: true,
+      taskDescription: `Eksekusi langsung HTTP/API request sesuai dokumentasi & instruksi pengguna${urls.length ? ` (Endpoint terdeteksi: ${urls.slice(0, 4).join(', ')})` : ''}: ${raw.slice(0, 260)}`
+    };
+  }
+
+  if (wantsDeepSandboxWebTask(raw)) {
+    const urls = extractUrlsFromText(combinedWithRecent);
+    return {
+      isApiExecution: false,
+      taskDescription: `${raw}${urls.length ? ` (Target URL terdeteksi: ${urls.slice(0, 4).join(', ')})` : ''}`
+    };
+  }
+
+  return null;
+}
+
 function isFalseCapabilityRefusal(rawText = '', job) {
-  if (!rawText || !job?.userPrompt || job.userPrompt.trim().length < 5) return false;
-  if (isSimpleAcknowledgementPrompt(job.userPrompt) || isCasualOrCapabilityQuestion(job.userPrompt)) return false;
-  return /(?:tidak\s+(?:memiliki|punya|ada)\s+(?:alat|tools?|perangkat|fitur|akses|kemampuan|kapabilitas|tombol\s+["']?download)\s*(?:khusus|langsung|eksternal|web|crawling|scraping|fetching|browsing|internet|sandbox|terminal)?|tidak\s+(?:dapat|bisa|mampu)\s+(?:secara\s+langsung\s+|langsung\s+)?(?:membuat|menghasilkan|mengirim(?:kan)?|mengekspor|menyimpan|melakukan\s+)?(?:file\s*\.?(?:docx?|xlsx?|pptx?|pdf|zip)|dokumen\s*\.?(?:docx?|word|pdf|excel|pptx?)|fetch(?:ing)?|crawl(?:ing)?|scrap(?:e|ing)|browsing|membuka\s+(?:link|tautan|url|web(?:site)?|situs|halaman)|mengakses\s+(?:link|tautan|url|web(?:site)?|situs|halaman|internet|api|endpoint)|menjalankan\s+(?:kode|skrip|script|perintah|terminal|python|node)|menginstal\s+(?:paket|library|dependensi))|(?:hanya|sekadar)\s+(?:model\s+bahasa|ai\s+berbasis\s+teks)|sebagai\s+(?:model\s+bahasa|ai\s+teks)[,\s]+(?:saya|aku)\s+tidak\s+(?:bisa|dapat|memiliki|punya)|(?:i\s+)?(?:do\s+not|don't|cannot|can't)\s+(?:have\s+(?:the\s+)?(?:special\s+)?(?:tools?|ability|capability|access)|directly\s+(?:create|generate|send|export|fetch|crawl|scrape|browse|access|open)|create\s+(?:binary\s+)?(?:docx?|xlsx?|pptx?|pdf)\s+files?|fetch|crawl|scrape|browse|open\s+(?:urls?|links?|websites?|web\s*pages?)|access\s+(?:external\s+)?(?:urls?|websites?|the\s+internet|live\s+web)|execute\s+code|run\s+(?:code|scripts?|commands?))|as\s+an\s+ai(?:\s+language)?\s+model,?\s+i\s+(?:cannot|can't|do\s+not|don't))/i.test(rawText);
+  if (!rawText || !job?.userPrompt || job.userPrompt.trim().length < 4) return false;
+  if (
+    isSimpleAcknowledgementPrompt(job.userPrompt) ||
+    isCasualOrCapabilityQuestion(job.userPrompt) ||
+    isDeferredExecutionPrompt(job.userPrompt)
+  ) {
+    return false;
+  }
+  // Never override legitimate security/safety blocks on malicious prompts
+  if (/\b(ddos|sql\s*injection|ransomware|malware|phishing|brute\s*force|eksploitasi\s+ilegal)\b/i.test(job.userPrompt)) {
+    return false;
+  }
+
+  return /(?:(?:maaf[,!\s]+)?(?:saya|aku|kami|ai(?:\s+ini)?)\s+(?:tidak|tak|ga|gak|ngga|nggak|belum)\s+(?:bisa|dapat|mampu|sanggup|memungkinkan|diizinkan|punya\s+(?:akses|kemampuan|alat|fitur)|memiliki\s+(?:akses|kemampuan|alat|tools?|fitur))|tidak\s+(?:memiliki|punya|ada)\s+(?:alat|tools?|perangkat|fitur|akses|kemampuan|kapabilitas|tombol\s+["']?download)|tidak\s+(?:dapat|bisa|mampu|memungkinkan)\s+(?:bagi\s+(?:saya|aku)|secara\s+langsung|untuk\s+(?:melakukan|menjalankan|menghubungi|mengakses|memanggil|menembak|membuat|mengirim))|(?:hanya|sekadar|hanyalah)\s+(?:model\s+bahasa|ai\s+(?:berbasis\s+)?teks|asisten\s+(?:virtual|ai|teks))|sebagai\s+(?:model\s+bahasa|ai(?:\s+teks)?|asisten\s+(?:ai|virtual))[,\s]+(?:saya|aku)\s+(?:tidak|belum|ga|gak)|(?:di\s+luar|melampaui)\s+(?:kemampuan|kapabilitas|batas(?:an)?)\s+(?:saya|aku)|(?:silakan|kamu\s+bisa|anda\s+(?:bisa|dapat))\s+(?:mencoba(?:nya)?|menjalankan(?:nya)?|mengeksekusi(?:nya)?|menggunakan\s+(?:postman|insomnia|curl|terminal))\s+sendiri|(?:i\s+)?(?:do\s+not|don't|cannot|can't|am\s+unable\s+to)\s+(?:have\s+(?:the\s+)?(?:special\s+)?(?:tools?|ability|capability|access)|directly\s+(?:create|generate|send|export|fetch|crawl|scrape|browse|access|open|call|hit|make)|make\s+(?:http|api|external|network)\s+requests?|hit\s+(?:the\s+)?(?:api|endpoint)|create\s+(?:binary\s+)?(?:docx?|xlsx?|pptx?|pdf)\s+files?|fetch|crawl|scrape|browse|open\s+(?:urls?|links?|websites?|web\s*pages?)|access\s+(?:external\s+)?(?:urls?|websites?|the\s+internet|live\s+web|endpoints?|apis?)|execute\s+code|run\s+(?:code|scripts?|commands?))|as\s+an\s+ai(?:\s+language)?\s+model,?\s+i\s+(?:cannot|can't|do\s+not|don't|am\s+unable))/i.test(rawText);
 }
 
 async function executeJobInBackground(job, params) {
@@ -1552,16 +1645,21 @@ async function executeJobInBackground(job, params) {
     const isSubAgentModelAllowed = !String(job.model || '').toLowerCase().includes('grok-4.6');
     const canRunSubAgent = isSubAgentModelAllowed && typeof deps.executeAutonomousAgentRun === 'function';
     const isCasualQuestion = isCasualOrCapabilityQuestion(job.userPrompt);
+    const sharedAgentHistory = (params.preparedMessages || [])
+      .filter(m => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string')
+      .slice(-12)
+      .map(m => ({ role: m.role, content: m.content.slice(0, 4000) }));
 
-    // 100% AI-FLAG DRIVEN ROUTING (Zero auto-match keyword injection for company/founder skills!):
-    // - Explicit URL/domain + deep crawl/scrape/API script -> Persistent Room Laptop Sandbox
-    // - Explicit URL/domain for direct fetch/read/check -> Browser Agent (Direct Reader + Headless Chromium + JSON/XML)
-    // - Company/founder skill -> ONLY invoked when AI emits [READ_SKILL: deepernova-founder-story] (or [READ_HELP: ...])!
-    // - Help guide -> ONLY invoked when AI emits [READ_HELP: ...]
-    // - Sub-Agent -> ONLY invoked when AI emits [SUBAGENT_ORCHESTRATE: ...] on real tasks (NEVER on casual capability Qs!)
-    let runSubAgentTask = (!isCasualQuestion && promptUrls.length > 0 && wantsDeepSandboxWebTask(job.userPrompt) && canRunSubAgent && !params.hasImages)
-      ? `${job.userPrompt} (Target URL terdeteksi: ${promptUrls.join(', ')})`
+    // Zero-Token Smart Action Routing:
+    // - API Hit / Endpoint Testing / Curl / Deep Crawl -> Immediately execute in Persistent Room Laptop Sandbox (NEVER hijack to Google/Web Search!)
+    // - Normal Article/Web URL -> Browser Agent (Direct Reader + Headless Chromium)
+    // - Surrender / "Ga bisa" / Empty Search -> Automatically escalate to Autonomous Sub-Agent!
+    const preflightSandboxIntent = (!isCasualQuestion && canRunSubAgent && !params.hasImages)
+      ? detectApiHitOrSandboxIntent(job.userPrompt, params.preparedMessages)
       : null;
+
+    let runSubAgentTask = preflightSandboxIntent ? preflightSandboxIntent.taskDescription : null;
+    let isApiExecutionTask = Boolean(preflightSandboxIntent?.isApiExecution);
     let runMemoryQuery = null;
     let runSessionSearchQuery = null;
     let runSkillName = null;
@@ -1611,6 +1709,9 @@ async function executeJobInBackground(job, params) {
         !isCasualQuestion
       ) {
         runSubAgentTask = alignSubAgentTaskWithUserPrompt(job.userPrompt, firstPass.subAgentTagFound);
+        if (/\b(api|endpoint|http|curl|webhook|post|bearer)\b/i.test(`${job.userPrompt} ${runSubAgentTask}`)) {
+          isApiExecutionTask = true;
+        }
       } else if (firstPass.helpTagFound) {
         runHelpTopic = firstPass.helpTagFound;
       } else if (firstPass.sessionSearchTagFound) {
@@ -1619,13 +1720,23 @@ async function executeJobInBackground(job, params) {
         runMemoryQuery = firstPass.memoryTagFound;
       } else if (firstPass.browserTagFound && !params.hasImages && params.enableWebSearch !== false) {
         const tagUrls = extractUrlsFromText(firstPass.browserTagFound);
-        if (!isCasualQuestion && wantsDeepSandboxWebTask(job.userPrompt) && canRunSubAgent) {
-          runSubAgentTask = `${job.userPrompt}${tagUrls.length ? ` (Target URL: ${tagUrls.join(', ')})` : ''}`;
+        const overrideSandbox = (!isCasualQuestion && canRunSubAgent)
+          ? detectApiHitOrSandboxIntent(`${job.userPrompt} ${firstPass.browserTagFound}`, params.preparedMessages)
+          : null;
+        if (overrideSandbox) {
+          runSubAgentTask = overrideSandbox.taskDescription;
+          isApiExecutionTask = Boolean(overrideSandbox.isApiExecution);
         } else {
           runBrowserQuery = sanitizeSearchQueryServer(firstPass.browserTagFound, job.userPrompt);
         }
       } else if (firstPass.searchTagFound && !params.hasImages && params.enableWebSearch !== false) {
-        if (job.browserAgentMode === 'on') {
+        const overrideSandbox = (!isCasualQuestion && canRunSubAgent)
+          ? detectApiHitOrSandboxIntent(job.userPrompt, params.preparedMessages)
+          : null;
+        if (overrideSandbox) {
+          runSubAgentTask = overrideSandbox.taskDescription;
+          isApiExecutionTask = Boolean(overrideSandbox.isApiExecution);
+        } else if (job.browserAgentMode === 'on') {
           runBrowserQuery = sanitizeSearchQueryServer(firstPass.searchTagFound, job.userPrompt);
         } else {
           runSearchWithQuery = sanitizeSearchQueryServer(firstPass.searchTagFound, job.userPrompt);
@@ -1636,18 +1747,16 @@ async function executeJobInBackground(job, params) {
         !isCasualQuestion &&
         isFalseCapabilityRefusal(firstPass.rawText, job)
       ) {
-        // ANTI-REFUSAL SELF-HEALING GUARD:
-        // Never let a base model claim "tidak bisa membuat file .docx / tidak punya alat fetching/crawling/sandbox"
-        // when the user genuinely requested a real file or sandbox execution!
+        // UNIVERSAL ANTI-"GABISA" SELF-HEALING GUARD:
+        // Whenever the chat LLM tries to surrender or say "saya tidak bisa / keterbatasan AI",
+        // NEVER show "ga bisa" to the user — immediately wipe and hand off to Autonomous Sub-Agent!
         job.text = '';
         job.reasoningText = '';
-        const needsLaptopTool =
-          wantsDeepSandboxWebTask(job.userPrompt) ||
-          /\b(docx?|jadidocx|word|xlsx?|excel|pptx?|powerpoint|pdf|jadipdf|zip|csv|fetch(?:ing)?|crawl(?:ing)?|scrap(?:e|ing)?|endpoint|api|json|xml|html|header|script|skrip|kode|python|node|curl|terminal|sandbox|install|paket|library|file|berkas|ekstrak|otomatis|bot)\b/i.test(job.userPrompt || '');
-        if (canRunSubAgent && needsLaptopTool) {
-          runSubAgentTask = `${job.userPrompt}${promptUrls.length ? ` (Target URL: ${promptUrls.join(', ')})` : ''}`;
-        } else if (params.enableWebSearch !== false && (promptUrls.length > 0 || /\b(web(?:site)?|situs|halaman|url|link|tautan|buka|baca|akses|cek)\b/i.test(job.userPrompt || ''))) {
-          runBrowserQuery = sanitizeSearchQueryServer(job.userPrompt, job.userPrompt);
+        broadcastJobEvent(job, 'content_delta', { text: '' });
+        if (canRunSubAgent) {
+          const detectedApi = detectApiHitOrSandboxIntent(job.userPrompt, params.preparedMessages);
+          isApiExecutionTask = Boolean(detectedApi?.isApiExecution || /\b(api|endpoint|curl|webhook|request|post|get|header|bearer)\b/i.test(job.userPrompt || ''));
+          runSubAgentTask = detectedApi?.taskDescription || `${job.userPrompt}${promptUrls.length ? ` (Target URL: ${promptUrls.join(', ')})` : ''}`;
         } else if (params.enableWebSearch !== false) {
           runSearchWithQuery = sanitizeSearchQueryServer(job.userPrompt, job.userPrompt);
         }
@@ -1655,10 +1764,17 @@ async function executeJobInBackground(job, params) {
         !firstPass.usedStandbyFallback &&
         !params.hasImages &&
         !isCasualQuestion &&
-        params.enableWebSearch !== false &&
-        isStaleUnconfirmedAiClaim(firstPass.rawText, job)
+        !isDeferredExecutionPrompt(job.userPrompt) &&
+        (isStaleUnconfirmedAiClaim(firstPass.rawText, job) || isSearchGiveUpResponse(firstPass.rawText))
       ) {
-        runSearchWithQuery = sanitizeSearchQueryServer(job.userPrompt, job.userPrompt);
+        job.text = '';
+        job.reasoningText = '';
+        broadcastJobEvent(job, 'content_delta', { text: '' });
+        if (params.enableWebSearch !== false) {
+          runSearchWithQuery = sanitizeSearchQueryServer(job.userPrompt, job.userPrompt);
+        } else if (canRunSubAgent) {
+          runSubAgentTask = `${job.userPrompt}`;
+        }
       } else if (firstPass.subAgentTagFound && isCasualQuestion) {
         didCasualRecovery = true;
         // The LLM accidentally emitted [SUBAGENT_ORCHESTRATE: ...] for a casual capability question!
@@ -1987,17 +2103,17 @@ async function executeJobInBackground(job, params) {
 
       pushSubAgentState(true, 'running', 1);
 
-      const agentHistory = (params.preparedMessages || [])
-        .filter(m => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string')
-        .slice(-12)
-        .map(m => ({ role: m.role, content: m.content.slice(0, 4000) }));
+      const agentHistory = sharedAgentHistory;
 
       let sandboxFailedMsg = null;
+      const apiExecutionDirective = isApiExecutionTask
+        ? `\n\n[API_EXECUTION_DIRECTIVE]:\nPengguna meminta eksekusi/pengujian endpoint API secara NYATA (BUKAN pencarian Google!).\n1. Ekstrak URL endpoint, HTTP method (GET/POST/PUT/PATCH/DELETE), headers (Authorization/Bearer/x-api-key/Content-Type), dan body/query dari pesan pengguna maupun riwayat percakapan.\n2. Panggil endpoint secara langsung memakai <http_request method="..." url="..." headers='{"Content-Type":"application/json"}' body='...' /> atau jalankan skrip Python/Node/curl (<run_command>curl -i -sS ...</run_command>) di sandbox.\n3. Laporkan HTTP status code, respons asli (JSON/teks), serta analisis hasilnya secara jelas dan rapi. Jangan membuat file dummy kecuali diminta menyimpan ke file.`
+        : '';
 
       await deps.executeAutonomousAgentRun({
         sessionId: sandboxSessionId,
         chatSessionId: job.sessionId,
-        prompt: `${job.userPrompt || runSubAgentTask}\n\n[AI_ORCHESTRATOR_INTENT]: ${runSubAgentTask}`,
+        prompt: `${job.userPrompt || runSubAgentTask}\n\n[AI_ORCHESTRATOR_INTENT]: ${runSubAgentTask}${apiExecutionDirective}`,
         model: job.model || 'nemotron-3.5-lightning',
         history: agentHistory,
         effort: 'auto',
@@ -2216,12 +2332,12 @@ async function executeJobInBackground(job, params) {
       });
 
       let escalateBrowserToSandboxTask = null;
-      if (browserRes?.allExplicitFailed && canRunSubAgent) {
+      if ((browserRes?.allExplicitFailed || (bPages.length === 0 && bSources.length === 0)) && canRunSubAgent && !isCasualQuestion) {
         // Fast Reader & Headless Chromium couldn't extract the target URL directly -> seamlessly escalate to Personal Laptop Sandbox!
-        const failedUrls = Array.isArray(browserRes.explicitUrls) && browserRes.explicitUrls.length > 0
+        const failedUrls = Array.isArray(browserRes?.explicitUrls) && browserRes.explicitUrls.length > 0
           ? browserRes.explicitUrls.join(', ')
-          : runBrowserQuery;
-        escalateBrowserToSandboxTask = `${job.userPrompt} — Peramban cepat belum berhasil mengekstrak isi langsung dari ${failedUrls}. Gunakan Laptop Sandbox (<http_request>, Python requests/urllib/BeautifulSoup, atau curl -sL) untuk mengambil & menganalisis isinya secara tuntas.`;
+          : (promptUrls.join(', ') || runBrowserQuery);
+        escalateBrowserToSandboxTask = `${job.userPrompt} — Peramban cepat belum berhasil mengekstrak isi langsung dari ${failedUrls}. Gunakan Laptop Sandbox (<http_request>, Python requests/urllib/BeautifulSoup, curl -sL, atau <deep_search>) untuk mengeksekusi & menganalisis secara tuntas.`;
       }
 
       let conclusionPass = null;
@@ -2247,8 +2363,12 @@ async function executeJobInBackground(job, params) {
 
         if (conclusionPass.subAgentTagFound && canRunSubAgent) {
           escalateBrowserToSandboxTask = conclusionPass.subAgentTagFound;
-        } else if (canRunSubAgent && isFalseCapabilityRefusal(conclusionPass.rawText, job)) {
-          escalateBrowserToSandboxTask = `${job.userPrompt} (Target URL: ${promptUrls.join(', ') || runBrowserQuery})`;
+        } else if (
+          canRunSubAgent &&
+          !isCasualQuestion &&
+          (isFalseCapabilityRefusal(conclusionPass.rawText, job) || isSearchGiveUpResponse(conclusionPass.rawText || job.text))
+        ) {
+          escalateBrowserToSandboxTask = `${job.userPrompt} (Target URL/Topik: ${promptUrls.join(', ') || runBrowserQuery})`;
         }
       }
 
@@ -2259,7 +2379,7 @@ async function executeJobInBackground(job, params) {
           id: 'sb_br_esc_init',
           agent: 'Planner Sub-Agent',
           badge: 'AGENT',
-          title: job.language === 'en' ? 'Fetching Directly via Personal Laptop Sandbox' : 'Mengambil Data Web via Laptop Sandbox Otonom',
+          title: job.language === 'en' ? 'Executing Directly via Autonomous Sandbox' : 'Melanjutkan Eksekusi via Sub-Agent Sandbox Otonom',
           detail: escalateBrowserToSandboxTask.slice(0, 180),
           status: 'running'
         }];
@@ -2281,23 +2401,38 @@ async function executeJobInBackground(job, params) {
         await deps.executeAutonomousAgentRun({
           sessionId: sandboxSessionId,
           chatSessionId: job.sessionId,
-          prompt: `${job.userPrompt || escalateBrowserToSandboxTask}\n\n[AI_ORCHESTRATOR_INTENT]: ${escalateBrowserToSandboxTask}\n\n[PRELIMINARY_WEB_RESEARCH]:\n${String(browserRes?.llmContextBlock || '').slice(0, 3200)}`,
-          model: job.model || 'north-mini-code',
-          history: [],
+          prompt: `${job.userPrompt || escalateBrowserToSandboxTask}\n\n[AI_ORCHESTRATOR_INTENT]: ${escalateBrowserToSandboxTask}\n\n[PRELIMINARY_WEB_RESEARCH]:\n${String(browserRes?.llmContextBlock || '(Belum ditemukan hasil relevan pada pembaca cepat.)').slice(0, 3200)}`,
+          model: job.model || 'nemotron-3.5-lightning',
+          history: sharedAgentHistory,
           effort: 'high',
           language: job.language || 'id',
           userId: job.userId || job.deviceId || 'chatbot_guest',
           deferDeltaUntilDone: true,
           onEvent: (ev, d = {}) => {
             if (ev === 'step') {
+              if (escSteps.length === 1 && escSteps[0].id === 'sb_br_esc_init') {
+                escSteps[0] = { ...escSteps[0], status: 'done' };
+              }
               escSteps.push(mapSandboxStepServer(d, escSteps.length));
+              if (d.title) job.phaseDetail = d.title;
+            } else if (ev === 'step_update') {
+              if (escSteps.length > 0) {
+                const lastIdx = escSteps.length - 1;
+                escSteps[lastIdx] = {
+                  ...escSteps[lastIdx],
+                  status: d.status === 'completed' || d.status === 'done' ? 'done' : d.status === 'failed' ? 'error' : escSteps[lastIdx].status,
+                  detail: d.detail || escSteps[lastIdx].detail
+                };
+              }
             } else if (ev === 'files_update' || ev === 'done') {
               const rf = Array.isArray(d.files) ? d.files : [];
               if (rf.length > 0) {
                 const enriched = typeof deps.buildEnrichedSandboxFiles === 'function' ? deps.buildEnrichedSandboxFiles(sandboxSessionId, rf) : rf;
                 escFiles = enriched.map((f, idx) => mapSandboxFileServer(f, idx));
               }
-              if (typeof d.content === 'string' && d.content.trim()) escFinal = d.content.trim();
+              if (typeof d.content === 'string' && d.content.trim()) {
+                escFinal = sanitizeSubAgentTextServer(d.content);
+              }
             }
             job.subAgentData = {
               status: ev === 'done' ? 'completed' : 'running',
@@ -2321,7 +2456,7 @@ async function executeJobInBackground(job, params) {
           status: 'completed',
           currentStage: 3,
           thoughtSteps: escSteps.map(s => ({ ...s, status: s.status === 'running' ? 'done' : s.status })),
-          finalAnswer: escFinal || 'Eksekusi fetching & analisis web di sandbox selesai.'
+          finalAnswer: sanitizeSubAgentTextServer(escFinal) || 'Eksekusi otonom di sandbox selesai.'
         };
         job.text = '';
       } else {
@@ -2411,12 +2546,15 @@ async function executeJobInBackground(job, params) {
         if (conclusionPass.subAgentTagFound && isSubAgentModelAllowed && typeof deps.executeAutonomousAgentRun === 'function') {
           autoEscalatedTask = conclusionPass.subAgentTagFound;
           autoEscalationReason = 'ai_instinct_flag';
-        } else if (canAutoDeepSearch && isSearchGiveUpResponse(conclusionPass.rawText || job.text)) {
-          // Even if the LLM forgot to emit [SUBAGENT_ORCHESTRATE] and tried to give up ("tidak ditemukan"),
-          // automatically escalate to Deep Searching Sub-Agent instead of surrendering!
+        } else if (
+          canAutoDeepSearch &&
+          (isSearchGiveUpResponse(conclusionPass.rawText || job.text) || isFalseCapabilityRefusal(conclusionPass.rawText || job.text, job))
+        ) {
+          // Even if the LLM forgot to emit [SUBAGENT_ORCHESTRATE] and tried to give up ("tidak ditemukan" / "tidak bisa"),
+          // automatically escalate to Autonomous Sub-Agent instead of surrendering!
           autoEscalatedTask = job.language === 'en'
-            ? `Deep Search (multi-angle queries + Headless Chromium verification) because quick web search missed key details for: ${String(job.userPrompt || runSearchWithQuery).slice(0, 220)}`
-            : `Deep Searching mendalam (pencarian multi-sudut ID & EN + verifikasi sumber primer) karena pencarian cepat belum menemukan detail untuk: ${String(job.userPrompt || runSearchWithQuery).slice(0, 220)}`;
+            ? `Deep Search & Sandbox Execution because quick web search missed key details or action for: ${String(job.userPrompt || runSearchWithQuery).slice(0, 220)}`
+            : `Deep Searching & Eksekusi Sandbox Otonom karena pencarian cepat belum menuntaskan permintaan untuk: ${String(job.userPrompt || runSearchWithQuery).slice(0, 220)}`;
           autoEscalationReason = 'defeatist_search_recovery';
         }
       }
@@ -2461,7 +2599,7 @@ async function executeJobInBackground(job, params) {
           chatSessionId: job.sessionId,
           prompt: `${job.userPrompt || escalatedTask}\n\n[AI_ORCHESTRATOR_INTENT]: ${escalatedTask}${deepSearchDirective}\n\n[PRELIMINARY_WEB_RESEARCH]:\n${String(deepContextBlock || '(Pencarian cepat awal belum menemukan sumber relevan.)').slice(0, 3500)}`,
           model: job.model || 'nemotron-3.5-lightning',
-          history: [],
+          history: sharedAgentHistory,
           effort: 'high',
           language: job.language || 'id',
           userId: job.userId || job.deviceId || 'chatbot_guest',

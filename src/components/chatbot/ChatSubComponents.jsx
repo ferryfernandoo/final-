@@ -576,7 +576,19 @@ export const ReasoningSection = React.memo(({
           className={`reasoning-pill-btn ${isOpen ? 'active' : ''}`}
           onClick={handleToggle}
         >
-          <span className={`reasoning-pill-icon ${isReasoning ? 'reasoning-brain-pulse' : ''}`}>🧠</span>
+          <span className={`reasoning-pill-icon ${isReasoning ? 'is-loading' : 'is-done'}`} aria-hidden="true">
+            {isReasoning ? (
+              <svg className="reasoning-spinner-svg" viewBox="0 0 24 24" width="14" height="14" fill="none">
+                <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="2.6" strokeOpacity="0.22" />
+                <path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" />
+              </svg>
+            ) : (
+              <svg className="reasoning-done-svg" viewBox="0 0 24 24" width="14" height="14" fill="none">
+                <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="2.2" strokeOpacity="0.45" />
+                <polyline points="8.5 12.3 11 14.8 15.8 9.6" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            )}
+          </span>
           <span className="reasoning-pill-label">
             {buttonLabel}
           </span>
