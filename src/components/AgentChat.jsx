@@ -1252,63 +1252,90 @@ export default function AgentChat({ user, isAuthenticated: _isAuthenticated, isG
 
       {/* ===== MAIN CHAT AREA ===== */}
       <main className="agent-main">
-        {/* Top Header */}
-        <header className="agent-header">
+        {/* Modern Flagship DeeperNova Codex Header */}
+        <header className="agent-header codex-modern-header">
           <div className="agent-header-left">
-            <button className="agent-sidebar-toggle" onClick={() => setSidebarOpen(!sidebarOpen)} title={t.menuSessions}>
-              <i className="fa-solid fa-bars" />
-            </button>
-            <div className="agent-header-brand-clean">
-              <span className="agent-header-brand-title">DeeperNova Codex</span>
-            </div>
             <button
               type="button"
-              className="codex-model-status-chip"
+              className="agent-sidebar-toggle"
+              onClick={() => setSidebarOpen(!sidebarOpen)}
+              title={t.menuSessions}
+              aria-label={t.menuSessions}
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="3" y="3" width="18" height="18" rx="3" ry="3" />
+                <line x1="9" y1="3" x2="9" y2="21" />
+              </svg>
+            </button>
+
+            <div className="agent-header-brand-clean">
+              <span className="codex-brand-mark" aria-hidden="true">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                  <polyline points="4 17 10 11 4 5" />
+                  <line x1="12" y1="19" x2="20" y2="19" />
+                </svg>
+              </span>
+              <div className="codex-brand-text-group">
+                <span className="agent-header-brand-title">DeeperNova</span>
+                <span className="codex-wordmark-pill">Codex</span>
+              </div>
+            </div>
+
+            <span className="codex-header-divider" aria-hidden="true" />
+
+            <button
+              type="button"
+              className={`codex-model-status-chip ${isExecuting ? 'is-running' : ''}`}
               onClick={() => setShowCodexSettings(true)}
               title="Klik untuk mengganti model & pengaturan Codex"
             >
               <span className="codex-live-dot" />
-              <span>{(CODEX_MODELS.find(m => m.id === codexModel)?.label) || codexModel}</span>
-              <i className="fa-solid fa-chevron-down" style={{ fontSize: 9, opacity: 0.65 }} />
+              <span className="codex-model-chip-name">{(CODEX_MODELS.find(m => m.id === codexModel)?.label) || codexModel}</span>
+              <span className={`codex-effort-mini-tag is-${agentEffort}`}>
+                {agentEffort === 'high' ? 'High' : agentEffort === 'low' ? 'Fast' : 'Auto'}
+              </span>
+              <i className="fa-solid fa-chevron-down codex-chip-chevron" />
             </button>
           </div>
 
           <div className="agent-header-right" ref={menuDropdownRef}>
-            <button
-              type="button"
-              className="codex-header-settings-btn"
-              onClick={() => setShowCodexSettings(true)}
-              title="Pengaturan DeeperNova Codex"
-            >
-              <i className="fa-solid fa-sliders" />
-              <span>{t.codexSettings || 'Pengaturan'}</span>
-            </button>
+            <div className="codex-header-action-cluster">
+              <button
+                type="button"
+                className={`agent-header-workspace-btn ${sandboxFiles.length > 0 ? 'has-files' : ''} ${isDrawerOpen ? 'is-open' : ''}`}
+                onClick={() => {
+                  setActiveDrawerTab('files');
+                  setIsDrawerOpen(prev => !prev);
+                }}
+                title={t.openFiles}
+              >
+                <i className="fa-regular fa-folder-open" />
+                <span className="agent-header-workspace-label">{t.workspace}</span>
+                {sandboxFiles.length > 0 && (
+                  <span className="agent-header-file-count">{sandboxFiles.length}</span>
+                )}
+              </button>
 
-            <button
-              type="button"
-              className="agent-header-switch-chat-btn"
-              onClick={() => onNavigate?.('chat')}
-              title={t.switchChatTitle}
-            >
-              <i className="fa-regular fa-comments" />
-              <span>{t.switchChat}</span>
-            </button>
+              <button
+                type="button"
+                className="codex-header-settings-btn"
+                onClick={() => setShowCodexSettings(true)}
+                title="Pengaturan DeeperNova Codex"
+              >
+                <i className="fa-solid fa-sliders" />
+                <span>{t.codexSettings || 'Pengaturan'}</span>
+              </button>
 
-            <button
-              type="button"
-              className={`agent-header-workspace-btn ${sandboxFiles.length > 0 ? 'has-files' : ''} ${isDrawerOpen ? 'is-open' : ''}`}
-              onClick={() => {
-                setActiveDrawerTab('files');
-                setIsDrawerOpen(prev => !prev);
-              }}
-              title={t.openFiles}
-            >
-              <i className="fa-regular fa-folder-open" />
-              <span className="agent-header-workspace-label">{t.workspace}</span>
-              {sandboxFiles.length > 0 && (
-                <span className="agent-header-file-count">{sandboxFiles.length}</span>
-              )}
-            </button>
+              <button
+                type="button"
+                className="agent-header-switch-chat-btn"
+                onClick={() => onNavigate?.('chat')}
+                title={t.switchChatTitle}
+              >
+                <i className="fa-regular fa-comments" />
+                <span className="codex-switch-chat-label">{t.switchChat}</span>
+              </button>
+            </div>
 
             <div className="agent-menu-dropdown-container">
               <button

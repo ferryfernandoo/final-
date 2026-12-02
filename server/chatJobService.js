@@ -885,11 +885,11 @@ function buildSearchConclusionMessages(job, sources, verifiedImages, browserCont
       `2. DILARANG KERAS membacakan, menyebut, atau menyinggung hasil pencarian yang tidak nyambung.\n` +
       (canDeepSearch
         ? `3. INSTING DEEP SEARCH (PANTANG MENYERAH!): Jika pertanyaan ini menyangkut fakta nyata, produk, berita, tokoh, teknologi, dokumentasi, harga, riset, atau informasi spesifik yang mungkin bisa ditemukan lewat pencarian lebih dalam (multi-kata kunci Indonesia & Inggris + browsing sumber primer Headless Chromium), JANGAN MENYERAH dengan bilang "tidak tahu"! Langsung keluarkan HANYA 1 baris:\n` +
-          `   [SUBAGENT_ORCHESTRATE: Deep Searching mendalam multi-sudut (Indonesia & Inggris + buka sumber primer) untuk menjawab: ${String(job.userPrompt || '').replace(/[\r\n\]]+/g, ' ').slice(0, 180)}]\n` +
-          `   di baris pertama lalu BERHENTI!\n` +
-          `4. Hanya jika pertanyaan ini murni bersifat konseptual/pengetahuan umum pasti yang kamu sudah 100% tahu jawabannya tanpa perlu web, barulah jawab langsung tanpa mengarang.\n`
+        `   [SUBAGENT_ORCHESTRATE: Deep Searching mendalam multi-sudut (Indonesia & Inggris + buka sumber primer) untuk menjawab: ${String(job.userPrompt || '').replace(/[\r\n\]]+/g, ' ').slice(0, 180)}]\n` +
+        `   di baris pertama lalu BERHENTI!\n` +
+        `4. Hanya jika pertanyaan ini murni bersifat konseptual/pengetahuan umum pasti yang kamu sudah 100% tahu jawabannya tanpa perlu web, barulah jawab langsung tanpa mengarang.\n`
         : `3. Jawablah murni berdasarkan pengetahuan yang BENAR-BENAR kamu ketahui dengan pasti (dan hubungkan dengan konteks obrolan sebelumnya jika relevan).\n` +
-          `4. JANGAN MENGARANG / JANGAN HALUSINASI: Jika memang tidak tahu atau data terbaru tidak tersedia, katakan dengan jujur, singkat, dan sopan.\n`) +
+        `4. JANGAN MENGARANG / JANGAN HALUSINASI: Jika memang tidak tahu atau data terbaru tidak tersedia, katakan dengan jujur, singkat, dan sopan.\n`) +
       `5. DILARANG mengetik URL mentah dan DILARANG memicu [SEARCH_REQUEST] lagi.`;
     return [
       { role: 'system', content: honestSysPrompt },

@@ -3899,34 +3899,116 @@
   box-shadow: 0 3px 8px rgba(234, 88, 12, 0.4) !important;
 }
 
-/* Header Switch to AI Agent Button */
+/* Header Switch to DeeperNova Codex Button (Slightly Larger, Modern Tactile Pill) */
 .header-switch-agent-btn {
   display: inline-flex !important;
   align-items: center !important;
-  gap: 6px !important;
-  padding: 6px 14px !important;
-  border-radius: 999px !important;
-  background: linear-gradient(135deg, rgba(234, 88, 12, 0.1) 0%, rgba(249, 115, 22, 0.16) 100%) !important;
-  border: 1.2px solid rgba(234, 88, 12, 0.3) !important;
-  color: #c2410c !important;
-  font-size: 12.5px !important;
+  gap: 9px !important;
+  height: 40px !important;
+  padding: 0 15px 0 7px !important;
+  border-radius: 13px !important;
+  background: rgba(255, 255, 255, 0.92) !important;
+  backdrop-filter: blur(14px) saturate(180%) !important;
+  -webkit-backdrop-filter: blur(14px) saturate(180%) !important;
+  border: 1px solid rgba(15, 23, 42, 0.11) !important;
+  color: #0f172a !important;
+  font-size: 13.5px !important;
   font-weight: 700 !important;
+  letter-spacing: -0.015em !important;
   cursor: pointer !important;
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
-  box-shadow: 0 2px 8px rgba(234, 88, 12, 0.12) !important;
+  transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1) !important;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04), inset 0 1px 0 rgba(255, 255, 255, 0.9) !important;
   user-select: none !important;
 }
 
+.header-switch-agent-btn .header-codex-icon-tile {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+  color: #f8fafc;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.header-switch-agent-btn .header-codex-label {
+  line-height: 1;
+  font-weight: 700;
+}
+
+.header-switch-agent-btn .header-codex-arrow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #64748b;
+  opacity: 0.75;
+  transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), color 0.2s ease, opacity 0.2s ease;
+}
+
 .header-switch-agent-btn:hover {
-  background: linear-gradient(135deg, #ea580c 0%, #f97316 100%) !important;
+  background: #0f172a !important;
   color: #ffffff !important;
-  border-color: #ea580c !important;
-  transform: translateY(-1px) !important;
-  box-shadow: 0 4px 14px rgba(234, 88, 12, 0.28) !important;
+  border-color: #0f172a !important;
+  transform: translateY(-1.5px) !important;
+  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.18), 0 2px 6px rgba(15, 23, 42, 0.1) !important;
+}
+
+.header-switch-agent-btn:hover .header-codex-icon-tile {
+  background: linear-gradient(135deg, #ea580c 0%, #f97316 100%);
+  color: #ffffff;
+  box-shadow: 0 2px 8px rgba(234, 88, 12, 0.4);
+}
+
+.header-switch-agent-btn:hover .header-codex-arrow {
+  color: #ffffff;
+  opacity: 1;
+  transform: translate(1.5px, -1.5px);
 }
 
 .header-switch-agent-btn:active {
   transform: translateY(0) scale(0.97) !important;
+}
+
+body.dark-mode .header-switch-agent-btn,
+[data-theme="dark"] .header-switch-agent-btn,
+.chatbot-wrapper.dark .header-switch-agent-btn {
+  background: rgba(24, 24, 27, 0.88) !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+  color: #f8fafc !important;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.06) !important;
+}
+
+body.dark-mode .header-switch-agent-btn .header-codex-icon-tile,
+[data-theme="dark"] .header-switch-agent-btn .header-codex-icon-tile,
+.chatbot-wrapper.dark .header-switch-agent-btn .header-codex-icon-tile {
+  background: linear-gradient(135deg, #ea580c 0%, #f97316 100%);
+  color: #ffffff;
+}
+
+body.dark-mode .header-switch-agent-btn:hover,
+[data-theme="dark"] .header-switch-agent-btn:hover,
+.chatbot-wrapper.dark .header-switch-agent-btn:hover {
+  background: #27272a !important;
+  border-color: rgba(249, 115, 22, 0.5) !important;
+}
+
+@media (max-width: 600px) {
+  .header-switch-agent-btn {
+    height: 38px !important;
+    padding: 0 13px 0 6px !important;
+    font-size: 13px !important;
+    gap: 7px !important;
+    border-radius: 12px !important;
+  }
+  .header-switch-agent-btn .header-codex-icon-tile {
+    width: 24px;
+    height: 24px;
+    border-radius: 7px;
+  }
 }
 
 /* Agent Entry Chip in Hero Chips */
@@ -3942,30 +4024,6 @@
   border-color: #ea580c !important;
   color: #9a3412 !important;
   transform: translateY(-1.5px) !important;
-}
-
-/* AgentChat Header Switch Back Button */
-.agent-header-switch-chat-btn {
-  display: inline-flex !important;
-  align-items: center !important;
-  gap: 6px !important;
-  padding: 5px 12px !important;
-  border-radius: 999px !important;
-  background: rgba(255, 255, 255, 0.08) !important;
-  border: 1px solid rgba(255, 255, 255, 0.16) !important;
-  color: #cbd5e1 !important;
-  font-size: 12px !important;
-  font-weight: 600 !important;
-  cursor: pointer !important;
-  transition: all 0.2s ease !important;
-  margin-left: 8px !important;
-}
-
-.agent-header-switch-chat-btn:hover {
-  background: rgba(255, 255, 255, 0.16) !important;
-  color: #ffffff !important;
-  border-color: rgba(255, 255, 255, 0.3) !important;
-  transform: translateY(-1px) !important;
 }
 
 
