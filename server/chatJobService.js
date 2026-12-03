@@ -1650,28 +1650,21 @@ async function executeJobInBackground(job, params) {
       .slice(-12)
       .map(m => ({ role: m.role, content: m.content.slice(0, 4000) }));
 
-    // Zero-Token Smart Action Routing:
-    // - API Hit / Endpoint Testing / Curl / Deep Crawl -> Immediately execute in Persistent Room Laptop Sandbox (NEVER hijack to Google/Web Search!)
-    // - Normal Article/Web URL -> Browser Agent (Direct Reader + Headless Chromium)
-    // - Surrender / "Ga bisa" / Empty Search -> Automatically escalate to Autonomous Sub-Agent!
-    const preflightSandboxIntent = (!isCasualQuestion && canRunSubAgent && !params.hasImages)
-      ? detectApiHitOrSandboxIntent(job.userPrompt, params.preparedMessages)
-      : null;
-
-    let runSubAgentTask = preflightSandboxIntent ? preflightSandboxIntent.taskDescription : null;
-    let isApiExecutionTask = Boolean(preflightSandboxIntent?.isApiExecution);
+    // 100% AI-DECIDED ROUTING (NEVER auto-activate Browser/Web Search just because .com/.id/URL appears in text!):
+    // - AI decides in firstPass whether a .com/URL mention is casual discussion/code, [BROWSER_AGENT], [SEARCH_REQUEST], or [SUBAGENT_ORCHESTRATE].
+    // - Zero-token post-firstPass guards redirect mistaken search flags on API-hit docs and auto-escalate any "ga bisa" surrender to Sub-Agent.
+    let runSubAgentTask = null;
+    let isApiExecutionTask = false;
     let runMemoryQuery = null;
     let runSessionSearchQuery = null;
     let runSkillName = null;
     let runHelpTopic = null;
     let didCasualRecovery = false;
-    let runBrowserQuery = (!runSubAgentTask && promptUrls.length > 0 && !params.hasImages && params.enableWebSearch !== false)
-      ? sanitizeSearchQueryServer(job.userPrompt, job.userPrompt)
-      : ((!runSubAgentTask && job.browserAgentMode === 'on' && params.searchQuery)
-        ? sanitizeSearchQueryServer(params.searchQuery, job.userPrompt)
-        : null);
+    let runBrowserQuery = (job.browserAgentMode === 'on' && params.searchQuery)
+      ? sanitizeSearchQueryServer(params.searchQuery, job.userPrompt)
+      : null;
 
-    let runSearchWithQuery = (!runSubAgentTask && !runBrowserQuery && params.searchQuery)
+    let runSearchWithQuery = (!runBrowserQuery && params.searchQuery)
       ? sanitizeSearchQueryServer(params.searchQuery, job.userPrompt)
       : null;
     let firstPass = null;
@@ -2263,10 +2256,14 @@ async function executeJobInBackground(job, params) {
       broadcastJobEvent(job, 'status', { status: 'searching', phaseDetail: job.phaseDetail, searchQuery: runBrowserQuery });
       flushJobToDb(job, true);
 
+      const chosenBrowserUrls = Array.from(new Set([
+        ...extractUrlsFromText(runBrowserQuery || ''),
+        ...promptUrls
+      ]));
       const browserRes = await runBrowserAgent({
         query: runBrowserQuery,
         userPrompt: job.userPrompt,
-        targetUrls: promptUrls,
+        targetUrls: chosenBrowserUrls,
         language: job.language || 'id',
         webSearchService: deps.webSearchService,
         maxPages: 3,
