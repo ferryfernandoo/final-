@@ -263,6 +263,29 @@ export function recordRoomInstalledPackages(sessionId, manager = 'pip', packages
   writeRoomMeta(sessionId, meta);
 }
 
+export function getRoomUserFiles(sessionId) {
+  if (!sessionId) return [];
+  const sandboxId = getRoomSandboxId(sessionId);
+  const sandboxRoot = path.resolve(__dirname, '..', 'temp-files', 'sandbox', sandboxId);
+  if (!fs.existsSync(sandboxRoot)) return [];
+
+  let files = [];
+  try {
+    files = agentSandboxService.listFiles(sandboxId) || [];
+  } catch {
+    files = [];
+  }
+
+  return files.filter((f) => {
+    if (!f || !f.path) return false;
+    const p = f.path.replace(/\\/g, '/');
+    if (p === 'SKILL.md' || p === 'CLAUDE.md' || p === META_FILENAME) return false;
+    if (p.startsWith('_env/') || p.startsWith('node_modules/') || p.startsWith('_runner_temp')) return false;
+    if (p.startsWith('uploads/photo_')) return false;
+    return true;
+  });
+}
+
 /**
  * Inspect whether a room sandbox actually has any user content (files, photos, or installed deps)
  * WITHOUT creating an empty folder if it doesn't exist yet!
@@ -274,21 +297,7 @@ export function buildCompactSandboxManifest(sessionId) {
   if (!fs.existsSync(sandboxRoot)) return '';
 
   const meta = readRoomMeta(sessionId);
-  let files = [];
-  try {
-    files = agentSandboxService.listFiles(sandboxId) || [];
-  } catch {
-    files = [];
-  }
-
-  const userFiles = files.filter((f) => {
-    if (!f || !f.path) return false;
-    const p = f.path.replace(/\\/g, '/');
-    if (p === 'SKILL.md' || p === 'CLAUDE.md' || p === META_FILENAME) return false;
-    if (p.startsWith('_env/') || p.startsWith('node_modules/') || p.startsWith('_runner_temp')) return false;
-    if (p.startsWith('uploads/photo_')) return false;
-    return true;
-  });
+  const userFiles = getRoomUserFiles(sessionId);
 
   const savedImages = (meta.images || []).filter((im) => fs.existsSync(path.join(sandboxRoot, im.path)));
   const pipPkgs = meta.packages?.pip || [];
@@ -298,29 +307,29 @@ export function buildCompactSandboxManifest(sessionId) {
     return ''; // ZERO extra tokens when room sandbox is clean!
   }
 
-  const lines = [`[LAPTOP SANDBOX PERSISTEN SESI INI (${sandboxId})]:`];
+  const lines = [`[WORKSPACE SANDBOX AKTIF (${sandboxId})]:`];
   if (savedImages.length > 0) {
     const imgSummary = savedImages
       .slice(-6)
       .map((im) => `${im.path} (Chat #${im.turnNumber || '?'}${im.caption ? `: "${im.caption.slice(0, 40)}"` : ''})`)
       .join(', ');
-    lines.push(`- Foto tersimpan: ${imgSummary}`);
+    lines.push(`- Foto: ${imgSummary}`);
   }
   if (userFiles.length > 0) {
     const fileSummary = userFiles
       .slice(0, 12)
       .map((f) => `${f.path} (${(f.size / 1024).toFixed(1)}KB)`)
       .join(', ');
-    lines.push(`- Berkas workspace (${userFiles.length}): ${fileSummary}${userFiles.length > 12 ? ', ...' : ''}`);
+    lines.push(`- Berkas (${userFiles.length}): ${fileSummary}${userFiles.length > 12 ? ', ...' : ''}`);
   }
   if (pipPkgs.length > 0 || npmPkgs.length > 0) {
     const pkgParts = [];
     if (pipPkgs.length > 0) pkgParts.push(`pip: ${pipPkgs.slice(-10).join(', ')}`);
     if (npmPkgs.length > 0) pkgParts.push(`npm: ${npmPkgs.slice(-10).join(', ')}`);
-    lines.push(`- Dependensi terpasang permanen: ${pkgParts.join(' | ')}`);
+    lines.push(`- Paket: ${pkgParts.join(' | ')}`);
   }
   lines.push(
-    `INSTING AGENT PERSISTEN: Semua foto, berkas, dan paket di atas SUDAH ADA di laptop sandbox sesi ini. Pengguna TIDAK perlu mengirim ulang. Bila pengguna merujuk ke foto/file/kode/paket sebelumnya ("edit foto tadi", "lanjutin script", "tambah fitur ke web tadi", "olah data tadi", "install library X"), langsung aktifkan [SUBAGENT_ORCHESTRATE: ...] untuk mengoperasikan berkas di sandbox ini!`
+    `ATURAN REVISI WORKSPACE: Jika user kurang cocok atau meminta perbaiki/revisi/benerin/ubah/tambah/debug hasil atau berkas di atas, WAJIB keluarkan [SUBAGENT_ORCHESTRATE: ...] agar Sub-Agent mengedit & memverifikasi langsung berkas di sandbox ini (DILARANG hanya membalas teks/potongan kode di chat!).`
   );
 
   return lines.join('\n');
@@ -329,6 +338,7 @@ export function buildCompactSandboxManifest(sessionId) {
 export default {
   getRoomSandboxId,
   getRoomSandboxDir,
+  getRoomUserFiles,
   ensureInlineVisionDataUrl,
   persistTurnImagesToRoomSandbox,
   getLatestRoomImagesAsDataUrls,

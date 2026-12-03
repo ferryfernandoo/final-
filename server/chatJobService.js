@@ -184,7 +184,7 @@ export function sanitizeSubAgentTextServer(raw = '') {
     .replace(/<\/?(?:analysis|final_answer|answer|response|output|summary|result)\b[^>]*>/gi, '')
     .replace(/\*\*\*\s*Begin Patch[\s\S]*?\*\*\*\s*End Patch/gi, '')
     .replace(/\*\*\*\s*Begin Patch[\s\S]*$/gi, '')
-    .replace(/\[(?:AI_ORCHESTRATOR_INTENT|API_EXECUTION_DIRECTIVE|PRELIMINARY_WEB_RESEARCH|DEEP_SEARCH_ESCALATION|HASIL OBSERVASI[^\]]*|OBSERVASI TINDAKAN SELESAI[^\]]*|SINTESIS FINAL WAJIB[^\]]*|ALARM[^\]]*|BUKU PANDUAN SKILL[^\]]*)\][^\n]*\n?/gi, '')
+    .replace(/\[(?:AI_ORCHESTRATOR_INTENT|API_EXECUTION_DIRECTIVE|REVISION_CONTINUITY_DIRECTIVE|PRELIMINARY_WEB_RESEARCH|DEEP_SEARCH_ESCALATION|HASIL OBSERVASI[^\]]*|OBSERVASI TINDAKAN SELESAI[^\]]*|SINTESIS FINAL WAJIB[^\]]*|ALARM[^\]]*|BUKU PANDUAN SKILL[^\]]*)\][^\n]*\n?/gi, '')
     .replace(/\[(?:SUBAGENT_ORCHESTRATE|ACTIVATE_SUBAGENT|SEARCH_REQUEST|EXECUTE_SEARCH|BROWSER_AGENT|READ_SKILL|READ_HELP|SEARCH_MEMORY|SEARCH_SESSION|PLAN_MODE|CODE_REVIEW):[^\]]*\]\s*/gi, '')
     .replace(/```(?:xml|html|bash|sh|diff|patch)?\s*```/gi, '')
     .replace(/\n{3,}/g, '\n\n')
@@ -1347,7 +1347,15 @@ function persistCompletionToChatTables(job) {
       );
     }
 
-    if (job.text && job.text.trim()) {
+    const subAgentFileList = Array.isArray(job.subAgentData?.files)
+      ? job.subAgentData.files.map(f => f.path || f.name).filter(Boolean).slice(0, 8).join(', ')
+      : '';
+    const subAgentFallbackContent = job.subAgentData?.finalAnswer
+      ? `[Eksekusi Sub-Agent Selesai${subAgentFileList ? ` | Berkas aktif di sandbox: ${subAgentFileList}` : ''}]\n${job.subAgentData.finalAnswer}`
+      : (subAgentFileList ? `[Eksekusi Sub-Agent Selesai | Berkas aktif di sandbox: ${subAgentFileList}]` : '');
+    const persistedAssistantText = (job.text && job.text.trim()) ? job.text : subAgentFallbackContent;
+
+    if (persistedAssistantText && persistedAssistantText.trim()) {
       const botCreatedAtMs = Math.max(Date.now(), userCreatedAtMs + 10);
       deps.db.prepare(`
         INSERT OR REPLACE INTO chat_messages (id, sessionId, userId, role, content, personality, searchQuery, searchSources, searchImages, createdAt)
@@ -1356,7 +1364,7 @@ function persistCompletionToChatTables(job) {
         String(job.assistantMessageId),
         String(job.sessionId),
         String(job.userId),
-        job.text,
+        persistedAssistantText,
         job.personality || 'mentor',
         job.searchQuery || null,
         job.searchSources?.length > 0 ? JSON.stringify(job.searchSources) : null,
@@ -1638,6 +1646,106 @@ function isFalseCapabilityRefusal(rawText = '', job) {
   return /(?:(?:maaf[,!\s]+)?(?:saya|aku|kami|ai(?:\s+ini)?)\s+(?:tidak|tak|ga|gak|ngga|nggak|belum)\s+(?:bisa|dapat|mampu|sanggup|memungkinkan|diizinkan|punya\s+(?:akses|kemampuan|alat|fitur)|memiliki\s+(?:akses|kemampuan|alat|tools?|fitur))|tidak\s+(?:memiliki|punya|ada)\s+(?:alat|tools?|perangkat|fitur|akses|kemampuan|kapabilitas|tombol\s+["']?download)|tidak\s+(?:dapat|bisa|mampu|memungkinkan)\s+(?:bagi\s+(?:saya|aku)|secara\s+langsung|untuk\s+(?:melakukan|menjalankan|menghubungi|mengakses|memanggil|menembak|membuat|mengirim))|(?:hanya|sekadar|hanyalah)\s+(?:model\s+bahasa|ai\s+(?:berbasis\s+)?teks|asisten\s+(?:virtual|ai|teks))|sebagai\s+(?:model\s+bahasa|ai(?:\s+teks)?|asisten\s+(?:ai|virtual))[,\s]+(?:saya|aku)\s+(?:tidak|belum|ga|gak)|(?:di\s+luar|melampaui)\s+(?:kemampuan|kapabilitas|batas(?:an)?)\s+(?:saya|aku)|(?:silakan|kamu\s+bisa|anda\s+(?:bisa|dapat))\s+(?:mencoba(?:nya)?|menjalankan(?:nya)?|mengeksekusi(?:nya)?|menggunakan\s+(?:postman|insomnia|curl|terminal))\s+sendiri|(?:i\s+)?(?:do\s+not|don't|cannot|can't|am\s+unable\s+to)\s+(?:have\s+(?:the\s+)?(?:special\s+)?(?:tools?|ability|capability|access)|directly\s+(?:create|generate|send|export|fetch|crawl|scrape|browse|access|open|call|hit|make)|make\s+(?:http|api|external|network)\s+requests?|hit\s+(?:the\s+)?(?:api|endpoint)|create\s+(?:binary\s+)?(?:docx?|xlsx?|pptx?|pdf)\s+files?|fetch|crawl|scrape|browse|open\s+(?:urls?|links?|websites?|web\s*pages?)|access\s+(?:external\s+)?(?:urls?|websites?|the\s+internet|live\s+web|endpoints?|apis?)|execute\s+code|run\s+(?:code|scripts?|commands?))|as\s+an\s+ai(?:\s+language)?\s+model,?\s+i\s+(?:cannot|can't|do\s+not|don't|am\s+unable))/i.test(rawText);
 }
 
+function hasPriorSubAgentInRoom(job, preparedMessages = []) {
+  const activeFiles = typeof roomWorkspaceService.getRoomUserFiles === 'function'
+    ? roomWorkspaceService.getRoomUserFiles(job.sessionId)
+    : [];
+  if (activeFiles.length > 0) {
+    return {
+      active: true,
+      filePaths: activeFiles.map((f) => f.path || f.name).filter(Boolean).slice(0, 12)
+    };
+  }
+
+  for (const m of preparedMessages) {
+    if (m && m.role === 'assistant' && typeof m.content === 'string') {
+      if (/\[Eksekusi Sub-Agent Selesai|Berkas (?:dibuat|aktif) di sandbox:/i.test(m.content)) {
+        return { active: true, filePaths: [] };
+      }
+    }
+  }
+
+  for (const lj of liveJobs.values()) {
+    if (lj && lj.id !== job.id && lj.sessionId === job.sessionId && lj.subAgentData) {
+      const ljFiles = Array.isArray(lj.subAgentData.files)
+        ? lj.subAgentData.files.map((f) => f.path || f.name).filter(Boolean).slice(0, 12)
+        : [];
+      return { active: true, filePaths: ljFiles };
+    }
+  }
+
+  if (deps.db && job.sessionId && !job.isPrivate) {
+    try {
+      const row = deps.db.prepare(
+        `SELECT id FROM chat_jobs WHERE sessionId = ? AND id != ? AND subAgentData IS NOT NULL AND subAgentData != '' LIMIT 1`
+      ).get(String(job.sessionId), String(job.id));
+      if (row) return { active: true, filePaths: [] };
+    } catch (_) { }
+  }
+
+  return { active: false, filePaths: [] };
+}
+
+/**
+ * Zero-Token Agent Revision & User-Code Fix Continuity Detector:
+ * 1) If this room already ran Sub-Agent / has active workspace files AND user is dissatisfied or orders a fix/revision/edit,
+ *    ALWAYS re-invoke Sub-Agent on the exact same persistent workspace!
+ * 2) If user pastes/attaches real code and explicitly commands to fix/repair/debug it, invoke Sub-Agent to fix & verify it cleanly!
+ */
+function detectAgentRevisionOrCodeFixIntent(job, preparedMessages = []) {
+  const raw = String(job?.userPrompt || '').trim();
+  if (!raw || raw.length < 3) return null;
+  if (isSimpleAcknowledgementPrompt(raw) || isCasualOrCapabilityQuestion(raw) || isDeferredExecutionPrompt(raw)) {
+    return null;
+  }
+
+  const low = raw.toLowerCase();
+
+  // Pure conceptual "why/explain" question without any fix/modify command should remain fast chat
+  const hasRevisionCommand =
+    /\b(perbaiki|benerin|betulin|revisi|rombak|ulangi|buat\s+ulang|bikin\s+ulang|ubah|ganti|edit|update|tambah(?:in|kan)?|hapus|rapikan|rapiin|bagusin|sempurnakan|sesuaikan|modifikasi|poles|debug|refactor|fix)\b/i.test(low) ||
+    /\b(ga\s*cocok|gak\s*cocok|nggak\s*cocok|tidak\s*cocok|kurang\s+(?:cocok|bagus|rapi|pas|lengkap|sesuai|suka|enak)|masih\s+(?:error|salah|rusak|bug|gagal|kosong|kurang|berantakan|jelek|pecah|nabrak|kepotong)|belum\s+(?:jalan|bisa|sesuai|rapi|pas|berfungsi))\b/i.test(low);
+
+  if (!hasRevisionCommand) return null;
+
+  if (/^(?:kenapa|mengapa|apa\s+itu|apa\s+bedanya)\b/i.test(low) && !/\b(perbaiki|benerin|betulin|revisi|ubah|ganti|edit|rapikan|rapiin|fix|debug|rombak)\b/i.test(low)) {
+    return null;
+  }
+
+  const priorRoomState = hasPriorSubAgentInRoom(job, preparedMessages);
+  if (priorRoomState.active) {
+    const filesHint = priorRoomState.filePaths.length > 0
+      ? ` (Berkas aktif di workspace sandbox: ${priorRoomState.filePaths.join(', ')})`
+      : '';
+    return {
+      isRevision: true,
+      isUserCodeFix: false,
+      filePaths: priorRoomState.filePaths,
+      taskDescription: `Revisi & perbaiki langsung hasil/berkas proyek di workspace sandbox sesuai instruksi terbaru pengguna${filesHint}: ${raw.slice(0, 320)}`
+    };
+  }
+
+  // Case 2: User supplies their own code / attached file and explicitly commands to fix/repair/debug it
+  const hasFencedCode = /```[\s\S]{24,}```/.test(raw);
+  const lineCount = raw.split(/\r?\n/).length;
+  const hasRawCodeShape =
+    lineCount >= 5 &&
+    /(?:^|\n)\s*(?:import\s+[\w*{]|from\s+\S+\s+import\s+|function\s+\w+\s*\(|const\s+\w+\s*=|let\s+\w+\s*=|def\s+\w+\s*\(|class\s+\w+|<!DOCTYPE\s+html|<html\b|export\s+(?:default|function|const)|public\s+(?:static\s+)?class\b|#include\s*<)/m.test(raw);
+  const hasAttachedFileBlock = /(?:\[FILE TERLAMPIR|=== ISI BERKAS|\[ATTACHED FILE)/i.test(raw);
+
+  const hasExplicitCodeFixVerb = /\b(perbaiki|benerin|betulin|revisi|fix|debug|refactor|rapikan|rapiin)\b/i.test(low);
+  if (hasExplicitCodeFixVerb && (hasFencedCode || hasRawCodeShape || hasAttachedFileBlock)) {
+    return {
+      isRevision: true,
+      isUserCodeFix: true,
+      filePaths: [],
+      taskDescription: `Perbaiki, uji kebenaran sintaks/logika di sandbox, dan rapikan kode/berkas pengguna berikut: ${raw.slice(0, 320)}`
+    };
+  }
+
+  return null;
+}
+
 async function executeJobInBackground(job, params) {
   const signal = job.abortController.signal;
   try {
@@ -1652,9 +1760,15 @@ async function executeJobInBackground(job, params) {
 
     // 100% AI-DECIDED ROUTING (NEVER auto-activate Browser/Web Search just because .com/.id/URL appears in text!):
     // - AI decides in firstPass whether a .com/URL mention is casual discussion/code, [BROWSER_AGENT], [SEARCH_REQUEST], or [SUBAGENT_ORCHESTRATE].
-    // - Zero-token post-firstPass guards redirect mistaken search flags on API-hit docs and auto-escalate any "ga bisa" surrender to Sub-Agent.
+    // - Zero-token post-firstPass guards enforce Agent revision continuity, redirect mistaken search flags on API-hit docs, and auto-escalate any "ga bisa" surrender!
+    const revisionOrCodeFixIntent = (!isCasualQuestion && canRunSubAgent && !params.hasImages)
+      ? detectAgentRevisionOrCodeFixIntent(job, params.preparedMessages)
+      : null;
+
     let runSubAgentTask = null;
     let isApiExecutionTask = false;
+    let isRevisionContinuityTask = Boolean(revisionOrCodeFixIntent?.isRevision);
+    let revisionActiveFilePaths = revisionOrCodeFixIntent?.filePaths || [];
     let runMemoryQuery = null;
     let runSessionSearchQuery = null;
     let runSkillName = null;
@@ -1719,6 +1833,8 @@ async function executeJobInBackground(job, params) {
         if (overrideSandbox) {
           runSubAgentTask = overrideSandbox.taskDescription;
           isApiExecutionTask = Boolean(overrideSandbox.isApiExecution);
+        } else if (revisionOrCodeFixIntent && canRunSubAgent) {
+          runSubAgentTask = revisionOrCodeFixIntent.taskDescription;
         } else {
           runBrowserQuery = sanitizeSearchQueryServer(firstPass.browserTagFound, job.userPrompt);
         }
@@ -1729,11 +1845,27 @@ async function executeJobInBackground(job, params) {
         if (overrideSandbox) {
           runSubAgentTask = overrideSandbox.taskDescription;
           isApiExecutionTask = Boolean(overrideSandbox.isApiExecution);
+        } else if (revisionOrCodeFixIntent && canRunSubAgent) {
+          runSubAgentTask = revisionOrCodeFixIntent.taskDescription;
         } else if (job.browserAgentMode === 'on') {
           runBrowserQuery = sanitizeSearchQueryServer(firstPass.searchTagFound, job.userPrompt);
         } else {
           runSearchWithQuery = sanitizeSearchQueryServer(firstPass.searchTagFound, job.userPrompt);
         }
+      } else if (
+        !firstPass.usedStandbyFallback &&
+        !params.hasImages &&
+        !isCasualQuestion &&
+        canRunSubAgent &&
+        revisionOrCodeFixIntent
+      ) {
+        // ZERO-TOKEN AGENT REVISION & USER-CODE FIX CONTINUITY GUARD:
+        // If user asked to fix/revise prior Agent output or pasted code to fix, NEVER settle for a lazy plain-text reply —
+        // wipe the unverified chat draft and execute the real fix inside the persistent Room Sandbox!
+        job.text = '';
+        job.reasoningText = '';
+        broadcastJobEvent(job, 'content_delta', { text: '' });
+        runSubAgentTask = revisionOrCodeFixIntent.taskDescription;
       } else if (
         !firstPass.usedStandbyFallback &&
         !params.hasImages &&
@@ -2102,11 +2234,14 @@ async function executeJobInBackground(job, params) {
       const apiExecutionDirective = isApiExecutionTask
         ? `\n\n[API_EXECUTION_DIRECTIVE]:\nPengguna meminta eksekusi/pengujian endpoint API secara NYATA (BUKAN pencarian Google!).\n1. Ekstrak URL endpoint, HTTP method (GET/POST/PUT/PATCH/DELETE), headers (Authorization/Bearer/x-api-key/Content-Type), dan body/query dari pesan pengguna maupun riwayat percakapan.\n2. Panggil endpoint secara langsung memakai <http_request method="..." url="..." headers='{"Content-Type":"application/json"}' body='...' /> atau jalankan skrip Python/Node/curl (<run_command>curl -i -sS ...</run_command>) di sandbox.\n3. Laporkan HTTP status code, respons asli (JSON/teks), serta analisis hasilnya secara jelas dan rapi. Jangan membuat file dummy kecuali diminta menyimpan ke file.`
         : '';
+      const revisionContinuityDirective = isRevisionContinuityTask
+        ? `\n\n[REVISION_CONTINUITY_DIRECTIVE]:\nPengguna meminta PERBAIKAN / REVISI nyata${revisionActiveFilePaths.length > 0 ? ` pada berkas aktif di workspace ini (${revisionActiveFilePaths.join(', ')})` : ' atas kode/hasil sebelumnya'}.\n1. Periksa isi berkas yang sudah ada dengan <read_file> / <list_files /> (atau tulis kode pengguna ke berkas di sandbox jika belum ada).\n2. Terapkan seluruh perbaikan yang diminta secara tuntas menggunakan <edit_file> atau <write_file>.\n3. Uji & verifikasi hasilnya (<run_command> / <check_file>) agar bebas bug, lalu kirimkan kembali berkas/hasil yang sudah diperbaiki.`
+        : '';
 
       await deps.executeAutonomousAgentRun({
         sessionId: sandboxSessionId,
         chatSessionId: job.sessionId,
-        prompt: `${job.userPrompt || runSubAgentTask}\n\n[AI_ORCHESTRATOR_INTENT]: ${runSubAgentTask}${apiExecutionDirective}`,
+        prompt: `${job.userPrompt || runSubAgentTask}\n\n[AI_ORCHESTRATOR_INTENT]: ${runSubAgentTask}${apiExecutionDirective}${revisionContinuityDirective}`,
         model: job.model || 'nemotron-3.5-lightning',
         history: agentHistory,
         effort: 'auto',

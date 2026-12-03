@@ -844,12 +844,20 @@ export const buildBackendChatPayload = ({
         .map(m => {
           const isUser = m.role === 'user' || m.sender === 'user';
           let contentTxt = String(m.text || m.content || '').trim();
-          if (!isUser && !contentTxt && m.subAgentData?.finalAnswer) {
-            contentTxt = String(m.subAgentData.finalAnswer).trim();
-          } else if (!isUser && m.subAgentData?.files?.length > 0 && contentTxt) {
-            const fileNames = m.subAgentData.files.slice(0, 6).map(f => f.path || f.name).filter(Boolean).join(', ');
-            if (fileNames && !contentTxt.includes(fileNames)) {
-              contentTxt += `\n(Berkas dibuat di sandbox: ${fileNames})`;
+          if (!isUser && m.subAgentData) {
+            if (!contentTxt && m.subAgentData.finalAnswer) {
+              contentTxt = String(m.subAgentData.finalAnswer).trim();
+            }
+            const fileNames = Array.isArray(m.subAgentData.files)
+              ? m.subAgentData.files.slice(0, 8).map(f => f.path || f.name).filter(Boolean).join(', ')
+              : '';
+            const marker = fileNames
+              ? `[Eksekusi Sub-Agent Selesai | Berkas aktif di sandbox: ${fileNames}]`
+              : `[Eksekusi Sub-Agent Selesai]`;
+            if (contentTxt && !contentTxt.includes('Eksekusi Sub-Agent Selesai') && !contentTxt.includes('Berkas dibuat di sandbox')) {
+              contentTxt = `${marker}\n${contentTxt}`;
+            } else if (!contentTxt) {
+              contentTxt = marker;
             }
           }
           return {
