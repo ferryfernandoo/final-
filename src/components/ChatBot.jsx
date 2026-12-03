@@ -9949,53 +9949,6 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
 
         <div className={`messages-container ${isGenerating ? 'generating-active prefill-space' : ''}${messages.length === 0 ? ' empty-hero-active' : ''}`}>
 
-          {foundSources.length > 0 && messages.length > 0 && (
-            <div className="source-strip sources-above-output" onClick={() => setShowFoundSourcesPanel(true)}>
-              <div className="source-strip-header">
-                <div className="source-strip-text">
-                  <span>{userLanguage === 'zh' ? '网络参考来源' : userLanguage === 'id' ? 'Sumber internet' : 'Internet sources'}</span>
-                  <span className="source-strip-count">{foundSources.length} {userLanguage === 'zh' ? '个来源' : userLanguage === 'id' ? 'sumber' : 'sources'}</span>
-                </div>
-                <div className="source-strip-label">{userLanguage === 'zh' ? '点击查看详情' : userLanguage === 'id' ? 'Klik untuk lihat detail' : 'Tap to view details'}</div>
-              </div>
-              <div className="source-logo-row small-logos">
-                {foundSources.slice(0, 4).map((source, idx) => {
-                  const logo = getSourceLogo(source);
-                  return (
-                    <button
-                      key={source.id || idx}
-                      type="button"
-                      className="source-logo-chip"
-                      aria-label={source.source || source.title || `Source ${idx + 1}`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setShowFoundSourcesPanel(true);
-                      }}
-                    >
-                      {logo.type === 'image' ? (
-                        <img
-                          src={logo.value}
-                          alt={logo.label}
-                          onError={(e) => {
-                            e.currentTarget.style.display = 'none';
-                            const fb = e.currentTarget.nextElementSibling;
-                            if (fb) fb.style.display = 'inline';
-                          }}
-                        />
-                      ) : null}
-                      <span style={{ display: logo.type === 'image' ? 'none' : 'inline' }}>
-                        {logo.type === 'image' ? ((logo.label || 'S').charAt(0).toUpperCase()) : logo.value}
-                      </span>
-                    </button>
-                  );
-                })}
-                {foundSources.length > 4 && (
-                  <div className="source-logo-more">+{foundSources.length - 4}</div>
-                )}
-              </div>
-            </div>
-          )}
-
           {messages.length === 0 ? renderEmptyHeroState() : memoizedMessageList}
 
           {loading && (isGenerating || getConvLoading()) && loadingPhase && !messages.some(msg => msg.sender === 'bot' && (msg.isStreaming || msg.isThinking || msg.isRecallingMemory || msg.isSearching)) && (
