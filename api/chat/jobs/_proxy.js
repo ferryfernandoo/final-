@@ -1,4 +1,4 @@
-const FALLBACK_BACKEND_URL = 'https://gibson-oecd-dont-laboratory.trycloudflare.com';
+const FALLBACK_BACKEND_URL = 'https://rush-any-floral-zoloft.trycloudflare.com';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',

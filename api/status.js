@@ -1,4 +1,4 @@
-const FALLBACK_SEARCH_URL = 'https://owners-liz-families-fee.trycloudflare.com';
+const FALLBACK_SEARCH_URL = 'https://permissions-wanting-tar-kissing.trycloudflare.com';
 
 export const config = {
   runtime: 'edge',
