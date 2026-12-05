@@ -3781,11 +3781,18 @@ app.post('/api/chat/stop', express.json(), async (req, res) => {
 });
 
 const canManageFreeLlmPool = (req) => {
-  const ip = getClientIp(req);
-  const isLoopback = ip === '127.0.0.1' || ip === '::1' || ip === 'localhost';
+  const hasProxyHeaders = Boolean(
+    req.headers['cf-ray'] ||
+    req.headers['cf-connecting-ip'] ||
+    req.headers['x-forwarded-for'] ||
+    req.headers['x-vercel-id'] ||
+    req.headers['x-real-ip']
+  );
+  const rawRemote = String(req.socket?.remoteAddress || '').replace(/^::ffff:/, '');
+  const isGenuineLocal = !hasProxyHeaders && (rawRemote === '127.0.0.1' || rawRemote === '::1');
   const authUser = (req.isAuthenticated && req.isAuthenticated() && req.user) ? req.user : req.user;
   const isAdminUser = Boolean(authUser && (authUser.role === 'admin' || authUser.isAdmin));
-  return isLoopback || isAdminUser;
+  return isGenuineLocal || isAdminUser;
 };
 
 app.get('/api/freellm/pool', (_req, res) => {
@@ -4499,7 +4506,7 @@ app.post(['/api/chat', '/api/upstream/chat', '/api/subagent/orchestrate'], async
       const fastDefaultModel = (process.env.FREELLM_CHAT_MODEL || '').trim() || 'auto';
       const reqModelLower = (requestedModel || '').toLowerCase();
       const isGrok46 = reqModelLower.includes('grok-4.6') || reqModelLower === 'grok';
-      const enableReasoning = req.body.enableReasoning === true || reqModelLower.includes('reason') || reqModelLower.includes('think') || isGrok46;
+      const enableReasoning = req.body.enableReasoning === true;
 
       const modelPlan = getUpstreamModelPlan(requestedModel, {
         hasImages: hasImagesInPayload,
