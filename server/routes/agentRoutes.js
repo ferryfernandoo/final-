@@ -1125,25 +1125,43 @@ async function executeActionItem(action, sessionId, addStep, updateLastStep, emi
       observation = `Gagal menulis berkas '${targetPath}': ${writeErr.message}`;
     }
   } else if (action.type === 'execute_code' || action.type === 'run_code') {
-    const lang = action.language || 'python';
-    addStep('execute', `Mengeksekusi Kode (${lang})`, 'Menjalankan kode di dalam jailed sandbox...', 'running');
-    try {
-      const execRes = await agentSandboxService.executeInSandbox(sessionId, {
-        language: lang,
-        code: action.code
-      });
-      const detail = execRes.stdout ? `Output:\n${execRes.stdout}` : (execRes.stderr ? `Error:\n${execRes.stderr}` : 'Eksekusi selesai tanpa output.');
-      updateLastStep(execRes.success ? 'completed' : 'failed', detail, {
-        stdout: execRes.stdout,
-        stderr: execRes.stderr,
-        executionTimeMs: execRes.executionTimeMs
-      });
-      pillXml = `<action_pill id="${actionId}" type="execute" title="Mengeksekusi Kode (${lang})" meta="${lang}" status="${execRes.success ? 'completed' : 'failed'}">${escapeXml(detail)}</action_pill>`;
-      observation = `Hasil eksekusi kode (${lang}):\n${execRes.stdout ? 'STDOUT:\n' + execRes.stdout : ''}${execRes.stderr ? '\nSTDERR:\n' + execRes.stderr : ''}`;
-    } catch (execErr) {
-      updateLastStep('failed', `Gagal eksekusi: ${execErr.message}`);
-      pillXml = `<action_pill id="${actionId}" type="execute" title="Eksekusi Gagal" meta="${lang}" status="failed">${escapeXml(execErr.message)}</action_pill>`;
-      observation = `Gagal eksekusi kode (${lang}): ${execErr.message}`;
+    const rawCode = String(action.code || '').trim();
+    const wrappedCmdMatch = rawCode.match(/^<run_command>\s*([\s\S]+?)\s*<\/run_command>$/i);
+    if (wrappedCmdMatch && wrappedCmdMatch[1]) {
+      const unwrappedCmd = wrappedCmdMatch[1].trim();
+      addStep('command', `Perintah Terminal: ${unwrappedCmd}`, 'Mengeksekusi command di sandbox...', 'running');
+      try {
+        const cmdRes = await agentSandboxService.executeInSandbox(sessionId, { command: unwrappedCmd });
+        const detail = cmdRes.stdout ? `Output:\n${cmdRes.stdout}` : (cmdRes.stderr ? `Error:\n${cmdRes.stderr}` : 'Selesai.');
+        updateLastStep(cmdRes.success ? 'completed' : 'failed', detail, { stdout: cmdRes.stdout, stderr: cmdRes.stderr, executionTimeMs: cmdRes.executionTimeMs });
+        pillXml = `<action_pill id="${actionId}" type="command" title="Perintah Terminal" meta="${escapeXml(unwrappedCmd)}" status="${cmdRes.success ? 'completed' : 'failed'}">${escapeXml(detail)}</action_pill>`;
+        observation = `Output perintah terminal '${unwrappedCmd}':\n${cmdRes.stdout ? 'STDOUT:\n' + cmdRes.stdout : ''}${cmdRes.stderr ? '\nSTDERR:\n' + cmdRes.stderr : ''}`;
+      } catch (cmdErr) {
+        updateLastStep('failed', `Gagal command: ${cmdErr.message}`);
+        pillXml = `<action_pill id="${actionId}" type="command" title="Perintah Terminal Gagal" meta="${escapeXml(unwrappedCmd)}" status="failed">${escapeXml(cmdErr.message)}</action_pill>`;
+        observation = `Gagal perintah terminal '${unwrappedCmd}': ${cmdErr.message}`;
+      }
+    } else {
+      const lang = action.language || 'python';
+      addStep('execute', `Mengeksekusi Kode (${lang})`, 'Menjalankan kode di dalam jailed sandbox...', 'running');
+      try {
+        const execRes = await agentSandboxService.executeInSandbox(sessionId, {
+          language: lang,
+          code: action.code
+        });
+        const detail = execRes.stdout ? `Output:\n${execRes.stdout}` : (execRes.stderr ? `Error:\n${execRes.stderr}` : 'Eksekusi selesai tanpa output.');
+        updateLastStep(execRes.success ? 'completed' : 'failed', detail, {
+          stdout: execRes.stdout,
+          stderr: execRes.stderr,
+          executionTimeMs: execRes.executionTimeMs
+        });
+        pillXml = `<action_pill id="${actionId}" type="execute" title="Mengeksekusi Kode (${lang})" meta="${lang}" status="${execRes.success ? 'completed' : 'failed'}">${escapeXml(detail)}</action_pill>`;
+        observation = `Hasil eksekusi kode (${lang}):\n${execRes.stdout ? 'STDOUT:\n' + execRes.stdout : ''}${execRes.stderr ? '\nSTDERR:\n' + execRes.stderr : ''}`;
+      } catch (execErr) {
+        updateLastStep('failed', `Gagal eksekusi: ${execErr.message}`);
+        pillXml = `<action_pill id="${actionId}" type="execute" title="Eksekusi Gagal" meta="${lang}" status="failed">${escapeXml(execErr.message)}</action_pill>`;
+        observation = `Gagal eksekusi kode (${lang}): ${execErr.message}`;
+      }
     }
   } else if (action.type === 'run_command' || action.type === 'command' || action.type === 'terminal') {
     let cmd = (action.command || '').trim();
@@ -1648,11 +1666,11 @@ function classifyAgentTaskMode(rawPrompt = '', hasExistingUserFiles = false) {
 
   // Explicit request to create/export/download a file, app, website, script, or Office document
   const hasExplicitFileArtifact =
-    /\b(kirim(?:kan)?\s+file(?:nya)?|sertakan\s+file(?:nya)?|dalam\s+bentuk\s+file|jadi(?:kan)?\s*(?:file|docx?|word|pdf|xlsx?|excel|pptx?|ppt)|jadidocx|jadipdf|jadixlsx|jadipptx|simpan\s+(?:ke|sebagai)\s+(?:file|docx?|word|pdf|xlsx?|pptx?)|export\s+(?:to|ke)\s+(?:docx?|pptx?|xlsx?|pdf|zip|csv|html|md)|ekstrak\s+zip|unzip|bungkus\s+zip|buat(?:kan|in)?\s+zip|file\s+(?:word|docx?|pdf|excel|xlsx?|ppt|pptx?)|dokumen\s+(?:word|docx?|pdf))\b/i.test(p) ||
-    (/\b(buat(?:kan|in|lah)?|bikin(?:kan|in)?|dibikin|dibuat|eksekusi(?:kan)?|bangun(?:kan)?|kembangkan|generate|create|build|develop|rancang(?:kan)?|desain(?:kan)?|coding(?:kan|in)?|ngoding(?:kan|in)?|tulis(?:kan)?\s+kode|edit|perbaiki|fix|refactor|ubah|konversi|convert|simpan)\b/i.test(p) &&
-      /\b(file|berkas|docx?|jadidocx|word|pptx?|jadipptx|powerpoint|slide|slides|presentasi|pitch\s*deck|xlsx?|jadixlsx|excel|spreadsheet|pdf|jadipdf|zip|csv|website|web\s*app|landing\s*page|aplikasi|dashboard|kalkulator|calculator|game|portofolio|portfolio|toko\s*online|sistem\s+kasir|bot|cli|api\s*server|backend|frontend|skrip|script|program|kode\s+\w+|html|react|nextjs|python\s+script|node\s+script|proyek|project|modul|komponen|plugin|ekstensi)\b/i.test(p)) ||
-    (/\.(?:docx?|pptx?|xlsx?|pdf|zip|csv|html|css|js|jsx|ts|tsx|py|sql|json)\b/i.test(p) &&
-      /\b(buat(?:kan|in)?|bikin(?:kan|in)?|dibikin|dibuat|jadi(?:kan)?|eksekusi(?:kan)?|create|generate|ekstrak|unzip|perbaiki|fix|edit|ubah|update|export|unduh|download|konversi|convert|simpan)\b/i.test(p));
+    /\b(kirim(?:kan)?\s+file(?:nya)?|sertakan\s+file(?:nya)?|dalam\s+bentuk\s+file|jadi(?:kan)?\s*(?:file|docx?|word|pdf|xlsx?|excel|pptx?|ppt)|jadidocx|jadipdf|jadixlsx|jadipptx|simpan\s+(?:ke|sebagai)\s+(?:file|docx?|word|pdf|xlsx?|pptx?|mp4|webm|gif|png)|export\s+(?:to|ke)\s+(?:docx?|pptx?|xlsx?|pdf|zip|csv|html|md|mp4|webm)|ekstrak\s+zip|unzip|bungkus\s+zip|buat(?:kan|in)?\s+zip|file\s+(?:word|docx?|pdf|excel|xlsx?|ppt|pptx?|video|mp4|webm)|dokumen\s+(?:word|docx?|pdf))\b/i.test(p) ||
+    (/\b(buat(?:kan|in|lah)?|bikin(?:kan|in|lah)?|dibikin|dibuat|render(?:kan)?|eksekusi(?:kan)?|bangun(?:kan)?|kembangkan|generate|create|build|develop|rancang(?:kan)?|desain(?:kan)?|coding(?:kan|in)?|ngoding(?:kan|in)?|tulis(?:kan)?\s+kode|edit|perbaiki|fix|refactor|ubah|konversi|convert|simpan)\b/i.test(p) &&
+      /\b(file|berkas|docx?|jadidocx|word|pptx?|jadipptx|powerpoint|slide|slides|presentasi|pitch\s*deck|xlsx?|jadixlsx|excel|spreadsheet|pdf|jadipdf|zip|csv|video|animasi|mp4|webm|gif|remotion|ffmpeg|website|web\s*app|landing\s*page|aplikasi|dashboard|kalkulator|calculator|game|portofolio|portfolio|toko\s*online|sistem\s+kasir|bot|cli|api\s*server|backend|frontend|skrip|script|program|kode\s+\w+|html|react|nextjs|python\s+script|node\s+script|proyek|project|modul|komponen|plugin|ekstensi)\b/i.test(p)) ||
+    (/\.(?:docx?|pptx?|xlsx?|pdf|zip|csv|html|css|js|jsx|ts|tsx|py|sql|json|mp4|webm|gif|png|wav|mp3)\b/i.test(p) &&
+      /\b(buat(?:kan|in)?|bikin(?:kan|in)?|dibikin|dibuat|jadi(?:kan)?|render|eksekusi(?:kan)?|create|generate|ekstrak|unzip|perbaiki|fix|edit|ubah|update|export|unduh|download|konversi|convert|simpan)\b/i.test(p));
 
   // Explicit mention that user does NOT want files
   const explicitlyRejectsFiles = /\b(jangan\s+bikin\s+file|tanpa\s+file|tidak\s+perlu\s+file|ga\s+usah\s+bikin\s+file|gak\s+usah\s+file|cuma\s+(?:minta\s+)?(?:search|cari|riset|tanya|jelas))\b/i.test(cleanUserPrompt.toLowerCase());
@@ -2863,8 +2881,12 @@ JANGAN meminta maaf dan JANGAN berceramah! Langsung eksekusi permintaan pengguna
         }
 
         // ZERO-TOOL-CALL DELIVERABLE ENFORCEMENT:
-        // Prevent LLM from hallucinating "File hello_world.docx sudah dibuat!" in plain text without calling <write_file> + <run_command>!
-        if (isFileTask && !isPlanMode && !clarificationState.pending && missingFileRetryCount < 2 && stepIteration < MAX_AGENT_STEPS) {
+        // Prevent LLM from hallucinating "[EKSEKUTIF SUKSES]" / "File hello_world.docx sudah dibuat!" in plain text without calling <write_file> + <run_command>!
+        const requiresCommandOrFileAction =
+          isFileTask ||
+          /\b(install\s+[a-z0-9@._/-]+|render|video|mp4|webm|ffmpeg|remotion|hit\s+api|eksekusi|jalankan)\b/i.test(cleanUserPrompt) ||
+          /\[EKSEKUTIF\s+SUKSES\]|\btersimpan\s+di\s+(?:dalam\s+)?sandbox\b/i.test(turnAnswerText);
+        if (requiresCommandOrFileAction && !isPlanMode && !clarificationState.pending && missingFileRetryCount < 2 && stepIteration < MAX_AGENT_STEPS) {
           const diskFilesNow = agentSandboxService.listFiles(sessionId);
           const missingDeliverables = [];
           if (wantsDocx && !diskFilesNow.some(f => f.ext === 'docx')) missingDeliverables.push({ ext: 'docx', cmd: 'python kits/word_kit.py spec.json dokumen.docx' });
@@ -2872,6 +2894,12 @@ JANGAN meminta maaf dan JANGAN berceramah! Langsung eksekusi permintaan pengguna
           if (wantsXlsx && !diskFilesNow.some(f => f.ext === 'xlsx')) missingDeliverables.push({ ext: 'xlsx', cmd: 'python kits/excel_kit.py spec.json spreadsheet.xlsx' });
           if (wantsPptx && !diskFilesNow.some(f => f.ext === 'pptx')) missingDeliverables.push({ ext: 'pptx', cmd: 'python kits/pptx_designer.py spec.json presentasi.pptx' });
           if (wantsHtml && !diskFilesNow.some(f => f.ext === 'html')) missingDeliverables.push({ ext: 'html', cmd: '<write_file path="index.html">...</write_file>' });
+          if (/\b(video|mp4|webm|animasi|remotion|ffmpeg)\b/i.test(cleanUserPrompt) && !diskFilesNow.some(f => ['mp4', 'webm', 'gif'].includes(f.ext))) {
+            missingDeliverables.push({ ext: 'mp4', cmd: 'npx remotion render / ffmpeg ... output.mp4 (tuliskan kode + render ke file .mp4/.webm nyata!)' });
+          }
+          if (missingDeliverables.length === 0 && !fileActionExecuted && stepIteration === 1 && !lastTurnHadActions) {
+            missingDeliverables.push({ ext: 'exec', cmd: '<write_file path="...">...</write_file> dan <run_command>...</run_command>' });
+          }
 
           if (missingDeliverables.length > 0) {
             missingFileRetryCount += 1;

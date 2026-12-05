@@ -449,11 +449,11 @@ function updateAllConfigs(backendUrl, searchEngineUrl, dteUrl, aiUrl = null) {
     if (fs.existsSync(apiConfigPath)) {
       let apiContent = fs.readFileSync(apiConfigPath, 'utf8');
       apiContent = apiContent.replace(
-        /export const CLOUDFLARE_BACKEND_URL = '[^']+';/,
+        /export const CLOUDFLARE_BACKEND_URL = '[^']*';/,
         `export const CLOUDFLARE_BACKEND_URL = '${backendUrl}';`
       );
       apiContent = apiContent.replace(
-        /(export const DEEPERNOVA_AI_PUBLIC_URL =[\s\S]*?)'https:\/\/[a-z0-9.-]+\.(?:trycloudflare\.com|lhr\.life)(?:\/v1\/chat\/completions)?';/,
+        /(export const DEEPERNOVA_AI_PUBLIC_URL =\s*(?:\(typeof[^\n]*\n\s*)?)'https:\/\/[^']*';/,
         `$1'${finalAiUrl}';`
       );
       fs.writeFileSync(apiConfigPath, apiContent, 'utf8');

@@ -1,16 +1,16 @@
 {
-  "backend": "https://upc-taylor-discounted-understand.trycloudflare.com",
-  "search": "https://ceo-michel-stephanie-lovers.trycloudflare.com",
-  "orderDte": "https://flash-eating-minolta-dir.trycloudflare.com",
-  "backendUrl": "https://upc-taylor-discounted-understand.trycloudflare.com",
-  "searchEngineUrl": "https://ceo-michel-stephanie-lovers.trycloudflare.com",
-  "dteUrl": "https://flash-eating-minolta-dir.trycloudflare.com",
-  "aiUrl": "https://upc-taylor-discounted-understand.trycloudflare.com",
+  "backend": "https://gibson-oecd-dont-laboratory.trycloudflare.com",
+  "search": "https://owners-liz-families-fee.trycloudflare.com",
+  "orderDte": "https://materials-international-locked-bloggers.trycloudflare.com",
+  "backendUrl": "https://gibson-oecd-dont-laboratory.trycloudflare.com",
+  "searchEngineUrl": "https://owners-liz-families-fee.trycloudflare.com",
+  "dteUrl": "https://materials-international-locked-bloggers.trycloudflare.com",
+  "aiUrl": "https://gibson-oecd-dont-laboratory.trycloudflare.com",
   "backendPort": 3001,
   "aiPort": 8000,
   "searchEnginePort": 4000,
   "dtePort": 5173,
   "mode": "VERCEL_FULLSTACK_NATIVE_DUAL",
   "status": "LIVE",
-  "updatedAt": "2026-11-25T19:53:45.977Z"
+  "updatedAt": "2026-12-05T22:58:16.037Z"
 }

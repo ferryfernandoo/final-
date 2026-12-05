@@ -848,16 +848,23 @@ export const buildBackendChatPayload = ({
             if (!contentTxt && m.subAgentData.finalAnswer) {
               contentTxt = String(m.subAgentData.finalAnswer).trim();
             }
+            if (contentTxt.length > 850) {
+              contentTxt = `${contentTxt.slice(0, 850).trim()}...`;
+            }
             const fileNames = Array.isArray(m.subAgentData.files)
               ? m.subAgentData.files.slice(0, 8).map(f => f.path || f.name).filter(Boolean).join(', ')
               : '';
-            const marker = fileNames
+            const taskHint = String(m.subAgentData.taskDescription || '').replace(/[\r\n\]]+/g, ' ').trim().slice(0, 110) || 'eksekusi tugas di sandbox';
+            const statusLine = fileNames
               ? `[Eksekusi Sub-Agent Selesai | Berkas aktif di sandbox: ${fileNames}]`
               : `[Eksekusi Sub-Agent Selesai]`;
+            const marker = `[SUBAGENT_ORCHESTRATE: ${taskHint}]\n${statusLine}`;
             if (contentTxt && !contentTxt.includes('Eksekusi Sub-Agent Selesai') && !contentTxt.includes('Berkas dibuat di sandbox')) {
               contentTxt = `${marker}\n${contentTxt}`;
             } else if (!contentTxt) {
               contentTxt = marker;
+            } else if (!/^\[SUBAGENT_ORCHESTRATE:/i.test(contentTxt)) {
+              contentTxt = `[SUBAGENT_ORCHESTRATE: ${taskHint}]\n${contentTxt}`;
             }
           }
           return {
@@ -865,7 +872,7 @@ export const buildBackendChatPayload = ({
             content: contentTxt
           };
         })
-        .filter(m => m.content.length > 0 && !/^\[(?:EXECUTE_SEARCH|SEARCH_REQUEST|SEARCH|WEB_SEARCH|SUBAGENT_ORCHESTRATE|READ_SKILL|READ_HELP):/i.test(m.content));
+        .filter(m => m.content.length > 0 && !/^\[(?:EXECUTE_SEARCH|SEARCH_REQUEST|SEARCH|WEB_SEARCH|SUBAGENT_ORCHESTRATE|READ_SKILL|READ_HELP):[^\]]+\]\s*$/i.test(m.content));
     }
 
     const cleanPastTurns = [];
@@ -1613,36 +1620,56 @@ export const startServerChatJob = async ({
 
 export const fetchServerChatJobSnapshot = async (jobId) => {
   const deviceId = getDeviceId();
-  const resp = await fetchWithTimeout(
-    `${API_BASE_URL}/api/chat/jobs/${encodeURIComponent(jobId)}?deviceId=${encodeURIComponent(deviceId)}`,
-    {
-      method: 'GET',
-      credentials: 'include',
-      headers: { 'x-device-id': deviceId }
-    },
-    10000
-  );
-  if (!resp.ok) {
-    throw new Error(`Job snapshot HTTP ${resp.status}`);
+  const baseCandidates = [API_BASE_URL];
+  if (API_BASE_URL === '' && CLOUDFLARE_BACKEND_URL) {
+    baseCandidates.push(CLOUDFLARE_BACKEND_URL);
   }
-  const data = await resp.json();
-  return data?.job || null;
+  let lastStatus = 500;
+  for (const base of baseCandidates) {
+    try {
+      const resp = await fetchWithTimeout(
+        `${base}/api/chat/jobs/${encodeURIComponent(jobId)}?deviceId=${encodeURIComponent(deviceId)}`,
+        {
+          method: 'GET',
+          credentials: 'include',
+          headers: { 'x-device-id': deviceId }
+        },
+        10000
+      );
+      if (resp.ok) {
+        const data = await resp.json();
+        return data?.job || null;
+      }
+      lastStatus = resp.status;
+    } catch (_e) { }
+  }
+  throw new Error(`Job snapshot HTTP ${lastStatus}`);
 };
 
 export const fetchActiveServerChatJobs = async () => {
   const deviceId = getDeviceId();
-  const resp = await fetchWithTimeout(
-    `${API_BASE_URL}/api/chat/jobs/active?deviceId=${encodeURIComponent(deviceId)}`,
-    {
-      method: 'GET',
-      credentials: 'include',
-      headers: { 'x-device-id': deviceId }
-    },
-    10000
-  );
-  if (!resp.ok) return [];
-  const data = await resp.json();
-  return Array.isArray(data?.jobs) ? data.jobs : [];
+  const baseCandidates = [API_BASE_URL];
+  if (API_BASE_URL === '' && CLOUDFLARE_BACKEND_URL) {
+    baseCandidates.push(CLOUDFLARE_BACKEND_URL);
+  }
+  for (const base of baseCandidates) {
+    try {
+      const resp = await fetchWithTimeout(
+        `${base}/api/chat/jobs/active?deviceId=${encodeURIComponent(deviceId)}`,
+        {
+          method: 'GET',
+          credentials: 'include',
+          headers: { 'x-device-id': deviceId }
+        },
+        10000
+      );
+      if (resp.ok) {
+        const data = await resp.json();
+        return Array.isArray(data?.jobs) ? data.jobs : [];
+      }
+    } catch (_e) { }
+  }
+  return [];
 };
 
 export const subscribeToServerChatJob = async (jobId, callbacks = {}, options = {}) => {
@@ -1664,24 +1691,33 @@ export const subscribeToServerChatJob = async (jobId, callbacks = {}, options = 
     }
   };
 
-  // Phase 1: Live SSE stream attachment
-  try {
-    const resp = await fetch(
-      `${API_BASE_URL}/api/chat/jobs/${encodeURIComponent(jobId)}/stream?deviceId=${encodeURIComponent(deviceId)}`,
-      {
-        method: 'POST',
-        credentials: 'include',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-device-id': deviceId,
-          'Accept': 'text/event-stream'
-        },
-        body: '{}',
-        signal: abortSignal || undefined
-      }
-    );
+  // Phase 1: Live SSE stream attachment (try Vercel Edge first, fail over directly to Cloudflare tunnel if needed)
+  const streamBaseCandidates = [API_BASE_URL];
+  if (API_BASE_URL === '' && CLOUDFLARE_BACKEND_URL) {
+    streamBaseCandidates.push(CLOUDFLARE_BACKEND_URL);
+  }
+  for (const streamBase of streamBaseCandidates) {
+    if (terminal || abortSignal?.aborted) break;
+    try {
+      const resp = await fetch(
+        `${streamBase}/api/chat/jobs/${encodeURIComponent(jobId)}/stream?deviceId=${encodeURIComponent(deviceId)}`,
+        {
+          method: 'POST',
+          credentials: 'include',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-device-id': deviceId,
+            'Accept': 'text/event-stream'
+          },
+          body: '{}',
+          signal: abortSignal || undefined
+        }
+      );
 
-    if (resp.ok && resp.body) {
+      if (!resp.ok || !resp.body) {
+        continue;
+      }
+
       const reader = resp.body.getReader();
       const decoder = new TextDecoder();
       let buffer = '';
@@ -1763,13 +1799,14 @@ export const subscribeToServerChatJob = async (jobId, callbacks = {}, options = 
       } finally {
         try { reader.releaseLock(); } catch (_) { }
       }
+      if (terminal || abortSignal?.aborted) break;
+    } catch (streamErr) {
+      if (abortSignal?.aborted) {
+        return { aborted: true };
+      }
+      // Transient drop -> try fallback direct tunnel or Phase 2 background polling
+      console.warn(`[ServerJob:${jobId}] Stream paused (${streamErr?.message}); trying fallback/auto-resume.`);
     }
-  } catch (streamErr) {
-    if (abortSignal?.aborted) {
-      return { aborted: true };
-    }
-    // Mobile app sleep / APK switch-away / transient gateway drop -> seamlessly resume via background polling
-    console.warn(`[ServerJob:${jobId}] Stream paused (${streamErr?.message}); switching to auto-resume polling.`);
   }
 
   if (terminal || abortSignal?.aborted) {

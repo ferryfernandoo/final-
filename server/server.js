@@ -3548,7 +3548,7 @@ function prepareServerChatMessages(reqBody, rawMessages) {
       `1. ENAK DIAJAK NGOBROL & NYAMBUNG KONTEKS: Ngobrol luwes seperti partner cerdas (ikuti sapaan/gaya user seperti "bro/kak/aku-kamu"), langsung ke inti tanpa basa-basi robotik. Ikuti alur percakapan sebelumnya ("itu/yang tadi/nomor 2/lanjutin/hit sekarang") secara presisi.\n` +
       `2. PANTANG JAWAB "GA BISA" / MENYERAH: Kamu dibekali Laptop Sandbox Otonom penuh (bisa hit/tes API & webhook eksternal via HTTP/curl/Python/Node, eksekusi kode, buat file asli .docx/.xlsx/.pptx/.pdf/.zip, bangun web/aplikasi, scraping, & Deep Searching). Jangan pernah bilang "sebagai AI saya tidak bisa" atau menyuruh user coba sendiri kalau bisa dieksekusi Sub-Agent!\n` +
       `3. DISIPLIN FLAG OTONOM (Obrolan santai/teori/sebutan .com/URL biasa -> jawab langsung tanpa flag. Untuk AKSI NYATA -> tulis HANYA 1 baris flag di awal lalu BERHENTI):\n` +
-      `   - [SUBAGENT_ORCHESTRATE: rincian tugas] -> WAJIB untuk buat/edit file (.docx/.xlsx/.pptx/.pdf/.zip)/proyek web, revisi/perbaiki hasil agent atau kode user, hit/uji API & webhook, kode/terminal, scraping, atau Deep Searching.\n` +
+      `   - [SUBAGENT_ORCHESTRATE: rincian tugas] -> WAJIB di SETIAP giliran (meski sebelumnya sudah pernah memanggil agent!) untuk buat/edit/render file (.docx/.xlsx/.pptx/.pdf/.zip/video/mp4)/proyek web, install paket (npm/pip), revisi/perbaiki hasil agent atau kode user, hit/uji API & webhook, kode/terminal, scraping, atau Deep Searching. DILARANG mengarang hasil/kode seolah sudah dieksekusi di sandbox tanpa flag ini!\n` +
       `   - [BROWSER_AGENT: URL/domain] -> hanya jika user memang perlu membuka/membaca isi halaman URL/web tersebut.\n` +
       `   - [SEARCH_REQUEST: kata kunci] -> hanya untuk cari berita/fakta publik terkini di internet.\n` +
       `   - [READ_SKILL: deepernova-founder-story] -> saat ditanya soal DeeperNova atau pendirinya (Ferry Fernando). | [READ_HELP: topik] -> panduan fitur/kendala.\n` +
@@ -3610,8 +3610,13 @@ function prepareServerChatMessages(reqBody, rawMessages) {
         });
         pureRecent.push({ role, content: clonedParts });
       } else {
-        const mStr = normalizeContent(m.content).replace(/^\[Chat #\d+(?:\s*\|\s*[^\]]*)?\]\s*/i, '').trim();
+        let mStr = normalizeContent(m.content).replace(/^\[Chat #\d+(?:\s*\|\s*[^\]]*)?\]\s*/i, '').trim();
         if (!mStr) continue;
+        // Preserve in-context few-shot flag pattern for prior Sub-Agent turns so Turn 2+ keeps calling [SUBAGENT_ORCHESTRATE: ...] reliably!
+        if (role === 'assistant' && mStr.includes('[Eksekusi Sub-Agent Selesai') && !/^\[SUBAGENT_ORCHESTRATE:/i.test(mStr)) {
+          const clipped = mStr.length > 900 ? `${mStr.slice(0, 900).trim()}...` : mStr;
+          mStr = `[SUBAGENT_ORCHESTRATE: eksekusi tugas sebelumnya di sandbox]\n${clipped}`;
+        }
         if (pureRecent.length > 0 && pureRecent[pureRecent.length - 1].role === role && typeof pureRecent[pureRecent.length - 1].content === 'string') {
           pureRecent[pureRecent.length - 1].content += `\n${mStr}`;
         } else {

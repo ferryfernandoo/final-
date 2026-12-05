@@ -1,4 +1,4 @@
-const FALLBACK_BACKEND_URL = 'https://upc-taylor-discounted-understand.trycloudflare.com';
+const FALLBACK_BACKEND_URL = 'https://gibson-oecd-dont-laboratory.trycloudflare.com';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -36,37 +36,46 @@ export async function proxyChatJobs(req, targetPath) {
 
   let lastErr = null;
   for (const targetUrl of candidateUrls) {
-    try {
-      const upstreamResp = await fetch(targetUrl, {
-        method: req.method,
-        headers: forwardHeaders,
-        body: bodyBuffer && bodyBuffer.byteLength > 0 ? bodyBuffer : undefined,
-      });
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const upstreamResp = await fetch(targetUrl, {
+          method: req.method,
+          headers: forwardHeaders,
+          body: bodyBuffer && bodyBuffer.byteLength > 0 ? bodyBuffer : undefined,
+        });
 
-      // Only fall back if upstream proxy itself failed cleanly; return valid JSON/SSE/4xx directly
-      if (upstreamResp.status >= 502 && targetUrl !== candidateUrls[candidateUrls.length - 1]) {
-        lastErr = new Error(`Upstream HTTP ${upstreamResp.status}`);
-        continue;
+        // Retry transiently on 502/503/504 before failing over to next route
+        if (upstreamResp.status >= 502) {
+          lastErr = new Error(`Upstream HTTP ${upstreamResp.status}`);
+          if (attempt === 0) {
+            await new Promise((r) => setTimeout(r, 300));
+            continue;
+          }
+          break;
+        }
+
+        const contentType = upstreamResp.headers.get('content-type') || 'application/json';
+        const isSse = contentType.includes('text/event-stream');
+        const respHeaders = new Headers(CORS_HEADERS);
+        respHeaders.set('Content-Type', contentType);
+        if (isSse) {
+          respHeaders.set('Cache-Control', 'no-cache, no-transform');
+          respHeaders.set('Connection', 'keep-alive');
+          respHeaders.set('X-Accel-Buffering', 'no');
+        } else {
+          respHeaders.set('Cache-Control', 'no-store, no-cache, must-revalidate');
+        }
+
+        return new Response(upstreamResp.body, {
+          status: upstreamResp.status,
+          headers: respHeaders,
+        });
+      } catch (err) {
+        lastErr = err;
+        if (attempt === 0) {
+          await new Promise((r) => setTimeout(r, 300));
+        }
       }
-
-      const contentType = upstreamResp.headers.get('content-type') || 'application/json';
-      const isSse = contentType.includes('text/event-stream');
-      const respHeaders = new Headers(CORS_HEADERS);
-      respHeaders.set('Content-Type', contentType);
-      if (isSse) {
-        respHeaders.set('Cache-Control', 'no-cache, no-transform');
-        respHeaders.set('Connection', 'keep-alive');
-        respHeaders.set('X-Accel-Buffering', 'no');
-      } else {
-        respHeaders.set('Cache-Control', 'no-store, no-cache, must-revalidate');
-      }
-
-      return new Response(upstreamResp.body, {
-        status: upstreamResp.status,
-        headers: respHeaders,
-      });
-    } catch (err) {
-      lastErr = err;
     }
   }
 

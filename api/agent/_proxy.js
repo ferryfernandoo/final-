@@ -1,6 +1,6 @@
 const FALLBACK_BACKEND_URL =
   (typeof globalThis !== 'undefined' && globalThis.process?.env?.PUBLIC_BACKEND_URL) ||
-  'https://upc-taylor-discounted-understand.trycloudflare.com';
+  'https://gibson-oecd-dont-laboratory.trycloudflare.com';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -40,43 +40,57 @@ export async function proxyAgentBackend(req, defaultSubPath = '') {
   const bodyBuffer = hasBody ? await req.arrayBuffer().catch(() => null) : null;
 
   const candidateBases = [
-    new URL('/api/upstream', incomingUrl.origin).toString().replace(/\/$/, ''),
     FALLBACK_BACKEND_URL.replace(/\/$/, '') + '/api',
+    new URL('/api/upstream', incomingUrl.origin).toString().replace(/\/$/, ''),
   ];
 
   let lastErr = null;
   for (const base of candidateBases) {
     const targetUrl = `${base}${subPath}${incomingUrl.search}`;
-    try {
-      const upstreamResp = await fetch(targetUrl, {
-        method: req.method,
-        headers: forwardHeaders,
-        body: bodyBuffer && bodyBuffer.byteLength > 0 ? bodyBuffer : undefined,
-      });
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const upstreamResp = await fetch(targetUrl, {
+          method: req.method,
+          headers: forwardHeaders,
+          body: bodyBuffer && bodyBuffer.byteLength > 0 ? bodyBuffer : undefined,
+        });
 
-      const respHeaders = new Headers(CORS_HEADERS);
-      const passThroughKeys = [
-        'content-type',
-        'content-disposition',
-        'content-length',
-        'cache-control',
-        'x-content-type-options',
-      ];
-      for (const h of passThroughKeys) {
-        const val = upstreamResp.headers.get(h);
-        if (val) respHeaders.set(h, val);
+        if (upstreamResp.status >= 502) {
+          lastErr = new Error(`Upstream HTTP ${upstreamResp.status}`);
+          if (attempt === 0) {
+            await new Promise((r) => setTimeout(r, 300));
+            continue;
+          }
+          break;
+        }
+
+        const respHeaders = new Headers(CORS_HEADERS);
+        const passThroughKeys = [
+          'content-type',
+          'content-disposition',
+          'content-length',
+          'cache-control',
+          'x-content-type-options',
+        ];
+        for (const h of passThroughKeys) {
+          const val = upstreamResp.headers.get(h);
+          if (val) respHeaders.set(h, val);
+        }
+
+        if (!respHeaders.has('cache-control')) {
+          respHeaders.set('cache-control', 'no-cache, no-transform');
+        }
+
+        return new Response(upstreamResp.body, {
+          status: upstreamResp.status,
+          headers: respHeaders,
+        });
+      } catch (err) {
+        lastErr = err;
+        if (attempt === 0) {
+          await new Promise((r) => setTimeout(r, 300));
+        }
       }
-
-      if (!respHeaders.has('cache-control')) {
-        respHeaders.set('cache-control', 'no-cache, no-transform');
-      }
-
-      return new Response(upstreamResp.body, {
-        status: upstreamResp.status,
-        headers: respHeaders,
-      });
-    } catch (err) {
-      lastErr = err;
     }
   }
 

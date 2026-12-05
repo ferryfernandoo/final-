@@ -33,7 +33,7 @@ const getEdgeFreeLlmTargets = () => {
   return targets;
 };
 
-const FALLBACK_BACKEND_URL = process.env.PUBLIC_BACKEND_URL || 'https://upc-taylor-discounted-understand.trycloudflare.com';
+const FALLBACK_BACKEND_URL = process.env.PUBLIC_BACKEND_URL || 'https://gibson-oecd-dont-laboratory.trycloudflare.com';
 
 const SERVER_PERSONALITY_PROMPTS = {
   casual: '\n\n[ARAHAN KEPRIBADIAN MUTLAK - CASUAL, SANTAI & AKRAB]:\n- Wajib bicara santai, luwes, dan akrab seperti teman karib (gunakan aku-kamu, partikel nih, yuk, dong, loh, santai aja).\n- DILARANG KERAS menggunakan bahasa baku, kaku, formal, atau seperti surat dinas!',
@@ -172,7 +172,7 @@ export default async function handler(req) {
     'ATURAN GAYA KOMUNIKASI (MUTLAK):\n' +
     '1. SESUAIKAN DENGAN KEPRIBADIAN AKTIF: Ikuti kepribadian yang ditentukan. Jika Casual, bicaralah santai mengalir (aku-kamu, santai, asyik, jangan kaku atau baku). Jika Friendly, bicaralah hangat, bersahabat, santun luwes. Jika Formal, bicaralah resmi dan profesional.\n' +
     '2. PERTANYAAN SIMPEL / SAPAAN: Jika pertanyaan sederhana atau sapaan ("halo", "hai"), jawab secara padat, manis, dan langsung to-the-point (1-3 kalimat). Jangan bertele-tele.\n' +
-    '3. SUB-AGENT ORCHESTRATOR SINKRON DI CHATBOT (AKTIVASI VIA FLAG): Jika pengguna meminta mengaktifkan sub-agent/mode agentic, ATAU meminta dibuatkan/dikirimkan berkas/file kode, website, landing page, aplikasi web, game, kalkulator, dashboard, script Python/JS/HTML/CSS/SQL/JSON, atau proyek multi-file: Jawab biasa secara ramah terlebih dahulu dalam 1-2 kalimat singkat, lalu akhiri dengan flag: [SUBAGENT_ORCHESTRATE: deskripsi tugas dan file yang harus dibuat] dan LANGSUNG BERHENTI.';
+    '3. SUB-AGENT ORCHESTRATOR SINKRON DI CHATBOT (AKTIVASI VIA FLAG): Di SETIAP giliran (termasuk lanjutan/revisi), jika pengguna meminta mengaktifkan sub-agent/agentic, install paket (npm/pip), hit API/webhook, ATAU membuat/mengedit/render berkas/file (.docx/.xlsx/.pptx/.pdf/.zip/video/mp4), website, aplikasi, game, script, atau proyek kode: WAJIB keluarkan HANYA 1 baris flag di baris pertama: [SUBAGENT_ORCHESTRATE: deskripsi jelas tugas & berkas] lalu LANGSUNG BERHENTI (dilarang menulis teks pengantar atau klaim sukses palsu sebelum eksekusi).';
 
   const effPersonality = (personality || 'friendly').toLowerCase();
   if (SERVER_PERSONALITY_PROMPTS[effPersonality]) {

@@ -929,7 +929,7 @@ function buildSearchConclusionMessages(job, sources, verifiedImages, browserCont
       `ATURAN: Pencarian cepat belum menemukan sumber relevan. DILARANG membaca hasil tak nyambung atau mengarang fakta.\n` +
       (canDeepSearch
         ? `- Jika fakta ini bisa ditemukan lewat pencarian lebih dalam (multi-kata kunci ID & EN + sumber primer), JANGAN MENYERAH: keluarkan HANYA \`[SUBAGENT_ORCHESTRATE: Deep Searching mendalam multi-sudut untuk menjawab: ${String(job.userPrompt || '').replace(/[\r\n\]]+/g, ' ').slice(0, 180)}]\` di baris pertama lalu BERHENTI!\n` +
-          `- Hanya jika ini pertanyaan konseptual pasti yang kamu 100% tahu jawabannya, jawab langsung & sambungkan dengan riwayat percakapan.`
+        `- Hanya jika ini pertanyaan konseptual pasti yang kamu 100% tahu jawabannya, jawab langsung & sambungkan dengan riwayat percakapan.`
         : `- Jawab murni dari pengetahuan pasti yang nyambung dengan riwayat obrolan, atau akui jujur jika belum tersedia.`);
     return [
       { role: 'system', content: honestSysPrompt },
@@ -1096,13 +1096,22 @@ async function streamLlmToJob(job, messages, options = {}, externalSignal) {
   let reasoningStartMs = null;
 
   // Strict leading-line & anti-placeholder flag extractor:
-  // Prevents accidental flag triggers when the AI merely mentions/explains a flag mid-sentence or inside backticks!
-  const extractLeadingFlag = (text, regex) => {
+  // Prevents accidental flag triggers inside backticks/code blocks while allowing brief Turn 2+ openers for Sub-Agent!
+  const extractLeadingFlag = (text, regex, allowBriefOpener = false) => {
     const m = text.match(regex);
     if (!m || !m[1]) return null;
     const prefix = text.slice(0, m.index).trim();
-    // Flag MUST appear at the start of the turn (allow only tiny whitespace/quote/markdown wrapper, never prose or backticks!)
-    if (prefix.length > 28 || prefix.includes('`') || /[.!?]\s+\S/.test(prefix) || prefix.split(/\s+/).filter(Boolean).length > 4) {
+    const rawPrefixSlice = text.slice(0, m.index);
+    const backtickCount = (rawPrefixSlice.match(/`/g) || []).length;
+    // Never trigger when flag appears inside inline backticks (`...`) or fenced code blocks (```...```)
+    if (backtickCount % 2 === 1 || /```/.test(rawPrefixSlice)) {
+      return null;
+    }
+    if (allowBriefOpener) {
+      if (prefix.length > 260 || prefix.split(/\s+/).filter(Boolean).length > 42) {
+        return null;
+      }
+    } else if (prefix.length > 28 || prefix.includes('`') || /[.!?]\s+\S/.test(prefix) || prefix.split(/\s+/).filter(Boolean).length > 4) {
       return null;
     }
     const arg = String(m[1]).trim().replace(/^["']|["']$/g, '').trim();
@@ -1144,8 +1153,8 @@ async function streamLlmToJob(job, messages, options = {}, externalSignal) {
     if (allowFlagScan) {
       const isGrok46Model = String(job.model || '').toLowerCase().includes('grok-4.6');
       if (!isGrok46Model) {
-        const sm = extractLeadingFlag(rawText, /\[(?:SUBAGENT_ORCHESTRATE|ACTIVATE_SUBAGENT|SUBAGENT_REQUEST|SUB_AGENT|AGENT_EXECUTE|CRAWL_URL|SCRAPE_URL|SANDBOX_EXEC|PLAN_MODE|CODE_REVIEW):\s*([\s\S]+?)\]/i) ||
-          extractLeadingFlag(rawText, /<subagent(?:_orchestrate)?>\s*([\s\S]+?)\s*<\/subagent(?:_orchestrate)?>/i);
+        const sm = extractLeadingFlag(rawText, /\[(?:SUBAGENT_ORCHESTRATE|ACTIVATE_SUBAGENT|SUBAGENT_REQUEST|SUB_AGENT|AGENT_EXECUTE|CRAWL_URL|SCRAPE_URL|SANDBOX_EXEC|PLAN_MODE|CODE_REVIEW):\s*([\s\S]+?)\]/i, true) ||
+          extractLeadingFlag(rawText, /<subagent(?:_orchestrate)?>\s*([\s\S]+?)\s*<\/subagent(?:_orchestrate)?>/i, true);
         if (sm) {
           const isPlanFlag = /^\[PLAN_MODE:/i.test(sm.full);
           const isRevFlag = /^\[CODE_REVIEW:/i.test(sm.full);
@@ -1646,6 +1655,49 @@ function isFalseCapabilityRefusal(rawText = '', job) {
   return /(?:(?:maaf[,!\s]+)?(?:saya|aku|kami|ai(?:\s+ini)?)\s+(?:tidak|tak|ga|gak|ngga|nggak|belum)\s+(?:bisa|dapat|mampu|sanggup|memungkinkan|diizinkan|punya\s+(?:akses|kemampuan|alat|fitur)|memiliki\s+(?:akses|kemampuan|alat|tools?|fitur))|tidak\s+(?:memiliki|punya|ada)\s+(?:alat|tools?|perangkat|fitur|akses|kemampuan|kapabilitas|tombol\s+["']?download)|tidak\s+(?:dapat|bisa|mampu|memungkinkan)\s+(?:bagi\s+(?:saya|aku)|secara\s+langsung|untuk\s+(?:melakukan|menjalankan|menghubungi|mengakses|memanggil|menembak|membuat|mengirim))|(?:hanya|sekadar|hanyalah)\s+(?:model\s+bahasa|ai\s+(?:berbasis\s+)?teks|asisten\s+(?:virtual|ai|teks))|sebagai\s+(?:model\s+bahasa|ai(?:\s+teks)?|asisten\s+(?:ai|virtual))[,\s]+(?:saya|aku)\s+(?:tidak|belum|ga|gak)|(?:di\s+luar|melampaui)\s+(?:kemampuan|kapabilitas|batas(?:an)?)\s+(?:saya|aku)|(?:silakan|kamu\s+bisa|anda\s+(?:bisa|dapat))\s+(?:mencoba(?:nya)?|menjalankan(?:nya)?|mengeksekusi(?:nya)?|menggunakan\s+(?:postman|insomnia|curl|terminal))\s+sendiri|(?:i\s+)?(?:do\s+not|don't|cannot|can't|am\s+unable\s+to)\s+(?:have\s+(?:the\s+)?(?:special\s+)?(?:tools?|ability|capability|access)|directly\s+(?:create|generate|send|export|fetch|crawl|scrape|browse|access|open|call|hit|make)|make\s+(?:http|api|external|network)\s+requests?|hit\s+(?:the\s+)?(?:api|endpoint)|create\s+(?:binary\s+)?(?:docx?|xlsx?|pptx?|pdf)\s+files?|fetch|crawl|scrape|browse|open\s+(?:urls?|links?|websites?|web\s*pages?)|access\s+(?:external\s+)?(?:urls?|websites?|the\s+internet|live\s+web|endpoints?|apis?)|execute\s+code|run\s+(?:code|scripts?|commands?))|as\s+an\s+ai(?:\s+language)?\s+model,?\s+i\s+(?:cannot|can't|do\s+not|don't|am\s+unable))/i.test(rawText);
 }
 
+/**
+ * Zero-Token Multi-Turn Sub-Agent Enforcement Guard:
+ * Prevents LLM on Turn 2+ from faking "[EKSEKUTIF SUKSES]" / claiming files were rendered/installed
+ * in sandbox without emitting [SUBAGENT_ORCHESTRATE: ...], OR answering concrete build/install/render
+ * requests passively after a Sub-Agent already ran in the room.
+ */
+function detectUnfulfilledActionOrFakeExecution(rawText = '', job = {}, priorRoomActive = false) {
+  const prompt = String(job?.userPrompt || '').trim();
+  const ans = String(rawText || '').trim();
+  if (!prompt || prompt.length < 4) return null;
+  if (isSimpleAcknowledgementPrompt(prompt) || isCasualOrCapabilityQuestion(prompt) || isDeferredExecutionPrompt(prompt)) {
+    return null;
+  }
+
+  const fakeExecutionClaim =
+    /\[EKSEKUTIF\s+SUKSES\]/i.test(ans) ||
+    /\b(?:berhasil|sukses|telah|sudah)\s+(?:di[\s-]?(?:render|buat|eksekusi|install|pasang|simpan|verifikasi|kompilasi)|ter[\s-]?(?:render|install|pasang|simpan|integrasi))\b[^.\n]{0,80}\b(?:sandbox|mp4|webm|docx|xlsx|pptx|pdf|zip|headless\s+chromium)\b/i.test(ans) ||
+    /\b(?:sudah\s+tersimpan|tersimpan)\s+di\s+(?:dalam\s+)?(?:penyimpanan\s+persistent\s+)?sandbox\b/i.test(ans) ||
+    /\boutput\s*:\s*`?[\w.-]+\.(?:mp4|webm|gif|docx|xlsx|pptx|pdf|zip|html)`?/i.test(ans);
+
+  if (fakeExecutionClaim) {
+    return {
+      reason: 'fake_execution_claim',
+      taskDescription: prompt
+    };
+  }
+
+  const concreteExecutionCommand =
+    /\b(aktifkan\s+(?:mode\s+)?(?:sub[\s-]?)?agent|nyalak(?:an|n)\s+(?:sub[\s-]?)?agen(?:t)?|panggil\s+(?:sub[\s-]?)?agent|jalankan\s+(?:sub[\s-]?)?agent|install\s+[a-z0-9@._/-]+)\b/i.test(prompt) ||
+    (/\b(buat(?:kan|in|lah)?|bikin(?:kan|in|lah)?|dibikin|dibuat|render(?:kan)?|eksekusi(?:kan)?|bangun(?:kan)?|generate|create|build|ubah|perbaiki|revisi)\b/i.test(prompt) &&
+      /\b(file|berkas|video|animasi|mp4|webm|gif|docx?|jadidocx|xlsx?|jadixlsx|pptx?|jadipptx|pdf|jadipdf|zip|website|web\s*app|aplikasi|game|kalkulator|dashboard|skrip|script|proyek|project|remotion|ffmpeg)\b/i.test(prompt));
+
+  // If this room ALREADY used Sub-Agent (or user asked to build/install/render) and the model answered in plain text / code blocks without calling Sub-Agent:
+  if (concreteExecutionCommand && (priorRoomActive || /```(?:jsx?|tsx?|python|py|bash|sh|html)\b/i.test(ans) || ans.length > 180)) {
+    return {
+      reason: priorRoomActive ? 'turn2_prior_subagent_action' : 'unexecuted_action_command',
+      taskDescription: prompt
+    };
+  }
+
+  return null;
+}
+
 function hasPriorSubAgentInRoom(job, preparedMessages = []) {
   const activeFiles = typeof roomWorkspaceService.getRoomUserFiles === 'function'
     ? roomWorkspaceService.getRoomUserFiles(job.sessionId)
@@ -1798,7 +1850,8 @@ async function executeJobInBackground(job, params) {
           hasImages: Boolean(params.hasImages),
           temperature: params.temperature,
           maxTokens: params.max_tokens,
-          detectSearchFlag: !params.hasImages && params.enableWebSearch !== false
+          detectSearchFlag: !params.hasImages && params.enableWebSearch !== false,
+          detectSubAgentOnly: canRunSubAgent
         },
         signal
       );
@@ -1867,6 +1920,34 @@ async function executeJobInBackground(job, params) {
         broadcastJobEvent(job, 'content_delta', { text: '' });
         runSubAgentTask = revisionOrCodeFixIntent.taskDescription;
       } else if (
+        !firstPass.usedStandbyFallback &&
+        !params.hasImages &&
+        !isCasualQuestion &&
+        canRunSubAgent
+      ) {
+        const unfulfilledAction = detectUnfulfilledActionOrFakeExecution(
+          firstPass.rawText,
+          job,
+          Boolean(hasPriorSubAgentInRoom(job, params.preparedMessages)?.active)
+        );
+        if (unfulfilledAction) {
+          console.log(`[ChatJob] 🤖 Turn 2+ Sub-Agent Auto-Escalation (${unfulfilledAction.reason}) -> ${unfulfilledAction.taskDescription.slice(0, 100)}`);
+          job.text = '';
+          job.reasoningText = '';
+          broadcastJobEvent(job, 'content_delta', { text: '' });
+          runSubAgentTask = unfulfilledAction.taskDescription;
+        }
+      }
+
+      if (
+        !runSubAgentTask &&
+        !runSearchWithQuery &&
+        !runBrowserQuery &&
+        !runSkillName &&
+        !runHelpTopic &&
+        !runMemoryQuery &&
+        !runSessionSearchQuery &&
+        firstPass &&
         !firstPass.usedStandbyFallback &&
         !params.hasImages &&
         !isCasualQuestion &&

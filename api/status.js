@@ -1,4 +1,4 @@
-const FALLBACK_SEARCH_URL = 'https://ceo-michel-stephanie-lovers.trycloudflare.com';
+const FALLBACK_SEARCH_URL = 'https://owners-liz-families-fee.trycloudflare.com';
 
 export const config = {
   runtime: 'edge',
