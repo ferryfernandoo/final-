@@ -378,13 +378,13 @@ const targetEmaMsMap = new Map();
 function defaultTargetBaselineMs(target) {
   if (!target) return 1500;
   // Direct keyed cloud providers (groq/gemini/cerebras/openrouter/mistral/cohere/nvidia/pollinations) have zero gateway hop
-  if (!target.keyless && target.platform !== 'freellmapi') return 620;
-  if (target.platform === 'pollinations') return 580;
-  // Direct Kilo Nemotron 3.5 Lightning (~850ms TTFT) & LLM7 Fast (~580ms TTFT) beat double-hop local gateway
-  if (target.platform === 'kilo') return 880;
-  if (target.platform === 'llm7') return 920;
-  if (target.platform === 'freellmapi') return 1400;
-  if (target.platform === 'ovh') return 1900;
+  if (!target.keyless && target.platform !== 'freellmapi') return 520;
+  if (target.platform === 'pollinations') return 620;
+  // Direct Kilo Nemotron 3.5 Lightning & LLM7 Fast beat double-hop local gateway
+  if (target.platform === 'kilo') return 680;
+  if (target.platform === 'llm7') return 840;
+  if (target.platform === 'freellmapi') return 1100;
+  if (target.platform === 'ovh') return 1850;
   return 1300;
 }
 
@@ -412,14 +412,14 @@ export function getOrderedFreeLlmTargets(startIdx = 0, targetsOverride = null) {
   }
   const healthy = ordered.filter(({ target }) => (keyCooldownUntilMap.get(targetCooldownKey(target)) || 0) <= now);
   const pool = healthy.length > 0 ? healthy : ordered;
-  // Least-In-Flight + Latency-Band + Round-Robin:
+  // Least-In-Flight + Tight Latency-Band + Round-Robin:
   // 1) Spread concurrent requests across idle accounts first
-  // 2) Prefer sub-second direct/fast pools over multi-second routes (450ms bucket)
+  // 2) Keep sub-750ms pools strictly ahead of 1000ms+ routes (250ms bucket)
   // 3) Rotate round-robin within the same speed band
   pool.sort((a, b) => {
     if (a.inFlight !== b.inFlight) return a.inFlight - b.inFlight;
-    const bandA = Math.floor(a.emaMs / 450);
-    const bandB = Math.floor(b.emaMs / 450);
+    const bandA = Math.floor(a.emaMs / 250);
+    const bandB = Math.floor(b.emaMs / 250);
     if (bandA !== bandB) return bandA - bandB;
     return a.rrOrder - b.rrOrder;
   });
@@ -753,33 +753,39 @@ export async function dispatchFreeLlmRequest({
   const totalBudgetMs = timeoutMs ? Math.max(timeoutMs * 2, 24000) : 28000;
   const dispatchDeadline = Date.now() + totalBudgetMs;
 
-  const tryTargetModel = async ({ target, index }, modelToTry) => {
+  const tryTargetModel = async ({ target, index }, modelToTry, raceSignal = null) => {
     const ck = targetCooldownKey(target);
     const attemptSignature = `${ck}:${modelToTry}`;
     if (attemptedTargetModels.has(attemptSignature)) return { hit: false, fatalAccount: false, jumpNextTarget: false };
     attemptedTargetModels.add(attemptSignature);
 
-    if (signal?.aborted) {
-      return { hit: false, aborted: true };
+    if (signal?.aborted || raceSignal?.aborted) {
+      return { hit: false, aborted: Boolean(signal?.aborted), raceCancelled: Boolean(raceSignal?.aborted && !signal?.aborted) };
     }
     const remainingBudget = dispatchDeadline - Date.now();
-    if (!timeoutMs && remainingBudget < 2000 && lastError) {
+    if (!timeoutMs && remainingBudget < 1800 && lastError) {
       return { hit: false, budgetExhausted: true };
     }
 
     const attemptAbort = new AbortController();
     let attemptTimedOut = false;
+    let raceLost = false;
     const onParentAbort = () => attemptAbort.abort();
+    const onRaceAbort = () => {
+      raceLost = true;
+      attemptAbort.abort();
+    };
     if (signal) signal.addEventListener('abort', onParentAbort, { once: true });
+    if (raceSignal) raceSignal.addEventListener('abort', onRaceAbort, { once: true });
 
     const baseAttemptTimeout = timeoutMs || (
       (plan.isGrok || enableReasoning || modelToTry.includes('smart') || modelToTry.includes('550b') || modelToTry.includes('120b') || modelToTry.includes('397b'))
-        ? 11000
-        : (stream ? 5800 : 7500)
+        ? 9200
+        : (stream ? 4200 : 5800)
     );
     const effectiveTimeout = timeoutMs
       ? timeoutMs
-      : Math.max(2800, Math.min(baseAttemptTimeout, remainingBudget));
+      : Math.max(2400, Math.min(baseAttemptTimeout, remainingBudget));
     const timer = setTimeout(() => {
       attemptTimedOut = true;
       attemptAbort.abort();
@@ -837,6 +843,13 @@ export async function dispatchFreeLlmRequest({
 
       clearTimeout(timer);
       if (signal) signal.removeEventListener('abort', onParentAbort);
+      if (raceSignal) raceSignal.removeEventListener('abort', onRaceAbort);
+
+      if (raceLost || raceSignal?.aborted) {
+        try { resp.body?.destroy?.(); } catch (_) { }
+        releaseInFlight();
+        return { hit: false, raceCancelled: true };
+      }
 
       if (resp.ok) {
         recordTargetLatencyMs(target, ttfbMs);
@@ -857,6 +870,10 @@ export async function dispatchFreeLlmRequest({
         console.log(`[FREELLM] ✅ Responded via ${routedVia} in ${ttfbMs}ms (acct=${target.id}, requested=${requestedModel})`);
         return {
           hit: true,
+          cleanupIfUnused: () => {
+            try { resp.body?.destroy?.(); } catch (_) { }
+            releaseInFlight();
+          },
           result: {
             response: resp,
             modelUsed: modelToTry,
@@ -902,8 +919,12 @@ export async function dispatchFreeLlmRequest({
       releaseInFlight();
       clearTimeout(timer);
       if (signal) signal.removeEventListener('abort', onParentAbort);
+      if (raceSignal) raceSignal.removeEventListener('abort', onRaceAbort);
       if (signal?.aborted) {
         return { hit: false, aborted: true, abortErr: err };
+      }
+      if (raceLost || raceSignal?.aborted) {
+        return { hit: false, raceCancelled: true };
       }
       if (attemptTimedOut) {
         markFreeLlmTargetError(target, 504);
@@ -914,8 +935,96 @@ export async function dispatchFreeLlmRequest({
     }
   };
 
-  // PASS 1: Fast horizontal sweep across ALL healthy accounts/pools first (instant <10ms switch on 429/402/5xx)
-  for (const item of effectiveOrderedTargets) {
+  // PASS 1A: Speculative Hedged Race across top 2 fastest accounts when Target #1 > hedgeDelayMs
+  let pass1StartIdx = 0;
+  if (!timeoutMs && stream && effectiveOrderedTargets.length >= 2) {
+    const primaryEntries = [];
+    const nowRace = Date.now();
+    for (let i = 0; i < effectiveOrderedTargets.length && primaryEntries.length < 2; i++) {
+      const item = effectiveOrderedTargets[i];
+      const baseCandidateModels = plan.modelsByPlatform[item.target.platform] || plan.candidateModels;
+      if (!Array.isArray(baseCandidateModels) || baseCandidateModels.length === 0) continue;
+      const ck = targetCooldownKey(item.target);
+      const healthyModels = baseCandidateModels.filter(m => (modelCooldownUntilMap.get(`${ck}:${m}`) || 0) <= nowRace);
+      const chosenModel = (healthyModels.length > 0 ? healthyModels : baseCandidateModels)[0];
+      primaryEntries.push({ item, chosenModel, origPos: i });
+    }
+
+    if (primaryEntries.length === 2) {
+      const e0 = primaryEntries[0];
+      const e1 = primaryEntries[1];
+      const hedgeDelayMs = (plan.isGrok || enableReasoning || String(requestedModel).includes('550b') || String(requestedModel).includes('120b'))
+        ? 1900
+        : 950;
+      const ctrl0 = new AbortController();
+      const ctrl1 = new AbortController();
+      let hedgeLaunched = false;
+      let hedgeTimer = null;
+
+      const p0 = tryTargetModel(e0.item, e0.chosenModel, ctrl0.signal);
+      let p1 = null;
+
+      const raceResult = await new Promise((resolve) => {
+        let resolved = false;
+        let doneCount = 0;
+        const finishRace = (winnerObj) => {
+          if (resolved) return;
+          resolved = true;
+          if (hedgeTimer) clearTimeout(hedgeTimer);
+          resolve(winnerObj);
+        };
+
+        const wirePromise = (p, otherCtrl) => {
+          p.then((res) => {
+            doneCount++;
+            if (res?.aborted) {
+              otherCtrl.abort();
+              finishRace({ type: 'aborted', res });
+              return;
+            }
+            if (res?.hit) {
+              if (!resolved) {
+                otherCtrl.abort();
+                finishRace({ type: 'hit', res });
+              } else {
+                res.cleanupIfUnused?.();
+              }
+              return;
+            }
+            if (hedgeLaunched) {
+              if (doneCount >= 2) finishRace({ type: 'none' });
+            } else {
+              // Fast failure (< hedgeDelayMs): clear timer and let normal loop continue cleanly!
+              if (hedgeTimer) clearTimeout(hedgeTimer);
+              finishRace({ type: 'fast_miss_0' });
+            }
+          });
+        };
+
+        wirePromise(p0, ctrl1);
+
+        hedgeTimer = setTimeout(() => {
+          if (resolved || signal?.aborted) return;
+          hedgeLaunched = true;
+          console.log(`[FREELLM] ⚡ Hedged Race (${hedgeDelayMs}ms): dialing ${e1.item.target.platform}[${e1.item.target.id}] alongside ${e0.item.target.platform}[${e0.item.target.id}]`);
+          p1 = tryTargetModel(e1.item, e1.chosenModel, ctrl1.signal);
+          wirePromise(p1, ctrl0);
+        }, hedgeDelayMs);
+      });
+
+      if (raceResult.type === 'aborted') {
+        return { response: null, modelUsed: null, platformUsed: null, clientAborted: true, lastError: raceResult.res?.abortErr || lastError };
+      }
+      if (raceResult.type === 'hit') {
+        return raceResult.res.result;
+      }
+      pass1StartIdx = hedgeLaunched ? (e1.origPos + 1) : (e0.origPos + 1);
+    }
+  }
+
+  // PASS 1B: Fast horizontal sweep across remaining healthy accounts/pools
+  for (let i = pass1StartIdx; i < effectiveOrderedTargets.length; i++) {
+    const item = effectiveOrderedTargets[i];
     const { target } = item;
     const targetKey = `${target.id}:${target.apiKey}`;
     if (deadTargets.has(targetKey)) continue;

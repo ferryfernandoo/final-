@@ -1558,7 +1558,7 @@ export const startServerChatJob = async ({
             throw limitErr;
           }
           if (resp.status >= 500 && attempt < 1) {
-            await new Promise(r => setTimeout(r, 700 * (attempt + 1)));
+            await new Promise(r => setTimeout(r, 220 * (attempt + 1)));
             continue;
           }
           throw new Error(errJson?.error || `HTTP ${resp.status}`);
@@ -1569,7 +1569,7 @@ export const startServerChatJob = async ({
         lastErr = err;
         if (err?.name === 'AbortError' || err?.isTokenLimitError) throw err;
         if (attempt < 1) {
-          await new Promise(r => setTimeout(r, 700 * (attempt + 1)));
+          await new Promise(r => setTimeout(r, 220 * (attempt + 1)));
           continue;
         }
       }
@@ -1816,7 +1816,7 @@ export const subscribeToServerChatJob = async (jobId, callbacks = {}, options = 
             wakeupResolve = null;
             resolve();
           }
-        }, 1200);
+        }, 550);
       });
     }
   } finally {

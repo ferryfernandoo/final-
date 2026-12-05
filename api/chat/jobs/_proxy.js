@@ -48,7 +48,7 @@ export async function proxyChatJobs(req, targetPath) {
         if (upstreamResp.status >= 502) {
           lastErr = new Error(`Upstream HTTP ${upstreamResp.status}`);
           if (attempt === 0) {
-            await new Promise((r) => setTimeout(r, 300));
+            await new Promise((r) => setTimeout(r, 120));
             continue;
           }
           break;
@@ -73,7 +73,7 @@ export async function proxyChatJobs(req, targetPath) {
       } catch (err) {
         lastErr = err;
         if (attempt === 0) {
-          await new Promise((r) => setTimeout(r, 300));
+          await new Promise((r) => setTimeout(r, 120));
         }
       }
     }

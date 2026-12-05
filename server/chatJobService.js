@@ -191,17 +191,34 @@ export function sanitizeSubAgentTextServer(raw = '') {
     .trim();
 }
 
+export function isFakeSearchOrActionNarration(text = '') {
+  const s = String(text || '').trim();
+  if (!s) return false;
+  return (
+    /\(\s*(?:sedang|lagi|tengah)?\s*(?:mencari|nyari|mengecek|ngecek|menelusuri|melakukan\s+pencarian|riset|searching|browsing|memeriksa|mengambil\s+data|mengaktifkan\s+(?:sub[\s-]?)?agent|menjalankan\s+(?:sub[\s-]?)?agent|simulasi\s+(?:search|pencarian|web|google|browsing))[^)\n]{0,90}\)/i.test(s) ||
+    /[\[*_]\s*(?:sedang|lagi|tengah)?\s*(?:mencari|nyari|mengecek|menelusuri|searching|browsing|simulasi\s+(?:search|pencarian))[^\]*_\n]{0,90}[\]*_]/i.test(s) ||
+    /🔍\s*(?:sedang\s+)?(?:mencari|searching|mengecek|menelusuri)/i.test(s) ||
+    /(?:^|\n)\s*(?:baik|oke|ok|siap|tunggu|sebentar|mohon\s+tunggu|mari)[^.\n]{0,60}(?:saya|aku)\s+(?:akan\s+|sedang\s+|coba\s+)?(?:cari|mencari|cek|mengecek|telusuri|menelusuri|lakukan\s+pencarian|aktifkan\s+(?:sub[\s-]?)?agent)[^.\n]{0,90}(?:\.{2,}|…|\s*$)/i.test(s) ||
+    /(?:saya|aku)\s+(?:akan|sedang|tengah)\s+(?:melakukan\s+)?(?:pencarian|mencari|menelusuri|mengecek)\s+(?:di\s+)?(?:web|google|internet|informasi|data|fakta|sumber|terbaru|terkini)/i.test(s) ||
+    /(?:^|\n)\s*(?:let\s+me\s+(?:search|check|look\s+up)|searching(?:\s+the\s+web)?\s*\.{2,}|i(?:'ll|\s+will)\s+(?:search|check|look\s+up)[^.\n]{0,80}(?:\.{2,}|…|\s*$))/i.test(s)
+  );
+}
+
 export function isSearchGiveUpResponse(text = '') {
   const s = String(text || '').trim();
   if (!s) return true;
+  if (isFakeSearchOrActionNarration(s)) return true;
 
   const giveUpPatterns = [
     /\b(?:tidak|belum|tak|ga|gak|nggak)\s+(?:ditemukan|menemukan|berhasil\s+menemukan|dapat\s+menemukan|berhasil\s+mendapatkan)\s+(?:informasi|data|sumber|hasil|detail|referensi|fakta|berita|jawaban|dokumentasi|endpoint)/i,
     /\b(?:hasil\s+pencarian|pencarian\s+web|pencarian\s+cepat|sumber\s+yang\s+tersedia)\s+(?:tidak|belum)\s+(?:menemukan|menghasilkan|memuat|menampilkan|memberikan|membahas|mencantumkan|membuahkan)/i,
-    /\b(?:tidak|belum)\s+(?:memiliki|ada|tersedia)\s+(?:informasi|data|sumber|referensi|fakta|hasil)\s+(?:pasti|spesifik|relevan|akurat|resmi|terverifikasi|terkini|terbaru|yang\s+relevan|yang\s+cocok)/i,
+    /\b(?:tidak|belum)\s+(?:memiliki|ada|tersedia)\s+(?:informasi|data|sumber|referensi|fakta|hasil|detail|rincian)\s+(?:pasti|spesifik|relevan|akurat|resmi|terverifikasi|terkini|terbaru|lengkap|lebih\s+lanjut|yang\s+relevan|yang\s+cocok)/i,
+    /\b(?:informasi|data|hasil|detail|cuplikan)\s+(?:yang\s+(?:ditemukan|tersedia)\s+)?(?:masih\s+)?(?:kurang|belum|tidak)\s+(?:lengkap|memadai|cukup|jelas|spesifik|terperinci)/i,
+    /\b(?:perlu|dibutuhkan)\s+(?:pencarian|riset|penelusuran)\s+(?:lebih\s+lanjut|mendalam|tambahan)/i,
+    /\b(?:sejauh\s+pengetahuan|berdasarkan\s+pengetahuan\s+terakhir|batas\s+pengetahuan|sebelum\s+cutoff)\b/i,
     /\b(?:maaf,?\s+)?(?:saya|aku)\s+(?:tidak|belum|ga|gak|nggak)\s+(?:mengetahui|tahu|memiliki\s+informasi|menemukan\s+informasi|memiliki\s+data|menemukan\s+hasil)/i,
     /\b(?:informasi|data|hasil)\s+(?:spesifik|pasti|terbaru|relevan)?\s*(?:mengenai|tentang|terkait|untuk)[^.]{0,90}(?:tidak|belum)\s+(?:ditemukan|tersedia|ada)/i,
-    /\b(?:could\s+not\s+find|couldn't\s+find|unable\s+to\s+find|no\s+relevant\s+(?:results|sources|information)|do\s+not\s+have\s+verified\s+information|no\s+specific\s+information\s+(?:available|found)|search\s+(?:did\s+not|didn't)\s+(?:return|find|yield))\b/i
+    /\b(?:could\s+not\s+find|couldn't\s+find|unable\s+to\s+find|no\s+relevant\s+(?:results|sources|information)|do\s+not\s+have\s+verified\s+information|no\s+specific\s+information\s+(?:available|found)|search\s+(?:did\s+not|didn't)\s+(?:return|find|yield)|incomplete\s+information|insufficient\s+(?:information|data|details))\b/i
   ];
 
   // If the opening paragraph immediately surrenders ("Maaf, tidak ditemukan..."), always escalate regardless of trailing filler length!
@@ -701,10 +718,39 @@ async function runServerSearchPipeline(job, query, userPrompt, language, signal)
     return { sources: [], verifiedImages: [], deepContextBlock: null, browserPages: [], noRelevantSources: true, roundsRun: allQueriesRun.length };
   }
 
-  // --- TOKEN-EFFICIENT MULTI-SOURCE DEEP FETCHING (Read up to 5 relevant pages in parallel, compressed to high-signal facts!) ---
+  // --- SPEED-OPTIMIZED PARALLEL DEEP FETCHING + IMAGE VERIFICATION ---
   let deepContextBlock = null;
   let browserPages = [];
-  const topUrlsToRead = relevantSources.slice(0, 5).map(s => s.link).filter(Boolean);
+  const richSnippetChars = relevantSources.slice(0, 3).reduce((acc, s) => acc + String(s?.snippet || '').length, 0);
+  const maxDeepPages = richSnippetChars >= 380 ? 2 : 3;
+  const topUrlsToRead = relevantSources.slice(0, maxDeepPages).map(s => s.link).filter(Boolean);
+
+  // Collect initial image candidates immediately so verification runs in parallel with page reading!
+  const candidateImages = [];
+  const seenImg = new Set();
+  const pushImg = (rawUrl, title, sourceUrl, sourceDomain) => {
+    const cleanUrl = String(rawUrl || '').replace(/&amp;/g, '&').trim();
+    if (!isValidExternalImageCandidate(cleanUrl) || seenImg.has(cleanUrl)) return;
+    seenImg.add(cleanUrl);
+    candidateImages.push({
+      url: cleanUrl,
+      title: title || cleanQ,
+      source: sourceUrl || '',
+      sourceDomain: sourceDomain || ''
+    });
+  };
+  for (const img of collectedImgCandidates) {
+    pushImg(img.imageUrl || img.thumbnail, img.title, img.source || img.link, img.sourceDomain);
+  }
+  for (const s of relevantSources) {
+    if (s.thumbnail) pushImg(s.thumbnail, s.title, s.link, s.domain);
+  }
+
+  const preloadInitialImgsPromise = (candidateImages.length > 0 && typeof batchPreloadImages === 'function')
+    ? batchPreloadImages(candidateImages.slice(0, 8).map(c => c.url), { timeoutMs: 1350 }).catch(() => ({ validUrls: [] }))
+    : Promise.resolve({ validUrls: [] });
+
+  let browserRes = null;
   if (topUrlsToRead.length > 0 && !(signal?.aborted || job.stopped)) {
     const fetchLabel = language === 'en'
       ? `Deep-reading ${topUrlsToRead.length} sources efficiently...`
@@ -722,16 +768,16 @@ async function runServerSearchPipeline(job, query, userPrompt, language, signal)
     const deepFetchCtrl = new AbortController();
     const forwardParentAbort = () => deepFetchCtrl.abort();
     if (signal) signal.addEventListener('abort', forwardParentAbort, { once: true });
-    const deepTimer = setTimeout(() => deepFetchCtrl.abort(), 13000);
+    const deepTimer = setTimeout(() => deepFetchCtrl.abort(), 4200);
 
     try {
-      const browserRes = await runBrowserAgent({
+      browserRes = await runBrowserAgent({
         query: cleanQ,
         userPrompt,
         targetUrls: topUrlsToRead,
         language: language || 'id',
         webSearchService,
-        maxPages: 5,
+        maxPages: maxDeepPages,
         signal: deepFetchCtrl.signal,
         onStep: (st) => {
           if (st?.title) job.phaseDetail = st.title;
@@ -754,10 +800,12 @@ async function runServerSearchPipeline(job, query, userPrompt, language, signal)
         job.browserPages = browserPages;
       }
       if (Array.isArray(browserRes?.images) && browserRes.images.length > 0) {
-        collectedImgCandidates.unshift(...browserRes.images.map(im => ({ imageUrl: im.url, title: im.title, sourceDomain: im.sourceDomain })));
+        for (const im of browserRes.images) {
+          pushImg(im.url, im.title, im.source, im.sourceDomain);
+        }
       }
 
-      // Build Token-Efficient Extractive Context Block (high-signal sentences from up to 5 pages + top snippets, ~750 tokens total!)
+      // Build Token-Efficient Extractive Context Block
       const bSources = Array.isArray(browserRes?.sources) ? browserRes.sources : [];
       const compressedBlocks = [];
       for (let i = 0; i < Math.min(relevantSources.length, 6); i++) {
@@ -767,14 +815,13 @@ async function runServerSearchPipeline(job, query, userPrompt, language, signal)
         const rawBody = (deepMatch?.snippet && deepMatch.snippet.length > (src.snippet || '').length)
           ? deepMatch.snippet
           : (pageMeta?.excerpt || src.snippet || '');
-        // Also extract matching section from browserRes.llmContextBlock if available
         let fullSegment = rawBody;
         if (browserRes?.llmContextBlock && src.domain) {
           const domEsc = src.domain.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
           const segMatch = browserRes.llmContextBlock.match(new RegExp(`\\[Sumber #\\d+[^\\]]*${domEsc}[^\\]]*\\][\\s\\S]*?(?=\\n\\n---\\n\\n|$)`, 'i'));
           if (segMatch && segMatch[0]) fullSegment = segMatch[0];
         }
-        const distilled = compressPageExtractForQuery(fullSegment, allQueriesRun.join(' '), userPrompt, 580);
+        const distilled = compressPageExtractForQuery(fullSegment, allQueriesRun.join(' '), userPrompt, 540);
         if (distilled) {
           compressedBlocks.push(`[#${i + 1} | ${src.domain}${src.date ? ` | ${src.date}` : ''}] ${src.title}\n${distilled}`);
         }
@@ -782,7 +829,7 @@ async function runServerSearchPipeline(job, query, userPrompt, language, signal)
       if (compressedBlocks.length > 0) {
         deepContextBlock = `=== EKSTRAK PADAT HEMAT-TOKEN (${compressedBlocks.length} SUMBER TERVERIFIKASI, ${allQueriesRun.length} TAHAP RISET) ===\n${compressedBlocks.join('\n\n')}`;
       } else if (browserRes?.llmContextBlock) {
-        deepContextBlock = browserRes.llmContextBlock.slice(0, 3600);
+        deepContextBlock = browserRes.llmContextBlock.slice(0, 3200);
       }
     } catch (err) {
       console.warn('[ChatJob] Deep web page fetch fallback to compressed snippets:', err.message);
@@ -792,36 +839,18 @@ async function runServerSearchPipeline(job, query, userPrompt, language, signal)
     }
   }
 
-  // Collect & verify downloadable real images on server
-  const candidateImages = [];
-  const seenImg = new Set();
-  const pushImg = (rawUrl, title, sourceUrl, sourceDomain) => {
-    const cleanUrl = String(rawUrl || '').replace(/&amp;/g, '&').trim();
-    if (!isValidExternalImageCandidate(cleanUrl) || seenImg.has(cleanUrl)) return;
-    seenImg.add(cleanUrl);
-    candidateImages.push({
-      url: cleanUrl,
-      title: title || cleanQ,
-      source: sourceUrl || '',
-      sourceDomain: sourceDomain || ''
-    });
-  };
-  for (const img of collectedImgCandidates) {
-    pushImg(img.imageUrl || img.thumbnail, img.title, img.source || img.link, img.sourceDomain);
-  }
-  for (const s of relevantSources) {
-    if (s.thumbnail) pushImg(s.thumbnail, s.title, s.link, s.domain);
-  }
-
   let verifiedImages = [];
-  if (candidateImages.length > 0 && typeof batchPreloadImages === 'function') {
-    try {
-      const { validUrls = [] } = await batchPreloadImages(candidateImages.slice(0, 8).map(c => c.url), { timeoutMs: 2800 });
-      const validSet = new Set(validUrls);
-      verifiedImages = candidateImages.filter(c => validSet.has(c.url));
-    } catch {
-      verifiedImages = [];
+  try {
+    const { validUrls = [] } = await preloadInitialImgsPromise;
+    const validSet = new Set(validUrls);
+    verifiedImages = candidateImages.filter(c => validSet.has(c.url));
+    if (verifiedImages.length === 0 && browserRes?.images?.length > 0 && typeof batchPreloadImages === 'function') {
+      const extraRes = await batchPreloadImages(browserRes.images.slice(0, 6).map(i => i.url).filter(Boolean), { timeoutMs: 1100 }).catch(() => ({ validUrls: [] }));
+      const extraSet = new Set(extraRes?.validUrls || []);
+      verifiedImages = candidateImages.filter(c => extraSet.has(c.url));
     }
+  } catch {
+    verifiedImages = [];
   }
 
   job.searchSources = relevantSources;
@@ -944,8 +973,8 @@ function buildSearchConclusionMessages(job, sources, verifiedImages, browserCont
     `ATURAN SINTESIS RISET:\n` +
     `1. Jawab langsung ke inti, sambungkan mulus dengan alur riwayat percakapan sebelumnya!\n` +
     `2. Percaya & sampaikan tegas fakta dari sumber relevan dengan sitasi [1], [2] (DILARANG tulis URL http/www mentah). Abaikan sumber yang melenceng & jangan mengarang.\n` +
-    `3. Jika cuplikan sumber masih terlalu dangkal/belum menjawab inti pertanyaan -> JANGAN MENYERAH, keluarkan HANYA \`[SUBAGENT_ORCHESTRATE: Deep Searching mendalam untuk ...]\` di baris pertama lalu berhenti.\n` +
-    `4. Gunakan subjudul \`###\` dan poin **tebal** bila perlu. DILARANG memicu [SEARCH_REQUEST] atau [BROWSER_AGENT] lagi.`;
+    `3. Jika data sumber masih kurang lengkap, terpotong, atau belum menjawab inti pertanyaan -> JANGAN MENYERAH & DILARANG menulis "(sedang mencari...)"! LANGSUNG keluarkan HANYA \`[SUBAGENT_ORCHESTRATE: Deep Searching mendalam untuk ...]\` di baris pertama lalu berhenti.\n` +
+    `4. Jika fakta sudah lengkap & terverifikasi, gunakan subjudul \`###\` dan poin **tebal** bila perlu.`;
 
   let userMsg;
   if (browserContextBlock) {
@@ -1108,7 +1137,7 @@ async function streamLlmToJob(job, messages, options = {}, externalSignal) {
       return null;
     }
     if (allowBriefOpener) {
-      if (prefix.length > 260 || prefix.split(/\s+/).filter(Boolean).length > 42) {
+      if (prefix.length > 650 || prefix.split(/\s+/).filter(Boolean).length > 100) {
         return null;
       }
     } else if (prefix.length > 28 || prefix.includes('`') || /[.!?]\s+\S/.test(prefix) || prefix.split(/\s+/).filter(Boolean).length > 4) {
@@ -1215,7 +1244,7 @@ async function streamLlmToJob(job, messages, options = {}, externalSignal) {
       const tailLine = trimmedLead.split(/\r?\n/).pop()?.trimStart() || trimmedLead;
       const partialFlagRe = /^\[(?:S|SE|SEA|SEAR|SEARC|SEARCH|GO|GOO|GOOG|GOOGL|GOOGLE|SK|SKI|SKIL|SKILL|SU|SUB|SUBA|SUBAG|SUBAGE|SUBAGEN|SUBAGENT|SUB_|SA|SAN|SAND|SANDB|SANDBO|SANDBOX|SC|SCR|SCRA|SCRAP|SCRAPE|A|AC|ACT|ACTI|ACTIV|ACTIVA|ACTIVAT|ACTIVATE|AG|AGE|AGEN|AGENT|E|EX|EXE|EXEC|EXECU|EXECUT|EXECUTE|W|WE|WEB|B|BR|BRO|BROW|BROWS|BROWSE|BROWSER|O|OP|OPE|OPEN|F|FE|FET|FETC|FETCH|C|CR|CRA|CRAW|CRAWL|H|HE|HEL|HELP|R|RE|REA|READ|REC|RECA|RECAL|RECALL|M|ME|MEM|MEMO|MEMOR|MEMORY|P|PL|PLA|PLAN|CO|COD|CODE|U|US|USE)(?:_[A-Z]*)?(?::[^\]]*)?$/i;
       const partialXmlRe = /^<(?:subagent|web_search|search_memory|search_session|search_request|search|read_help|help_guide|read_skill|fetch_url|browse_web)(?:_orchestrate)?[^>]*$/i;
-      if (partialFlagRe.test(trimmedLead) || partialXmlRe.test(trimmedLead) || (rawText.length <= 260 && (partialFlagRe.test(tailLine) || partialXmlRe.test(tailLine)))) {
+      if (partialFlagRe.test(trimmedLead) || partialXmlRe.test(trimmedLead) || (rawText.length <= 650 && (partialFlagRe.test(tailLine) || partialXmlRe.test(tailLine)))) {
         return;
       }
     }
@@ -1670,20 +1699,28 @@ function detectMissedSearchIntent(rawText = '', job = {}) {
     return null;
   }
 
-  const fakeSearchSimulation =
-    /(?:\(simulasi\s+(?:search|pencarian|web|google|browsing)|\[simulasi\s+(?:search|pencarian)|🔍\s*mencari\.\.\.|saya\s+(?:akan|sedang)\s+(?:melakukan\s+)?pencarian\s+(?:web|google|internet))/i.test(ans);
-  if (fakeSearchSimulation) {
-    return { reason: 'fake_search_simulation', query: prompt };
+  if (isFakeSearchOrActionNarration(ans)) {
+    return { reason: 'fake_search_narration', query: prompt };
   }
+
+  const looksLikeSandboxTask =
+    /\b(?:file|berkas|docx?|xlsx?|pptx?|pdf|zip|video|mp4|kode|script|skrip|website|aplikasi|sandbox|sub[\s-]?agent|terminal|npm|pip|install|hit\s+api|tembak\s+api)\b/i.test(prompt);
 
   const explicitSearchAsk =
     /\b(?:cari(?:in|kan)?(?:\s+lagi|\s+info|\s+berita|\s+data|\s+harga|\s+jadwal|\s+di\s+(?:google|internet|web))?|search(?:ing)?(?:\s+lagi|\s+ulang|\s+info|\s+web)?|googl(?:e|ing)|brows(?:e|ing)|carikan\s+sumber|cek\s+(?:di\s+(?:internet|web|google)|berita|harga|kurs|cuaca|skor|klasemen|jadwal|fakta|info\s+terbaru|update\s+terbaru)|apa\s+(?:kabar|berita|update)\s+terbaru)\b/i.test(prompt);
-  const looksLikeSandboxTask =
-    /\b(?:file|berkas|docx?|xlsx?|pptx?|pdf|zip|video|mp4|kode|script|skrip|website|aplikasi|sandbox|sub[\s-]?agent|terminal|npm|pip|install|hit\s+api|tembak\s+api)\b/i.test(prompt);
 
   if (explicitSearchAsk && !looksLikeSandboxTask) {
     return { reason: 'explicit_search_command', query: prompt };
   }
+
+  // Proactive real-time / current-events / live-price search instinct even when user did NOT explicitly say "cari"
+  const proactiveRealtimeQuery =
+    /\b(?:hari\s+ini|terbaru|terkini|sekarang|saat\s+ini|bulan\s+ini|minggu\s+ini|tahun\s+202[5-9]|harga\s+(?:emas|antam|bitcoin|btc|eth|saham|bbm|bensin|tiket|hp|iphone|samsung|mobil|motor)|kurs\s+(?:dolar|dollar|usd|rupiah|idr|euro|yen)|cuaca\s+(?:di|hari|besok)|skor\s+(?:pertandingan|akhir|bola)|klasemen|jadwal\s+(?:pertandingan|bola|tayang|sholat|imsak)|berita\s+(?:tentang|terbaru|hari)|siapa\s+(?:presiden|menteri|gubernur|ceo|juara|pemenang)|kapan\s+(?:rilis|tayang|jadwal)|update\s+(?:terbaru|berita|versi))\b/i.test(prompt);
+
+  if (proactiveRealtimeQuery && !looksLikeSandboxTask) {
+    return { reason: 'proactive_realtime_search', query: prompt };
+  }
+
   return null;
 }
 
@@ -1874,7 +1911,7 @@ async function executeJobInBackground(job, params) {
       job.status = 'thinking';
       job.phaseDetail = job.language === 'en' ? 'Analyzing your prompt...' : 'Memahami pertanyaanmu...';
       broadcastJobEvent(job, 'status', { status: 'thinking', phaseDetail: job.phaseDetail });
-      flushJobToDb(job, true);
+      flushJobToDb(job, false);
 
       firstPass = await streamLlmToJob(
         job,
@@ -2628,7 +2665,7 @@ async function executeJobInBackground(job, params) {
             hasImages: false,
             temperature: 0.4,
             maxTokens: 4096,
-            detectSearchFlag: false,
+            detectSearchFlag: params.enableWebSearch !== false,
             detectSubAgentOnly: canRunSubAgent
           },
           signal
@@ -2640,10 +2677,15 @@ async function executeJobInBackground(job, params) {
 
         if (conclusionPass.subAgentTagFound && canRunSubAgent) {
           escalateBrowserToSandboxTask = conclusionPass.subAgentTagFound;
+        } else if ((conclusionPass.searchTagFound || conclusionPass.browserTagFound) && canRunSubAgent) {
+          const chainedTarget = conclusionPass.searchTagFound || conclusionPass.browserTagFound;
+          escalateBrowserToSandboxTask = `Deep Searching lanjutan untuk "${chainedTarget}" (Permintaan user: ${job.userPrompt})`;
         } else if (
           canRunSubAgent &&
           !isCasualQuestion &&
-          (isFalseCapabilityRefusal(conclusionPass.rawText, job) || isSearchGiveUpResponse(conclusionPass.rawText || job.text))
+          (isFalseCapabilityRefusal(conclusionPass.rawText, job) ||
+            isSearchGiveUpResponse(conclusionPass.rawText || job.text) ||
+            isFakeSearchOrActionNarration(conclusionPass.rawText || job.text))
         ) {
           escalateBrowserToSandboxTask = `${job.userPrompt} (Target URL/Topik: ${promptUrls.join(', ') || runBrowserQuery})`;
         }
@@ -2810,7 +2852,7 @@ async function executeJobInBackground(job, params) {
             hasImages: false,
             temperature: 0.35,
             maxTokens: 4096,
-            detectSearchFlag: false,
+            detectSearchFlag: params.enableWebSearch !== false,
             detectSubAgentOnly: isSubAgentModelAllowed && typeof deps.executeAutonomousAgentRun === 'function'
           },
           signal
@@ -2823,11 +2865,19 @@ async function executeJobInBackground(job, params) {
         if (conclusionPass.subAgentTagFound && isSubAgentModelAllowed && typeof deps.executeAutonomousAgentRun === 'function') {
           autoEscalatedTask = conclusionPass.subAgentTagFound;
           autoEscalationReason = 'ai_instinct_flag';
+        } else if ((conclusionPass.searchTagFound || conclusionPass.browserTagFound) && canAutoDeepSearch) {
+          const chainedQuery = conclusionPass.searchTagFound || conclusionPass.browserTagFound;
+          autoEscalatedTask = job.language === 'en'
+            ? `Deep Search follow-up for "${chainedQuery}" to fully answer: ${String(job.userPrompt || runSearchWithQuery).slice(0, 220)}`
+            : `Deep Searching lanjutan untuk "${chainedQuery}" agar tuntas menjawab: ${String(job.userPrompt || runSearchWithQuery).slice(0, 220)}`;
+          autoEscalationReason = 'ai_chained_search_flag';
         } else if (
           canAutoDeepSearch &&
-          (isSearchGiveUpResponse(conclusionPass.rawText || job.text) || isFalseCapabilityRefusal(conclusionPass.rawText || job.text, job))
+          (isSearchGiveUpResponse(conclusionPass.rawText || job.text) ||
+            isFalseCapabilityRefusal(conclusionPass.rawText || job.text, job) ||
+            isFakeSearchOrActionNarration(conclusionPass.rawText || job.text))
         ) {
-          // Even if the LLM forgot to emit [SUBAGENT_ORCHESTRATE] and tried to give up ("tidak ditemukan" / "tidak bisa"),
+          // Even if the LLM forgot to emit [SUBAGENT_ORCHESTRATE] and tried to give up ("tidak ditemukan" / "tidak bisa" / "(sedang mencari...)"),
           // automatically escalate to Autonomous Sub-Agent instead of surrendering!
           autoEscalatedTask = job.language === 'en'
             ? `Deep Search & Sandbox Execution because quick web search missed key details or action for: ${String(job.userPrompt || runSearchWithQuery).slice(0, 220)}`
@@ -3056,10 +3106,11 @@ export function startChatJob(params) {
   }
 
   liveJobs.set(jobId, job);
-  flushJobToDb(job, true);
 
+  // Fire background upstream LLM/Search socket immediately before blocking on SQLite initial disk flush
   setImmediate(() => {
     executeJobInBackground(job, params);
+    flushJobToDb(job, true);
   });
 
   return sanitizeJobPayload(job);
