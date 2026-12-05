@@ -755,61 +755,7 @@ export const buildBackendChatPayload = ({
       }
     }
 
-    const timeInfo = language === 'id'
-      ? `[WAKTU REAL-TIME SEKARANG]: Tahun ${nowTime.getFullYear()}, ${nowTime.toLocaleDateString('id-ID', { timeZone: 'Asia/Jakarta', weekday: 'long' })}, ${formattedTodayId}.`
-      : `[CURRENT REAL-TIME CLOCK]: Year ${nowTime.getFullYear()}, ${nowTime.toLocaleDateString('en-US', { timeZone: 'Asia/Jakarta', weekday: 'long' })}, ${formattedTodayEn}.`;
-
-    const searchInstruction = (!enableWebSearch || isSearchConclusion) ? '' : (language === 'id'
-      ? '\n\n🔴 KEPUTUSAN PENCARIAN WEB OTONOM (ANTI-HALUSINASI MUTLAK):\n' +
-      '- Kamu terhubung langsung ke DeeperNova Search Engine & Live Web Crawler.\n' +
-      '- ATURAN MUTLAK:\n' +
-      '  * DILARANG KERAS mengarang angka, tanggal, harga, persentase, nama pejabat, nomor pasal/regulasi, URL, atau kejadian dari hafalan yang bisa saja usang atau salah (HALUSINASI DILARANG KERAS)!\n' +
-      '  * DILARANG menjawab "Saya tidak tahu", "Maaf informasi saya terbatas", atau "Silakan cek situs resmi".\n' +
-      '  * Kapan pun user menanyakan fakta dunia nyata, berita, peristiwa terkini, harga, kurs, tokoh, aturan/UU, perbandingan produk, jadwal, atau fakta yang butuh verifikasi: WAJIB keluarkan HANYA baris pertama [SEARCH_REQUEST: <topik spesifik 2-6 kata>] (contoh: `[SEARCH_REQUEST: berita kebakaran hutan terbaru 2026]`) lalu LANGSUNG BERHENTI setelah `]`.\n' +
-      '  * JAWAB LANGSUNG TANPA FLAG HANYA jika pertanyaan berupa sapaan, matematika murni, menulis/debug kode mandiri, terjemahan, atau konsep dasar yang 100% statis dan pasti.'
-      : '\n\n🔴 AUTONOMOUS WEB SEARCH DECISION (STRICT ANTI-HALLUCINATION):\n' +
-      '- You are directly connected to DeeperNova Search Engine & Live Web Crawler.\n' +
-      '- MANDATORY RULE:\n' +
-      '  * STRICTLY FORBIDDEN to fabricate numbers, dates, prices, statistics, current officials, laws, URLs, or events from memory.\n' +
-      '  * STRICTLY FORBIDDEN to reply "I don\'t know", "My knowledge is limited", or "Please check official sites".\n' +
-      '  * Whenever the user asks about real-world facts, news, prices, people, rules, product comparisons, schedules, or anything uncertain: output ONLY [SEARCH_REQUEST: <2-6 specific topic keywords>] on line 1 (e.g. `[SEARCH_REQUEST: forest fire news 2026]`) and STOP IMMEDIATELY after `]`.\n' +
-      '  * ANSWER DIRECTLY WITHOUT SEARCH ONLY for greetings, pure math, standalone code/debugging, translation, or 100% static fundamental concepts.'
-    );
-
-    const visionInstruction = validImageUrls.length > 0
-      ? (language === 'id'
-        ? '\n\nKEMAMPUAN VISION (MUTLAK):\n' +
-        '- Pengguna telah melampirkan gambar. Kamu memiliki kemampuan visual dan analisis gambar secara penuh.\n' +
-        '- Analisis dan jelaskan gambar tersebut secara akurat, detail, dan langsung sesuai pertanyaan pengguna.\n' +
-        '- DILARANG KERAS mengatakan bahwa kamu tidak bisa melihat gambar atau meminta pengguna mengunggah ulang!'
-        : '\n\nVISION CAPABILITY (MANDATORY):\n' +
-        '- The user has attached image(s). You have full visual perception.\n' +
-        '- Thoroughly and accurately analyze and describe the image according to user inquiry.\n' +
-        '- NEVER claim you cannot see images or ask to re-upload!')
-      : '';
-
-    const HONEST_MODEL_LABELS = {
-      'deepernova-altern': 'model Altern dari DeeperNova',
-      'qwen2.5-vl-72b': 'Qwen 2.5 VL 72B',
-      'nemotron-3-ultra-550b': 'NVIDIA Nemotron 3 Ultra 550B',
-      'nemotron-3.5-lightning': 'NVIDIA Nemotron 3.5 Lightning',
-      'north-mini-code': 'Cohere North Mini Code',
-      'free-router': 'FreeRouter Auto (FreeLLM)',
-      'nemotron-3.5-super-vl': 'NVIDIA Nemotron 3.5 Super VL',
-      'llama-3.3-70b': 'Meta Llama 3.3 70B Turbo',
-      'mistral-small-3.2-24b': 'Mistral Small 3.2 24B',
-      'llm7-turbo': 'Turbo Peak Flash',
-      'nemotron-3-nano-omni-reasoning': 'NVIDIA Nemotron 3 Nano Omni 30B',
-      'qwen3.8-27b': 'Qwen 3.8 27B',
-      'gpt-oss-120b': 'OpenAI GPT-OSS 120B'
-    };
-    const modelNameLabel = HONEST_MODEL_LABELS[mLower] || normalizedRequestModel || 'Qwen 2.5 VL 72B';
-
-    const activePersonalityKey = (personality || DEFAULT_PERSONALITY).toLowerCase();
-    const activePersonalityObj = PERSONALITIES[activePersonalityKey] || PERSONALITIES[DEFAULT_PERSONALITY] || PERSONALITIES.friendly;
-    const personalitySystemAppend = activePersonalityObj?.systemPromptAppend || '';
-
-    // Lightweight client metadata block — canonical rules live on server to avoid 3x prompt bloat & latency!
+    // Ultra-lean client metadata block — canonical rules stay strictly on server (zero duplicate prompt tokens!)
     const metaLines = [];
     if (userName) metaLines.push(`[NAMA PENGGUNA]: ${userName}`);
     if (privateCandidBlock) metaLines.push(privateCandidBlock.trim());
@@ -856,20 +802,34 @@ export const buildBackendChatPayload = ({
               : '';
             const taskHint = String(m.subAgentData.taskDescription || '').replace(/[\r\n\]]+/g, ' ').trim().slice(0, 110) || 'eksekusi tugas di sandbox';
             const statusLine = fileNames
-              ? `[Eksekusi Sub-Agent Selesai | Berkas aktif di sandbox: ${fileNames}]`
-              : `[Eksekusi Sub-Agent Selesai]`;
+              ? `(Hasil Eksekusi Sandbox — berkas aktif: ${fileNames})`
+              : `(Hasil Eksekusi Sandbox selesai)`;
             const marker = `[SUBAGENT_ORCHESTRATE: ${taskHint}]\n${statusLine}`;
-            if (contentTxt && !contentTxt.includes('Eksekusi Sub-Agent Selesai') && !contentTxt.includes('Berkas dibuat di sandbox')) {
+            if (contentTxt && !contentTxt.includes('Hasil Eksekusi Sandbox') && !contentTxt.includes('Eksekusi Sub-Agent Selesai') && !contentTxt.includes('Berkas dibuat di sandbox')) {
               contentTxt = `${marker}\n${contentTxt}`;
             } else if (!contentTxt) {
               contentTxt = marker;
-            } else if (!/^\[SUBAGENT_ORCHESTRATE:/i.test(contentTxt)) {
-              contentTxt = `[SUBAGENT_ORCHESTRATE: ${taskHint}]\n${contentTxt}`;
+            } else {
+              contentTxt = contentTxt
+                .replace(/\[Eksekusi Sub-Agent Selesai([^\]]*)\]/gi, '(Hasil Eksekusi Sandbox$1)')
+                .trim();
+              if (!/^\[SUBAGENT_ORCHESTRATE:/i.test(contentTxt)) {
+                contentTxt = `[SUBAGENT_ORCHESTRATE: ${taskHint}]\n${contentTxt}`;
+              }
+            }
+          } else if (!isUser && (m.searchQuery || (Array.isArray(m.searchSources) && m.searchSources.length > 0))) {
+            const qHint = String(m.searchQuery || 'pencarian web sebelumnya').replace(/[\r\n\]]+/g, ' ').trim().slice(0, 110) || 'info web terbaru';
+            if (contentTxt.length > 900) {
+              contentTxt = `${contentTxt.slice(0, 900).trim()}...`;
+            }
+            if (contentTxt && !/^\[(?:EXECUTE_SEARCH|SEARCH_REQUEST|SEARCH|WEB_SEARCH):/i.test(contentTxt)) {
+              contentTxt = `[SEARCH_REQUEST: ${qHint}]\n${contentTxt}`;
             }
           }
           return {
             role: isUser ? 'user' : 'assistant',
-            content: contentTxt
+            content: contentTxt,
+            ...(m.searchQuery ? { searchQuery: m.searchQuery } : {})
           };
         })
         .filter(m => m.content.length > 0 && !/^\[(?:EXECUTE_SEARCH|SEARCH_REQUEST|SEARCH|WEB_SEARCH|SUBAGENT_ORCHESTRATE|READ_SKILL|READ_HELP):[^\]]+\]\s*$/i.test(m.content));

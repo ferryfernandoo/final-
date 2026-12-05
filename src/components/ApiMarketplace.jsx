@@ -1,7 +1,218 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { API_BASE_URL, PUBLIC_API_BASE_URL } from '../apiConfig';
 import { registerBackHandler } from '../services/mobileNavigationService';
 import './ApiMarketplace.css';
+
+const API_MODEL_CATALOG = [
+  {
+    id: 'deepernova-altern',
+    name: 'DeeperNova Altern (27B MoE)',
+    provider: 'DeeperNova',
+    category: 'flagship',
+    tags: ['Flagship', 'Multimodal', 'Vision', 'Reasoning'],
+    context: '256K',
+    latency: '~0.9s',
+    vision: true,
+    reasoning: true,
+    streaming: true,
+    hardwareSpec: '27B MoE · Min. RTX 3080 Ti',
+    summary: 'Model flagship DeeperNova berarsitektur 27B Mixture-of-Experts (MoE) yang ringan, responsif, mendukung analisis gambar (Vision), Bahasa Indonesia alami, dan orkestrasi tugas kompleks.',
+    samplePrompt: 'Halo DeeperNova Altern! Jelaskan singkat keunggulan arsitektur 27B MoE.',
+    recommendedParams: { temperature: 0.6, max_tokens: 2048 }
+  },
+  {
+    id: 'free-router',
+    name: 'FreeRouter Auto (Multi-Pool)',
+    provider: 'FreeLLM',
+    category: 'router',
+    tags: ['Auto Failover', 'Zero Downtime', 'Cepat'],
+    context: '256K+',
+    latency: '~0.8s',
+    vision: true,
+    reasoning: false,
+    streaming: true,
+    hardwareSpec: 'Multi-Account Load Balancer',
+    summary: 'Smart router yang otomatis memilih akun & node tercepat yang bebas rate limit (failover instan jika ada akun terkena 429).',
+    samplePrompt: 'Pilih node tercepat dan rangkum 3 tren AI terbaru hari ini.',
+    recommendedParams: { temperature: 0.6, max_tokens: 2048 }
+  },
+  {
+    id: 'llm7-turbo',
+    name: 'Turbo Peak Flash',
+    provider: 'DeeperNova Router',
+    category: 'fast',
+    tags: ['Ultra-Cepat', 'Peak Bypass'],
+    context: '128K',
+    latency: '~0.5s',
+    vision: false,
+    reasoning: false,
+    streaming: true,
+    hardwareSpec: 'Multi-Cloud Keyless Express',
+    summary: 'Mesin flash ultra-ringan yang memprioritaskan node tercepat saat jam sibuk untuk latensi di bawah 1 detik.',
+    samplePrompt: 'Buatkan 5 ide judul artikel teknologi yang menarik dalam bahasa Indonesia.',
+    recommendedParams: { temperature: 0.7, max_tokens: 1024 }
+  },
+  {
+    id: 'nemotron-3.5-lightning',
+    name: 'NVIDIA Nemotron 3.5 Lightning',
+    provider: 'NVIDIA',
+    category: 'fast',
+    tags: ['Long Context 838K', 'Ultra-Cepat'],
+    context: '838K',
+    latency: '~0.8s',
+    vision: false,
+    reasoning: true,
+    streaming: true,
+    hardwareSpec: '838K Ultra-Long Context',
+    summary: 'Model NVIDIA super cepat dengan jendela konteks raksasa 838K token untuk ringkasan dokumen panjang, RAG, dan chat real-time.',
+    samplePrompt: 'Ringkas poin utama dokumen panjang dalam format bullet yang rapi.',
+    recommendedParams: { temperature: 0.4, max_tokens: 4096 }
+  },
+  {
+    id: 'llama-3.3-70b',
+    name: 'Meta Llama 3.3 70B Turbo',
+    provider: 'Meta',
+    category: 'general',
+    tags: ['70B Turbo', 'Umum', 'Ultra-Cepat'],
+    context: '128K',
+    latency: '~0.5s',
+    vision: false,
+    reasoning: false,
+    streaming: true,
+    hardwareSpec: 'Llama 3.3 Dense 70B',
+    summary: 'Model open-weight 70B populer dengan keseimbangan kualitas penulisan, instruksi terstruktur, dan kecepatan tinggi.',
+    samplePrompt: 'Tulis email profesional dalam Bahasa Indonesia untuk menawarkan kerja sama SaaS.',
+    recommendedParams: { temperature: 0.6, max_tokens: 2048 }
+  },
+  {
+    id: 'mistral-small-3.2-24b',
+    name: 'Mistral Small 3.2 24B',
+    provider: 'Mistral',
+    category: 'multimodal',
+    tags: ['Multimodal', 'Vision', 'JSON Rapi'],
+    context: '128K',
+    latency: '~0.6s',
+    vision: true,
+    reasoning: false,
+    streaming: true,
+    hardwareSpec: '24B Fast Multimodal',
+    summary: 'Model 24B gesit dengan dukungan input gambar (image_url) dan output terstruktur JSON untuk klasifikasi serta ekstraksi data.',
+    samplePrompt: 'Ekstrak entitas nama, tanggal, dan nominal dari teks transaksi berikut ke format JSON.',
+    recommendedParams: { temperature: 0.3, max_tokens: 2048 }
+  },
+  {
+    id: 'nemotron-3-ultra-550b',
+    name: 'NVIDIA Nemotron 3 Ultra 550B',
+    provider: 'NVIDIA',
+    category: 'reasoning',
+    tags: ['550B', '800K Konteks', 'Analitik Berat'],
+    context: '800K',
+    latency: '~1.1s',
+    vision: false,
+    reasoning: true,
+    streaming: true,
+    hardwareSpec: '550B High-Capacity',
+    summary: 'Model berkapasitas 550B parameter dengan konteks 800K untuk analisis riset kompleks, arsitektur data, dan penalaran mendalam.',
+    samplePrompt: 'Bandingkan arsitektur microservices vs modular monolith untuk trafik 100rb RPM.',
+    recommendedParams: { temperature: 0.5, max_tokens: 4096 }
+  },
+  {
+    id: 'nemotron-3.5-super-vl',
+    name: 'NVIDIA Nemotron 3.5 Super VL',
+    provider: 'NVIDIA',
+    category: 'multimodal',
+    tags: ['Multimodal', 'Vision', 'OCR & Dokumen'],
+    context: '256K',
+    latency: '~1.3s',
+    vision: true,
+    reasoning: true,
+    streaming: true,
+    hardwareSpec: 'Super Vision-Language',
+    summary: 'Varian Super Vision-Language yang unggul membaca screenshot UI, diagram teknis, struk/invoice, serta dokumen visual panjang.',
+    samplePrompt: 'Analisis screenshot antarmuka ini dan sebutkan elemen UX yang perlu diperbaiki.',
+    recommendedParams: { temperature: 0.4, max_tokens: 3072 }
+  },
+  {
+    id: 'nemotron-3-nano-omni-reasoning',
+    name: 'NVIDIA Nemotron 3 Nano Omni 30B',
+    provider: 'NVIDIA',
+    category: 'reasoning',
+    tags: ['Reasoning', 'Sparse MoE 30B'],
+    context: '256K',
+    latency: '~1.2s',
+    vision: false,
+    reasoning: true,
+    streaming: true,
+    hardwareSpec: '30B Sparse MoE Reasoning',
+    summary: 'Model MoE 30B teroptimasi untuk logika bertahap, matematika, analisis kausal, dan verifikasi argumen tanpa latensi lambat.',
+    samplePrompt: 'Selesaikan soal optimasi penjadwalan ini langkah demi langkah.',
+    recommendedParams: { temperature: 0.3, max_tokens: 4096 }
+  },
+  {
+    id: 'qwen3.8-27b',
+    name: 'Qwen 3.8 27B',
+    provider: 'Qwen',
+    category: 'general',
+    tags: ['Bahasa ID Alami', 'Analitik'],
+    context: '128K',
+    latency: '~1.4s',
+    vision: false,
+    reasoning: true,
+    streaming: true,
+    hardwareSpec: 'Qwen 3.8 Generation 27B',
+    summary: 'Generasi terbaru Qwen 3.8 27B dengan kefasihan tinggi untuk Bahasa Indonesia, Inggris, dan Mandarin serta terjemahan akurat.',
+    samplePrompt: 'Jelaskan konsep retrieval-augmented generation secara sederhana untuk tim non-teknis.',
+    recommendedParams: { temperature: 0.6, max_tokens: 2048 }
+  },
+  {
+    id: 'qwen2.5-vl-72b',
+    name: 'Qwen 2.5 VL 72B',
+    provider: 'Qwen',
+    category: 'multimodal',
+    tags: ['Multimodal', 'Vision 72B'],
+    context: '128K',
+    latency: '~1.2s',
+    vision: true,
+    reasoning: false,
+    streaming: true,
+    hardwareSpec: '72B Vision-Language',
+    summary: 'Model multimodal Qwen 2.5 VL 72B untuk percakapan teks umum dan pengenalan gambar beresolusi tinggi.',
+    samplePrompt: 'Jelaskan isi gambar dan rangkum informasi pentingnya.',
+    recommendedParams: { temperature: 0.5, max_tokens: 2048 }
+  },
+  {
+    id: 'north-mini-code',
+    name: 'Cohere North Mini Code',
+    provider: 'Cohere',
+    category: 'coding',
+    tags: ['Coding Instan', 'Debug & Refactor'],
+    context: '204K',
+    latency: '~0.8s',
+    vision: false,
+    reasoning: false,
+    streaming: true,
+    hardwareSpec: '204K Code Specialist',
+    summary: 'Model spesialis pemrograman berkecepatan tinggi (~0.8s) untuk menulis fungsi, unit test, SQL, dan debugging cepat.',
+    samplePrompt: 'Buatkan fungsi Python async dengan retry eksponensial untuk memanggil REST API.',
+    recommendedParams: { temperature: 0.2, max_tokens: 4096 }
+  },
+  {
+    id: 'gpt-oss-120b',
+    name: 'OpenAI GPT-OSS 120B',
+    provider: 'OpenAI OSS',
+    category: 'coding',
+    tags: ['120B Open-Weight', 'Coding & Arsitektur'],
+    context: '128K',
+    latency: '~1.8s',
+    vision: false,
+    reasoning: true,
+    streaming: true,
+    hardwareSpec: '120B High-Capacity Open Weight',
+    summary: 'Model open-weight berkapasitas besar (120B) untuk perancangan sistem kompleks, refactoring multi-file, dan penalaran teknis berat.',
+    samplePrompt: 'Rancang skema database PostgreSQL multi-tenant lengkap dengan index optimalnya.',
+    recommendedParams: { temperature: 0.3, max_tokens: 4096 }
+  }
+];
 
 const ApiMarketplace = ({ onLogout, onNavigate, user, isAuthenticated, onLoginRequest }) => {
   const [currentPage, setCurrentPage] = useState('landing'); // 'landing', 'docs', 'dashboard', 'usage'
@@ -15,12 +226,42 @@ const ApiMarketplace = ({ onLogout, onNavigate, user, isAuthenticated, onLoginRe
   const [showFullKeyModal, setShowFullKeyModal] = useState(false);
   const [copiedText, setCopiedText] = useState('');
 
-  // Documentation Tab State
+  // Documentation Tab State (OpenRouter-style multi-model interactive explorer)
   const [docsSection, setDocsSection] = useState('ai'); // 'ai' or 'search'
-  const [activeTab, setActiveTab] = useState('getting-started');
+  const [activeTab, setActiveTab] = useState('models'); // 'models', 'getting-started', 'chat', 'balance'
+  const [docsSelectedModel, setDocsSelectedModel] = useState('deepernova-altern');
+  const [modelSearchQuery, setModelSearchQuery] = useState('');
+  const [modelCategoryFilter, setModelCategoryFilter] = useState('all'); // 'all', 'flagship', 'multimodal', 'reasoning', 'coding', 'fast', 'router'
+  const [docsCodeWithKey, setDocsCodeWithKey] = useState(true);
+  const [docsStreamSample, setDocsStreamSample] = useState(false);
+  const [poolSummary, setPoolSummary] = useState(null);
   const [codeLanguage, setCodeLanguage] = useState('javascript');
   const [searchCodeLanguage, setSearchCodeLanguage] = useState('javascript');
   const [searchAuthMode, setSearchAuthMode] = useState('no-key'); // 'no-key' (Bebas Tanpa API Key) or 'with-key' (Dengan API Key)
+
+  const filteredModels = useMemo(() => {
+    const q = modelSearchQuery.trim().toLowerCase();
+    return API_MODEL_CATALOG.filter((m) => {
+      const catOk = modelCategoryFilter === 'all' ||
+        m.category === modelCategoryFilter ||
+        (modelCategoryFilter === 'multimodal' && m.vision) ||
+        (modelCategoryFilter === 'reasoning' && m.reasoning);
+      if (!catOk) return false;
+      if (!q) return true;
+      return (
+        m.id.toLowerCase().includes(q) ||
+        m.name.toLowerCase().includes(q) ||
+        m.provider.toLowerCase().includes(q) ||
+        m.summary.toLowerCase().includes(q) ||
+        m.tags.some((t) => t.toLowerCase().includes(q))
+      );
+    });
+  }, [modelSearchQuery, modelCategoryFilter]);
+
+  const activeDocsModelObj = useMemo(
+    () => API_MODEL_CATALOG.find((m) => m.id === docsSelectedModel) || API_MODEL_CATALOG[0],
+    [docsSelectedModel]
+  );
 
   const [navOpen, setNavOpen] = useState(false);
   const [newKeyName, setNewKeyName] = useState('');
@@ -80,6 +321,10 @@ const ApiMarketplace = ({ onLogout, onNavigate, user, isAuthenticated, onLoginRe
 
   useEffect(() => {
     fetchApiKeys();
+    fetch(`${apiBaseUrl}/api/freellm/pool`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (d?.success) setPoolSummary(d); })
+      .catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -517,16 +762,16 @@ const ApiMarketplace = ({ onLogout, onNavigate, user, isAuthenticated, onLoginRe
               <div className="platform-pillars-grid">
                 <div className="pillar-card ai-pillar">
                   <div className="pillar-icon">🌟</div>
-                  <h3>FreeLLM Cloud AI API</h3>
-                  <p>Inference cloud ultra-cepat dengan model Qwen 2.5 VL 72B, NVIDIA Nemotron 3 Ultra 550B, Lightning, &amp; Cohere North Mini Code.</p>
+                  <h3>Unified Model Router &amp; FreeLLM API ({API_MODEL_CATALOG.length} Model)</h3>
+                  <p>Satu endpoint OpenAI-compatible untuk akses <strong>DeeperNova Altern (27B MoE)</strong>, NVIDIA Nemotron 3 Ultra 550B / Lightning 838K, Meta Llama 3.3 70B, Qwen 3.8 / 2.5 VL, Mistral Small 3.2, GPT-OSS 120B &amp; Cohere North Code.</p>
                   <ul className="pillar-list">
-                    <li>✓ Direct Cloudflare REST API (Tembak langsung tanpa library OpenAI)</li>
-                    <li>✓ Jendela Konteks hingga 838.000 Token</li>
-                    <li>✓ Dukungan Streaming Real-Time (SSE)</li>
-                    <li>✓ Model: qwen2.5-vl-72b, nemotron-3-ultra-550b, north-mini-code</li>
+                    <li>✓ Gaya OpenRouter: Ganti model cukup ubah 1 field <code>model</code></li>
+                    <li>✓ Auto-Failover Multi-Akun (Bebas rate limit 429 saat trafik padat)</li>
+                    <li>✓ Jendela Konteks hingga 838.000 Token &amp; Vision Multimodal</li>
+                    <li>✓ Streaming SSE Real-Time &amp; kompatibel OpenAI SDK</li>
                   </ul>
-                  <button className="btn-pillar" onClick={() => { setDocsSection('ai'); setCurrentPage('docs'); }}>
-                    Dokumentasi AI API ➔
+                  <button className="btn-pillar" onClick={() => { setDocsSection('ai'); setActiveTab('models'); setCurrentPage('docs'); }}>
+                    Jelajahi Katalog Model &amp; Docs ➔
                   </button>
                 </div>
 
@@ -597,14 +842,14 @@ const ApiMarketplace = ({ onLogout, onNavigate, user, isAuthenticated, onLoginRe
                         <select
                           className="form-select dev-qs-select"
                           value={testModel}
-                          onChange={(e) => setTestModel(e.target.value)}
+                          onChange={(e) => { setTestModel(e.target.value); setDocsSelectedModel(e.target.value); }}
                           aria-label="Model"
                         >
-                          <option value="deepernova-altern">deepernova-altern (27B MoE)</option>
-                          <option value="qwen2.5-vl-72b">qwen2.5-vl-72b</option>
-                          <option value="nemotron-3-ultra-550b">nemotron-3-ultra-550b</option>
-                          <option value="north-mini-code">north-mini-code</option>
-                          <option value="free-router">free-router</option>
+                          {API_MODEL_CATALOG.map((m) => (
+                            <option key={m.id} value={m.id}>
+                              {m.id} — {m.provider} ({m.context}{m.vision ? ' · Vision' : ''})
+                            </option>
+                          ))}
                         </select>
                         <button
                           type="button"
@@ -856,26 +1101,302 @@ const ApiMarketplace = ({ onLogout, onNavigate, user, isAuthenticated, onLoginRe
               </div>
             </div>
 
-            {/* --- AI API DOCUMENTATION --- */}
-            {docsSection === 'ai' && (
+            {/* --- AI API DOCUMENTATION (OPENROUTER-STYLE INTERACTIVE EXPLORER) --- */}
+            {docsSection === 'ai' && (() => {
+              const sel = activeDocsModelObj;
+              const aiEndpoint = `${publicApiBaseUrl}/v1/chat/completions`;
+              const buildSnippetForModel = (lang) => {
+                const payloadObj = sel.vision && docsStreamSample === false
+                  ? {
+                      model: sel.id,
+                      messages: [
+                        { role: 'system', content: 'Kamu adalah asisten AI yang akurat.' },
+                        {
+                          role: 'user',
+                          content: [
+                            { type: 'text', text: sel.samplePrompt },
+                            { type: 'image_url', image_url: { url: 'https://example.com/diagram.png' } }
+                          ]
+                        }
+                      ],
+                      temperature: sel.recommendedParams.temperature,
+                      max_tokens: sel.recommendedParams.max_tokens,
+                      stream: docsStreamSample
+                    }
+                  : {
+                      model: sel.id,
+                      messages: [
+                        { role: 'system', content: 'Kamu adalah asisten AI yang cepat dan tepat.' },
+                        { role: 'user', content: sel.samplePrompt }
+                      ],
+                      temperature: sel.recommendedParams.temperature,
+                      max_tokens: sel.recommendedParams.max_tokens,
+                      stream: docsStreamSample
+                    };
+                const jsonPretty = JSON.stringify(payloadObj, null, 2);
+
+                if (lang === 'javascript') {
+                  return `// Menggunakan ${sel.name} via Fetch API (OpenAI-Compatible)
+const response = await fetch("${aiEndpoint}", {
+  method: "POST",
+  headers: {
+    "Content-Type": "application/json",${docsCodeWithKey ? `\n    "Authorization": "Bearer YOUR_DEEPERNOVA_API_KEY"` : ''}
+  },
+  body: JSON.stringify(${jsonPretty.replace(/\n/g, '\n  ')})
+});
+
+${docsStreamSample
+  ? `const reader = response.body.getReader();\nconst decoder = new TextDecoder();\nwhile (true) {\n  const { value, done } = await reader.read();\n  if (done) break;\n  console.log(decoder.decode(value));\n}`
+  : `const data = await response.json();\nconsole.log(data.choices[0].message.content);`}`;
+                }
+                if (lang === 'openai') {
+                  return `import OpenAI from "openai";
+
+// Drop-in replacement gaya OpenRouter — cukup ganti baseURL & model!
+const client = new OpenAI({
+  baseURL: "${publicApiBaseUrl}/v1",
+  apiKey: ${docsCodeWithKey ? 'process.env.DEEPERNOVA_API_KEY || "YOUR_API_KEY"' : '"public"'}
+});
+
+const completion = await client.chat.completions.create(${jsonPretty});
+
+console.log(${docsStreamSample ? 'completion // iterate async chunks' : 'completion.choices[0].message.content'});`;
+                }
+                if (lang === 'python') {
+                  return `# Menggunakan ${sel.name} dengan Python requests
+import requests
+
+url = "${aiEndpoint}"
+headers = {
+    "Content-Type": "application/json",${docsCodeWithKey ? `\n    "Authorization": "Bearer YOUR_DEEPERNOVA_API_KEY"` : ''}
+}
+payload = ${jsonPretty.replace(/true/g, 'True').replace(/false/g, 'False')}
+
+res = requests.post(url, headers=headers, json=payload${docsStreamSample ? ', stream=True' : ''})
+${docsStreamSample ? `for line in res.iter_lines():\n    if line:\n        print(line.decode("utf-8"))` : `print(res.json()["choices"][0]["message"]["content"])`}`;
+                }
+                return `curl -X POST "${aiEndpoint}" \\
+  -H "Content-Type: application/json" \\${docsCodeWithKey ? `\n  -H "Authorization: Bearer YOUR_DEEPERNOVA_API_KEY" \\` : ''}
+  -d '${JSON.stringify({ model: sel.id, messages: [{ role: 'user', content: sel.samplePrompt }], stream: docsStreamSample })}'`;
+              };
+              const activeSnippet = buildSnippetForModel(codeLanguage);
+
+              return (
               <div className="docs-content-wrapper">
-                <div className="docs-subnav">
-                  <button className={`docs-subnav-btn ${activeTab === 'getting-started' ? 'active' : ''}`} onClick={() => setActiveTab('getting-started')}>Quickstart</button>
-                  <button className={`docs-subnav-btn ${activeTab === 'chat' ? 'active' : ''}`} onClick={() => setActiveTab('chat')}>Chat Completions</button>
-                  <button className={`docs-subnav-btn ${activeTab === 'models' ? 'active' : ''}`} onClick={() => setActiveTab('models')}>Model AI</button>
-                  <button className={`docs-subnav-btn ${activeTab === 'balance' ? 'active' : ''}`} onClick={() => setActiveTab('balance')}>Cek Kuota & Saldo</button>
+                <div className="docs-or-topbar">
+                  <div className="docs-subnav">
+                    <button className={`docs-subnav-btn ${activeTab === 'models' ? 'active' : ''}`} onClick={() => setActiveTab('models')}>Model Catalog ({API_MODEL_CATALOG.length})</button>
+                    <button className={`docs-subnav-btn ${activeTab === 'getting-started' ? 'active' : ''}`} onClick={() => setActiveTab('getting-started')}>Quickstart ({sel.id})</button>
+                    <button className={`docs-subnav-btn ${activeTab === 'chat' ? 'active' : ''}`} onClick={() => setActiveTab('chat')}>Chat Completions &amp; Parameter</button>
+                    <button className={`docs-subnav-btn ${activeTab === 'balance' ? 'active' : ''}`} onClick={() => setActiveTab('balance')}>Cek Kuota &amp; Endpoints</button>
+                  </div>
+                  {poolSummary && (
+                    <div className="or-pool-pill" title="Multi-akun upstream otomatis failover saat rate limit">
+                      <span className="or-pool-dot" />
+                      <span>{poolSummary.healthyCount}/{poolSummary.totalAccounts} Akun Upstream Sehat · Auto Failover</span>
+                    </div>
+                  )}
                 </div>
 
                 <div className="docs-body">
+                  {activeTab === 'models' && (
+                    <section className="docs-section">
+                      <div className="or-catalog-head">
+                        <div>
+                          <h3>Katalog Model AI DeeperNova ({API_MODEL_CATALOG.length} Model Aktif)</h3>
+                          <p>Pilih model mana saja seperti OpenRouter — semua kompatibel OpenAI SDK lewat 1 URL (<code>{publicApiBaseUrl}/v1</code>), lengkap dengan failover multi-akun otomatis.</p>
+                        </div>
+                        <button
+                          type="button"
+                          className="btn-primary-small"
+                          onClick={() => { setTestModel(sel.id); setTestPrompt(sel.samplePrompt); setCurrentPage('dashboard'); }}
+                        >
+                          Uji {sel.id} di Playground ➔
+                        </button>
+                      </div>
+
+                      <div className="or-filter-toolbar">
+                        <input
+                          type="text"
+                          className="form-input or-search-input"
+                          placeholder="Cari model (mis. altern, nemotron, llama, qwen, coding, vision)..."
+                          value={modelSearchQuery}
+                          onChange={(e) => setModelSearchQuery(e.target.value)}
+                        />
+                        <div className="or-filter-chips">
+                          {[
+                            { id: 'all', label: `Semua (${API_MODEL_CATALOG.length})` },
+                            { id: 'flagship', label: 'Flagship (Altern)' },
+                            { id: 'multimodal', label: 'Vision' },
+                            { id: 'reasoning', label: 'Reasoning' },
+                            { id: 'coding', label: 'Coding' },
+                            { id: 'fast', label: 'Ultra-Cepat' },
+                            { id: 'router', label: 'Auto Router' }
+                          ].map((f) => (
+                            <button
+                              key={f.id}
+                              type="button"
+                              className={`or-filter-chip ${modelCategoryFilter === f.id ? 'active' : ''}`}
+                              onClick={() => setModelCategoryFilter(f.id)}
+                            >
+                              {f.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="or-split-layout">
+                        {/* Left Column: OpenRouter-style Clickable Model Feed */}
+                        <div className="or-model-list">
+                          {filteredModels.length === 0 ? (
+                            <div className="or-empty-filter">Tidak ada model yang cocok dengan "{modelSearchQuery}".</div>
+                          ) : filteredModels.map((m) => (
+                            <button
+                              key={m.id}
+                              type="button"
+                              className={`or-model-row ${sel.id === m.id ? 'active' : ''}`}
+                              onClick={() => setDocsSelectedModel(m.id)}
+                            >
+                              <div className="or-row-top">
+                                <span className="or-provider-tag">{m.provider}</span>
+                                <span className="or-row-title">{m.name}</span>
+                                <span className="or-price-pill">$0 Gratis</span>
+                              </div>
+                              <div className="or-row-id-line">
+                                <code>{m.id}</code>
+                                <span className="or-meta-sep">•</span>
+                                <span>Konteks {m.context}</span>
+                                <span className="or-meta-sep">•</span>
+                                <span>{m.latency}</span>
+                              </div>
+                              <p className="or-row-desc">{m.summary}</p>
+                              <div className="or-row-tags">
+                                {m.tags.map((tag) => (
+                                  <span key={tag} className="or-mini-tag">{tag}</span>
+                                ))}
+                              </div>
+                            </button>
+                          ))}
+                        </div>
+
+                        {/* Right Column: Live OpenRouter Model Detail + Ready-to-Run Code */}
+                        <aside className="or-detail-panel">
+                          <div className="or-detail-header">
+                            <div>
+                              <div className="or-detail-provider">{sel.provider} · {sel.hardwareSpec}</div>
+                              <h4 className="or-detail-title">{sel.name}</h4>
+                              <div className="or-id-copy-row">
+                                <code>{sel.id}</code>
+                                <button
+                                  type="button"
+                                  className="btn-copy-small"
+                                  onClick={() => copyToClipboard(sel.id, 'copy-model-id')}
+                                >
+                                  {copiedText === 'copy-model-id' ? '✓ Tersalin' : 'Salin ID'}
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="or-specs-grid">
+                            <div className="or-spec-cell"><span>Context Window</span><strong>{sel.context}</strong></div>
+                            <div className="or-spec-cell"><span>Latensi Rata-rata</span><strong>{sel.latency}</strong></div>
+                            <div className="or-spec-cell"><span>Input Gambar</span><strong>{sel.vision ? 'Ya (image_url)' : 'Teks'}</strong></div>
+                            <div className="or-spec-cell"><span>Tarif Token</span><strong>Gratis ($0)</strong></div>
+                          </div>
+
+                          <p className="or-detail-summary">{sel.summary}</p>
+
+                          <div className="or-detail-toggles">
+                            <button
+                              type="button"
+                              className={`lang-btn ${docsCodeWithKey ? 'active' : ''}`}
+                              onClick={() => setDocsCodeWithKey(true)}
+                            >
+                              Dengan API Key
+                            </button>
+                            <button
+                              type="button"
+                              className={`lang-btn ${!docsCodeWithKey ? 'active' : ''}`}
+                              onClick={() => setDocsCodeWithKey(false)}
+                            >
+                              Tanpa Key (Publik)
+                            </button>
+                            <button
+                              type="button"
+                              className={`lang-btn ${docsStreamSample ? 'active' : ''}`}
+                              onClick={() => setDocsStreamSample((v) => !v)}
+                            >
+                              {docsStreamSample ? '✓ Stream SSE: ON' : 'Stream SSE: OFF'}
+                            </button>
+                          </div>
+
+                          <div className="lang-selector-row">
+                            <button className={`lang-btn ${codeLanguage === 'javascript' ? 'active' : ''}`} onClick={() => setCodeLanguage('javascript')}>JavaScript</button>
+                            <button className={`lang-btn ${codeLanguage === 'openai' ? 'active' : ''}`} onClick={() => setCodeLanguage('openai')}>OpenAI SDK</button>
+                            <button className={`lang-btn ${codeLanguage === 'python' ? 'active' : ''}`} onClick={() => setCodeLanguage('python')}>Python</button>
+                            <button className={`lang-btn ${codeLanguage === 'curl' ? 'active' : ''}`} onClick={() => setCodeLanguage('curl')}>cURL</button>
+                          </div>
+
+                          <div className="code-box-wrapper">
+                            <div className="code-box-header">
+                              <span className="code-box-title">Integrasi {sel.id}</span>
+                              <button
+                                type="button"
+                                className="copy-btn-snippet"
+                                onClick={() => copyToClipboard(activeSnippet, 'detail-snippet')}
+                              >
+                                {copiedText === 'detail-snippet' ? '✓ Tersalin' : 'Salin Kode'}
+                              </button>
+                            </div>
+                            <pre className="code-snippet-pre"><code>{activeSnippet}</code></pre>
+                          </div>
+
+                          <div className="or-detail-actions">
+                            <button
+                              type="button"
+                              className="btn-primary-large"
+                              style={{ width: '100%' }}
+                              onClick={() => { setTestModel(sel.id); setTestPrompt(sel.samplePrompt); setCurrentPage('dashboard'); }}
+                            >
+                              Uji {sel.id} Sekarang di Console ➔
+                            </button>
+                          </div>
+                        </aside>
+                      </div>
+                    </section>
+                  )}
+
                   {activeTab === 'getting-started' && (
                     <section className="docs-section">
-                      <h3>1. Memulai Integrasi FreeLLM Cloud AI</h3>
+                      <h3>1. Quickstart Multi-Model ({sel.name})</h3>
                       <p>
-                        Layanan menggunakan arsitektur <strong>Direct OpenAI-Compatible REST API</strong>. Anda dapat langsung menembak endpoint resmi dari backend, aplikasi web, bot, atau script ke model <code>qwen2.5-vl-72b</code>, <code>nemotron-3-ultra-550b</code>, <code>north-mini-code</code>, atau <code>free-router</code>.
+                        Gunakan arsitektur <strong>OpenAI-Compatible Unified Gateway</strong> bergaya OpenRouter. Cukup arahkan <code>baseURL</code> ke endpoint DeeperNova dan ganti parameter <code>model</code> sesuai kebutuhan ({API_MODEL_CATALOG.length} model tersedia, default rekomendasi: <code>deepernova-altern</code>).
                       </p>
 
+                      <div className="or-quick-model-strip">
+                        <label htmlFor="docs-quickstart-model"><strong>Pilih Model Dokumentasi:</strong></label>
+                        <select
+                          id="docs-quickstart-model"
+                          className="form-select dev-qs-select"
+                          value={docsSelectedModel}
+                          onChange={(e) => setDocsSelectedModel(e.target.value)}
+                        >
+                          {API_MODEL_CATALOG.map((m) => (
+                            <option key={m.id} value={m.id}>{m.id} — {m.name}</option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          className="btn-copy-small"
+                          onClick={() => setActiveTab('models')}
+                        >
+                          Lihat Semua Spek Model ➔
+                        </button>
+                      </div>
+
                       <div className="base-url-card">
-                        <span className="base-url-label">Endpoint Base URL Resmi (Cloudflare):</span>
+                        <span className="base-url-label">Endpoint Base URL Resmi:</span>
                         <code className="base-url-val">{publicApiBaseUrl}/v1</code>
                         <button className="btn-copy-small" onClick={() => copyToClipboard(`${publicApiBaseUrl}/v1`, 'base-url-ai')}>
                           {copiedText === 'base-url-ai' ? '✓ Tersalin' : 'Copy'}
@@ -884,66 +1405,23 @@ const ApiMarketplace = ({ onLogout, onNavigate, user, isAuthenticated, onLoginRe
 
                       <div className="lang-selector-row">
                         <button className={`lang-btn ${codeLanguage === 'javascript' ? 'active' : ''}`} onClick={() => setCodeLanguage('javascript')}>JavaScript (Fetch)</button>
+                        <button className={`lang-btn ${codeLanguage === 'openai' ? 'active' : ''}`} onClick={() => setCodeLanguage('openai')}>OpenAI SDK</button>
                         <button className={`lang-btn ${codeLanguage === 'python' ? 'active' : ''}`} onClick={() => setCodeLanguage('python')}>Python (Requests)</button>
                         <button className={`lang-btn ${codeLanguage === 'curl' ? 'active' : ''}`} onClick={() => setCodeLanguage('curl')}>cURL</button>
                       </div>
 
-                      <div className="code-display-box">
-                        {codeLanguage === 'javascript' && (
-                          <pre><code>{`// Panggil langsung via Fetch API (Native Node.js / Browser)
-const response = await fetch("${publicApiBaseUrl}/v1/chat/completions", {
-  method: "POST",
-  headers: {
-    "Content-Type": "application/json",
-    "Authorization": "Bearer YOUR_DEEPERNOVA_API_KEY"
-  },
-  body: JSON.stringify({
-    model: "qwen2.5-vl-72b",
-    messages: [
-      { role: "system", content: "Kamu adalah asisten AI yang cepat dan tepat." },
-      { role: "user", content: "Halo Qwen 2.5 VL 72B!" }
-    ],
-    temperature: 0.7
-  })
-});
-
-const data = await response.json();
-console.log(data.choices[0].message.content);`}</code></pre>
-                        )}
-                        {codeLanguage === 'python' && (
-                          <pre><code>{`# Panggil langsung via requests (Python)
-import os
-import requests
-
-url = "${publicApiBaseUrl}/v1/chat/completions"
-headers = {
-    "Content-Type": "application/json",
-    "Authorization": f"Bearer {os.environ.get('DEEPERNOVA_API_KEY', 'YOUR_DEEPERNOVA_API_KEY')}"
-}
-payload = {
-    "model": "qwen2.5-vl-72b",
-    "messages": [
-        {"role": "system", "content": "Kamu adalah asisten AI yang cepat dan tepat."},
-        {"role": "user", "content": "Halo Qwen 2.5 VL 72B!"}
-    ],
-    "temperature": 0.7
-}
-
-response = requests.post(url, headers=headers, json=payload)
-data = response.json()
-print(data["choices"][0]["message"]["content"])`}</code></pre>
-                        )}
-                        {codeLanguage === 'curl' && (
-                          <pre><code>{`curl -X POST "${publicApiBaseUrl}/v1/chat/completions" \\
-  -H "Authorization: Bearer YOUR_DEEPERNOVA_API_KEY" \\
-  -H "Content-Type: application/json" \\
-  -d '{
-    "model": "qwen2.5-vl-72b",
-    "messages": [
-      {"role": "user", "content": "Halo Qwen 2.5 VL 72B!"}
-    ]
-  }'`}</code></pre>
-                        )}
+                      <div className="code-box-wrapper">
+                        <div className="code-box-header">
+                          <span className="code-box-title">POST {aiEndpoint} ({sel.id})</span>
+                          <button
+                            type="button"
+                            className="copy-btn-snippet"
+                            onClick={() => copyToClipboard(activeSnippet, 'qs-snippet')}
+                          >
+                            {copiedText === 'qs-snippet' ? '✓ Tersalin' : 'Salin Kode'}
+                          </button>
+                        </div>
+                        <pre className="code-snippet-pre"><code>{activeSnippet}</code></pre>
                       </div>
                     </section>
                   )}
@@ -951,10 +1429,10 @@ print(data["choices"][0]["message"]["content"])`}</code></pre>
                   {activeTab === 'chat' && (
                     <section className="docs-section">
                       <h3>2. Endpoint Chat Completions (<code>POST /v1/chat/completions</code>)</h3>
-                      <p>Mendukung percakapan teks, streaming real-time (SSE), serta parameter standar industri.</p>
+                      <p>Mendukung percakapan teks, Multimodal Vision (<code>image_url</code> untuk <code>deepernova-altern</code>, <code>qwen2.5-vl-72b</code>, <code>nemotron-3.5-super-vl</code>, <code>mistral-small-3.2-24b</code>), streaming SSE, serta auto-failover multi-akun upstream.</p>
 
                       <div className="param-table-card">
-                        <h4>Parameter Request:</h4>
+                        <h4>Parameter Request &amp; Model Tersedia:</h4>
                         <div className="table-responsive">
                           <table className="param-table">
                             <thead>
@@ -968,17 +1446,19 @@ print(data["choices"][0]["message"]["content"])`}</code></pre>
                               <tr>
                                 <td><code>model</code></td>
                                 <td>string</td>
-                                <td><code>qwen2.5-vl-72b</code>, <code>nemotron-3-ultra-550b</code>, <code>nemotron-3.5-lightning</code>, <code>north-mini-code</code>, <code>free-router</code>, atau <code>nemotron-3.5-super-vl</code></td>
+                                <td>
+                                  <code>deepernova-altern</code>, <code>free-router</code>, <code>llm7-turbo</code>, <code>nemotron-3.5-lightning</code>, <code>llama-3.3-70b</code>, <code>mistral-small-3.2-24b</code>, <code>nemotron-3-ultra-550b</code>, <code>nemotron-3.5-super-vl</code>, <code>nemotron-3-nano-omni-reasoning</code>, <code>qwen3.8-27b</code>, <code>qwen2.5-vl-72b</code>, <code>north-mini-code</code>, <code>gpt-oss-120b</code>
+                                </td>
                               </tr>
                               <tr>
                                 <td><code>messages</code></td>
                                 <td>array</td>
-                                <td>Daftar pesan role ('system', 'user', 'assistant')</td>
+                                <td>Daftar pesan role (<code>system</code>, <code>user</code>, <code>assistant</code>). Konten <code>user</code> bisa berupa string maupun array multimodal (<code>text</code> + <code>image_url</code>).</td>
                               </tr>
                               <tr>
                                 <td><code>stream</code></td>
                                 <td>boolean</td>
-                                <td><code>true</code> untuk Server-Sent Events (SSE) streaming</td>
+                                <td><code>true</code> untuk Server-Sent Events (SSE) real-time token streaming</td>
                               </tr>
                               <tr>
                                 <td><code>temperature</code></td>
@@ -988,57 +1468,36 @@ print(data["choices"][0]["message"]["content"])`}</code></pre>
                               <tr>
                                 <td><code>max_tokens</code></td>
                                 <td>integer</td>
-                                <td>Maksimal token balasan (default 2048)</td>
+                                <td>Maksimal token balasan (default 2048–4096)</td>
+                              </tr>
+                              <tr>
+                                <td><code>reasoning_effort</code></td>
+                                <td>string</td>
+                                <td>Opsional: <code>none</code> (latensi minimum) atau <code>medium</code> / <code>high</code> pada model reasoning</td>
                               </tr>
                             </tbody>
                           </table>
                         </div>
                       </div>
-                    </section>
-                  )}
 
-                  {activeTab === 'models' && (
-                    <section className="docs-section">
-                      <h3>3. Model FreeLLM Aktif yang Tersedia</h3>
-                      <div className="models-catalog-grid">
-                        <div className="model-catalog-card">
-                          <h4>deepernova-altern</h4>
-                          <p>Model flagship 27 Miliar Parameter berarsitektur Mixture-of-Experts (MoE) yang sangat efisien (min. GPU RTX 3080 Ti) dengan kemampuan analisis gambar &amp; penalaran cepat.</p>
-                          <div className="catalog-specs">
-                            <span>27B MoE</span>
-                            <span>Min. RTX 3080 Ti</span>
-                            <span>Vision: Aktif</span>
-                          </div>
-                        </div>
-
-                        <div className="model-catalog-card">
-                          <h4>qwen2.5-vl-72b</h4>
-                          <p>Model multimodal Qwen 2.5 VL 72B untuk teks dan vision dengan respons cepat (~1.2 detik) tanpa jeda berpikir.</p>
-                          <div className="catalog-specs">
-                            <span>Vision: Aktif</span>
-                            <span>Kecepatan: ~1.2s</span>
-                            <span>Biaya: Kuota Gratis 1M</span>
-                          </div>
-                        </div>
-
-                        <div className="model-catalog-card">
-                          <h4>nemotron-3-ultra-550b</h4>
-                          <p>NVIDIA Nemotron 3 Ultra 550B berkapasitas besar untuk penalaran mendalam dan konteks hingga 800K token.</p>
-                          <div className="catalog-specs">
-                            <span>Konteks: 800K Token</span>
-                            <span>Kecepatan: ~1.1s</span>
-                            <span>Biaya: Kuota Gratis 1M</span>
-                          </div>
-                        </div>
-
-                        <div className="model-catalog-card">
-                          <h4>north-mini-code / nemotron-3.5-lightning</h4>
-                          <p>Model cepat khusus coding (Cohere North Mini Code ~0.8s) dan pemrosesan dokumen panjang NVIDIA Nemotron 3.5 Lightning (838K).</p>
-                          <div className="catalog-specs">
-                            <span>Konteks: 204K–838K</span>
-                            <span>Coding: Instan</span>
-                            <span>Biaya: Kuota Gratis 1M</span>
-                          </div>
+                      <div className="param-table-card" style={{ marginTop: '18px' }}>
+                        <h4>Daftar Endpoint Gateway &amp; Multi-Akun Failover:</h4>
+                        <div className="table-responsive">
+                          <table className="param-table">
+                            <thead>
+                              <tr>
+                                <th>Endpoint</th>
+                                <th>Method</th>
+                                <th>Fungsi</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              <tr><td><code>/v1/chat/completions</code></td><td>POST</td><td>Inferensi teks, vision &amp; streaming SSE semua {API_MODEL_CATALOG.length} model</td></tr>
+                              <tr><td><code>/v1/models</code></td><td>GET</td><td>Daftar live seluruh model beserta metadata arsitektur &amp; kemampuan vision</td></tr>
+                              <tr><td><code>/v1/balance</code></td><td>GET</td><td>Cek kuota token &amp; statistik pemakaian API Key</td></tr>
+                              <tr><td><code>/api/freellm/pool</code></td><td>GET</td><td>Pantau status kesehatan node upstream &amp; auto-failover FreeLLM</td></tr>
+                            </tbody>
+                          </table>
                         </div>
                       </div>
                     </section>
@@ -1061,7 +1520,8 @@ print(data["choices"][0]["message"]["content"])`}</code></pre>
                   )}
                 </div>
               </div>
-            )}
+              );
+            })()}
 
             {/* --- SEARCH ENGINE API DOCUMENTATION (SELARAS DENGAN HALAMAN DEEPERNOVA SEARCH) --- */}
             {docsSection === 'search' && (
@@ -1596,13 +2056,11 @@ curl -X GET "${publicApiBaseUrl}/api/v1/images?q=ai+indonesia&limit=8" \\
                     onChange={(e) => setTestModel(e.target.value)}
                     className="form-select"
                   >
-                    <option value="deepernova-altern">DeeperNova Altern — 27B MoE · Min. RTX 3080 Ti · Vision</option>
-                    <option value="qwen2.5-vl-72b">Qwen 2.5 VL 72B — Multimodal Vision &amp; Fast</option>
-                    <option value="nemotron-3-ultra-550b">Nemotron 3 Ultra 550B — 800K High Capacity</option>
-                    <option value="nemotron-3.5-lightning">Nemotron 3.5 Lightning — 838K Long Context</option>
-                    <option value="north-mini-code">North Mini Code — Instant Coding &amp; Logic</option>
-                    <option value="free-router">FreeRouter Auto — Fastest Auto Model</option>
-                    <option value="nemotron-3.5-super-vl">Nemotron 3.5 Super VL — Deep Analysis</option>
+                    {API_MODEL_CATALOG.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.name} ({m.id}) · {m.context}{m.vision ? ' · Vision' : ''}
+                      </option>
+                    ))}
                   </select>
                 </div>
               </div>

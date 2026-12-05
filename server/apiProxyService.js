@@ -180,6 +180,7 @@ const DIRECT_PROVIDER_SPECS = [
   { envs: ['COHERE_API_KEYS', 'COHERE_API_KEY'], platform: 'cohere', label: 'Cohere Free Tier', url: 'https://api.cohere.ai/compatibility/v1/chat/completions' },
   { envs: ['NVIDIA_API_KEYS', 'NVIDIA_API_KEY'], platform: 'nvidia', label: 'NVIDIA NIM', url: 'https://integrate.api.nvidia.com/v1/chat/completions' },
   { envs: ['LLM7_API_KEYS', 'LLM7_API_KEY'], platform: 'llm7', label: 'LLM7 Keyed Account', url: 'https://api.llm7.io/v1/chat/completions' },
+  { envs: ['POLLINATIONS_API_KEYS', 'POLLINATIONS_API_KEY'], platform: 'pollinations', label: 'Pollinations Keyed Account', url: 'https://gen.pollinations.ai/v1/chat/completions' },
   { envs: ['SILICONFLOW_API_KEYS', 'SILICONFLOW_API_KEY'], platform: 'siliconflow', label: 'SiliconFlow Cloud', url: 'https://api.siliconflow.com/v1/chat/completions' },
   { envs: ['GITHUB_MODELS_TOKENS', 'GITHUB_MODELS_TOKEN'], platform: 'github', label: 'GitHub Models', url: 'https://models.inference.ai.azure.com/chat/completions' }
 ];
@@ -200,13 +201,13 @@ export function getEffectiveFreeLlmTargets() {
     targets.push(targetObj);
   };
 
-  // 1. FreeLLMAPI Gateway accounts (from freellm_accounts.json + .env multi-keys & multi-URLs)
+  // 1. FreeLLMAPI Gateway accounts (from freellm_accounts.json + freellm_accounts.local.json + .env multi-keys & multi-URLs)
   const fileGatewayAccounts = fileAccounts.filter((a) => a.platform === 'freellmapi');
   fileGatewayAccounts.forEach((acc, i) => {
     pushUniqueTarget({
       id: `freellmapi_file_${i}`,
       platform: 'freellmapi',
-      label: acc.label || `FreeLLMAPI Account #${i + 1}`,
+      label: acc.label || `FreeLLM Account #${i + 1}`,
       url: acc.url || gatewayUrl,
       apiKey: acc.apiKey,
       keyless: false,
@@ -227,7 +228,7 @@ export function getEffectiveFreeLlmTargets() {
       pushUniqueTarget({
         id: `freellmapi_${uIdx}_${kIdx}`,
         platform: 'freellmapi',
-        label: effectiveGatewayUrls.length > 1 ? `FreeLLMAPI Node #${uIdx + 1}` : 'FreeLLMAPI Gateway',
+        label: effectiveGatewayUrls.length > 1 ? `FreeLLM Node #${uIdx + 1} Key #${kIdx + 1}` : `FreeLLM Gateway Key #${kIdx + 1}`,
         url: gUrl,
         apiKey,
         keyless: false,
@@ -269,13 +270,22 @@ export function getEffectiveFreeLlmTargets() {
     });
   }
 
-  // 3. Built-in Zero-Key Multi-Cloud Peak-Hour Failover Pools
+  // 3. Built-in Zero-Key Multi-Cloud Peak-Hour Failover Pools (4 independent global anonymous nodes)
   pushUniqueTarget({
     id: 'kilo_keyless_0',
     platform: 'kilo',
     label: 'Kilo Free Gateway',
     url: 'https://api.kilo.ai/api/gateway/v1/chat/completions',
     apiKey: '__KEYLESS_KILO__',
+    keyless: true,
+    extraHeaders: {}
+  });
+  pushUniqueTarget({
+    id: 'pollinations_keyless_0',
+    platform: 'pollinations',
+    label: 'Pollinations Anonymous Flash',
+    url: 'https://text.pollinations.ai/openai',
+    apiKey: '__KEYLESS_POLLINATIONS__',
     keyless: true,
     extraHeaders: {}
   });
@@ -339,12 +349,22 @@ function incrementTargetInFlight(target) {
   };
 }
 
-export function markFreeLlmTargetError(target, status = 500) {
+export function markFreeLlmTargetError(target, status = 500, retryAfterHeader = null) {
   const k = targetCooldownKey(target);
   if (!k) return;
-  let durationMs = 15000;
-  if (status === 429) durationMs = 45000;
-  else if (status === 401 || status === 402 || status === 403) durationMs = 120000;
+  const retrySec = Number.parseInt(String(retryAfterHeader || ''), 10);
+  let durationMs = 12000;
+  if (status === 429) {
+    const isSharedKeyless = Boolean(target?.keyless) && (target?.platform === 'ovh' || target?.platform === 'kilo' || target?.platform === 'pollinations');
+    const baseMs = isSharedKeyless ? 22000 : 45000;
+    durationMs = Number.isFinite(retrySec) && retrySec > 0
+      ? Math.min(120000, Math.max(10000, retrySec * 1000))
+      : baseMs;
+  } else if (status === 401 || status === 402 || status === 403) {
+    durationMs = 120000;
+  } else if (status >= 500) {
+    durationMs = 12000;
+  }
   keyCooldownUntilMap.set(k, Date.now() + durationMs);
 }
 
@@ -357,12 +377,13 @@ const targetEmaMsMap = new Map();
 
 function defaultTargetBaselineMs(target) {
   if (!target) return 1500;
-  // Direct keyed cloud providers (groq/gemini/cerebras/openrouter/mistral/cohere/nvidia) have zero gateway hop
-  if (!target.keyless && target.platform !== 'freellmapi') return 650;
+  // Direct keyed cloud providers (groq/gemini/cerebras/openrouter/mistral/cohere/nvidia/pollinations) have zero gateway hop
+  if (!target.keyless && target.platform !== 'freellmapi') return 620;
+  if (target.platform === 'pollinations') return 580;
   // Direct Kilo Nemotron 3.5 Lightning (~850ms TTFT) & LLM7 Fast (~580ms TTFT) beat double-hop local gateway
-  if (target.platform === 'kilo') return 900;
-  if (target.platform === 'llm7') return 950;
-  if (target.platform === 'freellmapi') return 1450;
+  if (target.platform === 'kilo') return 880;
+  if (target.platform === 'llm7') return 920;
+  if (target.platform === 'freellmapi') return 1400;
   if (target.platform === 'ovh') return 1900;
   return 1300;
 }
@@ -374,8 +395,10 @@ function recordTargetLatencyMs(target, sampleMs) {
   targetEmaMsMap.set(ck, Math.round(prev * 0.65 + sampleMs * 0.35));
 }
 
-export function getOrderedFreeLlmTargets(startIdx = 0) {
-  const targets = getEffectiveFreeLlmTargets();
+export function getOrderedFreeLlmTargets(startIdx = 0, targetsOverride = null) {
+  const targets = Array.isArray(targetsOverride) && targetsOverride.length > 0
+    ? targetsOverride
+    : getEffectiveFreeLlmTargets();
   if (targets.length === 0) return [];
   const now = Date.now();
   const ordered = [];
@@ -403,6 +426,13 @@ export function getOrderedFreeLlmTargets(startIdx = 0) {
   return pool;
 }
 
+function maskSecretPrefix(key = '') {
+  const k = String(key || '').trim();
+  if (!k || k.startsWith('__KEYLESS_')) return 'keyless';
+  if (k.length <= 10) return '****';
+  return `${k.slice(0, 6)}...${k.slice(-4)}`;
+}
+
 export function getFreeLlmPoolStatus() {
   const targets = getEffectiveFreeLlmTargets();
   const now = Date.now();
@@ -413,12 +443,91 @@ export function getFreeLlmPoolStatus() {
       id: t.id,
       platform: t.platform,
       label: t.label,
+      url: t.url,
+      maskedKey: maskSecretPrefix(t.apiKey),
       keyless: Boolean(t.keyless),
       inFlight: targetInFlightMap.get(ck) || 0,
+      emaMs: targetEmaMsMap.get(ck) ?? defaultTargetBaselineMs(t),
       healthy: cooldownUntil <= now,
       cooldownRemainingSec: cooldownUntil > now ? Math.ceil((cooldownUntil - now) / 1000) : 0
     };
   });
+}
+
+export function registerFreeLlmAccountsBatch(entries = []) {
+  const arr = Array.isArray(entries) ? entries : [entries];
+  let existing = { version: 1, accounts: [] };
+  if (fs.existsSync(ACCOUNTS_LOCAL_FILE_PATH)) {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(ACCOUNTS_LOCAL_FILE_PATH, 'utf8'));
+      if (parsed && typeof parsed === 'object') {
+        existing = {
+          ...parsed,
+          accounts: Array.isArray(parsed.accounts) ? parsed.accounts : []
+        };
+      }
+    } catch (_) { }
+  }
+
+  let added = 0;
+  for (const rawEntry of arr) {
+    if (!rawEntry || typeof rawEntry !== 'object') continue;
+    const platform = normalizePlatformAlias(rawEntry.platform || rawEntry.provider || 'freellmapi');
+    const url = rawEntry.url ? String(rawEntry.url).trim() : '';
+    const baseLabel = rawEntry.label ? String(rawEntry.label).trim() : '';
+    const rawKeys = Array.isArray(rawEntry.keys)
+      ? rawEntry.keys
+      : splitEnvKeys(rawEntry.keysText || rawEntry.apiKey || rawEntry.key || '');
+    for (const key of rawKeys) {
+      if (!key || !platform) continue;
+      const dup = existing.accounts.some(
+        (a) => normalizePlatformAlias(a.platform) === platform && String(a.apiKey || '').trim() === key && String(a.url || '').trim() === url
+      );
+      if (dup) continue;
+      added++;
+      existing.accounts.push({
+        id: `local_${platform}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        platform,
+        label: baseLabel || `${platform.toUpperCase()} Account #${existing.accounts.length + 1}`,
+        ...(url ? { url } : {}),
+        apiKey: key,
+        enabled: true,
+        addedAt: new Date().toISOString()
+      });
+    }
+  }
+
+  existing.updatedAt = new Date().toISOString();
+  fs.writeFileSync(ACCOUNTS_LOCAL_FILE_PATH, JSON.stringify(existing, null, 2), 'utf8');
+  lastAccountsMtimeSig = '';
+  const pool = getFreeLlmPoolStatus();
+  return { added, totalAccounts: pool.length, pool };
+}
+
+export function removeFreeLlmAccountById(identifier = '') {
+  const cleanId = String(identifier || '').trim();
+  if (!cleanId || !fs.existsSync(ACCOUNTS_LOCAL_FILE_PATH)) {
+    return { removed: 0, pool: getFreeLlmPoolStatus() };
+  }
+  let parsed = { version: 1, accounts: [] };
+  try {
+    parsed = JSON.parse(fs.readFileSync(ACCOUNTS_LOCAL_FILE_PATH, 'utf8'));
+  } catch (_) {
+    return { removed: 0, pool: getFreeLlmPoolStatus() };
+  }
+  const currentList = Array.isArray(parsed.accounts) ? parsed.accounts : [];
+  const nextList = currentList.filter((a, idx) => {
+    const syntheticId = `${normalizePlatformAlias(a.platform)}_acct_${idx}`;
+    return a.id !== cleanId && a.apiKey !== cleanId && syntheticId !== cleanId && `freellmapi_file_${idx}` !== cleanId;
+  });
+  const removed = currentList.length - nextList.length;
+  if (removed > 0) {
+    parsed.accounts = nextList;
+    parsed.updatedAt = new Date().toISOString();
+    fs.writeFileSync(ACCOUNTS_LOCAL_FILE_PATH, JSON.stringify(parsed, null, 2), 'utf8');
+    lastAccountsMtimeSig = '';
+  }
+  return { removed, pool: getFreeLlmPoolStatus() };
 }
 
 export function getUpstreamModelPlan(requestedModel = '', options = {}) {
@@ -539,6 +648,9 @@ export function getUpstreamModelPlan(requestedModel = '', options = {}) {
     llm7: isVisionReq
       ? []
       : ['fast', 'default'],
+    pollinations: isVisionReq
+      ? []
+      : ['openai-fast'],
     ovh: isVisionReq
       ? ['Mistral-Small-3.2-24B-Instruct-2506']
       : ovhPreferred,
@@ -603,9 +715,10 @@ export async function dispatchFreeLlmRequest({
   signal = null,
   presence_penalty,
   frequency_penalty,
-  timeoutMs = null
+  timeoutMs = null,
+  targetsOverride = null
 } = {}) {
-  const orderedTargets = getOrderedFreeLlmTargets(activeProxyTargetIndex);
+  const orderedTargets = getOrderedFreeLlmTargets(activeProxyTargetIndex, targetsOverride);
   if (orderedTargets.length === 0) {
     return {
       response: null,
@@ -625,161 +738,226 @@ export async function dispatchFreeLlmRequest({
   // When user picks Turbo Peak Flash ('llm7-turbo'), prioritize ultra-fast independent keyless pools first (~0.8s response even at peak hour!)
   const effectiveOrderedTargets = plan.preferFastPeakPool && !effectiveHasImages
     ? [
-      ...orderedTargets.filter(({ target }) => target.platform === 'llm7' || target.platform === 'kilo' || target.platform === 'ovh'),
-      ...orderedTargets.filter(({ target }) => target.platform !== 'llm7' && target.platform !== 'kilo' && target.platform !== 'ovh')
+      ...orderedTargets.filter(({ target }) => target.platform === 'pollinations' || target.platform === 'llm7' || target.platform === 'kilo' || target.platform === 'ovh'),
+      ...orderedTargets.filter(({ target }) => target.platform !== 'pollinations' && target.platform !== 'llm7' && target.platform !== 'kilo' && target.platform !== 'ovh')
     ]
     : orderedTargets;
 
   // Zero-token-waste JIT SVG Spatial Mastercraft injection + DeeperNova Altern strict identity lock!
   const effectiveMessages = applyAlternIdentityPrompt(applyJitSvgMasterPrompt(messages), requestedModel);
   const deadTargets = new Set();
+  const authDeadTargets = new Set();
+  const attemptedTargetModels = new Set();
   let lastError = null;
   // Allow healthy upstream TTFB while staying comfortably inside proxy/Edge streaming limits
   const totalBudgetMs = timeoutMs ? Math.max(timeoutMs * 2, 24000) : 28000;
   const dispatchDeadline = Date.now() + totalBudgetMs;
 
-  for (const { target, index } of effectiveOrderedTargets) {
+  const tryTargetModel = async ({ target, index }, modelToTry) => {
+    const ck = targetCooldownKey(target);
+    const attemptSignature = `${ck}:${modelToTry}`;
+    if (attemptedTargetModels.has(attemptSignature)) return { hit: false, fatalAccount: false, jumpNextTarget: false };
+    attemptedTargetModels.add(attemptSignature);
+
+    if (signal?.aborted) {
+      return { hit: false, aborted: true };
+    }
+    const remainingBudget = dispatchDeadline - Date.now();
+    if (!timeoutMs && remainingBudget < 2000 && lastError) {
+      return { hit: false, budgetExhausted: true };
+    }
+
+    const attemptAbort = new AbortController();
+    let attemptTimedOut = false;
+    const onParentAbort = () => attemptAbort.abort();
+    if (signal) signal.addEventListener('abort', onParentAbort, { once: true });
+
+    const baseAttemptTimeout = timeoutMs || (
+      (plan.isGrok || enableReasoning || modelToTry.includes('smart') || modelToTry.includes('550b') || modelToTry.includes('120b') || modelToTry.includes('397b'))
+        ? 11000
+        : (stream ? 5800 : 7500)
+    );
+    const effectiveTimeout = timeoutMs
+      ? timeoutMs
+      : Math.max(2800, Math.min(baseAttemptTimeout, remainingBudget));
+    const timer = setTimeout(() => {
+      attemptTimedOut = true;
+      attemptAbort.abort();
+    }, effectiveTimeout);
+
+    const releaseInFlight = incrementTargetInFlight(target);
+
+    try {
+      const effectiveMaxTokens = target.platform === 'freellmapi'
+        ? Math.max(Number(max_tokens) || 4096, 1024)
+        : max_tokens;
+      const bodyPayload = {
+        model: modelToTry,
+        messages: effectiveMessages,
+        temperature,
+        max_tokens: effectiveMaxTokens,
+        stream: Boolean(stream)
+      };
+      if (target.platform === 'freellmapi' && presence_penalty !== undefined) {
+        bodyPayload.presence_penalty = presence_penalty;
+      }
+      if (target.platform === 'freellmapi' && frequency_penalty !== undefined) {
+        bodyPayload.frequency_penalty = frequency_penalty;
+      }
+
+      // Fast-TTFT Zero-Thinking Mode: prevent reasoning-by-default models (Nemotron 3.5 / Omni)
+      // from burning 5-10 seconds generating hidden thinking tokens when user didn't request Reasoning!
+      const supportsReasoningEffortKnob =
+        target.platform === 'freellmapi' ||
+        target.platform === 'kilo' ||
+        target.platform === 'openrouter';
+      if (supportsReasoningEffortKnob) {
+        if (!enableReasoning) {
+          bodyPayload.reasoning_effort = 'none';
+          bodyPayload.reasoning = { effort: 'none' };
+        } else {
+          bodyPayload.reasoning_effort = 'medium';
+        }
+      }
+
+      const reqHeaders = {
+        'Content-Type': 'application/json',
+        ...(target.keyless ? {} : { 'Authorization': `Bearer ${target.apiKey}` }),
+        ...(target.extraHeaders || {})
+      };
+
+      const fetchStartedAt = Date.now();
+      const resp = await fetch(target.url, {
+        method: 'POST',
+        headers: reqHeaders,
+        signal: attemptAbort.signal,
+        body: JSON.stringify(bodyPayload)
+      });
+      const ttfbMs = Date.now() - fetchStartedAt;
+
+      clearTimeout(timer);
+      if (signal) signal.removeEventListener('abort', onParentAbort);
+
+      if (resp.ok) {
+        recordTargetLatencyMs(target, ttfbMs);
+        if (stream && resp.body && typeof resp.body.once === 'function') {
+          resp.body.once('end', releaseInFlight);
+          resp.body.once('close', releaseInFlight);
+          resp.body.once('error', releaseInFlight);
+        } else {
+          releaseInFlight();
+        }
+        clearFreeLlmTargetCooldown(target);
+        modelCooldownUntilMap.delete(attemptSignature);
+        const totalTargetCount = Array.isArray(targetsOverride) && targetsOverride.length > 0
+          ? targetsOverride.length
+          : getEffectiveFreeLlmTargets().length;
+        activeProxyTargetIndex = (index + 1) % Math.max(1, totalTargetCount);
+        const routedVia = resp.headers?.get?.('x-routed-via') || `${target.platform}/${modelToTry}`;
+        console.log(`[FREELLM] ✅ Responded via ${routedVia} in ${ttfbMs}ms (acct=${target.id}, requested=${requestedModel})`);
+        return {
+          hit: true,
+          result: {
+            response: resp,
+            modelUsed: modelToTry,
+            platformUsed: routedVia,
+            accountUsed: target.id,
+            lastError: null
+          }
+        };
+      }
+
+      releaseInFlight();
+      const errText = await resp.text().catch(() => '');
+      const status = resp.status;
+      const targetKey = `${target.id}:${target.apiKey}`;
+      const retryAfter = resp.headers?.get?.('retry-after') || null;
+
+      if (status === 401 || status === 403) {
+        markFreeLlmTargetError(target, status, retryAfter);
+        deadTargets.add(targetKey);
+        authDeadTargets.add(targetKey);
+      } else if (status === 404) {
+        modelCooldownUntilMap.set(attemptSignature, Date.now() + 10 * 60 * 1000);
+      } else if (status === 429 || status === 402) {
+        // Isolate cooldown per-account AND immediately switch to the next healthy account/pool!
+        modelCooldownUntilMap.set(attemptSignature, Date.now() + 65 * 1000);
+        markFreeLlmTargetError(target, status, retryAfter);
+        deadTargets.add(targetKey);
+      } else if (status >= 500) {
+        markFreeLlmTargetError(target, status, retryAfter);
+      }
+
+      lastError = new Error(`${target.platform}[${target.id}] model ${modelToTry} status ${status}: ${errText.slice(0, 160)}`);
+      console.warn(`[FREELLM] ⚠️ ${lastError.message} -> failing over to next healthy account/model`);
+
+      const jumpNextTarget =
+        status === 401 ||
+        status === 403 ||
+        status === 429 ||
+        status === 402 ||
+        (status >= 500 && effectiveOrderedTargets.length > 1);
+      return { hit: false, jumpNextTarget };
+    } catch (err) {
+      releaseInFlight();
+      clearTimeout(timer);
+      if (signal) signal.removeEventListener('abort', onParentAbort);
+      if (signal?.aborted) {
+        return { hit: false, aborted: true, abortErr: err };
+      }
+      if (attemptTimedOut) {
+        markFreeLlmTargetError(target, 504);
+      }
+      lastError = err;
+      console.warn(`[FREELLM] ${attemptTimedOut ? '⏱️ Timeout' : '⚠️ Error'} on ${target.platform}[${target.id}]/${modelToTry}: ${err.message}`);
+      return { hit: false, jumpNextTarget: effectiveOrderedTargets.length > 1 };
+    }
+  };
+
+  // PASS 1: Fast horizontal sweep across ALL healthy accounts/pools first (instant <10ms switch on 429/402/5xx)
+  for (const item of effectiveOrderedTargets) {
+    const { target } = item;
     const targetKey = `${target.id}:${target.apiKey}`;
     if (deadTargets.has(targetKey)) continue;
 
     const baseCandidateModels = plan.modelsByPlatform[target.platform] || plan.candidateModels;
     if (!Array.isArray(baseCandidateModels) || baseCandidateModels.length === 0) continue;
+    const ck = targetCooldownKey(target);
     const nowMs = Date.now();
-    const healthyModels = baseCandidateModels.filter(m => (modelCooldownUntilMap.get(`${target.platform}:${m}`) || 0) <= nowMs);
+    const healthyModels = baseCandidateModels.filter(m => (modelCooldownUntilMap.get(`${ck}:${m}`) || 0) <= nowMs);
     const candidateModels = healthyModels.length > 0 ? healthyModels : baseCandidateModels;
+
     for (const modelToTry of candidateModels) {
-      if (signal?.aborted) {
-        return { response: null, modelUsed: null, platformUsed: null, clientAborted: true, lastError };
+      const res = await tryTargetModel(item, modelToTry);
+      if (res.aborted) {
+        return { response: null, modelUsed: null, platformUsed: null, clientAborted: true, lastError: res.abortErr || lastError };
       }
+      if (res.hit) return res.result;
+      if (res.budgetExhausted || res.jumpNextTarget) break;
+    }
+  }
 
-      const remainingBudget = dispatchDeadline - Date.now();
-      if (!timeoutMs && remainingBudget < 2000 && lastError) {
-        break;
-      }
+  // PASS 2: Rescue sweep across alternative uncooled models if Pass 1 hit rate-limits/errors across every account
+  if (!signal?.aborted && dispatchDeadline - Date.now() > 2500) {
+    for (const item of effectiveOrderedTargets) {
+      const { target } = item;
+      const targetKey = `${target.id}:${target.apiKey}`;
+      if (authDeadTargets.has(targetKey)) continue;
 
-      const attemptAbort = new AbortController();
-      let attemptTimedOut = false;
-      const onParentAbort = () => attemptAbort.abort();
-      if (signal) signal.addEventListener('abort', onParentAbort, { once: true });
-
-      const baseAttemptTimeout = timeoutMs || (
-        (plan.isGrok || enableReasoning || modelToTry.includes('smart') || modelToTry.includes('550b') || modelToTry.includes('120b') || modelToTry.includes('397b'))
-          ? 11000
-          : (stream ? 5800 : 7500)
+      const baseCandidateModels = plan.modelsByPlatform[target.platform] || plan.candidateModels;
+      if (!Array.isArray(baseCandidateModels) || baseCandidateModels.length === 0) continue;
+      const ck = targetCooldownKey(target);
+      const nowMs = Date.now();
+      const untriedCleanModels = baseCandidateModels.filter(
+        m => !attemptedTargetModels.has(`${ck}:${m}`) && (modelCooldownUntilMap.get(`${ck}:${m}`) || 0) <= nowMs
       );
-      const effectiveTimeout = timeoutMs
-        ? timeoutMs
-        : Math.max(2800, Math.min(baseAttemptTimeout, remainingBudget));
-      const timer = setTimeout(() => {
-        attemptTimedOut = true;
-        attemptAbort.abort();
-      }, effectiveTimeout);
+      if (untriedCleanModels.length === 0) continue;
 
-      const releaseInFlight = incrementTargetInFlight(target);
-
-      try {
-        const effectiveMaxTokens = target.platform === 'freellmapi'
-          ? Math.max(Number(max_tokens) || 4096, 1024)
-          : max_tokens;
-        const bodyPayload = {
-          model: modelToTry,
-          messages: effectiveMessages,
-          temperature,
-          max_tokens: effectiveMaxTokens,
-          stream: Boolean(stream)
-        };
-        if (target.platform === 'freellmapi' && presence_penalty !== undefined) {
-          bodyPayload.presence_penalty = presence_penalty;
-        }
-        if (target.platform === 'freellmapi' && frequency_penalty !== undefined) {
-          bodyPayload.frequency_penalty = frequency_penalty;
-        }
-
-        // Fast-TTFT Zero-Thinking Mode: prevent reasoning-by-default models (Nemotron 3.5 / Omni)
-        // from burning 5-10 seconds generating hidden thinking tokens when user didn't request Reasoning!
-        const supportsReasoningEffortKnob =
-          target.platform === 'freellmapi' ||
-          target.platform === 'kilo' ||
-          target.platform === 'openrouter';
-        if (supportsReasoningEffortKnob) {
-          if (!enableReasoning) {
-            bodyPayload.reasoning_effort = 'none';
-            bodyPayload.reasoning = { effort: 'none' };
-          } else {
-            bodyPayload.reasoning_effort = 'medium';
-          }
-        }
-
-        const reqHeaders = {
-          'Content-Type': 'application/json',
-          ...(target.keyless ? {} : { 'Authorization': `Bearer ${target.apiKey}` }),
-          ...(target.extraHeaders || {})
-        };
-
-        const fetchStartedAt = Date.now();
-        const resp = await fetch(target.url, {
-          method: 'POST',
-          headers: reqHeaders,
-          signal: attemptAbort.signal,
-          body: JSON.stringify(bodyPayload)
-        });
-        const ttfbMs = Date.now() - fetchStartedAt;
-
-        clearTimeout(timer);
-        if (signal) signal.removeEventListener('abort', onParentAbort);
-
-        if (resp.ok) {
-          recordTargetLatencyMs(target, ttfbMs);
-          if (stream && resp.body && typeof resp.body.once === 'function') {
-            resp.body.once('end', releaseInFlight);
-            resp.body.once('close', releaseInFlight);
-            resp.body.once('error', releaseInFlight);
-          } else {
-            releaseInFlight();
-          }
-          clearFreeLlmTargetCooldown(target);
-          modelCooldownUntilMap.delete(`${target.platform}:${modelToTry}`);
-          activeProxyTargetIndex = (index + 1) % Math.max(1, getEffectiveFreeLlmTargets().length);
-          const routedVia = resp.headers?.get?.('x-routed-via') || `${target.platform}/${modelToTry}`;
-          console.log(`[FREELLM] ✅ Responded via ${routedVia} in ${ttfbMs}ms (acct=${target.id}, requested=${requestedModel})`);
-          return {
-            response: resp,
-            modelUsed: modelToTry,
-            platformUsed: routedVia,
-            lastError: null
-          };
-        }
-
-        releaseInFlight();
-        const errText = await resp.text().catch(() => '');
-        const status = resp.status;
-        const isPerModelQuotaPool = target.platform === 'freellmapi' || target.platform === 'ovh' || target.platform === 'kilo';
-        if (status === 401 || status === 403) {
-          markFreeLlmTargetError(target, status);
-          deadTargets.add(targetKey);
-        } else if (status === 404 && isPerModelQuotaPool) {
-          modelCooldownUntilMap.set(`${target.platform}:${modelToTry}`, Date.now() + 10 * 60 * 1000);
-        } else if (status === 429 && isPerModelQuotaPool) {
-          modelCooldownUntilMap.set(`${target.platform}:${modelToTry}`, Date.now() + 65 * 1000);
-        } else if ((status === 402 || status === 429) && !isPerModelQuotaPool) {
-          markFreeLlmTargetError(target, status);
-          deadTargets.add(targetKey);
-        }
-        lastError = new Error(`${target.platform} model ${modelToTry} status ${status}: ${errText.slice(0, 160)}`);
-        console.warn(`[FREELLM] ⚠️ ${lastError.message}`);
-
-        // Invalid credentials for this target: jump to next provider/key immediately
-        if (status === 401 || status === 403) break;
-      } catch (err) {
-        releaseInFlight();
-        clearTimeout(timer);
-        if (signal) signal.removeEventListener('abort', onParentAbort);
-        if (signal?.aborted) {
-          return { response: null, modelUsed: null, platformUsed: null, clientAborted: true, lastError: err };
-        }
-        lastError = err;
-        console.warn(`[FREELLM] ${attemptTimedOut ? '⏱️ Timeout' : '⚠️ Error'} on ${target.platform}/${modelToTry}: ${err.message}`);
+      const res = await tryTargetModel(item, untriedCleanModels[0]);
+      if (res.aborted) {
+        return { response: null, modelUsed: null, platformUsed: null, clientAborted: true, lastError: res.abortErr || lastError };
       }
+      if (res.hit) return res.result;
     }
   }
 

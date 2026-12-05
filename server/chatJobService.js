@@ -1167,54 +1167,55 @@ async function streamLlmToJob(job, messages, options = {}, externalSignal) {
         }
       }
       if (options.detectSearchFlag) {
-        const skm = extractLeadingFlag(rawText, /\[(?:READ_SKILL|SKILL_READ|OPEN_SKILL|USE_SKILL):\s*([\s\S]+?)\]/i) ||
-          extractLeadingFlag(rawText, /<read_skill>\s*([\s\S]+?)\s*<\/read_skill>/i);
+        const skm = extractLeadingFlag(rawText, /\[(?:READ_SKILL|SKILL_READ|OPEN_SKILL|USE_SKILL):\s*([\s\S]+?)\]/i, true) ||
+          extractLeadingFlag(rawText, /<read_skill>\s*([\s\S]+?)\s*<\/read_skill>/i, true);
         if (skm) {
           skillTagFound = skm.arg;
           localController.abort();
           return;
         }
-        const hm = extractLeadingFlag(rawText, /\[(?:READ_HELP|HELP_GUIDE|HELP_CENTER|OPEN_HELP):\s*([\s\S]+?)\]/i) ||
-          extractLeadingFlag(rawText, /<(?:read_help|help_guide)>\s*([\s\S]+?)\s*<\/(?:read_help|help_guide)>/i);
+        const hm = extractLeadingFlag(rawText, /\[(?:READ_HELP|HELP_GUIDE|HELP_CENTER|OPEN_HELP):\s*([\s\S]+?)\]/i, true) ||
+          extractLeadingFlag(rawText, /<(?:read_help|help_guide)>\s*([\s\S]+?)\s*<\/(?:read_help|help_guide)>/i, true);
         if (hm) {
           helpTagFound = hm.arg;
           localController.abort();
           return;
         }
-        const ssm = extractLeadingFlag(rawText, /\[(?:SEARCH_SESSION|SESSION_SEARCH):\s*([\s\S]+?)\]/i) ||
-          extractLeadingFlag(rawText, /<search_session>\s*([\s\S]+?)\s*<\/search_session>/i);
+        const ssm = extractLeadingFlag(rawText, /\[(?:SEARCH_SESSION|SESSION_SEARCH):\s*([\s\S]+?)\]/i, true) ||
+          extractLeadingFlag(rawText, /<search_session>\s*([\s\S]+?)\s*<\/search_session>/i, true);
         if (ssm) {
           sessionSearchTagFound = ssm.arg;
           localController.abort();
           return;
         }
-        const mm = extractLeadingFlag(rawText, /\[(?:SEARCH_MEMORY|RECALL_MEMORY|MEMORY_SEARCH):\s*([\s\S]+?)\]/i) ||
-          extractLeadingFlag(rawText, /<search_memory>\s*([\s\S]+?)\s*<\/search_memory>/i);
+        const mm = extractLeadingFlag(rawText, /\[(?:SEARCH_MEMORY|RECALL_MEMORY|MEMORY_SEARCH):\s*([\s\S]+?)\]/i, true) ||
+          extractLeadingFlag(rawText, /<search_memory>\s*([\s\S]+?)\s*<\/search_memory>/i, true);
         if (mm) {
           memoryTagFound = mm.arg;
           localController.abort();
           return;
         }
-        const bm = extractLeadingFlag(rawText, /\[(?:BROWSER_AGENT|OPEN_BROWSER|BROWSE_URL|FETCH_URL|WEB_FETCH|READ_URL):\s*(.+?)\]/i) ||
-          extractLeadingFlag(rawText, /<(?:fetch_url|browse_web)>\s*([\s\S]+?)\s*<\/(?:fetch_url|browse_web)>/i);
+        const bm = extractLeadingFlag(rawText, /\[(?:BROWSER_AGENT|OPEN_BROWSER|BROWSE_URL|FETCH_URL|WEB_FETCH|READ_URL):\s*(.+?)\]/i, true) ||
+          extractLeadingFlag(rawText, /<(?:fetch_url|browse_web)>\s*([\s\S]+?)\s*<\/(?:fetch_url|browse_web)>/i, true);
         if (bm) {
           browserTagFound = bm.arg;
           localController.abort();
           return;
         }
-        const m = extractLeadingFlag(rawText, /\[(?:EXECUTE_SEARCH|SEARCH_REQUEST|SEARCH|WEB_SEARCH):\s*(.+?)\]/i) ||
-          extractLeadingFlag(rawText, /<search(?:_request)?>\s*([\s\S]+?)\s*<\/search(?:_request)?>/i);
+        const m = extractLeadingFlag(rawText, /\[(?:EXECUTE_SEARCH|SEARCH_REQUEST|SEARCH_WEB|GOOGLE_SEARCH|WEB_SEARCH|SEARCH):\s*(.+?)\]/i, true) ||
+          extractLeadingFlag(rawText, /<(?:search(?:_request)?|web_search)>\s*([\s\S]+?)\s*<\/(?:search(?:_request)?|web_search)>/i, true);
         if (m) {
           searchTagFound = m.arg;
           localController.abort();
           return;
         }
       }
-      // Hold back rendering if leading characters are a partial flag tag
+      // Hold back rendering if leading characters OR active trailing line starts a partial flag tag
       const trimmedLead = rawText.trimStart();
-      if (/^\[(?:S|SE|SEA|SEAR|SEARC|SEARCH|SK|SKI|SKIL|SKILL|SU|SUB|SUBA|SUBAG|SUBAGE|SUBAGEN|SUBAGENT|SUB_|SA|SAN|SAND|SANDB|SANDBO|SANDBOX|SC|SCR|SCRA|SCRAP|SCRAPE|A|AC|ACT|ACTI|ACTIV|ACTIVA|ACTIVAT|ACTIVATE|AG|AGE|AGEN|AGENT|E|EX|EXE|EXEC|EXECU|EXECUT|EXECUTE|W|WE|WEB|B|BR|BRO|BROW|BROWS|BROWSE|BROWSER|O|OP|OPE|OPEN|F|FE|FET|FETC|FETCH|C|CR|CRA|CRAW|CRAWL|H|HE|HEL|HELP|R|RE|REA|READ|REC|RECA|RECAL|RECALL|M|ME|MEM|MEMO|MEMOR|MEMORY|P|PL|PLA|PLAN|CO|COD|CODE|U|US|USE)(?:_[A-Z]*)?(?::[^\]]*)?$/i.test(trimmedLead) ||
-        /^<(?:subagent|search_memory|search_session|read_help|help_guide|read_skill|fetch_url|browse_web)(?:_orchestrate)?[^>]*$/i.test(trimmedLead) ||
-        /^\[(?:EXECUTE_SEARCH|SEARCH_REQUEST|SEARCH|WEB_SEARCH|BROWSER_AGENT|OPEN_BROWSER|BROWSE_URL|FETCH_URL|WEB_FETCH|READ_URL|CRAWL_URL|SCRAPE_URL|SANDBOX_EXEC|SUBAGENT_ORCHESTRATE|ACTIVATE_SUBAGENT|SUBAGENT_REQUEST|SUB_AGENT|AGENT_EXECUTE|SEARCH_MEMORY|RECALL_MEMORY|MEMORY_SEARCH|SEARCH_SESSION|SESSION_SEARCH|READ_HELP|HELP_GUIDE|HELP_CENTER|OPEN_HELP|READ_SKILL|SKILL_READ|OPEN_SKILL|USE_SKILL|PLAN_MODE|CODE_REVIEW):[^\]]*$/i.test(trimmedLead)) {
+      const tailLine = trimmedLead.split(/\r?\n/).pop()?.trimStart() || trimmedLead;
+      const partialFlagRe = /^\[(?:S|SE|SEA|SEAR|SEARC|SEARCH|GO|GOO|GOOG|GOOGL|GOOGLE|SK|SKI|SKIL|SKILL|SU|SUB|SUBA|SUBAG|SUBAGE|SUBAGEN|SUBAGENT|SUB_|SA|SAN|SAND|SANDB|SANDBO|SANDBOX|SC|SCR|SCRA|SCRAP|SCRAPE|A|AC|ACT|ACTI|ACTIV|ACTIVA|ACTIVAT|ACTIVATE|AG|AGE|AGEN|AGENT|E|EX|EXE|EXEC|EXECU|EXECUT|EXECUTE|W|WE|WEB|B|BR|BRO|BROW|BROWS|BROWSE|BROWSER|O|OP|OPE|OPEN|F|FE|FET|FETC|FETCH|C|CR|CRA|CRAW|CRAWL|H|HE|HEL|HELP|R|RE|REA|READ|REC|RECA|RECAL|RECALL|M|ME|MEM|MEMO|MEMOR|MEMORY|P|PL|PLA|PLAN|CO|COD|CODE|U|US|USE)(?:_[A-Z]*)?(?::[^\]]*)?$/i;
+      const partialXmlRe = /^<(?:subagent|web_search|search_memory|search_session|search_request|search|read_help|help_guide|read_skill|fetch_url|browse_web)(?:_orchestrate)?[^>]*$/i;
+      if (partialFlagRe.test(trimmedLead) || partialXmlRe.test(trimmedLead) || (rawText.length <= 260 && (partialFlagRe.test(tailLine) || partialXmlRe.test(tailLine)))) {
         return;
       }
     }
@@ -1505,19 +1506,20 @@ function isSimpleAcknowledgementPrompt(prompt = '') {
 function isCasualOrCapabilityQuestion(prompt = '') {
   const clean = String(prompt || '').trim().toLowerCase();
   if (!clean) return false;
-  // If user is clearly issuing a concrete build/create/execute/fetch command with a specific deliverable, it's NOT casual!
-  const hasConcreteExecutionVerb = /\b(tolong\s+(?:buat|bikin|buatin|bikinin|eksekusi|jalan|cari|scrape|crawl|fetch|buka|cek|perbaiki|edit|ubah)|buat(?:kan|in)?\s+(?:aku|saya|file|dokumen|docx|word|pdf|xlsx|excel|pptx|ppt|web|aplikasi|kode|script|skrip|proposal|laporan|makalah)|bikin(?:kan|in)?\s+(?:aku|saya|file|dokumen|docx|word|pdf|xlsx|excel|pptx|ppt|web|aplikasi|kode|script|skrip|proposal|laporan|makalah)|dibikin\s+(?:file|docx|word|pdf|xlsx|pptx)|jadi(?:kan)?\s*(?:docx|word|pdf|xlsx|excel|pptx|file)|eksekusi(?:kan)?\s+(?:jadi|ke|sekarang)|aktifkan\s+(?:sub[\s-]?)?agent\s+untuk|jalankan\s+(?:sub[\s-]?)?agent)\b/i.test(clean);
+  // If user is clearly issuing a concrete build/create/execute/search command with a specific deliverable/query, it's NOT casual!
+  const hasConcreteExecutionVerb = /\b(tolong\s+(?:buat|bikin|buatin|bikinin|eksekusi|jalan|cari(?:in|kan)?|search|scrape|crawl|fetch|buka|cek|perbaiki|edit|ubah|hit|tembak)|(?:bisa|coba|mau)\s+(?:cari(?:in|kan)?|search(?:ing)?|google|browsing|cek\s+(?:harga|berita|info|kurs|cuaca|jadwal|fakta)|hit|tembak)\b|buat(?:kan|in)?\s+(?:aku|saya|file|dokumen|docx|word|pdf|xlsx|excel|pptx|ppt|web|aplikasi|kode|script|skrip|proposal|laporan|makalah)|bikin(?:kan|in)?\s+(?:aku|saya|file|dokumen|docx|word|pdf|xlsx|excel|pptx|ppt|web|aplikasi|kode|script|skrip|proposal|laporan|makalah)|dibikin\s+(?:file|docx|word|pdf|xlsx|pptx)|jadi(?:kan)?\s*(?:docx|word|pdf|xlsx|excel|pptx|file)|eksekusi(?:kan)?\s+(?:jadi|ke|sekarang)|aktifkan\s+(?:sub[\s-]?)?agent\s+untuk|jalankan\s+(?:sub[\s-]?)?agent)\b/i.test(clean);
   if (hasConcreteExecutionVerb) return false;
 
   if (clean.length <= 95) {
-    // Pattern 1: "kamu bisa X ga?" / "apakah kamu bisa X?" / "bisa X gak?" / "punya X ga?"
-    if (/^(?:(?:hai|halo|bro|eh|coy|min|ai)\s*[,.]?\s*)?(?:apakah\s+)?(?:kamu|anda|lu|elo|kau|ai(?:\s+ini)?|deepernova)?\s*(?:bisa|mampu|sanggup|punya|ada|support|mendukung|mendukungkah|pake|pakai)\b/i.test(clean)) {
-      if (/\b(ga|gak|ngga|nggak|tidak|nggak\s+sih|ga\s+sih|gak\s+sih|kah|apa\s+aja|apa\s+saja)\b/i.test(clean) || /\?\s*$/.test(clean) || /\b(agentic|sub[\s-]?agent|sandbox|coding|bikin\s+file|buat\s+file|bikin\s+docx|browsing|search(?:ing)?|fetch|crawl)\b/i.test(clean)) {
-        return true;
-      }
+    // Pattern 1: explicit capability question about what the AI can do ("kamu bisa agentic ga?", "fiturmu apa aja?")
+    const hasSubject = /^(?:(?:hai|halo|bro|eh|coy|min|ai)\s*[,.]?\s*)?(?:apakah\s+)?(?:kamu|anda|lu|elo|kau|ai(?:\s+ini)?|deepernova)\s*(?:bisa|mampu|sanggup|punya|ada|support|mendukung|mendukungkah|pake|pakai)\b/i.test(clean);
+    const hasCapabilityAsk = /\b(ga|gak|ngga|nggak|tidak|nggak\s+sih|ga\s+sih|gak\s+sih|kah|apa\s+aja|apa\s+saja)\b/i.test(clean);
+    if ((hasSubject && (hasCapabilityAsk || /\?\s*$/.test(clean))) ||
+      (/\b(agentic|sub[\s-]?agent|sandbox|coding|bikin\s+file|buat\s+file|bikin\s+docx)\b/i.test(clean) && hasCapabilityAsk && !/\b(buatkan|bikinkan|eksekusi|jalankan|pake|pakai)\b/i.test(clean))) {
+      return true;
     }
     // Pattern 2: "can you do agentic?" / "do you have agent mode?" / "what can you do?"
-    if (/^(?:can\s+you|do\s+you\s+(?:have|support)|are\s+you\s+able\s+to|what\s+can\s+you)\b/i.test(clean)) {
+    if (/^(?:what\s+can\s+you\s+do|do\s+you\s+(?:have|support)\b)/i.test(clean)) {
       return true;
     }
   }
@@ -1656,11 +1658,35 @@ function isFalseCapabilityRefusal(rawText = '', job) {
 }
 
 /**
- * Zero-Token Multi-Turn Sub-Agent Enforcement Guard:
- * Prevents LLM on Turn 2+ from faking "[EKSEKUTIF SUKSES]" / claiming files were rendered/installed
- * in sandbox without emitting [SUBAGENT_ORCHESTRATE: ...], OR answering concrete build/install/render
- * requests passively after a Sub-Agent already ran in the room.
+ * Zero-Token Multi-Turn Sub-Agent & Search Enforcement Guards:
+ * Prevents LLM on Turn 2+ from faking "[EKSEKUTIF SUKSES]" / "[Eksekusi Sub-Agent Selesai]" /
+ * "(simulasi search)" or claiming files/actions were executed without emitting a real flag.
  */
+function detectMissedSearchIntent(rawText = '', job = {}) {
+  const prompt = String(job?.userPrompt || '').trim();
+  const ans = String(rawText || '').trim();
+  if (!prompt || prompt.length < 4) return null;
+  if (isSimpleAcknowledgementPrompt(prompt) || isCasualOrCapabilityQuestion(prompt) || isDeferredExecutionPrompt(prompt)) {
+    return null;
+  }
+
+  const fakeSearchSimulation =
+    /(?:\(simulasi\s+(?:search|pencarian|web|google|browsing)|\[simulasi\s+(?:search|pencarian)|🔍\s*mencari\.\.\.|saya\s+(?:akan|sedang)\s+(?:melakukan\s+)?pencarian\s+(?:web|google|internet))/i.test(ans);
+  if (fakeSearchSimulation) {
+    return { reason: 'fake_search_simulation', query: prompt };
+  }
+
+  const explicitSearchAsk =
+    /\b(?:cari(?:in|kan)?(?:\s+lagi|\s+info|\s+berita|\s+data|\s+harga|\s+jadwal|\s+di\s+(?:google|internet|web))?|search(?:ing)?(?:\s+lagi|\s+ulang|\s+info|\s+web)?|googl(?:e|ing)|brows(?:e|ing)|carikan\s+sumber|cek\s+(?:di\s+(?:internet|web|google)|berita|harga|kurs|cuaca|skor|klasemen|jadwal|fakta|info\s+terbaru|update\s+terbaru)|apa\s+(?:kabar|berita|update)\s+terbaru)\b/i.test(prompt);
+  const looksLikeSandboxTask =
+    /\b(?:file|berkas|docx?|xlsx?|pptx?|pdf|zip|video|mp4|kode|script|skrip|website|aplikasi|sandbox|sub[\s-]?agent|terminal|npm|pip|install|hit\s+api|tembak\s+api)\b/i.test(prompt);
+
+  if (explicitSearchAsk && !looksLikeSandboxTask) {
+    return { reason: 'explicit_search_command', query: prompt };
+  }
+  return null;
+}
+
 function detectUnfulfilledActionOrFakeExecution(rawText = '', job = {}, priorRoomActive = false) {
   const prompt = String(job?.userPrompt || '').trim();
   const ans = String(rawText || '').trim();
@@ -1670,10 +1696,13 @@ function detectUnfulfilledActionOrFakeExecution(rawText = '', job = {}, priorRoo
   }
 
   const fakeExecutionClaim =
-    /\[EKSEKUTIF\s+SUKSES\]/i.test(ans) ||
+    /\[(?:EKSEKUTIF\s+SUKSES|Eksekusi\s+Sub-?Agent\s+Selesai[^\]]*|SANDBOX\s+SELESAI)\]/i.test(ans) ||
+    /\((?:sedang\s+(?:menghapus|ngapus|membersihkan|memproses|mengerjakan|merender|menjalankan)|simulasi\s+(?:eksekusi|sandbox|agent))[^)]*\)/i.test(ans) ||
     /\b(?:berhasil|sukses|telah|sudah)\s+(?:di[\s-]?(?:render|buat|eksekusi|install|pasang|simpan|verifikasi|kompilasi)|ter[\s-]?(?:render|install|pasang|simpan|integrasi))\b[^.\n]{0,80}\b(?:sandbox|mp4|webm|docx|xlsx|pptx|pdf|zip|headless\s+chromium)\b/i.test(ans) ||
     /\b(?:sudah\s+tersimpan|tersimpan)\s+di\s+(?:dalam\s+)?(?:penyimpanan\s+persistent\s+)?sandbox\b/i.test(ans) ||
-    /\boutput\s*:\s*`?[\w.-]+\.(?:mp4|webm|gif|docx|xlsx|pptx|pdf|zip|html)`?/i.test(ans);
+    /\boutput\s*:\s*`?[\w.-]+\.(?:mp4|webm|gif|docx|xlsx|pptx|pdf|zip|html)`?/i.test(ans) ||
+    (/\b(?:file|berkas|excel|xlsx|spreadsheet|docx?|word|pptx?)\b/i.test(prompt) &&
+      /\b(?:bisa|dapat|tinggal)\s+(?:langsung\s+)?di[\s-]?(?:copy[\s-]?paste|salin|tempel)\s+ke\s+(?:excel|word|powerpoint)\b/i.test(ans));
 
   if (fakeExecutionClaim) {
     return {
@@ -1683,12 +1712,12 @@ function detectUnfulfilledActionOrFakeExecution(rawText = '', job = {}, priorRoo
   }
 
   const concreteExecutionCommand =
-    /\b(aktifkan\s+(?:mode\s+)?(?:sub[\s-]?)?agent|nyalak(?:an|n)\s+(?:sub[\s-]?)?agen(?:t)?|panggil\s+(?:sub[\s-]?)?agent|jalankan\s+(?:sub[\s-]?)?agent|install\s+[a-z0-9@._/-]+)\b/i.test(prompt) ||
+    /\b(?:aktifkan|nyalak(?:an|n)|panggil|jalankan|pakai|pake|gunakan|gunakanlah|minta|suruh)\s+(?:mode\s+)?(?:sub[\s-]?)?agen(?:t)?\b|\b(?:jalankan|eksekusi|cek|buka|tes|test|coba)\s+(?:di|lewat|via|pakai|pake)\s+sandbox\b|\binstall\s+[a-z0-9@._/-]+\b/i.test(prompt) ||
     (/\b(buat(?:kan|in|lah)?|bikin(?:kan|in|lah)?|dibikin|dibuat|render(?:kan)?|eksekusi(?:kan)?|bangun(?:kan)?|generate|create|build|ubah|perbaiki|revisi)\b/i.test(prompt) &&
       /\b(file|berkas|video|animasi|mp4|webm|gif|docx?|jadidocx|xlsx?|jadixlsx|pptx?|jadipptx|pdf|jadipdf|zip|website|web\s*app|aplikasi|game|kalkulator|dashboard|skrip|script|proyek|project|remotion|ffmpeg)\b/i.test(prompt));
 
-  // If this room ALREADY used Sub-Agent (or user asked to build/install/render) and the model answered in plain text / code blocks without calling Sub-Agent:
-  if (concreteExecutionCommand && (priorRoomActive || /```(?:jsx?|tsx?|python|py|bash|sh|html)\b/i.test(ans) || ans.length > 180)) {
+  // If this room ALREADY used Sub-Agent (or user asked explicitly to use agent/build/install/render) and the model answered in plain text / code blocks without calling Sub-Agent:
+  if (concreteExecutionCommand && (priorRoomActive || /```(?:jsx?|tsx?|python|py|bash|sh|html)\b/i.test(ans) || ans.length > 20)) {
     return {
       reason: priorRoomActive ? 'turn2_prior_subagent_action' : 'unexecuted_action_command',
       taskDescription: prompt
@@ -1711,7 +1740,7 @@ function hasPriorSubAgentInRoom(job, preparedMessages = []) {
 
   for (const m of preparedMessages) {
     if (m && m.role === 'assistant' && typeof m.content === 'string') {
-      if (/\[Eksekusi Sub-Agent Selesai|Berkas (?:dibuat|aktif) di sandbox:/i.test(m.content)) {
+      if (/\[Eksekusi Sub-Agent Selesai|\(Hasil Eksekusi Sandbox|Berkas (?:dibuat|aktif) di sandbox:/i.test(m.content)) {
         return { active: true, filePaths: [] };
       }
     }
@@ -1759,6 +1788,12 @@ function detectAgentRevisionOrCodeFixIntent(job, preparedMessages = []) {
     /\b(ga\s*cocok|gak\s*cocok|nggak\s*cocok|tidak\s*cocok|kurang\s+(?:cocok|bagus|rapi|pas|lengkap|sesuai|suka|enak)|masih\s+(?:error|salah|rusak|bug|gagal|kosong|kurang|berantakan|jelek|pecah|nabrak|kepotong)|belum\s+(?:jalan|bisa|sesuai|rapi|pas|berfungsi))\b/i.test(low);
 
   if (!hasRevisionCommand) return null;
+
+  // Never hijack pure web-search prompts ("cari update berita terbaru") into Sub-Agent workspace revisions
+  const looksLikePureWebSearch =
+    /\b(?:cari(?:in|kan)?|search(?:ing)?|google|browsing|berita|harga|kurs|cuaca|skor|klasemen|jadwal)\b/i.test(low) &&
+    !/\b(?:file|berkas|kode|script|skrip|sandbox|halaman|website|web|aplikasi|game|proyek|hasil\s+agent|tampilan|warna|tombol|bug|error)\b/i.test(low);
+  if (looksLikePureWebSearch) return null;
 
   if (/^(?:kenapa|mengapa|apa\s+itu|apa\s+bedanya)\b/i.test(low) && !/\b(perbaiki|benerin|betulin|revisi|ubah|ganti|edit|rapikan|rapiin|fix|debug|rombak)\b/i.test(low)) {
     return null;
@@ -1936,6 +1971,35 @@ async function executeJobInBackground(job, params) {
           job.reasoningText = '';
           broadcastJobEvent(job, 'content_delta', { text: '' });
           runSubAgentTask = unfulfilledAction.taskDescription;
+        }
+      }
+
+      if (
+        !runSubAgentTask &&
+        !runSearchWithQuery &&
+        !runBrowserQuery &&
+        !runSkillName &&
+        !runHelpTopic &&
+        !runMemoryQuery &&
+        !runSessionSearchQuery &&
+        firstPass &&
+        !firstPass.usedStandbyFallback &&
+        !params.hasImages &&
+        !isCasualQuestion &&
+        !isDeferredExecutionPrompt(job.userPrompt) &&
+        params.enableWebSearch !== false
+      ) {
+        const missedSearch = detectMissedSearchIntent(firstPass.rawText, job);
+        if (missedSearch) {
+          console.log(`[ChatJob] 🔍 Turn 2+ Continuous Search Enforcement (${missedSearch.reason}) -> ${missedSearch.query.slice(0, 100)}`);
+          job.text = '';
+          job.reasoningText = '';
+          broadcastJobEvent(job, 'content_delta', { text: '' });
+          if (job.browserAgentMode === 'on') {
+            runBrowserQuery = sanitizeSearchQueryServer(missedSearch.query, job.userPrompt);
+          } else {
+            runSearchWithQuery = sanitizeSearchQueryServer(missedSearch.query, job.userPrompt);
+          }
         }
       }
 
