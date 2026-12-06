@@ -27,6 +27,17 @@ import agentSandboxService from './agentSandboxService.js';
 import webSearchService from '../webSearchService.js';
 import { dispatchFreeLlmRequest } from '../apiProxyService.js';
 import { verifySafeExternalUrlWithDns } from '../aiCyberSecurityShield.js';
+import {
+  startUniversalMcpOAuth,
+  completeUniversalMcpOAuthCallback,
+  startGoogleWorkspaceOAuth,
+  completeGoogleWorkspaceOAuth,
+  executeGoogleWorkspaceApi,
+  getPersistentBrowserState,
+  persistentBrowserNavigate,
+  persistentBrowserReadDom,
+  persistentBrowserInteract
+} from './officeOAuthAndComputerService.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -1284,12 +1295,21 @@ Available Tools:
 9. inspect_mcp_tool: {"server_id":"...","tool_name":"..."} -> Lazy-load exact MCP JSON schema only when needed
 10. call_mcp_tool: {"server_id":"...","tool_name":"...","arguments":{...}} -> Call dynamic MCP server tool
 11. save_memory: {"kind":"rule|preference|fact|log","content":"..."} -> Save lasting insight to your isolated memory
-12. browser_preview: {"url":"https://..."} -> Open live webpage in the Cloud Computer browser panel & capture visual screenshot
-13. request_secure_form: {"provider":"canva|instagram|custom","label":"Account Label","reason":"Why needed"} -> Render an encrypted inline Secure Form card so user can submit credentials safely without putting secrets into chat history!
+12. browser_preview / computer_open_app: {"app":"canva|google_docs|google_sheets|gmail|google_drive|instagram|notion","url":"optional https://..."} -> Open REAL app inside your persistent logged-in Cloud Computer browser (cookies & Google/Canva logins persist!)
+13. computer_read_screen: {} -> Inspect live DOM interactive buttons/inputs with (x, y) coordinates + visible text on the current Cloud Computer screen
+14. computer_click: {"x":640,"y":300} | computer_type: {"x":640,"y":300,"text":"...","pressEnter":true} | computer_press_key: {"key":"Enter|Tab|Escape"} -> Directly operate real Canva, Google Docs, Google Sheets, Gmail, or any web app inside Cloud Computer!
+15. computer_request_takeover: {"reason":"Please sign into your Google/Canva account on Cloud Computer then click Done"} -> Opens Cloud Computer in Takeover mode so user logs in once (session persists!)
+16. google.create_doc: {"title":"...","content":"..."} | google.create_sheet: {"title":"...","rows":[[...]]} | google.list_drive_files: {} | google.list_gmail: {} -> Real Google Workspace REST API (creates live docs.google.com / sheets.google.com URLs when OAuth connected!)
+17. request_secure_form: {"provider":"canva|instagram|google_workspace|custom","label":"Account Label","reason":"Why needed"} -> Encrypted inline Secure Form card
 
 CRITICAL RULES:
+- REAL APP FIRST (NO FAKE PNG SUBSTITUTES!): When the user asks to create a Canva design or work in Google Docs/Sheets/Gmail/Notion:
+  1) If official remote MCP (e.g. "Canva Official MCP", "Notion Official MCP") is in [CONNECTED APPS & CUSTOM MCP INDEX], call its real tools via call_mcp_tool (e.g. generate-design / create-design) so a REAL editable Canva/Notion asset is created!
+  2) If Google Workspace API is connected, call google.create_doc / google.create_sheet / google.list_drive_files / google.list_gmail for real docs.google.com / sheets.google.com links!
+  3) Otherwise open the REAL web app in your Persistent Cloud Computer via computer_open_app (app="canva"|"google_docs"|"google_sheets"|"gmail") -> computer_read_screen -> click/type directly (or call computer_request_takeover if a login screen appears!).
+  4) Only use render_visual_poster if the user specifically asks for a quick standalone PNG/JPG image export.
 - Emit at most 2 tool calls per turn, then wait for TOOL OBSERVATION.
-- Never fabricate API tokens, metrics, or pretend Instagram published live when Approval Gate is pending.
+- Never fabricate API tokens, links, or pretend Instagram published live when Approval Gate is pending.
 - Always respond clearly in the user's language once actions finish (no XML tags in your final message).`;
 }
 
@@ -1592,14 +1612,53 @@ export async function runBotTurn({
               pinned: 0
             });
             obs = { ok: true, memoryId: savedMem.id };
-          } else if (call.name === 'browser_preview') {
-            const snap = await navigateCloudBrowser({
+          } else if (call.name === 'browser_preview' || call.name === 'computer_open_app') {
+            const snap = await persistentBrowserNavigate({
               ownerKey: cleanOwner,
               url: String(call.args?.url || ''),
+              app: String(call.args?.app || ''),
               triggeredBy: bot.name
             });
             latestBrowserSnapshot = snap;
-            obs = { ok: snap.ok, url: snap.url, title: snap.title, mediaId: snap.mediaId, error: snap.error };
+            obs = { ok: snap.ok, url: snap.url, title: snap.title, mediaId: snap.mediaId, persistentProfile: true };
+          } else if (call.name === 'computer_read_screen') {
+            const screen = await persistentBrowserReadDom({ ownerKey: cleanOwner });
+            latestBrowserSnapshot = screen;
+            obs = {
+              ok: true,
+              url: screen.url,
+              title: screen.title,
+              visibleText: (screen.visibleText || '').slice(0, 900),
+              interactiveElements: (screen.interactive || []).slice(0, 25)
+            };
+          } else if (call.name === 'computer_click' || call.name === 'computer_type' || call.name === 'computer_press_key') {
+            const actionType = call.name === 'computer_click' ? 'click' : call.name === 'computer_type' ? 'type' : 'key';
+            const snap = await persistentBrowserInteract({
+              ownerKey: cleanOwner,
+              action: actionType,
+              x: call.args?.x,
+              y: call.args?.y,
+              text: call.args?.text || '',
+              key: call.args?.key || 'Enter',
+              pressEnter: Boolean(call.args?.pressEnter)
+            });
+            latestBrowserSnapshot = snap;
+            obs = { ok: snap.ok, url: snap.url, title: snap.title, step: snap.stepRecorded };
+          } else if (call.name === 'computer_request_takeover') {
+            const cur = getPersistentBrowserState(cleanOwner);
+            latestBrowserSnapshot = { ...cur, requestTakeover: true, takeoverReason: String(call.args?.reason || 'Please complete login in Cloud Computer, then click Done.') };
+            obs = {
+              ok: true,
+              status: 'TAKEOVER_REQUESTED',
+              message: 'Takeover prompt opened on user screen. Ask user to log in once in Cloud Computer (cookies persist!) and tell you when ready.'
+            };
+          } else if (call.name.startsWith('google.')) {
+            obs = await executeGoogleWorkspaceApi({
+              ownerKey: cleanOwner,
+              action: call.name,
+              params: call.args || {},
+              decryptVaultSecret
+            });
           } else if (call.name === 'request_secure_form') {
             const formReq = {
               id: `sform_${uuidv4().slice(0, 8)}`,
@@ -1697,157 +1756,47 @@ export async function runBotTurn({
 }
 
 // ============================================================================
-// 8. LIVE CLOUD COMPUTER (INTERACTIVE BROWSER, TAKEOVER & TERMINAL) + GROUP CHATS
+// 8. LIVE PERSISTENT CLOUD COMPUTER (COOKIES PERSIST!) + GROUP CHATS
 // ============================================================================
 
-const cloudBrowserStateMap = new Map(); // ownerKey -> { url, title, mediaId, screenshotUrl, updatedAt, status }
-
 export function getCloudBrowserState(ownerKey) {
-  const cleanOwner = normalizeOwnerKey(ownerKey);
-  const existing = cloudBrowserStateMap.get(cleanOwner);
-  return existing || {
-    url: 'about:blank',
-    title: 'Cloud Computer Ready',
-    mediaId: null,
-    screenshotUrl: null,
-    updatedAt: null,
-    status: 'idle'
-  };
+  return getPersistentBrowserState(normalizeOwnerKey(ownerKey));
 }
 
-export async function navigateCloudBrowser({ ownerKey, url = '', triggeredBy = 'user' }) {
-  const cleanOwner = normalizeOwnerKey(ownerKey);
-  let targetUrl = String(url || '').trim();
-  if (!targetUrl) throw new Error('URL is required');
-  if (!/^https?:\/\//i.test(targetUrl)) targetUrl = `https://${targetUrl}`;
-
-  const safe = await verifySafeExternalUrlWithDns(targetUrl);
-  if (!safe.ok) {
-    throw new Error(`Browser URL blocked by SSRF shield: ${safe.reason}`);
-  }
-
-  const browserExe = findChromiumExecutable();
-  if (!browserExe) {
-    throw new Error('Headless Chromium/Edge not available on server.');
-  }
-
-  let browser = null;
-  try {
-    browser = await puppeteer.launch({
-      executablePath: browserExe,
-      headless: true,
-      args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-gpu', '--disable-dev-shm-usage']
-    });
-    const page = await browser.newPage();
-    await page.setViewport({ width: 1280, height: 800, deviceScaleFactor: 1 });
-    await page.setUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36');
-    await page.goto(safe.safeUrl, { waitUntil: 'domcontentloaded', timeout: 15000 }).catch(() => {});
-    await new Promise((r) => setTimeout(r, 850));
-
-    const finalUrl = page.url();
-    const title = (await page.title().catch(() => '')) || finalUrl;
-    const mediaId = `vm_${Date.now()}_${cleanOwner.slice(0, 12).replace(/[^a-zA-Z0-9]/g, '')}.jpg`;
-    const outPath = path.join(OFFICE_MEDIA_DIR, mediaId);
-    await page.screenshot({ path: outPath, type: 'jpeg', quality: 82 });
-
-    const state = {
-      ok: true,
-      url: finalUrl,
-      title,
-      mediaId,
-      screenshotUrl: `/api/office-agent/media/${encodeURIComponent(mediaId)}`,
-      updatedAt: Date.now(),
-      status: 'online'
-    };
-    cloudBrowserStateMap.set(cleanOwner, state);
-
-    officeAgentDb.addAuditLog({
-      id: `aud_${uuidv4().slice(0, 10)}`,
-      ownerKey: cleanOwner,
-      sourceType: 'chat',
-      provider: 'cloud_browser',
-      actionName: 'browser.navigate',
-      status: 'ok',
-      summary: `${triggeredBy} opened ${finalUrl} in Cloud Computer`
-    });
-    return state;
-  } finally {
-    if (browser) await browser.close().catch(() => {});
-  }
+export async function navigateCloudBrowser({ ownerKey, url = '', app = '', triggeredBy = 'user' }) {
+  return persistentBrowserNavigate({
+    ownerKey: normalizeOwnerKey(ownerKey),
+    url,
+    app,
+    triggeredBy
+  });
 }
 
-export async function interactCloudBrowser({ ownerKey, url = '', action = 'click', x = 640, y = 400, text = '', deltaY = 480 }) {
-  const cleanOwner = normalizeOwnerKey(ownerKey);
-  const current = getCloudBrowserState(cleanOwner);
-  let targetUrl = String(url || current.url || '').trim();
-  if (!targetUrl || targetUrl === 'about:blank') {
-    throw new Error('Open a webpage URL in Cloud Computer first before interacting.');
-  }
-  if (!/^https?:\/\//i.test(targetUrl)) targetUrl = `https://${targetUrl}`;
-  const safe = await verifySafeExternalUrlWithDns(targetUrl);
-  if (!safe.ok) throw new Error(`Blocked by SSRF shield: ${safe.reason}`);
-
-  const browserExe = findChromiumExecutable();
-  if (!browserExe) throw new Error('Headless Chromium/Edge not available.');
-
-  let browser = null;
-  try {
-    browser = await puppeteer.launch({
-      executablePath: browserExe,
-      headless: true,
-      args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-gpu', '--disable-dev-shm-usage']
-    });
-    const page = await browser.newPage();
-    await page.setViewport({ width: 1280, height: 800, deviceScaleFactor: 1 });
-    await page.goto(safe.safeUrl, { waitUntil: 'domcontentloaded', timeout: 15000 }).catch(() => {});
-    await new Promise((r) => setTimeout(r, 500));
-
-    let stepDetail = '';
-    if (action === 'click') {
-      const cx = Math.min(1275, Math.max(5, Math.round(Number(x) || 640)));
-      const cy = Math.min(795, Math.max(5, Math.round(Number(y) || 400)));
-      await page.mouse.click(cx, cy);
-      await new Promise((r) => setTimeout(r, 900));
-      stepDetail = `Click viewport at (${cx}, ${cy}) on ${safe.safeUrl}`;
-    } else if (action === 'type') {
-      const cx = Math.min(1275, Math.max(5, Math.round(Number(x) || 640)));
-      const cy = Math.min(795, Math.max(5, Math.round(Number(y) || 400)));
-      await page.mouse.click(cx, cy);
-      if (text) {
-        await page.keyboard.type(String(text).slice(0, 300));
-        await page.keyboard.press('Enter');
-      }
-      await new Promise((r) => setTimeout(r, 900));
-      stepDetail = `Type "${String(text).slice(0, 40)}" at (${cx}, ${cy})`;
-    } else if (action === 'scroll') {
-      const dy = Math.min(2000, Math.max(-2000, Math.round(Number(deltaY) || 480)));
-      await page.evaluate((d) => window.scrollBy(0, d), dy);
-      await new Promise((r) => setTimeout(r, 400));
-      stepDetail = `Scroll vertically by ${dy}px`;
-    }
-
-    const finalUrl = page.url();
-    const title = (await page.title().catch(() => '')) || finalUrl;
-    const mediaId = `vm_${Date.now()}_${cleanOwner.slice(0, 12).replace(/[^a-zA-Z0-9]/g, '')}.jpg`;
-    const outPath = path.join(OFFICE_MEDIA_DIR, mediaId);
-    await page.screenshot({ path: outPath, type: 'jpeg', quality: 82 });
-
-    const state = {
-      ok: true,
-      url: finalUrl,
-      title,
-      mediaId,
-      screenshotUrl: `/api/office-agent/media/${encodeURIComponent(mediaId)}`,
-      updatedAt: Date.now(),
-      status: 'online',
-      stepRecorded: { action: `browser.${action}`, detail: stepDetail }
-    };
-    cloudBrowserStateMap.set(cleanOwner, state);
-    return state;
-  } finally {
-    if (browser) await browser.close().catch(() => {});
-  }
+export async function readCloudBrowserDom(ownerKey) {
+  return persistentBrowserReadDom({ ownerKey: normalizeOwnerKey(ownerKey) });
 }
+
+export async function interactCloudBrowser({ ownerKey, url = '', action = 'click', x = 640, y = 400, text = '', key = '', deltaY = 480, pressEnter = false }) {
+  return persistentBrowserInteract({
+    ownerKey: normalizeOwnerKey(ownerKey),
+    url,
+    action,
+    x,
+    y,
+    text,
+    key,
+    deltaY,
+    pressEnter
+  });
+}
+
+export {
+  startUniversalMcpOAuth,
+  completeUniversalMcpOAuthCallback,
+  startGoogleWorkspaceOAuth,
+  completeGoogleWorkspaceOAuth,
+  executeGoogleWorkspaceApi
+};
 
 export async function runWorkspaceTerminalCommand({ ownerKey, command = '' }) {
   const cleanOwner = normalizeOwnerKey(ownerKey);

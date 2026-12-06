@@ -106,19 +106,19 @@ export const officeAgentTranslations = {
     catAll: 'Semua',
     starters: [
       {
-        tag: 'MCP Desain + Approval',
-        title: 'Buat Poster IG 1080×1350 -> Approval IG',
-        prompt: 'Gunakan MCP Creative & Canva Studio (generate_ig_poster) untuk membuat poster Instagram 1080x1350 bertema Produktivitas AI untuk bisnis modern, lalu ajukan Approval Gate instagram.publish_post dengan caption promosi.'
+        tag: 'Real Canva Official MCP / VM',
+        title: 'Buat Desain Asli di Canva (Bukan PNG!)',
+        prompt: 'Cek apakah Canva Official MCP sudah terhubung; jika sudah gunakan tool Canva Official MCP untuk membuat desain baru yang bisa diedit di Canva. Jika belum, buka aplikasi web Canva asli (computer_open_app app="canva") di Cloud Computer dan baca layarnya agar kita bisa login & mendesain langsung!'
       },
       {
-        tag: 'MCP Riset + Cloud Browser',
+        tag: 'Real Google Workspace VM',
+        title: 'Buka & Mainkan Google Docs / Sheets Asli',
+        prompt: 'Buka Google Docs asli di Persistent Cloud Computer (computer_open_app app="google_docs"), periksa layar via computer_read_screen, dan jika butuh login akun Google panggil computer_request_takeover agar saya login sekali (sesi tersimpan permanen)!'
+      },
+      {
+        tag: 'MCP Riset + Laporan',
         title: 'Riset Tren Live + Simpan Laporan (.md)',
-        prompt: 'Gunakan MCP Web & Deep Research (search_web_live) untuk meriset tren teknologi AI terbaru minggu ini, buka satu referensi di Cloud Computer (browser_preview), lalu simpan ringkasan eksekutif ke reports/tren-mingguan.md.'
-      },
-      {
-        tag: 'MCP Docs + Python',
-        title: 'Analisis Data & Buat Spreadsheet CSV',
-        prompt: 'Gunakan MCP Office Docs & Analytics (create_csv_spreadsheet) untuk membuat tracker KPI kampanye marketing di reports/kpi-campaign.csv lalu tampilkan ringkasannya.'
+        prompt: 'Gunakan MCP Web & Deep Research (search_web_live) untuk meriset tren teknologi AI terbaru minggu ini lalu simpan ringkasan eksekutif ke reports/tren-mingguan.md.'
       }
     ]
   },
@@ -229,19 +229,19 @@ export const officeAgentTranslations = {
     catAll: 'All',
     starters: [
       {
-        tag: 'Design MCP + Approval',
-        title: 'Create 1080×1350 IG Poster -> Approval',
-        prompt: 'Use Creative & Canva Studio MCP (generate_ig_poster) to render a 1080x1350 Instagram poster about AI Productivity, then queue an instagram.publish_post Approval Gate with a crisp caption.'
+        tag: 'Real Canva Official MCP / VM',
+        title: 'Create Real Editable Canva Design',
+        prompt: 'Check if Canva Official MCP is connected; if yes, call its real design tool to create an editable Canva design. Otherwise open real Canva in Persistent Cloud Computer (computer_open_app app="canva") and inspect the screen!'
       },
       {
-        tag: 'Research MCP + Browser',
+        tag: 'Real Google Workspace VM',
+        title: 'Operate Real Google Docs / Sheets',
+        prompt: 'Open real Google Docs in Persistent Cloud Computer (computer_open_app app="google_docs"), inspect via computer_read_screen, and request Takeover if Google sign-in is required (cookies persist permanently!).'
+      },
+      {
+        tag: 'Research MCP + Brief',
         title: 'Live Trend Brief + Save Report (.md)',
-        prompt: 'Use Web & Deep Research MCP (search_web_live) to research top AI business trends this week, preview one source in Cloud Computer (browser_preview), and save a brief to reports/weekly-brief.md.'
-      },
-      {
-        tag: 'Docs MCP + Python',
-        title: 'Generate KPI Tracker CSV Spreadsheet',
-        prompt: 'Use Office Docs & Analytics MCP (create_csv_spreadsheet) to generate a marketing campaign KPI tracker at reports/kpi-campaign.csv and summarize key columns.'
+        prompt: 'Use Web & Deep Research MCP (search_web_live) to research top AI trends this week and save an executive brief to reports/weekly-brief.md.'
       }
     ]
   },

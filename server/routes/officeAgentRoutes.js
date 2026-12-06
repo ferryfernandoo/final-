@@ -29,8 +29,13 @@ import officeAgentService, {
   runGroupTurn,
   getCloudBrowserState,
   navigateCloudBrowser,
+  readCloudBrowserDom,
   interactCloudBrowser,
   runWorkspaceTerminalCommand,
+  startUniversalMcpOAuth,
+  completeUniversalMcpOAuthCallback,
+  startGoogleWorkspaceOAuth,
+  completeGoogleWorkspaceOAuth,
   executeRoutineNow
 } from '../services/officeAgentService.js';
 
@@ -844,9 +849,20 @@ router.post('/computer/browser/navigate', async (req, res) => {
     const state = await navigateCloudBrowser({
       ownerKey,
       url: req.body?.url || '',
+      app: req.body?.app || '',
       triggeredBy: 'User (Live Desktop)'
     });
     res.json({ success: true, computerState: state });
+  } catch (err) {
+    res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+router.post('/computer/browser/read', async (req, res) => {
+  try {
+    const ownerKey = resolveOwnerKey(req);
+    const screen = await readCloudBrowserDom(ownerKey);
+    res.json({ success: true, screen });
   } catch (err) {
     res.status(400).json({ success: false, error: err.message });
   }
@@ -862,11 +878,87 @@ router.post('/computer/browser/action', async (req, res) => {
       x: req.body?.x,
       y: req.body?.y,
       text: req.body?.text || '',
+      key: req.body?.key || '',
+      pressEnter: Boolean(req.body?.pressEnter),
       deltaY: req.body?.deltaY
     });
     res.json({ success: true, computerState: state });
   } catch (err) {
     res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+// ----------------------------------------------------------------------------
+// 13. REAL 1-CLICK OFFICIAL OAUTH 2.1 (CANVA, NOTION, LINEAR MCP & GOOGLE WORKSPACE)
+// ----------------------------------------------------------------------------
+router.post('/oauth/mcp/start', async (req, res) => {
+  try {
+    const ownerKey = resolveOwnerKey(req);
+    const { provider = 'canva', mcpUrl = '', name = '' } = req.body || {};
+    const out = await startUniversalMcpOAuth({
+      ownerKey,
+      provider,
+      mcpUrl,
+      name,
+      publicOrigin: resolvePublicOrigin(req)
+    });
+    res.json({ success: true, ...out });
+  } catch (err) {
+    res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+router.get('/oauth/mcp/callback', async (req, res) => {
+  const { code, state, error, error_description } = req.query || {};
+  if (error || !code || !state) {
+    const msg = String(error_description || error || 'OAuth authorization cancelled');
+    return res.status(400).send(`<!DOCTYPE html><html><body style="font-family:sans-serif;padding:32px;text-align:center;"><h2>OAuth Cancelled</h2><p>${msg}</p><script>window.opener&&window.opener.postMessage({type:'dpn_office_oauth_done',ok:false,error:${JSON.stringify(msg)}},'*');setTimeout(()=>window.close(),1800);</script></body></html>`);
+  }
+  try {
+    const out = await completeUniversalMcpOAuthCallback({
+      code: String(code),
+      state: String(state),
+      encryptVaultSecret,
+      maskSecret,
+      syncMcpServerTools
+    });
+    return res.status(200).send(`<!DOCTYPE html><html><body style="font-family:sans-serif;padding:32px;text-align:center;"><h2>✅ Connected ${out.name}!</h2><p>${out.toolsDiscovered} official live MCP tools synced to your DeeperNova Office Agent.</p><script>if(window.opener){window.opener.postMessage({type:'dpn_office_oauth_done',ok:true,provider:${JSON.stringify(out.provider)},name:${JSON.stringify(out.name)},toolsDiscovered:${out.toolsDiscovered}},'*');setTimeout(()=>window.close(),1100);}else{setTimeout(()=>location.href='/office-agent',1200);}</script></body></html>`);
+  } catch (err) {
+    const msg = err.message || 'OAuth token exchange failed';
+    return res.status(400).send(`<!DOCTYPE html><html><body style="font-family:sans-serif;padding:32px;text-align:center;"><h2>OAuth Error</h2><p>${msg}</p><script>window.opener&&window.opener.postMessage({type:'dpn_office_oauth_done',ok:false,error:${JSON.stringify(msg)}},'*');</script></body></html>`);
+  }
+});
+
+router.post('/oauth/google/start', (req, res) => {
+  try {
+    const ownerKey = resolveOwnerKey(req);
+    const out = startGoogleWorkspaceOAuth({
+      ownerKey,
+      publicOrigin: resolvePublicOrigin(req),
+      customClientId: req.body?.clientId || '',
+      customClientSecret: req.body?.clientSecret || ''
+    });
+    res.json({ success: Boolean(out.ok), ...out });
+  } catch (err) {
+    res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+router.get('/oauth/google/callback', async (req, res) => {
+  const { code, state, error } = req.query || {};
+  if (error || !code || !state) {
+    return res.status(400).send(`<!DOCTYPE html><html><body style="font-family:sans-serif;padding:32px;text-align:center;"><h2>Google OAuth Cancelled</h2><script>window.opener&&window.opener.postMessage({type:'dpn_office_oauth_done',ok:false,error:'Cancelled'},'*');setTimeout(()=>window.close(),1500);</script></body></html>`);
+  }
+  try {
+    const out = await completeGoogleWorkspaceOAuth({
+      code: String(code),
+      state: String(state),
+      encryptVaultSecret,
+      maskSecret
+    });
+    return res.status(200).send(`<!DOCTYPE html><html><body style="font-family:sans-serif;padding:32px;text-align:center;"><h2>✅ Google Workspace Connected!</h2><script>if(window.opener){window.opener.postMessage({type:'dpn_office_oauth_done',ok:true,provider:'google_workspace',name:'Google Workspace'},'*');setTimeout(()=>window.close(),1000);}else{setTimeout(()=>location.href='/office-agent',1200);}</script></body></html>`);
+  } catch (err) {
+    return res.status(400).send(`<!DOCTYPE html><html><body style="font-family:sans-serif;padding:32px;text-align:center;"><h2>Google OAuth Error</h2><p>${err.message}</p></body></html>`);
   }
 });
 

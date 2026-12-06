@@ -385,7 +385,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
   const applyTheme = useCallback((nextTheme) => {
     const clean = nextTheme === 'dark' ? 'dark' : 'light';
     setTheme(clean);
-    try { localStorage.setItem('dpn_office_theme_v2', clean); } catch {}
+    try { localStorage.setItem('dpn_office_theme_v2', clean); } catch { }
   }, []);
 
   const toggleTheme = useCallback(() => {
@@ -438,6 +438,22 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
   useEffect(() => {
     loadBootstrap();
   }, [loadBootstrap]);
+
+  // Listen for real Official OAuth popup completion (Canva, Notion, Linear, Google)
+  useEffect(() => {
+    const onOAuthMsg = (ev) => {
+      const d = ev?.data;
+      if (!d || d.type !== 'dpn_office_oauth_done') return;
+      if (d.ok) {
+        notify('ok', `✅ ${d.name || d.provider} terhubung via OAuth resmi! (${d.toolsDiscovered || 0} MCP tools aktif)`);
+        loadBootstrap(activeBotId);
+      } else {
+        notify('error', `OAuth gagal: ${d.error || 'Dibatalkan'}`);
+      }
+    };
+    window.addEventListener('message', onOAuthMsg);
+    return () => window.removeEventListener('message', onOAuthMsg);
+  }, [activeBotId, loadBootstrap, notify]);
 
   // Responsive initial state for right Computer pane
   useEffect(() => {
@@ -582,10 +598,14 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
         });
         const data = await resp.json();
         if (!resp.ok || !data.success) throw new Error(data.error || 'Execution failed');
-        if (data.result?.browserSnapshot?.screenshotUrl) {
+        if (data.result?.browserSnapshot?.screenshotUrl || data.result?.browserSnapshot?.requestTakeover) {
           setComputerState(data.result.browserSnapshot);
           setComputerOpen(true);
           setComputerTab('browser');
+          if (data.result.browserSnapshot.requestTakeover) {
+            setTakeoverActive(true);
+            notify('info', data.result.browserSnapshot.takeoverReason || 'Silakan selesaikan login di layar Cloud Computer, lalu klik Selesai.');
+          }
         } else if (data.result?.artifacts?.length > 0) {
           setActivePageArtifact(data.result.artifacts[0]);
           setComputerOpen(true);
@@ -694,21 +714,94 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
     }
   };
 
-  const handleViewportScroll = async (deltaY) => {
-    if (browserBusy || !computerState?.url || computerState.url === 'about:blank') return;
+  const handleOpenCloudApp = async (appKey, enableTakeover = true) => {
+    if (browserBusy) return;
+    setComputerOpen(true);
+    setComputerTab('browser');
+    if (enableTakeover) setTakeoverActive(true);
+    setBrowserBusy(true);
+    try {
+      const resp = await fetch(`${API_BASE_URL}/api/office-agent/computer/browser/navigate`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: apiHeaders,
+        body: JSON.stringify({ app: appKey })
+      });
+      const data = await resp.json();
+      if (!resp.ok || !data.success) throw new Error(data.error || 'Failed to launch cloud app');
+      setComputerState(data.computerState);
+      setBrowserUrlInput(data.computerState.url);
+      notify('ok', `Cloud Computer membuka ${data.computerState.title || appKey} (sesi login tersimpan permanen).`);
+    } catch (err) {
+      notify('error', err.message);
+    } finally {
+      setBrowserBusy(false);
+    }
+  };
+
+  const handleStartOfficialOAuth = async (provider) => {
+    try {
+      if (provider === 'google_workspace') {
+        const resp = await fetch(`${API_BASE_URL}/api/office-agent/oauth/google/start`, {
+          method: 'POST',
+          credentials: 'include',
+          headers: apiHeaders,
+          body: JSON.stringify({})
+        });
+        const data = await resp.json();
+        if (data.success && data.authorizeUrl) {
+          window.open(data.authorizeUrl, 'dpn_oauth_popup', 'width=560,height=720');
+          return;
+        }
+        // Fallback seamlessly to real Persistent Cloud Computer Google Workspace!
+        notify('info', data.message || 'Membuka Google Docs langsung di Cloud Computer (login tersimpan permanen).');
+        handleOpenCloudApp('google_docs', true);
+        return;
+      }
+
+      const resp = await fetch(`${API_BASE_URL}/api/office-agent/oauth/mcp/start`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: apiHeaders,
+        body: JSON.stringify({ provider })
+      });
+      const data = await resp.json();
+      if (!resp.ok || !data.success || !data.authorizeUrl) {
+        throw new Error(data.error || `OAuth ${provider} gagal dimulai`);
+      }
+      const popup = window.open(data.authorizeUrl, 'dpn_oauth_popup', 'width=560,height=740');
+      if (!popup) {
+        window.location.href = data.authorizeUrl;
+      } else {
+        notify('info', `Jendela login resmi ${data.name} dibuka — klik Izinkan untuk menyinkronkan MCP asli!`);
+      }
+    } catch (err) {
+      notify('error', err.message);
+    }
+  };
+
+  const handleBrowserControlAction = async (action, extra = {}) => {
+    if (browserBusy) return;
     setBrowserBusy(true);
     try {
       const resp = await fetch(`${API_BASE_URL}/api/office-agent/computer/browser/action`, {
         method: 'POST',
         credentials: 'include',
         headers: apiHeaders,
-        body: JSON.stringify({ url: computerState.url, action: 'scroll', deltaY })
+        body: JSON.stringify({ url: computerState.url, action, ...extra })
       });
       const data = await resp.json();
-      if (resp.ok && data.success) setComputerState(data.computerState);
+      if (resp.ok && data.success) {
+        setComputerState(data.computerState);
+        if (data.computerState?.url) setBrowserUrlInput(data.computerState.url);
+      }
     } catch { } finally {
       setBrowserBusy(false);
     }
+  };
+
+  const handleViewportScroll = async (deltaY) => {
+    await handleBrowserControlAction('scroll', { deltaY });
   };
 
   // Live Cloud VM Terminal
@@ -2091,11 +2184,29 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
                       <div className="gb-btn-row">
                         {linked ? (
                           <>
-                            <button type="button" className="gb-btn-subtle" onClick={() => handleTestConnection(linked.id)}>Test</button>
-                            <button type="button" className="gb-btn-danger" onClick={() => handleRevokeConnection(linked.id)}>Disconnect</button>
+                            <button type="button" className="gb-btn-subtle" onClick={() => handleTestConnection(linked.id)}>{t.test}</button>
+                            <button type="button" className="gb-btn-danger" onClick={() => handleRevokeConnection(linked.id)}>{t.disconnect}</button>
                           </>
                         ) : (
-                          <button type="button" className="gb-btn-blue" onClick={() => openConnectModal(app)}>Connect</button>
+                          <>
+                            {['canva', 'notion', 'linear'].includes(app.provider) && (
+                              <button type="button" className="gb-btn-blue" onClick={() => handleStartOfficialOAuth(app.provider)}>
+                                Login OAuth
+                              </button>
+                            )}
+                            {['canva', 'google_workspace', 'instagram', 'notion'].includes(app.provider) && (
+                              <button
+                                type="button"
+                                className={app.provider === 'google_workspace' ? 'gb-btn-blue' : 'gb-btn-subtle'}
+                                onClick={() => handleOpenCloudApp(app.provider === 'google_workspace' ? 'google_docs' : app.provider, true)}
+                              >
+                                Cloud VM
+                              </button>
+                            )}
+                            {!['canva', 'notion', 'linear'].includes(app.provider) && (
+                              <button type="button" className="gb-btn-subtle" onClick={() => openConnectModal(app)}>{t.connect}</button>
+                            )}
+                          </>
                         )}
                       </div>
                     </div>
@@ -2309,6 +2420,8 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
           {computerTab === 'browser' && (
             <div className="gb-comp-body">
               <form className="gb-browser-bar" onSubmit={handleBrowserNavigate}>
+                <button type="button" className="gb-vm-nav-btn" onClick={() => handleBrowserControlAction('back')} title="Back">←</button>
+                <button type="button" className="gb-vm-nav-btn" onClick={() => handleBrowserControlAction('reload')} title="Reload">↻</button>
                 <input
                   type="text"
                   value={browserUrlInput}
@@ -2317,6 +2430,27 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
                 />
                 <button type="submit" disabled={browserBusy}>{browserBusy ? '...' : 'Go'}</button>
               </form>
+
+              {/* 1-Click Persistent Real Web App Dock (Canva, Google Docs, Sheets, Gmail, Drive, Instagram) */}
+              <div className="gb-vm-app-dock">
+                {[
+                  { id: 'canva', label: 'Canva' },
+                  { id: 'google_docs', label: 'Docs' },
+                  { id: 'google_sheets', label: 'Sheets' },
+                  { id: 'gmail', label: 'Gmail' },
+                  { id: 'google_drive', label: 'Drive' },
+                  { id: 'instagram', label: 'IG' }
+                ].map((shortcut) => (
+                  <button
+                    key={shortcut.id}
+                    type="button"
+                    disabled={browserBusy}
+                    onClick={() => handleOpenCloudApp(shortcut.id, true)}
+                  >
+                    {shortcut.label}
+                  </button>
+                ))}
+              </div>
 
               <div className={`gb-takeover-bar ${takeoverActive ? 'is-live' : ''}`}>
                 <span>{takeoverActive ? t.takeoverHint : t.previewHint}</span>
@@ -2329,12 +2463,21 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
                 <div className="gb-takeover-controls">
                   <input
                     type="text"
-                    placeholder="Optional text to type at next click..."
+                    placeholder="Ketik teks lalu klik layar VM / tekan Enter..."
                     value={takeoverTextInput}
                     onChange={(e) => setTakeoverTextInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && takeoverTextInput.trim()) {
+                        e.preventDefault();
+                        handleBrowserControlAction('type', { text: takeoverTextInput.trim(), pressEnter: true });
+                        setTakeoverTextInput('');
+                      }
+                    }}
                   />
-                  <button type="button" onClick={() => handleViewportScroll(-480)}>↑</button>
-                  <button type="button" onClick={() => handleViewportScroll(480)}>↓</button>
+                  <button type="button" onClick={() => handleBrowserControlAction('key', { key: 'Enter' })} title="Enter">↵</button>
+                  <button type="button" onClick={() => handleBrowserControlAction('key', { key: 'Backspace' })} title="Backspace">⌫</button>
+                  <button type="button" onClick={() => handleViewportScroll(-480)} title="Scroll Up">↑</button>
+                  <button type="button" onClick={() => handleViewportScroll(480)} title="Scroll Down">↓</button>
                 </div>
               )}
 

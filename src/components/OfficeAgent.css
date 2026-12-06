@@ -126,20 +126,24 @@
 }
 
 @keyframes gbFloat {
+
   0%,
   100% {
     transform: translateY(0px);
   }
+
   50% {
     transform: translateY(-5px);
   }
 }
 
 @keyframes gbBounce {
+
   0%,
   100% {
     transform: translateY(0px) scale(1);
   }
+
   45% {
     transform: translateY(-6px) scale(1.04);
   }
@@ -722,7 +726,7 @@
   overflow: hidden;
 }
 
-.gb-chat-header-left > div {
+.gb-chat-header-left>div {
   min-width: 0;
   overflow: hidden;
 }
@@ -1536,6 +1540,38 @@
   cursor: pointer;
 }
 
+.gb-browser-bar .gb-vm-nav-btn {
+  padding: 6px 8px;
+  background: var(--bg-surface);
+  color: var(--text-main);
+  border: 1px solid var(--border);
+}
+
+.gb-vm-app-dock {
+  display: flex;
+  gap: 5px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+
+.gb-vm-app-dock button {
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  color: var(--text-main);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.gb-vm-app-dock button:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
 .gb-takeover-bar {
   display: flex;
   align-items: center;
@@ -2272,6 +2308,7 @@
 }
 
 @media (max-width: 920px) {
+
   .gb-mcp-grid,
   .gb-settings-grid-3 {
     grid-template-columns: 1fr;
