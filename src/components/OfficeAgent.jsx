@@ -6,6 +6,7 @@ import { getDeviceId } from '../services/realtimeSyncService';
 import { registerBackHandler } from '../services/mobileNavigationService';
 import { SUPPORTED_LANGUAGES, LANGUAGE_OPTIONS, detectLanguageSync, saveLanguage } from '../utils/languageDetector';
 import { officeAgentTranslations } from '../locales/officeAgentTranslations';
+import OfficeMascot, { MASCOT_STYLES, resolveMascotKind } from './OfficeMascot';
 import './OfficeAgent.css';
 
 const OFFICE_MODELS = [
@@ -179,28 +180,18 @@ function formatTimer(sec) {
 }
 
 /**
- * Grok Bot signature minimalist expressive avatar ("Presence as an Interface")
+ * Expressive animated 3D-style character mascot avatar
  */
-function BotFaceAvatar({ color = '#0890ff', working = false, size = 32, isPrimary = false }) {
+function BotFaceAvatar({ kind = 'chief', color = '#0890ff', working = false, size = 34, isPrimary = false, float = false }) {
   return (
-    <span
-      className={`gb-face-avatar ${working ? 'is-working' : ''} ${isPrimary ? 'is-primary' : ''}`}
-      style={{
-        width: size,
-        height: size,
-        '--bot-accent': color || '#0890ff'
-      }}
-      aria-hidden="true"
-    >
-      <svg viewBox="0 0 36 36" width={size} height={size}>
-        <rect x="2" y="2" width="32" height="32" rx="10" fill="var(--bot-accent)" fillOpacity="0.94" stroke="var(--bot-accent)" strokeWidth="1.4" />
-        <g className="gb-face-eyes">
-          <rect x="11" y="14" width="4.2" height="6.2" rx="2.1" fill="#ffffff" />
-          <rect x="20.8" y="14" width="4.2" height="6.2" rx="2.1" fill="#ffffff" />
-        </g>
-        {isPrimary && <circle cx="29" cy="7" r="3.4" fill="#10b981" stroke="#ffffff" strokeWidth="1.5" />}
-      </svg>
-    </span>
+    <OfficeMascot
+      kind={kind}
+      color={color}
+      size={size}
+      working={working}
+      isPrimary={isPrimary}
+      float={float}
+    />
   );
 }
 
@@ -341,6 +332,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
   const [newBotForm, setNewBotForm] = useState({
     name: '',
     role: '',
+    avatar: 'catbot',
     accentColor: '#0890ff',
     model: 'nemotron-3.5-lightning',
     systemRules: ''
@@ -1176,8 +1168,9 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
       <div key={msg.id} className={`gb-msg-wrap ${isUser ? 'is-user' : 'is-bot'}`}>
         {!isUser && (
           <BotFaceAvatar
+            kind={senderBot || activeBot || msg.senderName}
             color={accentColor}
-            size={30}
+            size={36}
             isPrimary={Boolean(senderBot?.isCoordinator)}
           />
         )}
@@ -1473,7 +1466,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
                   setMobileDrawerOpen(false);
                 }}
               >
-                <BotFaceAvatar color={primaryBot.accentColor} working={primaryBot.status === 'working'} size={32} isPrimary />
+                <BotFaceAvatar kind={primaryBot} color={primaryBot.accentColor} working={primaryBot.status === 'working'} size={38} isPrimary />
                 <div className="gb-roster-meta">
                   <strong>{primaryBot.name}</strong>
                   <span>{primaryBot.role}</span>
@@ -1501,7 +1494,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
                   setMobileDrawerOpen(false);
                 }}
               >
-                <BotFaceAvatar color={b.accentColor} working={b.status === 'working'} size={30} />
+                <BotFaceAvatar kind={b} color={b.accentColor} working={b.status === 'working'} size={36} />
                 <div className="gb-roster-meta">
                   <strong>{b.name}</strong>
                   <span>{b.role}</span>
@@ -1615,7 +1608,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
                     <div className="gb-avatar-stack">
                       {(activeGroup.memberBotIds || []).slice(0, 4).map((id) => {
                         const mb = bots.find((x) => x.id === id);
-                        return <BotFaceAvatar key={id} color={mb?.accentColor || '#0890ff'} size={26} />;
+                        return <BotFaceAvatar key={id} kind={mb} color={mb?.accentColor || '#0890ff'} size={30} />;
                       })}
                     </div>
                     <div>
@@ -1625,7 +1618,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
                   </>
                 ) : activeBot ? (
                   <>
-                    <BotFaceAvatar color={activeBot.accentColor} working={isSending || activeBot.status === 'working'} size={34} isPrimary={Boolean(activeBot.isCoordinator)} />
+                    <BotFaceAvatar kind={activeBot} color={activeBot.accentColor} working={isSending || activeBot.status === 'working'} size={38} isPrimary={Boolean(activeBot.isCoordinator)} />
                     <div>
                       <h3>{activeBot.name}</h3>
                       <p>{activeBot.role}</p>
@@ -1768,21 +1761,67 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
             {/* Thread Stream */}
             <div className="gb-thread">
               {activeThreadMessages.length <= 1 && (
-                <div className="gb-starters">
-                  {(t.starters || QUICK_STARTERS).map((s) => (
-                    <button key={s.title} type="button" className="gb-starter-card" disabled={isSending} onClick={() => handleSendMessage(s.prompt)}>
-                      <span>{s.tag}</span>
-                      <strong>{s.title}</strong>
-                    </button>
-                  ))}
-                </div>
+                <>
+                  <div className="gb-mascot-hero">
+                    {channelType === 'group' && activeGroup ? (
+                      <div className="gb-hero-squad">
+                        {(activeGroup.memberBotIds || []).slice(0, 3).map((id, idx) => {
+                          const mb = bots.find((x) => x.id === id);
+                          return (
+                            <BotFaceAvatar
+                              key={id}
+                              kind={mb}
+                              color={mb?.accentColor || '#0890ff'}
+                              size={idx === 1 ? 76 : 62}
+                              float
+                              isPrimary={Boolean(mb?.isCoordinator)}
+                            />
+                          );
+                        })}
+                      </div>
+                    ) : activeBot ? (
+                      <BotFaceAvatar
+                        kind={activeBot}
+                        color={activeBot.accentColor}
+                        size={82}
+                        working={isSending}
+                        float
+                        isPrimary={Boolean(activeBot.isCoordinator)}
+                      />
+                    ) : null}
+                    <div className="gb-hero-copy">
+                      <span className="gb-badge gb-badge-green">
+                        ● {mcpServers.length} MCP · {mcpServers.reduce((a, m) => a + (m.tools?.length || 0), 0)} Tools Ready
+                      </span>
+                      <h2>
+                        {channelType === 'group' && activeGroup
+                          ? `#${activeGroup.name}`
+                          : activeBot?.name}
+                      </h2>
+                      <p>
+                        {channelType === 'group' && activeGroup
+                          ? activeGroup.description
+                          : activeBot?.role}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="gb-starters">
+                    {(t.starters || QUICK_STARTERS).map((s) => (
+                      <button key={s.title} type="button" className="gb-starter-card" disabled={isSending} onClick={() => handleSendMessage(s.prompt)}>
+                        <span>{s.tag}</span>
+                        <strong>{s.title}</strong>
+                      </button>
+                    ))}
+                  </div>
+                </>
               )}
 
               {activeThreadMessages.map(renderStreamMessage)}
 
               {isSending && (
                 <div className="gb-thinking-row">
-                  <BotFaceAvatar color={activeBot?.accentColor || '#0890ff'} working size={28} />
+                  <BotFaceAvatar kind={activeBot} color={activeBot?.accentColor || '#0890ff'} working size={34} />
                   <span>{channelType === 'group' ? `#${activeGroup?.name} team is collaborating...` : `${activeBot?.name} is working on your Cloud Computer...`}</span>
                 </div>
               )}
@@ -1906,7 +1945,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
                     <div key={r.id} className="gb-card">
                       <div className="gb-card-top">
                         <div className="gb-flex-row">
-                          <BotFaceAvatar color={botObj?.accentColor || '#0890ff'} size={28} />
+                          <BotFaceAvatar kind={botObj} color={botObj?.accentColor || '#0890ff'} size={34} />
                           <div>
                             <strong>{r.name}</strong>
                             <div className="gb-muted">{botObj?.name || 'Bot'} · {r.scheduleExpr} ({r.timezone})</div>
@@ -2457,11 +2496,24 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
         <div className="gb-modal-overlay" onClick={() => setHireModalOpen(false)}>
           <div className="gb-modal" onClick={(e) => e.stopPropagation()}>
             <div className="gb-modal-head">
-              <BotFaceAvatar color={newBotForm.accentColor} size={42} />
+              <BotFaceAvatar kind={newBotForm.avatar} color={newBotForm.accentColor} size={56} float />
               <div>
                 <h3>Create Persistent AI Teammate</h3>
-                <p className="gb-muted">Shares your Cloud Computer VM with isolated durable memory.</p>
+                <p className="gb-muted">Choose a mascot character &amp; color for your Cloud Computer teammate.</p>
               </div>
+            </div>
+            <div className="gb-mascot-picker">
+              {MASCOT_STYLES.map((ms) => (
+                <button
+                  key={ms.id}
+                  type="button"
+                  className={`gb-mascot-opt ${newBotForm.avatar === ms.id ? 'is-picked' : ''}`}
+                  onClick={() => setNewBotForm((f) => ({ ...f, avatar: ms.id }))}
+                >
+                  <BotFaceAvatar kind={ms.id} color={newBotForm.accentColor} size={36} />
+                  <span>{ms.label}</span>
+                </button>
+              ))}
             </div>
             <div className="gb-preset-row">
               {ROLE_PRESETS.map((p) => (
@@ -2530,7 +2582,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
                           }));
                         }}
                       />
-                      <BotFaceAvatar color={b.accentColor} size={22} />
+                      <BotFaceAvatar kind={b} color={b.accentColor} size={26} />
                       <span>{b.name}</span>
                     </label>
                   );

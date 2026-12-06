@@ -125,25 +125,132 @@
   }
 }
 
-/* ---------- EXPRESSIVE BOT FACE AVATAR ---------- */
-.gb-face-avatar {
+@keyframes gbFloat {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+
+@keyframes gbBounce {
+  0%,
+  100% {
+    transform: translateY(0px) scale(1);
+  }
+  45% {
+    transform: translateY(-6px) scale(1.04);
+  }
+}
+
+/* ---------- ADORABLE ANIMATED 3D-STYLE MASCOT AVATAR ---------- */
+.gb-mascot-wrap {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
-.gb-face-avatar .gb-face-eyes {
-  transform-origin: center;
-  animation: gbBlink 5.5s infinite;
+.gb-mascot-wrap:hover {
+  transform: scale(1.07);
 }
 
-.gb-face-avatar.is-working svg {
-  filter: drop-shadow(0 0 8px var(--bot-accent));
+.gb-mascot-wrap.is-floating {
+  animation: gbFloat 3.6s ease-in-out infinite;
 }
 
-.gb-face-avatar.is-working .gb-face-eyes {
-  animation: gbPulse 0.85s ease-in-out infinite;
+.gb-mascot-wrap .gb-mascot-eyes {
+  transform-origin: center 43px;
+  animation: gbBlink 4.8s infinite;
+}
+
+.gb-mascot-wrap.is-working {
+  animation: gbBounce 0.9s ease-in-out infinite;
+}
+
+.gb-mascot-wrap.is-working svg {
+  filter: drop-shadow(0 6px 14px var(--bot-accent));
+}
+
+/* Flagship Mascot Welcome Hero Card */
+.gb-mascot-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  padding: 20px 16px 14px;
+  border-radius: 18px;
+  background: linear-gradient(180deg, var(--accent-soft) 0%, var(--bg-surface) 100%);
+  border: 1px solid var(--border);
+  margin-bottom: 4px;
+}
+
+.gb-hero-squad {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 4px;
+}
+
+.gb-hero-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+}
+
+.gb-hero-copy h2 {
+  margin: 2px 0 0;
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+}
+
+.gb-hero-copy p {
+  margin: 0;
+  max-width: 440px;
+  font-size: 12.5px;
+  color: var(--text-muted);
+  line-height: 1.45;
+}
+
+/* Mascot Picker Grid inside Create Bot Modal */
+.gb-mascot-picker {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.gb-mascot-opt {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 6px;
+  border-radius: 12px;
+  border: 1.5px solid var(--border);
+  background: var(--bg-canvas);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.gb-mascot-opt:hover {
+  border-color: var(--border-strong);
+  color: var(--text-main);
+}
+
+.gb-mascot-opt.is-picked {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 
 /* ---------- 1. FAR-LEFT SLIM RAIL ---------- */
