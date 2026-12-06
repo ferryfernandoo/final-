@@ -408,6 +408,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
   const [journeyLogs, setJourneyLogs] = useState([]);
   const [liveAgentFeed, setLiveAgentFeed] = useState([]);
   const [liveScreenHud, setLiveScreenHud] = useState(null);
+  const [workingBotsMap, setWorkingBotsMap] = useState({});
   const hudClearTimerRef = useRef(null);
   const [uploadingAsset, setUploadingAsset] = useState(false);
   const designUploadRef = useRef(null);
@@ -697,12 +698,31 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
   const handleIncomingAgentActivity = useCallback((ev) => {
     try {
       const data = JSON.parse(ev.data || '{}');
+      if (data.kind === 'bot_status' && data.botId) {
+        setWorkingBotsMap((prev) => {
+          const next = { ...prev };
+          if (data.status === 'working') {
+            next[data.botId] = { active: true, text: data.message || 'Sedang bekerja...' };
+          } else {
+            delete next[data.botId];
+          }
+          return next;
+        });
+        return;
+      }
       if (!data.message) return;
       if (data.kind === 'done') {
+        setWorkingBotsMap({});
         setLiveScreenHud(data);
         if (hudClearTimerRef.current) clearTimeout(hudClearTimerRef.current);
         hudClearTimerRef.current = setTimeout(() => setLiveScreenHud(null), 4200);
         return;
+      }
+      if (data.botId) {
+        setWorkingBotsMap((prev) => ({
+          ...prev,
+          [data.botId]: { active: true, text: data.message }
+        }));
       }
       setLiveScreenHud(data);
       if (hudClearTimerRef.current) clearTimeout(hudClearTimerRef.current);
@@ -2008,28 +2028,35 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
 
         <div className="gb-drawer-scroll">
           {/* PRIMARY BOT */}
-          {primaryBot && (
-            <div className="gb-section-block">
-              <div className="gb-section-label">{t.primaryBot}</div>
-              <button
-                type="button"
-                className={`gb-roster-item ${section === 'workspace' && channelType === 'bot' && activeBot?.id === primaryBot.id ? 'is-selected' : ''}`}
-                style={{ '--bot-accent': primaryBot.accentColor || '#0890ff' }}
-                onClick={() => {
-                  setChannelType('bot');
-                  setActiveBotId(primaryBot.id);
-                  setSection('workspace');
-                  setMobileDrawerOpen(false);
-                }}
-              >
-                <BotFaceAvatar kind={primaryBot} color={primaryBot.accentColor} working={primaryBot.status === 'working'} size={38} isPrimary />
-                <div className="gb-roster-meta">
-                  <strong>{primaryBot.name}</strong>
-                  <span>{primaryBot.role}</span>
-                </div>
-              </button>
-            </div>
-          )}
+          {primaryBot && (() => {
+            const pWork = workingBotsMap[primaryBot.id];
+            const isPWorking = Boolean(pWork?.active) || primaryBot.status === 'working' || (isSending && activeBot?.id === primaryBot.id);
+            return (
+              <div className="gb-section-block">
+                <div className="gb-section-label">{t.primaryBot}</div>
+                <button
+                  type="button"
+                  className={`gb-roster-item ${section === 'workspace' && channelType === 'bot' && activeBot?.id === primaryBot.id ? 'is-selected' : ''} ${isPWorking ? 'is-working-live' : ''}`}
+                  style={{ '--bot-accent': primaryBot.accentColor || '#0890ff' }}
+                  onClick={() => {
+                    setChannelType('bot');
+                    setActiveBotId(primaryBot.id);
+                    setSection('workspace');
+                    setMobileDrawerOpen(false);
+                  }}
+                >
+                  <BotFaceAvatar kind={primaryBot} color={primaryBot.accentColor} working={isPWorking} size={38} isPrimary />
+                  <div className="gb-roster-meta">
+                    <div className="gb-roster-name-row">
+                      <strong>{primaryBot.name}</strong>
+                      {isPWorking && <span className="gb-bot-live-chip">Aktif</span>}
+                    </div>
+                    <span>{isPWorking && pWork?.text ? pWork.text : primaryBot.role}</span>
+                  </div>
+                </button>
+              </div>
+            );
+          })()}
 
           {/* TEAM BOTS */}
           <div className="gb-section-block">
@@ -2037,26 +2064,33 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
               <span>{t.teamBots} ({teamBots.length})</span>
               <button type="button" onClick={() => setHireModalOpen(true)}>{t.addBot}</button>
             </div>
-            {filteredBots.map((b) => (
-              <button
-                key={b.id}
-                type="button"
-                className={`gb-roster-item ${section === 'workspace' && channelType === 'bot' && activeBot?.id === b.id ? 'is-selected' : ''}`}
-                style={{ '--bot-accent': b.accentColor || '#06b6d4' }}
-                onClick={() => {
-                  setChannelType('bot');
-                  setActiveBotId(b.id);
-                  setSection('workspace');
-                  setMobileDrawerOpen(false);
-                }}
-              >
-                <BotFaceAvatar kind={b} color={b.accentColor} working={b.status === 'working'} size={36} />
-                <div className="gb-roster-meta">
-                  <strong>{b.name}</strong>
-                  <span>{b.role}</span>
-                </div>
-              </button>
-            ))}
+            {filteredBots.map((b) => {
+              const bWork = workingBotsMap[b.id];
+              const isBWorking = Boolean(bWork?.active) || b.status === 'working' || (isSending && activeBot?.id === b.id);
+              return (
+                <button
+                  key={b.id}
+                  type="button"
+                  className={`gb-roster-item ${section === 'workspace' && channelType === 'bot' && activeBot?.id === b.id ? 'is-selected' : ''} ${isBWorking ? 'is-working-live' : ''}`}
+                  style={{ '--bot-accent': b.accentColor || '#06b6d4' }}
+                  onClick={() => {
+                    setChannelType('bot');
+                    setActiveBotId(b.id);
+                    setSection('workspace');
+                    setMobileDrawerOpen(false);
+                  }}
+                >
+                  <BotFaceAvatar kind={b} color={b.accentColor} working={isBWorking} size={36} />
+                  <div className="gb-roster-meta">
+                    <div className="gb-roster-name-row">
+                      <strong>{b.name}</strong>
+                      {isBWorking && <span className="gb-bot-live-chip">Aktif</span>}
+                    </div>
+                    <span>{isBWorking && bWork?.text ? bWork.text : b.role}</span>
+                  </div>
+                </button>
+              );
+            })}
           </div>
 
           {/* MULTI-BOT GROUP CHATS */}

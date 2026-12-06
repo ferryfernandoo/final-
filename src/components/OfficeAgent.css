@@ -636,9 +636,45 @@
 
 .gb-roster-meta {
   min-width: 0;
+  flex: 1;
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+
+.gb-roster-name-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.gb-roster-item.is-working-live {
+  border-color: var(--bot-accent, var(--accent));
+  background: linear-gradient(90deg, rgba(8, 144, 255, 0.08), rgba(16, 185, 129, 0.08));
+  box-shadow: 0 0 0 1px rgba(16, 185, 129, 0.25);
+  animation: gbRosterGlow 1.5s ease-in-out infinite;
+}
+
+.gb-roster-item.is-working-live .gb-roster-meta span {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.gb-bot-live-chip {
+  font-size: 9.5px;
+  font-weight: 800;
+  padding: 1.5px 6px;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.16);
+  color: #059669;
+  flex-shrink: 0;
+  animation: gbPulse 1.1s ease-in-out infinite;
+}
+
+@keyframes gbRosterGlow {
+  0%, 100% { box-shadow: 0 0 0 1px rgba(8, 144, 255, 0.25); }
+  50% { box-shadow: 0 0 12px rgba(8, 144, 255, 0.28); }
 }
 
 .gb-roster-meta strong {

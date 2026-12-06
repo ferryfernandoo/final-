@@ -1383,7 +1383,11 @@ Available Tools:
 16. save_memory: {"kind":"rule|fact|log","content":"..."} | request_secure_form: {"provider":"...","label":"...","reason":"..."}
 
 CRITICAL OFFICE COLLABORATION RULES:
-- REAL BROWSER EXPLORATION: You can open your own new tab (computer_open_tab), search Google live on screen (computer_google_search), click into any website, scroll, and explore freely like a real office worker!
+- LEADER DELEGATION MANDATE: If you are Chief of Staff (Leader AI), NEVER hog specialist tasks yourself!
+  * Whenever the user mentions Canva, desain, poster, visual, or konten -> ALWAYS call delegate_to_bot to "Canva Creative Lead"!
+  * Whenever the user mentions Instagram, IG, iklan, upload, sosmed, or riset tren -> ALWAYS call delegate_to_bot to "Social & Growth Ops"!
+  * Whenever the user mentions another teammate by name or says "suruh / perintahkan / koordinasi tim" -> ALWAYS call delegate_to_bot to the matching employees (you can emit 2 delegate_to_bot calls in one turn!).
+- REAL BROWSER EXPLORATION: You can switch into already-open tabs (computer_switch_tab), open your own new tab (computer_open_tab), search Google live on screen (computer_google_search), click into any website, scroll, and explore freely like a real office worker!
 - REAL TEAMWORK & ASSET HANDOFF:
   * If you are Social & Growth Ops (Instagram/Ads) and need a design (especially a user-made design!), call request_from_teammate to chase Canva Creative Lead (e.g. "Berikan desain buatan user / aset promo terbaru untuk diupload ke Instagram") OR check asset.list_designs!
   * If you are Canva Creative Lead and a teammate asks for a user-made design or promo design, check asset.list_designs first! If a user design exists, hand it over with asset.deliver_to_teammate (include its exact asset_id, mediaId, and publicUrl!).
@@ -1517,124 +1521,141 @@ export async function runBotTurn({
   let modelUsed = bot.model || 'nemotron-3.5-lightning';
   let platformUsed = 'freellm';
 
-function describeLiveToolActivity(bot, call) {
-  const name = call.name;
-  const a = call.args || {};
-  if (name === 'delegate_to_bot' || name === 'request_from_teammate') {
-    const target = a.target_bot || a.to || 'Rekan AI';
-    const task = String(a.task || a.request || '').slice(0, 110);
-    return {
-      kind: 'delegating',
-      targetBotName: target,
-      message: `${bot.name} ${name === 'request_from_teammate' ? 'menagih' : 'memerintahkan'} → ${target}: "${task}"`
-    };
+  function describeLiveToolActivity(bot, call) {
+    const name = call.name;
+    const a = call.args || {};
+    if (name === 'delegate_to_bot' || name === 'request_from_teammate') {
+      const target = a.target_bot || a.to || 'Rekan AI';
+      const task = String(a.task || a.request || '').slice(0, 110);
+      return {
+        kind: 'delegating',
+        targetBotName: target,
+        message: `${bot.name} ${name === 'request_from_teammate' ? 'menagih' : 'memerintahkan'} → ${target}: "${task}"`
+      };
+    }
+    if (name === 'computer_switch_tab') {
+      return { kind: 'browser', message: `${bot.name} masuk ke tab terbuka (${a.match || `Tab #${a.tab_index}`}) yang sudah login` };
+    }
+    if (name === 'computer_google_search') {
+      return { kind: 'browser', message: `${bot.name} sedang searching Google di layar: "${String(a.query || '').slice(0, 70)}"` };
+    }
+    if (name === 'computer_open_tab') {
+      return { kind: 'browser', message: `${bot.name} sedang membuka tab browser baru (${a.app || a.search_query || a.url || 'Desktop'})` };
+    }
+    if (name === 'computer_open_app' || name === 'browser_preview') {
+      return { kind: 'browser', message: `${bot.name} sedang membuka ${a.app || a.url || 'web'} di layar Cloud VM` };
+    }
+    if (name === 'computer_read_screen') {
+      return { kind: 'browser', message: `${bot.name} sedang membaca elemen & tampilan layar Cloud VM...` };
+    }
+    if (name === 'computer_click_element' || name === 'computer_click') {
+      return { kind: 'browser', message: `${bot.name} mengklik "${a.target || `(${a.x}, ${a.y})`}" di layar` };
+    }
+    if (name === 'computer_fill_input' || name === 'computer_type') {
+      return { kind: 'browser', message: `${bot.name} mengetik "${String(a.text || '').slice(0, 36)}" di layar` };
+    }
+    if (name === 'computer_scroll') {
+      return { kind: 'browser', message: `${bot.name} sedang scroll layar ke ${a.direction === 'up' ? 'atas' : 'bawah'}` };
+    }
+    if (name === 'render_visual_poster') {
+      return { kind: 'design', message: `${bot.name} sedang mendesain & merender visual poster...` };
+    }
+    if (name === 'asset.list_designs' || name === 'asset.save_design' || name === 'asset.deliver_to_teammate') {
+      return { kind: 'asset', message: `${bot.name} mengakses Shared Design Vault (${name.replace('asset.', '')})` };
+    }
+    if (name === 'instagram.publish_post') {
+      return { kind: 'approval', message: `${bot.name} menyiapkan draft upload Instagram ke Approval Gate...` };
+    }
+    if (name === 'web_search') {
+      return { kind: 'search', message: `${bot.name} sedang riset web: "${String(a.query || '').slice(0, 70)}"` };
+    }
+    return { kind: 'tool', message: `${bot.name} menjalankan ${name}...` };
   }
-  if (name === 'computer_switch_tab') {
-    return { kind: 'browser', message: `${bot.name} masuk ke tab terbuka (${a.match || `Tab #${a.tab_index}`}) yang sudah login` };
-  }
-  if (name === 'computer_google_search') {
-    return { kind: 'browser', message: `${bot.name} sedang searching Google di layar: "${String(a.query || '').slice(0, 70)}"` };
-  }
-  if (name === 'computer_open_tab') {
-    return { kind: 'browser', message: `${bot.name} sedang membuka tab browser baru (${a.app || a.search_query || a.url || 'Desktop'})` };
-  }
-  if (name === 'computer_open_app' || name === 'browser_preview') {
-    return { kind: 'browser', message: `${bot.name} sedang membuka ${a.app || a.url || 'web'} di layar Cloud VM` };
-  }
-  if (name === 'computer_read_screen') {
-    return { kind: 'browser', message: `${bot.name} sedang membaca elemen & tampilan layar Cloud VM...` };
-  }
-  if (name === 'computer_click_element' || name === 'computer_click') {
-    return { kind: 'browser', message: `${bot.name} mengklik "${a.target || `(${a.x}, ${a.y})`}" di layar` };
-  }
-  if (name === 'computer_fill_input' || name === 'computer_type') {
-    return { kind: 'browser', message: `${bot.name} mengetik "${String(a.text || '').slice(0, 36)}" di layar` };
-  }
-  if (name === 'computer_scroll') {
-    return { kind: 'browser', message: `${bot.name} sedang scroll layar ke ${a.direction === 'up' ? 'atas' : 'bawah'}` };
-  }
-  if (name === 'render_visual_poster') {
-    return { kind: 'design', message: `${bot.name} sedang mendesain & merender visual poster...` };
-  }
-  if (name === 'asset.list_designs' || name === 'asset.save_design' || name === 'asset.deliver_to_teammate') {
-    return { kind: 'asset', message: `${bot.name} mengakses Shared Design Vault (${name.replace('asset.', '')})` };
-  }
-  if (name === 'instagram.publish_post') {
-    return { kind: 'approval', message: `${bot.name} menyiapkan draft upload Instagram ke Approval Gate...` };
-  }
-  if (name === 'web_search') {
-    return { kind: 'search', message: `${bot.name} sedang riset web: "${String(a.query || '').slice(0, 70)}"` };
-  }
-  return { kind: 'tool', message: `${bot.name} menjalankan ${name}...` };
-}
 
-function buildFallbackAutonomousCalls({ bot, userMessage, teammates }) {
-  const msg = String(userMessage || '');
-  const low = msg.toLowerCase();
-  const isActionable = /(buka|open|cari|search|google|canva|docs|sheets|gmail|drive|instagram|\big\b|desain|poster|iklan|upload|suruh|perintah|minta|tagih|karyawan|anak buah|tim|youtube|tiktok|github|notion|x\.com|twitter|web|situs|http)/i.test(low);
-  if (!isActionable) return [];
+  function buildFallbackAutonomousCalls({ bot, userMessage, teammates }) {
+    const msg = String(userMessage || '');
+    const low = msg.toLowerCase();
+    const isActionable = /(buka|open|cari|search|google|canva|docs|sheets|gmail|drive|instagram|\big\b|desain|poster|iklan|upload|suruh|perintah|minta|tagih|karyawan|anak buah|tim|youtube|tiktok|github|notion|x\.com|twitter|web|situs|http)/i.test(low);
+    if (!isActionable) return [];
 
   const synthesized = [];
-  // 1. If Leader AI is asked to command/involve Canva or Instagram employees -> delegate visibly!
+  // 1. If Leader AI is asked to command/involve Canva, Instagram, or ANY hired employee -> delegate visibly!
   if (bot.isCoordinator) {
     const canvaBot = teammates.find((t) => t.id !== bot.id && /canva|design|creative/i.test(`${t.name} ${t.role}`));
     const igBot = teammates.find((t) => t.id !== bot.id && /social|ig|instagram|growth/i.test(`${t.name} ${t.role}`));
+    const namedOthers = teammates.filter((t) =>
+      t.id !== bot.id &&
+      t.id !== canvaBot?.id &&
+      t.id !== igBot?.id &&
+      low.includes(String(t.name || '').toLowerCase())
+    );
     if (canvaBot && /(canva|desain|poster|konten|banner|visual|gambar)/i.test(low)) {
       synthesized.push({
         name: 'delegate_to_bot',
-        args: { target_bot: canvaBot.name, task: `Kerjakan bagian desain/Canva dari perintah user: "${msg.slice(0, 260)}". Buka tab Canva atau cek/buat desain di Shared Design Vault.` }
+        args: { target_bot: canvaBot.name, task: `Kerjakan bagian desain/Canva dari perintah user: "${msg.slice(0, 260)}". Masuk ke tab Canva yang sudah terbuka (atau buka tab baru Canva) / cek & buat desain di Shared Design Vault.` }
       });
     }
-    if (igBot && /(instagram|\big\b|iklan|upload|post|caption|sosmed|tiktok)/i.test(low)) {
+    if (igBot && /(instagram|\big\b|iklan|upload|post|caption|sosmed|tiktok|tren|riset)/i.test(low)) {
       synthesized.push({
         name: 'delegate_to_bot',
-        args: { target_bot: igBot.name, task: `Kerjakan bagian Instagram/sosmed dari perintah user: "${msg.slice(0, 260)}". Cek desain di Shared Design Vault atau tagih Canva Creative Lead, lalu buka Instagram / siapkan Approval Gate.` }
+        args: { target_bot: igBot.name, task: `Kerjakan bagian Instagram/sosmed/riset dari perintah user: "${msg.slice(0, 260)}". Masuk ke tab Instagram yang sudah login (computer_switch_tab) atau searching Google di tab pribadimu, dan cek/tagih desain dari Canva Creative Lead bila perlu.` }
       });
     }
-    if (synthesized.length > 0) return synthesized;
-  }
-
-  // 2. Direct URL or app shortcut on Cloud VM screen
-  const urlMatch = msg.match(/https?:\/\/[^\s"'<>]+/i);
-  if (urlMatch) {
-    return [{ name: 'computer_open_tab', args: { url: urlMatch[0] } }];
-  }
-  const appMap = [
-    [/\bcanva\b/i, 'canva'],
-    [/google\s*docs|gdocs/i, 'google_docs'],
-    [/google\s*sheets|gsheets/i, 'google_sheets'],
-    [/\bgmail\b/i, 'gmail'],
-    [/google\s*drive/i, 'google_drive'],
-    [/\binstagram\b|\big\b/i, 'instagram'],
-    [/\byoutube\b/i, 'youtube'],
-    [/\btiktok\b/i, 'tiktok'],
-    [/\bgithub\b/i, 'github'],
-    [/\bnotion\b/i, 'notion'],
-    [/\bpinterest\b/i, 'pinterest']
-  ];
-  for (const [re, appKey] of appMap) {
-    if (re.test(low)) {
-      const domainHint = appKey.replace('google_', '').replace('x', 'x.com');
-      const existingOpen = openTabsNow.find((tb) => String(tb.url || '').toLowerCase().includes(domainHint) || String(tb.title || '').toLowerCase().includes(domainHint));
-      if (existingOpen) {
-        return [
-          { name: 'computer_switch_tab', args: { tab_index: existingOpen.index, match: domainHint } },
-          { name: 'computer_read_screen', args: {} }
-        ];
-      }
-      return [{ name: 'computer_open_app', args: { app: appKey } }];
+    for (const nb of namedOthers.slice(0, 2)) {
+      synthesized.push({
+        name: 'delegate_to_bot',
+        args: { target_bot: nb.name, task: `Kerjakan tugas dari perintah user: "${msg.slice(0, 240)}"` }
+      });
     }
-  }
+    if (synthesized.length === 0 && /(suruh|perintah|koordinasi|anak buah|karyawan|semua tim)/i.test(low)) {
+      if (canvaBot) synthesized.push({ name: 'delegate_to_bot', args: { target_bot: canvaBot.name, task: `Bantu eksekusi bagian kreatif/desain dari: "${msg.slice(0, 220)}"` } });
+      if (igBot) synthesized.push({ name: 'delegate_to_bot', args: { target_bot: igBot.name, task: `Bantu eksekusi bagian riset/sosmed dari: "${msg.slice(0, 220)}"` } });
+    }
+    const appMap = [
+      [/\bcanva\b/i, 'canva'],
+      [/google\s*docs|gdocs/i, 'google_docs'],
+      [/google\s*sheets|gsheets/i, 'google_sheets'],
+      [/\bgmail\b/i, 'gmail'],
+      [/google\s*drive/i, 'google_drive'],
+      [/\binstagram\b|\big\b/i, 'instagram'],
+      [/\byoutube\b/i, 'youtube'],
+      [/\btiktok\b/i, 'tiktok'],
+      [/\bgithub\b/i, 'github'],
+      [/\bnotion\b/i, 'notion'],
+      [/\bpinterest\b/i, 'pinterest']
+    ];
+    for (const [re, appKey] of appMap) {
+      if (re.test(low)) {
+        const domainHint = appKey.replace('google_', '').replace('x', 'x.com');
+        const existingOpen = openTabsNow.find((tb) => String(tb.url || '').toLowerCase().includes(domainHint) || String(tb.title || '').toLowerCase().includes(domainHint));
+        if (existingOpen) {
+          return [
+            { name: 'computer_switch_tab', args: { tab_index: existingOpen.index, match: domainHint } },
+            { name: 'computer_read_screen', args: {} }
+          ];
+        }
+        return [{ name: 'computer_open_app', args: { app: appKey } }];
+      }
+    }
 
-  // 3. Google search live on screen
-  if (/(cari|search|google|riset|cek|lihat)/i.test(low)) {
-    const cleanQ = msg.replace(/^(tolong|coba|buka|google|cariin|cari|search|di layar|di google)\s+/gi, '').trim().slice(0, 90) || msg.slice(0, 90);
-    return [{ name: 'computer_google_search', args: { query: cleanQ, open_new_tab: true } }];
+    // 3. Google search live on screen
+    if (/(cari|search|google|riset|cek|lihat)/i.test(low)) {
+      const cleanQ = msg.replace(/^(tolong|coba|buka|google|cariin|cari|search|di layar|di google)\s+/gi, '').trim().slice(0, 90) || msg.slice(0, 90);
+      return [{ name: 'computer_google_search', args: { query: cleanQ, open_new_tab: true } }];
+    }
+    return [];
   }
-  return [];
-}
 
   try {
+    broadcastOfficeActivity(cleanOwner, {
+      kind: 'bot_status',
+      botId: bot.id,
+      botName: bot.name,
+      botColor: bot.accentColor || '#0890ff',
+      status: 'working',
+      depth,
+      message: `${bot.name} mulai bekerja...`
+    });
     broadcastOfficeActivity(cleanOwner, {
       kind: 'thinking',
       botId: bot.id,
@@ -1655,6 +1676,19 @@ function buildFallbackAutonomousCalls({ bot, userMessage, teammates }) {
       platformUsed = llmRes.platformUsed || platformUsed;
 
       let calls = parseOfficeToolCalls(llmRes.content);
+
+      // TRUE LEADER ORCHESTRATION GUARD:
+      // If Chief of Staff (Leader AI) tried to hog specialist tasks itself without calling delegate_to_bot
+      // when the user explicitly asked for Canva/desain, Instagram/IG/riset, or to command employees ->
+      // automatically convert into REAL delegate_to_bot calls so each specialist actually works!
+      if (bot.isCoordinator && depth === 0 && iter === 0 && !calls.some((c) => c.name === 'delegate_to_bot')) {
+        const leaderDelegations = buildFallbackAutonomousCalls({ bot, userMessage, teammates })
+          .filter((c) => c.name === 'delegate_to_bot');
+        if (leaderDelegations.length > 0) {
+          calls = leaderDelegations;
+        }
+      }
+
       if (calls.length === 0 && toolSteps.length === 0) {
         const fallbackCalls = buildFallbackAutonomousCalls({ bot, userMessage, teammates });
         if (fallbackCalls.length > 0 && !nudgedForAction) {
@@ -2229,6 +2263,14 @@ function buildFallbackAutonomousCalls({ bot, userMessage, teammates }) {
     }
   } finally {
     officeAgentDb.updateBot(bot.id, cleanOwner, { status: 'idle' });
+    broadcastOfficeActivity(cleanOwner, {
+      kind: 'bot_status',
+      botId: bot.id,
+      botName: bot.name,
+      botColor: bot.accentColor || '#0890ff',
+      status: 'idle',
+      depth
+    });
     if (depth === 0) {
       broadcastOfficeActivity(cleanOwner, {
         kind: 'done',
@@ -2356,10 +2398,10 @@ export function saveUserUploadedAsset({
 
   const extFromMime = mime.includes('png') ? 'png'
     : mime.includes('jpeg') || mime.includes('jpg') ? 'jpg'
-    : mime.includes('webp') ? 'webp'
-    : mime.includes('gif') ? 'gif'
-    : mime.includes('pdf') ? 'pdf'
-    : 'bin';
+      : mime.includes('webp') ? 'webp'
+        : mime.includes('gif') ? 'gif'
+          : mime.includes('pdf') ? 'pdf'
+            : 'bin';
 
   const safeBase = String(filename || 'user-design')
     .replace(/[^a-zA-Z0-9._-]/g, '_')
@@ -2374,7 +2416,7 @@ export function saveUserUploadedAsset({
     const absSandboxDir = path.join(agentSandboxService.getSandboxDir ? agentSandboxService.getSandboxDir(workspaceScope) : path.resolve(__dirname, '..', 'temp-files', 'agent-sandboxes', workspaceScope), 'designs');
     if (!fs.existsSync(absSandboxDir)) fs.mkdirSync(absSandboxDir, { recursive: true });
     fs.writeFileSync(path.join(absSandboxDir, mediaId), buf);
-  } catch {}
+  } catch { }
 
   const bots = officeAgentDb.listBots(cleanOwner);
   const designBot = bots.find((b) => b.id === custodianBotId)
