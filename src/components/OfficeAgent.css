@@ -181,12 +181,13 @@
   flex-direction: column;
   align-items: center;
   text-align: center;
-  gap: 10px;
-  padding: 20px 16px 14px;
+  gap: 8px;
+  padding: 18px 16px 14px;
   border-radius: 18px;
   background: linear-gradient(180deg, var(--accent-soft) 0%, var(--bg-surface) 100%);
   border: 1px solid var(--border);
   margin-bottom: 4px;
+  flex-shrink: 0;
 }
 
 .gb-hero-squad {
@@ -716,13 +717,23 @@
   display: flex;
   align-items: center;
   gap: 10px;
+  flex: 1 1 auto;
   min-width: 0;
+  overflow: hidden;
+}
+
+.gb-chat-header-left > div {
+  min-width: 0;
+  overflow: hidden;
 }
 
 .gb-chat-header-left h3 {
   margin: 0;
   font-size: 14.5px;
   font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .gb-chat-header-left p {
@@ -745,16 +756,17 @@
 .gb-chat-header-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
+  flex-shrink: 0;
 }
 
 .gb-hdr-pill {
-  padding: 5px 10px;
+  padding: 5px 9px;
   border-radius: 8px;
   border: 1px solid var(--border);
   background: var(--bg-surface);
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
@@ -1430,7 +1442,7 @@
 
 /* ---------- 4. RIGHT CLOUD COMPUTER SPLIT PANE ---------- */
 .gb-computer-pane {
-  width: 420px;
+  width: 380px;
   flex-shrink: 0;
   background: var(--bg-drawer);
   border-left: 1px solid var(--border);

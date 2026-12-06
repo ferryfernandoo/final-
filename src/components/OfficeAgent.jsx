@@ -508,7 +508,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
   const pendingApprovals = useMemo(() => approvals.filter((a) => a.status === 'pending'), [approvals]);
 
   useEffect(() => {
-    if (section === 'workspace') {
+    if (section === 'workspace' && activeThreadMessages.length > 1) {
       threadEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
     }
   }, [activeThreadMessages.length, section, channelType, activeBotId, activeGroupId]);
@@ -1478,8 +1478,8 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
           {/* TEAM BOTS */}
           <div className="gb-section-block">
             <div className="gb-section-label">
-              <span>TEAM BOTS ({teamBots.length})</span>
-              <button type="button" onClick={() => setHireModalOpen(true)}>+ Bot</button>
+              <span>{t.teamBots} ({teamBots.length})</span>
+              <button type="button" onClick={() => setHireModalOpen(true)}>{t.addBot}</button>
             </div>
             {filteredBots.map((b) => (
               <button
@@ -1506,7 +1506,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
           {/* MULTI-BOT GROUP CHATS */}
           <div className="gb-section-block">
             <div className="gb-section-label">
-              <span>GROUP CHATS ({groups.length})</span>
+              <span>{t.groupChats} ({groups.length})</span>
               <button
                 type="button"
                 onClick={() => {
@@ -1514,7 +1514,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
                   setGroupModalOpen(true);
                 }}
               >
-                + Group
+                {t.addGroup}
               </button>
             </div>
             {filteredGroups.map((g) => (
@@ -1552,7 +1552,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
 
           {activeMemories.length > 0 && (
             <div className="gb-rule-strip" onClick={() => setSection('skills')}>
-              <span className="gb-rule-tag">Lasting Rule</span>
+              <span className="gb-rule-tag">{t.lastingRule}</span>
               <p>{activeMemories[0].content}</p>
             </div>
           )}
@@ -1636,9 +1636,6 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
                 </button>
                 <button type="button" className={`gb-hdr-pill ${computerOpen ? 'is-on' : ''}`} onClick={() => setComputerOpen((v) => !v)}>
                   {t.computerView}
-                </button>
-                <button type="button" className="gb-hdr-pill" onClick={() => setSettingsOpen(true)}>
-                  ⚙ {t.settings}
                 </button>
                 <button type="button" className="gb-hdr-pill" onClick={handleClearCurrentThread}>
                   {t.clear}
