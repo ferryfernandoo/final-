@@ -26,6 +26,11 @@ import officeAgentService, {
   invokeMcpServerTool,
   decideApproval,
   runBotTurn,
+  runGroupTurn,
+  getCloudBrowserState,
+  navigateCloudBrowser,
+  interactCloudBrowser,
+  runWorkspaceTerminalCommand,
   executeRoutineNow
 } from '../services/officeAgentService.js';
 
@@ -102,6 +107,17 @@ router.get('/bootstrap', (req, res) => {
       messagesByBot[b.id] = officeAgentDb.listMessages(b.id, ownerKey, 80);
     }
 
+    const groups = officeAgentDb.listGroups(ownerKey).map((g) => {
+      let memberBotIds = [];
+      try { memberBotIds = JSON.parse(g.memberBotIdsJson || '[]'); } catch {}
+      return { ...g, memberBotIds };
+    });
+    const groupMessagesById = {};
+    for (const g of groups) {
+      groupMessagesById[g.id] = officeAgentDb.listGroupMessages(g.id, ownerKey, 80);
+    }
+    const computerState = getCloudBrowserState(ownerKey);
+
     res.json({
       success: true,
       ownerKey,
@@ -111,6 +127,9 @@ router.get('/bootstrap', (req, res) => {
       bots,
       memoriesByBot,
       messagesByBot,
+      groups,
+      groupMessagesById,
+      computerState,
       bridgeMessages,
       routines,
       connections,
@@ -723,6 +742,144 @@ router.post('/webhooks/:provider', (req, res) => {
     res.status(200).json({ received: true, provider });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// ----------------------------------------------------------------------------
+// 11. MULTI-BOT GROUP CHATS (2-6 BOTS COLLABORATIVE CHANNELS)
+// ----------------------------------------------------------------------------
+router.post('/groups', (req, res) => {
+  try {
+    const ownerKey = resolveOwnerKey(req);
+    const { name, description = '', memberBotIds = [], leadBotId = '' } = req.body || {};
+    if (!name || !String(name).trim()) {
+      return res.status(400).json({ success: false, error: 'Group name is required' });
+    }
+    const cleanMembers = Array.isArray(memberBotIds) ? memberBotIds.slice(0, 6) : [];
+    const group = officeAgentDb.createGroup({
+      id: `grp_${uuidv4().slice(0, 8)}`,
+      ownerKey,
+      name: String(name).trim().replace(/^#/, '').slice(0, 50),
+      description: String(description).trim().slice(0, 200),
+      memberBotIds: cleanMembers,
+      leadBotId: leadBotId || cleanMembers[0] || ''
+    });
+    officeAgentDb.addAuditLog({
+      id: `aud_${uuidv4().slice(0, 10)}`,
+      ownerKey,
+      sourceType: 'system',
+      provider: 'office_agent',
+      actionName: 'group.created',
+      status: 'ok',
+      summary: `Created multi-bot group #${group.name} (${cleanMembers.length} bots)`
+    });
+    res.json({ success: true, group: { ...group, memberBotIds: cleanMembers } });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.delete('/groups/:id', (req, res) => {
+  try {
+    const ownerKey = resolveOwnerKey(req);
+    officeAgentDb.deleteGroup(req.params.id, ownerKey);
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.delete('/groups/:id/messages', (req, res) => {
+  try {
+    const ownerKey = resolveOwnerKey(req);
+    officeAgentDb.clearGroupMessages(req.params.id, ownerKey);
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.post('/groups/:id/run', async (req, res) => {
+  try {
+    const ownerKey = resolveOwnerKey(req);
+    const { message, model } = req.body || {};
+    if (!String(message || '').trim()) {
+      return res.status(400).json({ success: false, error: 'Prompt message is required' });
+    }
+    const result = await runGroupTurn({
+      ownerKey,
+      groupId: req.params.id,
+      userMessage: String(message).trim(),
+      modelOverride: model || '',
+      publicOrigin: resolvePublicOrigin(req)
+    });
+    res.json({ success: true, result });
+  } catch (err) {
+    console.error('[OfficeAgent API] Group run error:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// ----------------------------------------------------------------------------
+// 12. LIVE CLOUD COMPUTER (INTERACTIVE BROWSER, TAKEOVER & TERMINAL)
+// ----------------------------------------------------------------------------
+router.get('/computer/state', (req, res) => {
+  try {
+    const ownerKey = resolveOwnerKey(req);
+    const workspaceScope = getOwnerWorkspaceSandboxId(ownerKey);
+    res.json({
+      success: true,
+      workspaceScope,
+      computerState: getCloudBrowserState(ownerKey),
+      files: agentSandboxService.listFiles(workspaceScope)
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.post('/computer/browser/navigate', async (req, res) => {
+  try {
+    const ownerKey = resolveOwnerKey(req);
+    const state = await navigateCloudBrowser({
+      ownerKey,
+      url: req.body?.url || '',
+      triggeredBy: 'User (Live Desktop)'
+    });
+    res.json({ success: true, computerState: state });
+  } catch (err) {
+    res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+router.post('/computer/browser/action', async (req, res) => {
+  try {
+    const ownerKey = resolveOwnerKey(req);
+    const state = await interactCloudBrowser({
+      ownerKey,
+      url: req.body?.url || '',
+      action: req.body?.action || 'click',
+      x: req.body?.x,
+      y: req.body?.y,
+      text: req.body?.text || '',
+      deltaY: req.body?.deltaY
+    });
+    res.json({ success: true, computerState: state });
+  } catch (err) {
+    res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+router.post('/computer/terminal', async (req, res) => {
+  try {
+    const ownerKey = resolveOwnerKey(req);
+    const result = await runWorkspaceTerminalCommand({
+      ownerKey,
+      command: req.body?.command || ''
+    });
+    res.json({ success: true, ...result });
+  } catch (err) {
+    res.status(400).json({ success: false, error: err.message });
   }
 });
 

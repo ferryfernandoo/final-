@@ -7,7 +7,7 @@ import { registerBackHandler } from '../services/mobileNavigationService';
 import './OfficeAgent.css';
 
 const OFFICE_MODELS = [
-  { id: 'nemotron-3.5-lightning', label: 'Nemotron 3.5 Lightning', badge: 'Fast Agent' },
+  { id: 'nemotron-3.5-lightning', label: 'Nemotron 3.5 Lightning', badge: 'Fast' },
   { id: 'llama-3.3-70b', label: 'Llama 3.3 70B Turbo', badge: 'Turbo' },
   { id: 'gpt-oss-120b', label: 'GPT-OSS 120B', badge: '120B' },
   { id: 'mistral-small-3.2-24b', label: 'Mistral Small 3.2 24B', badge: '24B' },
@@ -16,28 +16,147 @@ const OFFICE_MODELS = [
   { id: 'free-router', label: 'FreeRouter Auto', badge: 'Auto' }
 ];
 
-const QUICK_WORKFLOWS = [
+const BOT_ACCENT_SWATCHES = ['#0890ff', '#06b6d4', '#f97316', '#10b981', '#a855f7', '#ec4899', '#eab308'];
+
+const ROLE_PRESETS = [
+  { name: 'Chief of Staff', role: 'Executive Coordinator, Multi-Bot Orchestrator & Approval Guard', accent: '#0890ff' },
+  { name: 'Canva Designer', role: 'Brand Designer, Canva Connect & 1080x1350 Visual Production', accent: '#06b6d4' },
+  { name: 'Instagram Ops', role: 'Social Media Publisher, Live Trend Scout & Routine Operator', accent: '#f97316' },
+  { name: 'Inbox & Calendar', role: 'Email Triage, Meeting Summaries & Follow-up Drafting', accent: '#10b981' },
+  { name: 'Growth Researcher', role: 'Competitor Intelligence, Pricing Audits & Web Scraping', accent: '#a855f7' }
+];
+
+const CONNECTORS_CATALOG = [
   {
-    id: 'canva_ig',
-    badge: 'Multi-Bot + Approval',
-    title: 'Canva Poster 1080×1350 -> IG Approval',
-    prompt: 'Koordinasikan tim: minta Canva Creative Lead merancang poster Instagram 1080x1350 bertema AI Productivity untuk UMKM Indonesia dengan render_visual_poster, lalu delegasikan ke Social & Growth Ops untuk menulis caption & mengajukan Approval Gate instagram.publish_post.'
+    provider: 'canva',
+    name: 'Canva Connect',
+    category: 'Social & Design',
+    badge: 'CV',
+    color: '#00c4cc',
+    desc: 'Brand templates, autofill jobs, design listing & high-res PNG/JPG export (plus built-in Studio Renderer fallback).',
+    defaultScopes: 'design:content:read,design:content:write,asset:read,brandtemplate:content:read'
   },
   {
-    id: 'trend_brief',
-    badge: 'Live Search + File',
-    title: 'Riset Tren + Campaign Brief (.md)',
-    prompt: 'Lakukan web_search mengenai tren marketing digital & AI tools terbaru minggu ini, simpan ringkasan riset lengkap ke shared workspace file `reports/weekly-trend-brief.md`, dan rangkum 3 ide konten paling potensial.'
+    provider: 'instagram',
+    name: 'Instagram Graph API',
+    category: 'Social & Design',
+    badge: 'IG',
+    color: '#e1306c',
+    desc: 'Business & Creator 2-step media publishing, 50/24h publishing quota tracking, and Meta webhooks.',
+    defaultScopes: 'instagram_basic,instagram_content_publish,pages_show_list',
+    needsIgUserId: true
   },
   {
-    id: 'ig_check',
-    badge: 'Instagram Graph API',
-    title: 'Audit Akun IG & Kuota 50/Hari',
-    prompt: 'Periksa status koneksi akun Instagram Graph API (instagram.get_account) dan daftar desain Canva Connect (canva.list_designs) jika terhubung, lalu tampilkan status kesiapan workspace saat ini.'
+    provider: 'google_workspace',
+    name: 'Google Workspace',
+    category: 'Productivity',
+    badge: 'GW',
+    color: '#4285f4',
+    desc: 'Gmail triage, Google Drive docs, Sheets reporting, and Calendar scheduling.',
+    defaultScopes: 'gmail.modify,drive.file,calendar.events'
+  },
+  {
+    provider: 'microsoft_365',
+    name: 'Microsoft 365',
+    category: 'Productivity',
+    badge: 'M3',
+    color: '#0078d4',
+    desc: 'Outlook mail, OneDrive files, SharePoint sites, and Teams workspace sync.',
+    defaultScopes: 'Mail.ReadWrite,Files.ReadWrite,Calendars.ReadWrite'
+  },
+  {
+    provider: 'notion',
+    name: 'Notion',
+    category: 'Productivity',
+    badge: 'NT',
+    color: '#e4e4e7',
+    desc: 'Read and write databases, SOP wikis, campaign calendars, and meeting notes.',
+    defaultScopes: 'read_content,update_content,insert_content'
+  },
+  {
+    provider: 'slack',
+    name: 'Slack',
+    category: 'Productivity',
+    badge: 'SL',
+    color: '#4a154b',
+    desc: 'Route team bot updates, daily digests, and approval notifications to Slack channels.',
+    defaultScopes: 'chat:write,channels:read,channels:history'
+  },
+  {
+    provider: 'github',
+    name: 'GitHub',
+    category: 'Engineering',
+    badge: 'GH',
+    color: '#6e7681',
+    desc: 'Issues, Pull Requests, release summaries, and repository automation.',
+    defaultScopes: 'repo,read:org'
+  },
+  {
+    provider: 'linear',
+    name: 'Linear',
+    category: 'Engineering',
+    badge: 'LN',
+    color: '#5e6ad2',
+    desc: 'Sprint triage, bug issue creation, roadmap sync, and status digests.',
+    defaultScopes: 'read,write,issues:create'
+  },
+  {
+    provider: 'shopify',
+    name: 'Shopify',
+    category: 'CRM & Business',
+    badge: 'SH',
+    color: '#95bf47',
+    desc: 'Order monitoring, catalog updates, inventory alerts, and sales reports.',
+    defaultScopes: 'read_orders,read_products,write_products'
+  },
+  {
+    provider: 'hubspot',
+    name: 'HubSpot CRM',
+    category: 'CRM & Business',
+    badge: 'HS',
+    color: '#ff7a59',
+    desc: 'Lead enrichment, pipeline tracking, deal notes, and follow-up tasks.',
+    defaultScopes: 'crm.objects.contacts.read,crm.objects.deals.write'
+  },
+  {
+    provider: 'whatsapp_business',
+    name: 'WhatsApp Business',
+    category: 'CRM & Business',
+    badge: 'WA',
+    color: '#25d366',
+    desc: 'Customer inquiry triage, broadcast drafts, and guarded outbound replies.',
+    defaultScopes: 'whatsapp_business_messaging,whatsapp_business_management'
+  },
+  {
+    provider: 'custom_api',
+    name: 'Custom REST / Webhook',
+    category: 'CRM & Business',
+    badge: 'API',
+    color: '#0890ff',
+    desc: 'Connect any internal ERP, billing API, or proprietary webhook with AES-256-GCM encryption.',
+    defaultScopes: 'custom:read,custom:write'
   }
 ];
 
-function formatTimeShort(ts) {
+const QUICK_STARTERS = [
+  {
+    tag: 'Multi-Bot + Approval',
+    title: 'Canva Poster 1080×1350 -> IG Approval',
+    prompt: 'Koordinasikan tim: minta Canva Creative Lead membuat poster Instagram 1080x1350 bertema AI Productivity via render_visual_poster, lalu minta Social & Growth Ops menyusun caption & mengantrekan Approval Gate instagram.publish_post.'
+  },
+  {
+    tag: 'Live Cloud Browser',
+    title: 'Buka Situs di Cloud Computer + Ringkas',
+    prompt: 'Buka https://news.ycombinator.com di Cloud Computer memakai tool browser_preview, lalu lakukan web_search tren AI hari ini dan simpan ringkasan eksekutif ke reports/daily-intel.md.'
+  },
+  {
+    tag: 'Secure Form + Audit',
+    title: 'Cek Koneksi Canva/IG & Kuota 50/Hari',
+    prompt: 'Cek status akun Instagram (instagram.get_account) dan Canva (canva.list_designs). Jika salah satunya belum terhubung, tampilkan Secure Form (request_secure_form) agar saya bisa menghubungkannya secara terenkripsi.'
+  }
+];
+
+function formatTime(ts) {
   if (!ts) return '—';
   try {
     return new Date(ts).toLocaleString('id-ID', {
@@ -51,32 +170,82 @@ function formatTimeShort(ts) {
   }
 }
 
-function getBotInitials(name = 'B') {
-  return String(name || 'B')
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((w) => w[0]?.toUpperCase() || '')
-    .join('') || 'OA';
+function formatTimer(sec) {
+  const m = String(Math.floor(sec / 60)).padStart(2, '0');
+  const s = String(sec % 60).padStart(2, '0');
+  return `${m}:${s}`;
 }
 
-export default function OfficeAgent({
-  user,
-  userLanguage = 'id',
-  onNavigate
-}) {
-  const [loading, setLoading] = useState(true);
-  const [errorBanner, setErrorBanner] = useState('');
-  const [toastMsg, setToastMsg] = useState('');
-  const [activeTab, setActiveTab] = useState('command'); // command | routines | vault | memory | audit
-  const [sidebarOpen, setSidebarOpen] = useState(false);
+/**
+ * Grok Bot signature minimalist expressive avatar ("Presence as an Interface")
+ */
+function BotFaceAvatar({ color = '#0890ff', working = false, size = 32, isPrimary = false }) {
+  return (
+    <span
+      className={`gb-face-avatar ${working ? 'is-working' : ''} ${isPrimary ? 'is-primary' : ''}`}
+      style={{
+        width: size,
+        height: size,
+        '--bot-accent': color || '#0890ff'
+      }}
+      aria-hidden="true"
+    >
+      <svg viewBox="0 0 36 36" width={size} height={size}>
+        <rect x="2" y="2" width="32" height="32" rx="10" fill="var(--bot-accent)" fillOpacity="0.18" stroke="var(--bot-accent)" strokeWidth="1.6" />
+        <g className="gb-face-eyes">
+          <rect x="11" y="14" width="4.2" height="6.2" rx="2.1" fill="#f8fafc" />
+          <rect x="20.8" y="14" width="4.2" height="6.2" rx="2.1" fill="#f8fafc" />
+        </g>
+        {isPrimary && <circle cx="29" cy="7" r="3" fill="#0890ff" stroke="#0b0b0c" strokeWidth="1.5" />}
+      </svg>
+    </span>
+  );
+}
 
-  // Core state from backend SQLite
+export default function OfficeAgent({ user, onNavigate }) {
+  // Appearance: authentic GrokNight obsidian dark by default + instant Light toggle
+  const [theme, setTheme] = useState(() => {
+    try {
+      return localStorage.getItem('dpn_office_theme') || 'dark';
+    } catch {
+      return 'dark';
+    }
+  });
+
+  const [loading, setLoading] = useState(true);
+  const [banner, setBanner] = useState({ type: '', text: '' });
+
+  // Navigation: rail sections + channel selection + right split-pane Cloud Computer
+  const [section, setSection] = useState('workspace'); // workspace | routines | connectors | skills | activity
+  const [channelType, setChannelType] = useState('bot'); // bot | group
+  const [activeBotId, setActiveBotId] = useState('');
+  const [activeGroupId, setActiveGroupId] = useState('');
+  const [rosterSearch, setRosterSearch] = useState('');
+  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+
+  // Right Split-Pane: Cloud Computer Preview & Pages
+  const [computerOpen, setComputerOpen] = useState(true);
+  const [computerTab, setComputerTab] = useState('browser'); // browser | pages | terminal | files
+  const [browserUrlInput, setBrowserUrlInput] = useState('https://www.deepernova.com');
+  const [browserBusy, setBrowserBusy] = useState(false);
+  const [takeoverActive, setTakeoverActive] = useState(false);
+  const [takeoverTextInput, setTakeoverTextInput] = useState('');
+  const [activePageArtifact, setActivePageArtifact] = useState(null);
+  const [terminalInput, setTerminalInput] = useState('');
+  const [terminalLog, setTerminalLog] = useState([
+    { type: 'sys', text: 'DeeperNova Cloud Computer VM initialized. Type `ls`, `node -v`, or inspect shared files.' }
+  ]);
+  const [terminalBusy, setTerminalBusy] = useState(false);
+
+  // Core backend data
   const [ownerKey, setOwnerKey] = useState('');
   const [workspaceScope, setWorkspaceScope] = useState('');
   const [bots, setBots] = useState([]);
-  const [activeBotId, setActiveBotId] = useState('');
+  const [groups, setGroups] = useState([]);
   const [memoriesByBot, setMemoriesByBot] = useState({});
   const [messagesByBot, setMessagesByBot] = useState({});
+  const [groupMessagesById, setGroupMessagesById] = useState({});
+  const [computerState, setComputerState] = useState({ url: 'about:blank', title: 'Cloud Computer Ready', screenshotUrl: null, status: 'idle' });
   const [bridgeMessages, setBridgeMessages] = useState([]);
   const [routines, setRoutines] = useState([]);
   const [connections, setConnections] = useState([]);
@@ -86,22 +255,62 @@ export default function OfficeAgent({
   const [auditLogs, setAuditLogs] = useState([]);
   const [workspaceFiles, setWorkspaceFiles] = useState([]);
 
-  // Composer & execution state
+  // Composer + Voice + Running states
   const [promptInput, setPromptInput] = useState('');
   const [selectedModel, setSelectedModel] = useState('nemotron-3.5-lightning');
-  const [runningBotId, setRunningBotId] = useState('');
+  const [isSending, setIsSending] = useState(false);
+  const [isListeningVoice, setIsListeningVoice] = useState(false);
   const [runningRoutineId, setRunningRoutineId] = useState('');
 
-  // Inline modal / creator states
-  const [showHireModal, setShowHireModal] = useState(false);
+  // Grok Bot "Teach a Task" (Show-a-Bot) Live Recording Bar
+  const [recordingTask, setRecordingTask] = useState(false);
+  const [recordingSeconds, setRecordingSeconds] = useState(0);
+  const [recordedSteps, setRecordedSteps] = useState([]);
+  const [compileSkillName, setCompileSkillName] = useState('');
+
+  // Modals & Command Palette (Ctrl+K)
+  const [cmdPaletteOpen, setCmdPaletteOpen] = useState(false);
+  const [cmdQuery, setCmdQuery] = useState('');
+  const [newMenuOpen, setNewMenuOpen] = useState(false);
+  const [hireModalOpen, setHireModalOpen] = useState(false);
+  const [groupModalOpen, setGroupModalOpen] = useState(false);
+  const [connectModalApp, setConnectModalApp] = useState(null);
+  const [connectorSearch, setConnectorSearch] = useState('');
+  const [connectorCategory, setConnectorCategory] = useState('All');
+
+  // Inline Approval Editing & Secure Form Submission State
+  const [editingApprovalId, setEditingApprovalId] = useState('');
+  const [editedCaption, setEditedCaption] = useState('');
+  const [inlineSecureInputs, setInlineSecureInputs] = useState({});
+  const [inlineSecureSaved, setInlineSecureSaved] = useState({});
+  const [connTestResults, setConnTestResults] = useState({});
+
+  // Forms
   const [newBotForm, setNewBotForm] = useState({
     name: '',
     role: '',
-    accentColor: '#10b981',
+    accentColor: '#0890ff',
     model: 'nemotron-3.5-lightning',
     systemRules: ''
   });
-
+  const [newGroupForm, setNewGroupForm] = useState({
+    name: '',
+    description: '',
+    memberBotIds: []
+  });
+  const [connModalForm, setConnModalForm] = useState({
+    label: '',
+    igUserId: '',
+    accessToken: '',
+    refreshToken: '',
+    scopes: ''
+  });
+  const [newMcpForm, setNewMcpForm] = useState({
+    name: '',
+    transport: 'streamable_http',
+    endpoint: '',
+    authHeader: ''
+  });
   const [newRoutineForm, setNewRoutineForm] = useState({
     botId: '',
     name: '',
@@ -111,45 +320,10 @@ export default function OfficeAgent({
     timezone: 'Asia/Jakarta',
     approvalRequired: true
   });
+  const [newMemForm, setNewMemForm] = useState({ kind: 'rule', content: '', pinned: true });
 
-  const [newConnForm, setNewConnForm] = useState({
-    provider: 'instagram',
-    label: '',
-    igUserId: '',
-    accessToken: '',
-    refreshToken: '',
-    scopes: 'instagram_basic,instagram_content_publish,pages_show_list'
-  });
-
-  const [newMcpForm, setNewMcpForm] = useState({
-    name: '',
-    transport: 'streamable_http',
-    endpoint: '',
-    authHeader: ''
-  });
-
-  const [newMemForm, setNewMemForm] = useState({
-    kind: 'rule',
-    content: '',
-    pinned: true
-  });
-
-  const [skillBuilder, setSkillBuilder] = useState({
-    name: '',
-    triggerPhrase: '',
-    steps: [
-      { actor: 'Chief of Staff', action: 'web_search', detail: 'Riset topik dan sudut pandang terbaik' },
-      { actor: 'Canva Creative Lead', action: 'render_visual_poster', detail: 'Buat poster visual 1080x1350' },
-      { actor: 'Social & Growth Ops', action: 'instagram.publish_post', detail: 'Ajukan Approval Gate untuk publish Instagram' }
-    ]
-  });
-
-  const [editingApproval, setEditingApproval] = useState(null);
-  const [editedCaption, setEditedCaption] = useState('');
-  const [testResults, setTestResults] = useState({});
-  const [previewMediaPath, setPreviewMediaPath] = useState('');
-
-  const messagesEndRef = useRef(null);
+  const threadEndRef = useRef(null);
+  const recognitionRef = useRef(null);
 
   const apiHeaders = useMemo(() => ({
     'Content-Type': 'application/json',
@@ -157,9 +331,19 @@ export default function OfficeAgent({
     ...(user?.id ? { 'x-office-owner': String(user.id) } : {})
   }), [user?.id]);
 
-  const showToast = useCallback((msg) => {
-    setToastMsg(msg);
-    setTimeout(() => setToastMsg((prev) => (prev === msg ? '' : prev)), 3600);
+  const notify = useCallback((type, text) => {
+    setBanner({ type, text });
+    if (type !== 'error') {
+      setTimeout(() => setBanner((b) => (b.text === text ? { type: '', text: '' } : b)), 3800);
+    }
+  }, []);
+
+  const toggleTheme = useCallback(() => {
+    setTheme((prev) => {
+      const next = prev === 'dark' ? 'light' : 'dark';
+      try { localStorage.setItem('dpn_office_theme', next); } catch {}
+      return next;
+    });
   }, []);
 
   const loadBootstrap = useCallback(async (preferredBotId = '') => {
@@ -173,14 +357,16 @@ export default function OfficeAgent({
         }
       });
       const data = await resp.json();
-      if (!resp.ok || !data.success) {
-        throw new Error(data.error || 'Failed to load Office Agent');
-      }
+      if (!resp.ok || !data.success) throw new Error(data.error || 'Failed to initialize Office Agent');
+
       setOwnerKey(data.ownerKey || '');
       setWorkspaceScope(data.workspaceScope || '');
       setBots(data.bots || []);
+      setGroups(data.groups || []);
       setMemoriesByBot(data.memoriesByBot || {});
       setMessagesByBot(data.messagesByBot || {});
+      setGroupMessagesById(data.groupMessagesById || {});
+      if (data.computerState) setComputerState(data.computerState);
       setBridgeMessages(data.bridgeMessages || []);
       setRoutines(data.routines || []);
       setConnections(data.connections || []);
@@ -191,113 +377,357 @@ export default function OfficeAgent({
       setWorkspaceFiles(data.workspaceFiles || []);
 
       setActiveBotId((prev) => {
-        const candidate = preferredBotId || prev || data.activeBotId || data.bots?.[0]?.id || '';
-        return (data.bots || []).some((b) => b.id === candidate) ? candidate : (data.bots?.[0]?.id || '');
+        const pick = preferredBotId || prev || data.activeBotId || data.bots?.[0]?.id || '';
+        return (data.bots || []).some((b) => b.id === pick) ? pick : (data.bots?.[0]?.id || '');
       });
-      setNewRoutineForm((prev) => ({
-        ...prev,
-        botId: prev.botId || data.bots?.[0]?.id || ''
-      }));
-      setErrorBanner('');
+      setActiveGroupId((prev) => prev || data.groups?.[0]?.id || '');
+      setNewRoutineForm((prev) => ({ ...prev, botId: prev.botId || data.bots?.[0]?.id || '' }));
     } catch (err) {
-      setErrorBanner(err.message);
+      notify('error', err.message);
     } finally {
       setLoading(false);
     }
-  }, [user?.id]);
+  }, [user?.id, notify]);
 
   useEffect(() => {
     loadBootstrap();
   }, [loadBootstrap]);
 
+  // Responsive initial state for right Computer pane
+  useEffect(() => {
+    if (typeof window !== 'undefined' && window.innerWidth < 1180) {
+      setComputerOpen(false);
+    }
+  }, []);
+
+  // Command Palette shortcut (Ctrl+K / Cmd+K) & Esc
+  useEffect(() => {
+    const onKey = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCmdPaletteOpen((v) => !v);
+      } else if (e.key === 'Escape') {
+        setCmdPaletteOpen(false);
+        setNewMenuOpen(false);
+        setHireModalOpen(false);
+        setGroupModalOpen(false);
+        setConnectModalApp(null);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  // Teach-a-Task live timer
+  useEffect(() => {
+    if (!recordingTask) return;
+    const t = setInterval(() => setRecordingSeconds((s) => s + 1), 1000);
+    return () => clearInterval(t);
+  }, [recordingTask]);
+
+  // Mobile back button handling
   useEffect(() => {
     return registerBackHandler(() => {
-      if (previewMediaPath) {
-        setPreviewMediaPath('');
-        return true;
-      }
-      if (showHireModal) {
-        setShowHireModal(false);
-        return true;
-      }
-      if (sidebarOpen) {
-        setSidebarOpen(false);
-        return true;
-      }
+      if (cmdPaletteOpen) { setCmdPaletteOpen(false); return true; }
+      if (connectModalApp) { setConnectModalApp(null); return true; }
+      if (hireModalOpen) { setHireModalOpen(false); return true; }
+      if (groupModalOpen) { setGroupModalOpen(false); return true; }
+      if (mobileDrawerOpen) { setMobileDrawerOpen(false); return true; }
       onNavigate?.('chat');
       return true;
     });
-  }, [onNavigate, previewMediaPath, showHireModal, sidebarOpen]);
+  }, [cmdPaletteOpen, connectModalApp, hireModalOpen, groupModalOpen, mobileDrawerOpen, onNavigate]);
 
-  const activeBot = useMemo(
-    () => bots.find((b) => b.id === activeBotId) || bots[0] || null,
-    [bots, activeBotId]
-  );
+  // Derived active channel objects
+  const primaryBot = useMemo(() => bots.find((b) => b.isCoordinator) || bots[0] || null, [bots]);
+  const teamBots = useMemo(() => bots.filter((b) => b.id !== primaryBot?.id), [bots, primaryBot]);
+  const activeBot = useMemo(() => bots.find((b) => b.id === activeBotId) || primaryBot, [bots, activeBotId, primaryBot]);
+  const activeGroup = useMemo(() => groups.find((g) => g.id === activeGroupId) || groups[0] || null, [groups, activeGroupId]);
 
-  const activeMessages = useMemo(
-    () => (activeBot ? (messagesByBot[activeBot.id] || []) : []),
-    [messagesByBot, activeBot]
-  );
+  const activeThreadMessages = useMemo(() => {
+    if (channelType === 'group' && activeGroup) {
+      return groupMessagesById[activeGroup.id] || [];
+    }
+    return activeBot ? (messagesByBot[activeBot.id] || []) : [];
+  }, [channelType, activeGroup, groupMessagesById, activeBot, messagesByBot]);
 
-  const activeMemories = useMemo(
-    () => (activeBot ? (memoriesByBot[activeBot.id] || []) : []),
-    [memoriesByBot, activeBot]
-  );
-
-  const pendingApprovals = useMemo(
-    () => approvals.filter((a) => a.status === 'pending'),
-    [approvals]
-  );
+  const activeMemories = useMemo(() => (activeBot ? (memoriesByBot[activeBot.id] || []) : []), [memoriesByBot, activeBot]);
+  const pendingApprovals = useMemo(() => approvals.filter((a) => a.status === 'pending'), [approvals]);
 
   useEffect(() => {
-    if (activeTab === 'command') {
-      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    if (section === 'workspace') {
+      threadEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
     }
-  }, [activeMessages.length, activeTab]);
+  }, [activeThreadMessages.length, section, channelType, activeBotId, activeGroupId]);
 
   // --------------------------------------------------------------------------
-  // HANDLERS
+  // CORE ACTIONS
   // --------------------------------------------------------------------------
-  const handleSendCommand = async (overridePrompt = '') => {
-    const text = String(overridePrompt || promptInput).trim();
-    if (!text || !activeBot || runningBotId) return;
+  const handleSendMessage = async (overrideText = '') => {
+    const text = String(overrideText || promptInput).trim();
+    if (!text || isSending) return;
+    if (!overrideText) setPromptInput('');
+    setIsSending(true);
+    setBanner({ type: '', text: '' });
 
-    if (!overridePrompt) setPromptInput('');
-    setRunningBotId(activeBot.id);
-    setErrorBanner('');
-
-    // Optimistic append
-    const tempUserMsg = {
-      id: `tmp_${Date.now()}`,
-      senderType: 'user',
-      senderName: 'You',
-      content: text,
-      createdAt: Date.now()
-    };
-    setMessagesByBot((prev) => ({
-      ...prev,
-      [activeBot.id]: [...(prev[activeBot.id] || []), tempUserMsg]
-    }));
+    if (recordingTask) {
+      setRecordedSteps((prev) => [
+        ...prev,
+        { actor: activeBot?.name || 'Chief of Staff', action: 'prompt_instruction', detail: text.slice(0, 180) }
+      ]);
+    }
 
     try {
-      const resp = await fetch(`${API_BASE_URL}/api/office-agent/bots/${encodeURIComponent(activeBot.id)}/run`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: apiHeaders,
-        body: JSON.stringify({ message: text, model: selectedModel })
-      });
-      const data = await resp.json();
-      if (!resp.ok || !data.success) throw new Error(data.error || 'Execution failed');
-      await loadBootstrap(activeBot.id);
+      if (channelType === 'group' && activeGroup) {
+        setGroupMessagesById((prev) => ({
+          ...prev,
+          [activeGroup.id]: [...(prev[activeGroup.id] || []), {
+            id: `tmp_${Date.now()}`,
+            senderType: 'user',
+            senderName: 'You',
+            content: text,
+            createdAt: Date.now()
+          }]
+        }));
+        const resp = await fetch(`${API_BASE_URL}/api/office-agent/groups/${encodeURIComponent(activeGroup.id)}/run`, {
+          method: 'POST',
+          credentials: 'include',
+          headers: apiHeaders,
+          body: JSON.stringify({ message: text, model: selectedModel })
+        });
+        const data = await resp.json();
+        if (!resp.ok || !data.success) throw new Error(data.error || 'Group execution failed');
+        const snap = data.result?.leadResult?.browserSnapshot;
+        if (snap?.screenshotUrl) {
+          setComputerState(snap);
+          setComputerOpen(true);
+          setComputerTab('browser');
+        }
+        const firstArt = data.result?.leadResult?.artifacts?.[0];
+        if (firstArt) {
+          setActivePageArtifact(firstArt);
+          setComputerOpen(true);
+          setComputerTab('pages');
+        }
+        await loadBootstrap(activeBotId);
+      } else if (activeBot) {
+        setMessagesByBot((prev) => ({
+          ...prev,
+          [activeBot.id]: [...(prev[activeBot.id] || []), {
+            id: `tmp_${Date.now()}`,
+            senderType: 'user',
+            senderName: 'You',
+            content: text,
+            createdAt: Date.now()
+          }]
+        }));
+        const resp = await fetch(`${API_BASE_URL}/api/office-agent/bots/${encodeURIComponent(activeBot.id)}/run`, {
+          method: 'POST',
+          credentials: 'include',
+          headers: apiHeaders,
+          body: JSON.stringify({ message: text, model: selectedModel })
+        });
+        const data = await resp.json();
+        if (!resp.ok || !data.success) throw new Error(data.error || 'Execution failed');
+        if (data.result?.browserSnapshot?.screenshotUrl) {
+          setComputerState(data.result.browserSnapshot);
+          setComputerOpen(true);
+          setComputerTab('browser');
+        } else if (data.result?.artifacts?.length > 0) {
+          setActivePageArtifact(data.result.artifacts[0]);
+          setComputerOpen(true);
+          setComputerTab('pages');
+        }
+        await loadBootstrap(activeBot.id);
+      }
     } catch (err) {
-      setErrorBanner(err.message);
-      await loadBootstrap(activeBot.id);
+      notify('error', err.message);
+      await loadBootstrap(activeBotId);
     } finally {
-      setRunningBotId('');
+      setIsSending(false);
     }
   };
 
-  const handleHireBot = async (e) => {
+  // Voice Input Waveform (Web Speech API)
+  const handleToggleVoice = () => {
+    const SpeechRec = typeof window !== 'undefined' && (window.SpeechRecognition || window.webkitSpeechRecognition);
+    if (!SpeechRec) {
+      notify('info', 'Browser ini belum mendukung Web Speech Recognition untuk dikte suara.');
+      return;
+    }
+    if (isListeningVoice && recognitionRef.current) {
+      recognitionRef.current.stop();
+      setIsListeningVoice(false);
+      return;
+    }
+    const rec = new SpeechRec();
+    rec.lang = 'id-ID';
+    rec.interimResults = true;
+    rec.onresult = (ev) => {
+      let transcript = '';
+      for (let i = 0; i < ev.results.length; i++) transcript += ev.results[i][0].transcript;
+      setPromptInput(transcript);
+    };
+    rec.onend = () => setIsListeningVoice(false);
+    rec.onerror = () => setIsListeningVoice(false);
+    recognitionRef.current = rec;
+    setIsListeningVoice(true);
+    rec.start();
+  };
+
+  // Live Cloud Computer Browser Navigation & Takeover Clicks
+  const handleBrowserNavigate = async (e) => {
+    e?.preventDefault();
+    if (!browserUrlInput.trim() || browserBusy) return;
+    setBrowserBusy(true);
+    try {
+      const resp = await fetch(`${API_BASE_URL}/api/office-agent/computer/browser/navigate`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: apiHeaders,
+        body: JSON.stringify({ url: browserUrlInput.trim() })
+      });
+      const data = await resp.json();
+      if (!resp.ok || !data.success) throw new Error(data.error || 'Navigation failed');
+      setComputerState(data.computerState);
+      setBrowserUrlInput(data.computerState.url);
+      if (recordingTask) {
+        setRecordedSteps((prev) => [
+          ...prev,
+          { actor: activeBot?.name || 'Chief of Staff', action: 'browser_preview', detail: `Navigate to ${data.computerState.url}` }
+        ]);
+      }
+      await loadBootstrap(activeBotId);
+    } catch (err) {
+      notify('error', err.message);
+    } finally {
+      setBrowserBusy(false);
+    }
+  };
+
+  const handleViewportClick = async (e) => {
+    if (!takeoverActive || browserBusy || !computerState?.url || computerState.url === 'about:blank') return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = Math.round(((e.clientX - rect.left) / rect.width) * 1280);
+    const y = Math.round(((e.clientY - rect.top) / rect.height) * 800);
+    setBrowserBusy(true);
+    try {
+      const resp = await fetch(`${API_BASE_URL}/api/office-agent/computer/browser/action`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: apiHeaders,
+        body: JSON.stringify({
+          url: computerState.url,
+          action: takeoverTextInput.trim() ? 'type' : 'click',
+          x,
+          y,
+          text: takeoverTextInput.trim()
+        })
+      });
+      const data = await resp.json();
+      if (!resp.ok || !data.success) throw new Error(data.error || 'Interaction failed');
+      setTakeoverTextInput('');
+      setComputerState(data.computerState);
+      if (recordingTask && data.computerState?.stepRecorded) {
+        setRecordedSteps((prev) => [
+          ...prev,
+          { actor: activeBot?.name || 'Chief of Staff', ...data.computerState.stepRecorded }
+        ]);
+      }
+    } catch (err) {
+      notify('error', err.message);
+    } finally {
+      setBrowserBusy(false);
+    }
+  };
+
+  const handleViewportScroll = async (deltaY) => {
+    if (browserBusy || !computerState?.url || computerState.url === 'about:blank') return;
+    setBrowserBusy(true);
+    try {
+      const resp = await fetch(`${API_BASE_URL}/api/office-agent/computer/browser/action`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: apiHeaders,
+        body: JSON.stringify({ url: computerState.url, action: 'scroll', deltaY })
+      });
+      const data = await resp.json();
+      if (resp.ok && data.success) setComputerState(data.computerState);
+    } catch {} finally {
+      setBrowserBusy(false);
+    }
+  };
+
+  // Live Cloud VM Terminal
+  const handleRunTerminal = async (e) => {
+    e.preventDefault();
+    const cmd = terminalInput.trim();
+    if (!cmd || terminalBusy) return;
+    setTerminalInput('');
+    setTerminalBusy(true);
+    setTerminalLog((prev) => [...prev, { type: 'cmd', text: `$ ${cmd}` }]);
+    try {
+      const resp = await fetch(`${API_BASE_URL}/api/office-agent/computer/terminal`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: apiHeaders,
+        body: JSON.stringify({ command: cmd })
+      });
+      const data = await resp.json();
+      if (data.stdout) setTerminalLog((prev) => [...prev, { type: 'out', text: data.stdout }]);
+      if (data.stderr) setTerminalLog((prev) => [...prev, { type: 'err', text: data.stderr }]);
+      if (data.error) setTerminalLog((prev) => [...prev, { type: 'err', text: data.error }]);
+      if (Array.isArray(data.files)) setWorkspaceFiles(data.files);
+    } catch (err) {
+      setTerminalLog((prev) => [...prev, { type: 'err', text: err.message }]);
+    } finally {
+      setTerminalBusy(false);
+    }
+  };
+
+  // Teach a Task (Show-a-Bot) Start & Compile
+  const handleStartTeachTask = () => {
+    setSection('workspace');
+    setComputerOpen(true);
+    setComputerTab('browser');
+    setTakeoverActive(true);
+    setRecordingTask(true);
+    setRecordingSeconds(0);
+    setRecordedSteps([]);
+    setCompileSkillName('');
+    notify('info', 'Teach-a-Task Recording aktif! Lakukan langkah di Cloud Browser atau chat, lalu klik Stop & Compile.');
+  };
+
+  const handleStopAndCompileTask = async () => {
+    const finalName = compileSkillName.trim() || `Demonstrated Workflow ${new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}`;
+    const stepsToSave = recordedSteps.length > 0
+      ? recordedSteps
+      : [{ actor: activeBot?.name || 'Chief of Staff', action: 'browser_preview', detail: `Inspect ${browserUrlInput} and summarize findings` }];
+    try {
+      const resp = await fetch(`${API_BASE_URL}/api/office-agent/skills`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: apiHeaders,
+        body: JSON.stringify({
+          botId: activeBot?.id || '',
+          name: finalName,
+          triggerPhrase: finalName.toLowerCase(),
+          steps: stepsToSave
+        })
+      });
+      const data = await resp.json();
+      if (!resp.ok || !data.success) throw new Error(data.error || 'Failed to compile skill');
+      setRecordingTask(false);
+      setTakeoverActive(false);
+      notify('ok', `Skill "${data.skill.name}" berhasil dikompilasi (${stepsToSave.length} langkah)!`);
+      await loadBootstrap(activeBotId);
+    } catch (err) {
+      notify('error', err.message);
+    }
+  };
+
+  // Bot & Group CRUD
+  const handleCreateBot = async (e) => {
     e.preventDefault();
     if (!newBotForm.name.trim()) return;
     try {
@@ -308,43 +738,188 @@ export default function OfficeAgent({
         body: JSON.stringify(newBotForm)
       });
       const data = await resp.json();
-      if (!resp.ok || !data.success) throw new Error(data.error || 'Failed adding bot');
-      setShowHireModal(false);
-      setNewBotForm({ name: '', role: '', accentColor: '#10b981', model: 'nemotron-3.5-lightning', systemRules: '' });
-      showToast(`Bot "${data.bot.name}" ditambahkan ke tim!`);
+      if (!resp.ok || !data.success) throw new Error(data.error || 'Cannot create bot');
+      setHireModalOpen(false);
+      setNewBotForm({ name: '', role: '', accentColor: '#0890ff', model: 'nemotron-3.5-lightning', systemRules: '' });
+      setChannelType('bot');
+      setSection('workspace');
+      notify('ok', `Bot "${data.bot.name}" siap di Cloud Computer.`);
       await loadBootstrap(data.bot.id);
     } catch (err) {
-      setErrorBanner(err.message);
+      notify('error', err.message);
     }
   };
 
-  const handleDeleteBot = async (botId) => {
+  const handleCreateGroup = async (e) => {
+    e.preventDefault();
+    if (!newGroupForm.name.trim() || newGroupForm.memberBotIds.length < 2) {
+      notify('error', 'Pilih minimal 2 bot untuk membuat Group Chat.');
+      return;
+    }
     try {
-      const resp = await fetch(`${API_BASE_URL}/api/office-agent/bots/${encodeURIComponent(botId)}`, {
+      const resp = await fetch(`${API_BASE_URL}/api/office-agent/groups`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: apiHeaders,
+        body: JSON.stringify({
+          ...newGroupForm,
+          leadBotId: newGroupForm.memberBotIds[0]
+        })
+      });
+      const data = await resp.json();
+      if (!resp.ok || !data.success) throw new Error(data.error || 'Failed creating group');
+      setGroupModalOpen(false);
+      setNewGroupForm({ name: '', description: '', memberBotIds: [] });
+      setChannelType('group');
+      setActiveGroupId(data.group.id);
+      setSection('workspace');
+      notify('ok', `Group #${data.group.name} dibuat!`);
+      await loadBootstrap(activeBotId);
+    } catch (err) {
+      notify('error', err.message);
+    }
+  };
+
+  const handleClearCurrentThread = async () => {
+    if (channelType === 'group' && activeGroup) {
+      await fetch(`${API_BASE_URL}/api/office-agent/groups/${encodeURIComponent(activeGroup.id)}/messages`, {
         method: 'DELETE',
         credentials: 'include',
         headers: apiHeaders
       });
+    } else if (activeBot) {
+      await fetch(`${API_BASE_URL}/api/office-agent/bots/${encodeURIComponent(activeBot.id)}/messages`, {
+        method: 'DELETE',
+        credentials: 'include',
+        headers: apiHeaders
+      });
+    }
+    await loadBootstrap(activeBotId);
+    notify('ok', 'Percakapan dibersihkan.');
+  };
+
+  // Connectors & Secure Forms
+  const openConnectModal = (appMeta) => {
+    setConnectModalApp(appMeta);
+    setConnModalForm({
+      label: appMeta.name,
+      igUserId: '',
+      accessToken: '',
+      refreshToken: '',
+      scopes: appMeta.defaultScopes || ''
+    });
+  };
+
+  const handleSaveVaultConnection = async (e) => {
+    e.preventDefault();
+    if (!connectModalApp) return;
+    try {
+      const resp = await fetch(`${API_BASE_URL}/api/office-agent/connections`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: apiHeaders,
+        body: JSON.stringify({
+          provider: connectModalApp.provider,
+          ...connModalForm
+        })
+      });
       const data = await resp.json();
-      if (!resp.ok || !data.success) throw new Error(data.error || 'Cannot delete bot');
-      showToast('Bot dihapus dari organisasi.');
-      await loadBootstrap();
+      if (!resp.ok || !data.success) throw new Error(data.error || 'Failed saving connection');
+      setConnectModalApp(null);
+      notify('ok', `${connectModalApp.name} terenkripsi AES-256-GCM di Vault!`);
+      await loadBootstrap(activeBotId);
     } catch (err) {
-      setErrorBanner(err.message);
+      notify('error', err.message);
     }
   };
 
-  const handleClearThread = async () => {
-    if (!activeBot) return;
-    await fetch(`${API_BASE_URL}/api/office-agent/bots/${encodeURIComponent(activeBot.id)}/messages`, {
+  const handleInlineSecureFormSubmit = async (formReq) => {
+    const vals = inlineSecureInputs[formReq.id] || {};
+    if (!vals.accessToken?.trim()) {
+      notify('error', 'Masukkan Access Token / API Secret pada Secure Form.');
+      return;
+    }
+    try {
+      const resp = await fetch(`${API_BASE_URL}/api/office-agent/connections`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: apiHeaders,
+        body: JSON.stringify({
+          provider: formReq.provider,
+          label: vals.label || formReq.label || formReq.provider,
+          igUserId: vals.igUserId || '',
+          accessToken: vals.accessToken.trim()
+        })
+      });
+      const data = await resp.json();
+      if (!resp.ok || !data.success) throw new Error(data.error || 'Vault save failed');
+      setInlineSecureSaved((p) => ({ ...p, [formReq.id]: data.connection.meta?.tokenPreview || 'Encrypted' }));
+      setInlineSecureInputs((p) => ({ ...p, [formReq.id]: {} }));
+      notify('ok', 'Kredensial disimpan langsung ke AES-256-GCM Vault (tidak masuk transkrip LLM).');
+      await loadBootstrap(activeBotId);
+    } catch (err) {
+      notify('error', err.message);
+    }
+  };
+
+  const handleTestConnection = async (connId) => {
+    const resp = await fetch(`${API_BASE_URL}/api/office-agent/connections/${encodeURIComponent(connId)}/test`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: apiHeaders
+    });
+    const data = await resp.json();
+    setConnTestResults((p) => ({ ...p, [connId]: data }));
+  };
+
+  const handleRevokeConnection = async (connId) => {
+    await fetch(`${API_BASE_URL}/api/office-agent/connections/${encodeURIComponent(connId)}`, {
       method: 'DELETE',
       credentials: 'include',
       headers: apiHeaders
     });
-    await loadBootstrap(activeBot.id);
-    showToast('Thread dibersihkan.');
+    await loadBootstrap(activeBotId);
+    notify('ok', 'Koneksi dicabut dari Vault.');
   };
 
+  // Custom MCP
+  const handleAddMcp = async (e) => {
+    e.preventDefault();
+    if (!newMcpForm.name.trim() || !newMcpForm.endpoint.trim()) return;
+    try {
+      const resp = await fetch(`${API_BASE_URL}/api/office-agent/mcp`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: apiHeaders,
+        body: JSON.stringify(newMcpForm)
+      });
+      const data = await resp.json();
+      if (!resp.ok || !data.success) throw new Error(data.error || 'MCP connect failed');
+      setNewMcpForm({ name: '', transport: 'streamable_http', endpoint: '', authHeader: '' });
+      notify('ok', data.syncError ? `MCP disimpan (${data.syncError})` : `MCP terhubung: ${data.toolsDiscovered || 0} tools ditemukan.`);
+      await loadBootstrap(activeBotId);
+    } catch (err) {
+      notify('error', err.message);
+    }
+  };
+
+  const handleSyncMcp = async (id) => {
+    try {
+      const resp = await fetch(`${API_BASE_URL}/api/office-agent/mcp/${encodeURIComponent(id)}/sync`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: apiHeaders
+      });
+      const data = await resp.json();
+      if (!resp.ok || !data.success) throw new Error(data.error || 'MCP sync error');
+      notify('ok', `tools/list berhasil: ${(data.tools || []).length} tools.`);
+      await loadBootstrap(activeBotId);
+    } catch (err) {
+      notify('error', err.message);
+    }
+  };
+
+  // Routines
   const handleCreateRoutine = async (e) => {
     e.preventDefault();
     if (!newRoutineForm.name.trim() || !newRoutineForm.prompt.trim()) return;
@@ -359,303 +934,256 @@ export default function OfficeAgent({
         })
       });
       const data = await resp.json();
-      if (!resp.ok || !data.success) throw new Error(data.error || 'Failed to create routine');
+      if (!resp.ok || !data.success) throw new Error(data.error || 'Failed creating routine');
       setNewRoutineForm((p) => ({ ...p, name: '', prompt: '' }));
-      showToast(`Routine "${data.routine.name}" aktif!`);
+      notify('ok', `Routine "${data.routine.name}" dijadwalkan!`);
       await loadBootstrap(activeBotId);
     } catch (err) {
-      setErrorBanner(err.message);
+      notify('error', err.message);
     }
   };
 
-  const handleToggleRoutine = async (routine) => {
-    try {
-      await fetch(`${API_BASE_URL}/api/office-agent/routines/${encodeURIComponent(routine.id)}`, {
-        method: 'PATCH',
-        credentials: 'include',
-        headers: apiHeaders,
-        body: JSON.stringify({ enabled: !routine.enabled })
-      });
-      await loadBootstrap(activeBotId);
-    } catch (err) {
-      setErrorBanner(err.message);
-    }
+  const handleToggleRoutine = async (r) => {
+    await fetch(`${API_BASE_URL}/api/office-agent/routines/${encodeURIComponent(r.id)}`, {
+      method: 'PATCH',
+      credentials: 'include',
+      headers: apiHeaders,
+      body: JSON.stringify({ enabled: !r.enabled })
+    });
+    await loadBootstrap(activeBotId);
   };
 
-  const handleRunRoutineNow = async (routine) => {
-    setRunningRoutineId(routine.id);
+  const handleRunRoutineNow = async (r) => {
+    setRunningRoutineId(r.id);
     try {
-      const resp = await fetch(`${API_BASE_URL}/api/office-agent/routines/${encodeURIComponent(routine.id)}/run`, {
+      const resp = await fetch(`${API_BASE_URL}/api/office-agent/routines/${encodeURIComponent(r.id)}/run`, {
         method: 'POST',
         credentials: 'include',
         headers: apiHeaders
       });
       const data = await resp.json();
-      if (!resp.ok || !data.success) throw new Error(data.error || 'Routine execution error');
-      showToast(`Routine "${routine.name}" selesai dijalankan.`);
-      await loadBootstrap(routine.botId);
+      if (!resp.ok || !data.success) throw new Error(data.error || 'Routine failed');
+      notify('ok', `Routine "${r.name}" selesai.`);
+      await loadBootstrap(r.botId);
     } catch (err) {
-      setErrorBanner(err.message);
+      notify('error', err.message);
     } finally {
       setRunningRoutineId('');
     }
   };
 
-  const handleDeleteRoutine = async (id) => {
-    await fetch(`${API_BASE_URL}/api/office-agent/routines/${encodeURIComponent(id)}`, {
-      method: 'DELETE',
-      credentials: 'include',
-      headers: apiHeaders
-    });
-    await loadBootstrap(activeBotId);
-  };
-
-  const handleSaveConnection = async (e) => {
-    e.preventDefault();
-    if (!newConnForm.label.trim()) return;
-    try {
-      const resp = await fetch(`${API_BASE_URL}/api/office-agent/connections`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: apiHeaders,
-        body: JSON.stringify(newConnForm)
-      });
-      const data = await resp.json();
-      if (!resp.ok || !data.success) throw new Error(data.error || 'Failed saving connection');
-      setNewConnForm((p) => ({ ...p, label: '', igUserId: '', accessToken: '', refreshToken: '' }));
-      showToast(`Koneksi "${data.connection.label}" dienkripsi AES-256-GCM di Vault!`);
-      await loadBootstrap(activeBotId);
-    } catch (err) {
-      setErrorBanner(err.message);
-    }
-  };
-
-  const handleTestConnection = async (connId) => {
-    try {
-      const resp = await fetch(`${API_BASE_URL}/api/office-agent/connections/${encodeURIComponent(connId)}/test`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: apiHeaders
-      });
-      const data = await resp.json();
-      setTestResults((p) => ({ ...p, [connId]: data }));
-    } catch (err) {
-      setTestResults((p) => ({ ...p, [connId]: { success: false, error: err.message } }));
-    }
-  };
-
-  const handleDeleteConnection = async (id) => {
-    await fetch(`${API_BASE_URL}/api/office-agent/connections/${encodeURIComponent(id)}`, {
-      method: 'DELETE',
-      credentials: 'include',
-      headers: apiHeaders
-    });
-    await loadBootstrap(activeBotId);
-  };
-
-  const handleAddMcpServer = async (e) => {
-    e.preventDefault();
-    if (!newMcpForm.name.trim() || !newMcpForm.endpoint.trim()) return;
-    try {
-      const resp = await fetch(`${API_BASE_URL}/api/office-agent/mcp`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: apiHeaders,
-        body: JSON.stringify(newMcpForm)
-      });
-      const data = await resp.json();
-      if (!resp.ok || !data.success) throw new Error(data.error || 'Failed adding MCP server');
-      setNewMcpForm({ name: '', transport: 'streamable_http', endpoint: '', authHeader: '' });
-      showToast(
-        data.syncError
-          ? `MCP tersimpan (sync warning: ${data.syncError})`
-          : `MCP terhubung! ${data.toolsDiscovered || 0} tools ditemukan.`
-      );
-      await loadBootstrap(activeBotId);
-    } catch (err) {
-      setErrorBanner(err.message);
-    }
-  };
-
-  const handleSyncMcp = async (id) => {
-    try {
-      const resp = await fetch(`${API_BASE_URL}/api/office-agent/mcp/${encodeURIComponent(id)}/sync`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: apiHeaders
-      });
-      const data = await resp.json();
-      if (!resp.ok || !data.success) throw new Error(data.error || 'Sync failed');
-      showToast(`Sync MCP sukses: ${(data.tools || []).length} tools.`);
-      await loadBootstrap(activeBotId);
-    } catch (err) {
-      setErrorBanner(err.message);
-    }
-  };
-
-  const handleDeleteMcp = async (id) => {
-    await fetch(`${API_BASE_URL}/api/office-agent/mcp/${encodeURIComponent(id)}`, {
-      method: 'DELETE',
-      credentials: 'include',
-      headers: apiHeaders
-    });
-    await loadBootstrap(activeBotId);
-  };
-
+  // Memory & Approvals
   const handleAddMemory = async (e) => {
     e.preventDefault();
     if (!activeBot || !newMemForm.content.trim()) return;
-    try {
-      const resp = await fetch(`${API_BASE_URL}/api/office-agent/bots/${encodeURIComponent(activeBot.id)}/memories`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: apiHeaders,
-        body: JSON.stringify(newMemForm)
-      });
-      const data = await resp.json();
-      if (!resp.ok || !data.success) throw new Error(data.error || 'Memory add failed');
-      setNewMemForm((p) => ({ ...p, content: '' }));
-      showToast('Memory tersimpan ke memori terisolasi bot.');
-      await loadBootstrap(activeBot.id);
-    } catch (err) {
-      setErrorBanner(err.message);
-    }
-  };
-
-  const handleDeleteMemory = async (memId) => {
-    await fetch(`${API_BASE_URL}/api/office-agent/memories/${encodeURIComponent(memId)}`, {
-      method: 'DELETE',
+    const resp = await fetch(`${API_BASE_URL}/api/office-agent/bots/${encodeURIComponent(activeBot.id)}/memories`, {
+      method: 'POST',
       credentials: 'include',
-      headers: apiHeaders
+      headers: apiHeaders,
+      body: JSON.stringify(newMemForm)
     });
-    await loadBootstrap(activeBotId);
-  };
-
-  const handleCompileSkill = async (e) => {
-    e.preventDefault();
-    if (!skillBuilder.name.trim()) return;
-    try {
-      const resp = await fetch(`${API_BASE_URL}/api/office-agent/skills`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: apiHeaders,
-        body: JSON.stringify({
-          botId: activeBot?.id || '',
-          name: skillBuilder.name,
-          triggerPhrase: skillBuilder.triggerPhrase,
-          steps: skillBuilder.steps.filter((s) => s.detail.trim())
-        })
-      });
-      const data = await resp.json();
-      if (!resp.ok || !data.success) throw new Error(data.error || 'Compile failed');
-      setSkillBuilder((p) => ({ ...p, name: '', triggerPhrase: '' }));
-      showToast(`Skill "${data.skill.name}" berhasil dikompilasi!`);
-      await loadBootstrap(activeBotId);
-    } catch (err) {
-      setErrorBanner(err.message);
+    if (resp.ok) {
+      setNewMemForm((p) => ({ ...p, content: '' }));
+      notify('ok', 'Durable memory tersimpan.');
+      await loadBootstrap(activeBot.id);
     }
   };
 
-  const handleRunSkillNow = (skill) => {
-    setActiveTab('command');
-    handleSendCommand(`Jalankan Show-a-Bot Skill "${skill.name}" sesuai langkah terstruktur berikut:\n${skill.compiledMarkdown}`);
-  };
-
-  const handleDecideApproval = async (approval, decision) => {
+  const handleDecideApproval = async (apr, decision) => {
     try {
-      const editedPayload = (editingApproval?.id === approval.id && editedCaption !== '')
-        ? { caption: editedCaption }
-        : null;
-      const resp = await fetch(`${API_BASE_URL}/api/office-agent/approvals/${encodeURIComponent(approval.id)}/decide`, {
+      const editedPayload = (editingApprovalId === apr.id && editedCaption !== '') ? { caption: editedCaption } : null;
+      const resp = await fetch(`${API_BASE_URL}/api/office-agent/approvals/${encodeURIComponent(apr.id)}/decide`, {
         method: 'POST',
         credentials: 'include',
         headers: apiHeaders,
         body: JSON.stringify({ decision, editedPayload })
       });
       const data = await resp.json();
-      setEditingApproval(null);
+      setEditingApprovalId('');
       setEditedCaption('');
-      if (data.error) {
-        setErrorBanner(data.error);
-      } else {
-        showToast(decision === 'approve' ? 'Aksi disetujui & dieksekusi!' : 'Aksi ditolak.');
-      }
+      if (data.error) notify('error', data.error);
+      else notify('ok', decision === 'approve' ? 'Disetujui & dieksekusi!' : 'Aksi ditolak.');
       await loadBootstrap(activeBotId);
     } catch (err) {
-      setErrorBanner(err.message);
+      notify('error', err.message);
     }
   };
 
+  // Filtered Connectors Catalog
+  const filteredCatalog = useMemo(() => {
+    const q = connectorSearch.trim().toLowerCase();
+    return CONNECTORS_CATALOG.filter((item) => {
+      const catOk = connectorCategory === 'All' || item.category === connectorCategory;
+      const qOk = !q || item.name.toLowerCase().includes(q) || item.desc.toLowerCase().includes(q);
+      return catOk && qOk;
+    });
+  }, [connectorSearch, connectorCategory]);
+
+  // Filtered Roster
+  const filteredBots = useMemo(() => {
+    const q = rosterSearch.trim().toLowerCase();
+    return teamBots.filter((b) => !q || b.name.toLowerCase().includes(q) || b.role.toLowerCase().includes(q));
+  }, [teamBots, rosterSearch]);
+
+  const filteredGroups = useMemo(() => {
+    const q = rosterSearch.trim().toLowerCase();
+    return groups.filter((g) => !q || g.name.toLowerCase().includes(q));
+  }, [groups, rosterSearch]);
+
+  // Command Palette Items
+  const paletteActions = useMemo(() => {
+    const items = [
+      ...bots.map((b) => ({
+        id: `bot_${b.id}`,
+        group: 'Bots',
+        label: b.name,
+        sub: b.role,
+        run: () => { setChannelType('bot'); setActiveBotId(b.id); setSection('workspace'); }
+      })),
+      ...groups.map((g) => ({
+        id: `grp_${g.id}`,
+        group: 'Group Chats',
+        label: `#${g.name}`,
+        sub: `${g.memberBotIds?.length || 0} bots collaborating`,
+        run: () => { setChannelType('group'); setActiveGroupId(g.id); setSection('workspace'); }
+      })),
+      { id: 'act_new_bot', group: 'Actions', label: 'Create New Specialist Bot', sub: 'Add an AI teammate', run: () => setHireModalOpen(true) },
+      { id: 'act_new_grp', group: 'Actions', label: 'Start Multi-Bot Group Chat', sub: 'Combine 2-6 bots', run: () => setGroupModalOpen(true) },
+      { id: 'act_teach', group: 'Actions', label: 'Teach a Task (Show-a-Bot)', sub: 'Record workflow into reusable Skill', run: handleStartTeachTask },
+      { id: 'act_comp', group: 'View', label: computerOpen ? 'Hide Cloud Computer Preview' : 'Open Cloud Computer Preview', sub: 'Browser · Pages · Terminal · Files', run: () => setComputerOpen((v) => !v) },
+      { id: 'act_conn', group: 'View', label: 'Open Connectors & MCP Catalog', sub: 'Canva, Instagram, Workspace, Custom MCP', run: () => setSection('connectors') },
+      { id: 'act_theme', group: 'Appearance', label: `Switch to ${theme === 'dark' ? 'Light' : 'GrokNight Dark'} Mode`, sub: 'Toggle UI theme', run: toggleTheme }
+    ];
+    const q = cmdQuery.trim().toLowerCase();
+    return q ? items.filter((i) => i.label.toLowerCase().includes(q) || i.sub.toLowerCase().includes(q)) : items;
+  }, [bots, groups, computerOpen, theme, cmdQuery, toggleTheme]);
+
   // --------------------------------------------------------------------------
-  // RENDER HELPERS
+  // RENDER MESSAGE ITEM (BOT OR GROUP STREAM)
   // --------------------------------------------------------------------------
-  const renderMessageCard = (msg) => {
+  const renderStreamMessage = (msg) => {
     let meta = {};
     try { meta = msg.metadataJson ? JSON.parse(msg.metadataJson) : (msg.metadata || {}); } catch {}
     const isUser = msg.senderType === 'user';
-    const isSystem = msg.senderType === 'system';
+    const senderBot = bots.find((b) => b.id === msg.senderBotId || b.name === msg.senderName);
+    const accentColor = msg.senderColor || senderBot?.accentColor || activeBot?.accentColor || '#0890ff';
 
     return (
-      <div key={msg.id} className={`oa-msg-row ${isUser ? 'is-user' : isSystem ? 'is-system' : 'is-bot'}`}>
-        <div className="oa-msg-bubble">
-          <div className="oa-msg-head">
-            <span className="oa-msg-sender">{msg.senderName || (isUser ? 'You' : activeBot?.name)}</span>
-            <div className="oa-msg-meta-pills">
-              {msg.senderType === 'routine' && <span className="oa-pill oa-pill-amber">Routine Run</span>}
-              {msg.senderType === 'bridge' && <span className="oa-pill oa-pill-cyan">Agent Bridge</span>}
-              {meta.modelUsed && <span className="oa-pill oa-pill-muted">{meta.modelUsed}</span>}
-              {meta.durationMs && <span className="oa-pill oa-pill-muted">{(meta.durationMs / 1000).toFixed(1)}s</span>}
+      <div key={msg.id} className={`gb-msg-wrap ${isUser ? 'is-user' : 'is-bot'}`}>
+        {!isUser && (
+          <BotFaceAvatar
+            color={accentColor}
+            size={30}
+            isPrimary={Boolean(senderBot?.isCoordinator)}
+          />
+        )}
+        <div className="gb-msg-content" style={{ '--bot-accent': accentColor }}>
+          <div className="gb-msg-header">
+            <span className="gb-msg-author">{msg.senderName || (isUser ? 'You' : activeBot?.name)}</span>
+            <div className="gb-msg-badges">
+              {msg.senderType === 'routine' && <span className="gb-badge gb-badge-amber">Routine</span>}
+              {meta.delegatedBy && <span className="gb-badge gb-badge-blue">via {meta.delegatedBy}</span>}
+              {meta.modelUsed && <span className="gb-badge">{meta.modelUsed}</span>}
+              {meta.durationMs && <span className="gb-badge">{(meta.durationMs / 1000).toFixed(1)}s</span>}
+              <span className="gb-msg-time">{formatTime(msg.createdAt)}</span>
             </div>
           </div>
 
+          {/* Inter-bot bridge delegation log */}
           {Array.isArray(meta.bridgeEvents) && meta.bridgeEvents.length > 0 && (
-            <div className="oa-trace-box">
-              <div className="oa-trace-title">Inter-Bot Delegation (`agent-bridge`)</div>
+            <div className="gb-bridge-trace">
+              <div className="gb-trace-label">Multi-Bot Coordination (`agent-bridge`)</div>
               {meta.bridgeEvents.map((ev) => (
-                <div key={ev.id} className="oa-bridge-item">
-                  <span className="oa-bridge-route">{ev.from} -&gt; {ev.to}</span>
-                  <span className="oa-bridge-task">{ev.task}</span>
+                <div key={ev.id} className="gb-bridge-row">
+                  <span className="gb-bridge-route">{ev.from} → {ev.to}</span>
+                  <span className="gb-bridge-desc">{ev.task}</span>
                 </div>
               ))}
             </div>
           )}
 
+          {/* Compact collapsible-style tool trace strip */}
           {Array.isArray(meta.toolSteps) && meta.toolSteps.length > 0 && (
-            <div className="oa-tool-strip">
+            <div className="gb-tool-row">
               {meta.toolSteps.map((st) => (
-                <span key={st.id} className={`oa-tool-chip is-${st.status}`}>
-                  {st.name} · {st.status}
+                <span key={st.id} className={`gb-tool-pill is-${st.status}`}>
+                  <span className="gb-tool-dot" />
+                  {st.name}
                 </span>
               ))}
             </div>
           )}
 
-          <div className="oa-msg-markdown">
+          <div className="gb-markdown">
             <ReactMarkdown remarkPlugins={[remarkGfm]}>{msg.content || ''}</ReactMarkdown>
           </div>
 
-          {Array.isArray(meta.artifacts) && meta.artifacts.length > 0 && (
-            <div className="oa-artifact-grid">
-              {meta.artifacts.map((art, i) => {
-                const fileUrl = `${API_BASE_URL}/api/office-agent/workspace/file?path=${encodeURIComponent(art.path)}&ownerKey=${encodeURIComponent(ownerKey)}`;
-                const mediaUrl = art.mediaId ? `${API_BASE_URL}/api/office-agent/media/${encodeURIComponent(art.mediaId)}` : fileUrl;
+          {/* Grok Bot Inline Encrypted Secure Forms */}
+          {Array.isArray(meta.secureForms) && meta.secureForms.length > 0 && (
+            <div className="gb-secure-stack">
+              {meta.secureForms.map((sf) => {
+                const savedPreview = inlineSecureSaved[sf.id];
+                const vals = inlineSecureInputs[sf.id] || {};
                 return (
-                  <div key={`${art.path}_${i}`} className="oa-artifact-card">
-                    {art.kind === 'image' ? (
-                      <img
-                        src={mediaUrl}
-                        alt={art.path}
-                        className="oa-artifact-thumb"
-                        onClick={() => setPreviewMediaPath(mediaUrl)}
-                      />
-                    ) : (
-                      <div className="oa-artifact-file-icon">FILE</div>
-                    )}
-                    <div className="oa-artifact-info">
-                      <strong>{art.path}</strong>
-                      <a href={`${fileUrl}&download=1`} target="_blank" rel="noreferrer">Download</a>
+                  <div key={sf.id} className="gb-secure-card">
+                    <div className="gb-secure-head">
+                      <span className="gb-lock-badge">AES-256-GCM Secure Form</span>
+                      <strong>{sf.label || sf.provider}</strong>
                     </div>
+                    <p className="gb-muted">{sf.reason}</p>
+                    {savedPreview ? (
+                      <div className="gb-secure-done">Encrypted &amp; stored in Vault ({savedPreview}) — hidden from chat history.</div>
+                    ) : (
+                      <div className="gb-secure-fields">
+                        {sf.provider === 'instagram' && (
+                          <input
+                            type="text"
+                            placeholder="Instagram Business User ID"
+                            value={vals.igUserId || ''}
+                            onChange={(e) => setInlineSecureInputs((p) => ({ ...p, [sf.id]: { ...vals, igUserId: e.target.value } }))}
+                          />
+                        )}
+                        <input
+                          type="password"
+                          placeholder="Paste Access Token / Secret (encrypted directly to Vault)"
+                          value={vals.accessToken || ''}
+                          onChange={(e) => setInlineSecureInputs((p) => ({ ...p, [sf.id]: { ...vals, accessToken: e.target.value } }))}
+                        />
+                        <button type="button" className="gb-btn-blue" onClick={() => handleInlineSecureFormSubmit(sf)}>
+                          Encrypt &amp; Submit Securely
+                        </button>
+                      </div>
+                    )}
                   </div>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Inline Artifact Cards -> Open directly in right-hand Pages pane */}
+          {Array.isArray(meta.artifacts) && meta.artifacts.length > 0 && (
+            <div className="gb-artifact-strip">
+              {meta.artifacts.map((art, i) => {
+                const mediaUrl = art.mediaId
+                  ? `${API_BASE_URL}/api/office-agent/media/${encodeURIComponent(art.mediaId)}`
+                  : `${API_BASE_URL}/api/office-agent/workspace/file?path=${encodeURIComponent(art.path)}&ownerKey=${encodeURIComponent(ownerKey)}`;
+                return (
+                  <button
+                    key={`${art.path}_${i}`}
+                    type="button"
+                    className="gb-artifact-pill"
+                    onClick={() => {
+                      setActivePageArtifact({ ...art, previewUrl: mediaUrl });
+                      setComputerOpen(true);
+                      setComputerTab('pages');
+                    }}
+                  >
+                    {art.kind === 'image' && <img src={mediaUrl} alt={art.path} />}
+                    <div>
+                      <strong>{art.path}</strong>
+                      <span>Open in Pages pane →</span>
+                    </div>
+                  </button>
                 );
               })}
             </div>
@@ -667,889 +1195,1163 @@ export default function OfficeAgent({
 
   if (loading) {
     return (
-      <div className="oa-loading-screen">
-        <div className="oa-spinner" />
-        <p>Initializing DeeperNova Office Agent Workspace...</p>
+      <div className={`gb-root theme-${theme} gb-loading`}>
+        <div className="gb-spinner" />
+        <span>Booting DeeperNova Cloud Computer &amp; Bot Roster...</span>
       </div>
     );
   }
 
   return (
-    <div className="oa-shell">
-      {/* ===== TOP EXECUTIVE BAR ===== */}
-      <header className="oa-topbar">
-        <div className="oa-topbar-left">
+    <div className={`gb-root theme-${theme}`}>
+      {/* ==================== 1. FAR-LEFT SLIM APP RAIL (GROK BOT SHELL) ==================== */}
+      <aside className="gb-rail" aria-label="Office Agent Primary Rail">
+        <div className="gb-rail-top">
           <button
             type="button"
-            className="oa-mobile-menu-btn"
-            onClick={() => setSidebarOpen((s) => !s)}
-            aria-label="Toggle Organization Roster"
+            className="gb-rail-brand"
+            title="DeeperNova Office Agent"
+            onClick={() => setSection('workspace')}
           >
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-              <line x1="3" y1="6" x2="21" y2="6" />
-              <line x1="3" y1="12" x2="21" y2="12" />
-              <line x1="3" y1="18" x2="21" y2="18" />
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+              <circle cx="12" cy="12" r="9.5" stroke="currentColor" strokeWidth="1.9" />
+              <path d="M8.5 15.5L15.5 8.5" stroke="#0890ff" strokeWidth="2.2" strokeLinecap="round" />
+              <circle cx="9.2" cy="9.2" r="1.4" fill="currentColor" />
             </svg>
           </button>
 
-          <div className="oa-brand">
-            <div className="oa-brand-badge">OA</div>
-            <div>
-              <div className="oa-brand-title">DeeperNova Office Agent</div>
-              <div className="oa-brand-sub">GrokBot-Architecture · Multi-Bot · Routines · Canva &amp; IG · MCP</div>
-            </div>
-          </div>
-        </div>
-
-        <div className="oa-topbar-metrics">
-          <button type="button" className="oa-stat-pill" onClick={() => setActiveTab('command')}>
-            <strong>{bots.length}</strong> Bots
-          </button>
-          <button type="button" className="oa-stat-pill" onClick={() => setActiveTab('routines')}>
-            <strong>{routines.filter((r) => r.enabled).length}</strong> Active Routines
-          </button>
-          <button type="button" className="oa-stat-pill" onClick={() => setActiveTab('vault')}>
-            <strong>{connections.length + mcpServers.length}</strong> Connectors/MCP
-          </button>
-          {pendingApprovals.length > 0 && (
+          <div className="gb-rail-new-wrap">
             <button
               type="button"
-              className="oa-stat-pill oa-stat-alert"
-              onClick={() => setActiveTab('audit')}
+              className="gb-rail-plus"
+              title="New Bot, Group Chat, or Teach a Task"
+              onClick={() => setNewMenuOpen((v) => !v)}
             >
-              <strong>{pendingApprovals.length}</strong> Approval Needed
+              +
             </button>
-          )}
-        </div>
-
-        <div className="oa-topbar-nav">
-          <button type="button" className="oa-nav-chip" onClick={() => onNavigate?.('chat')}>
-            Chat
-          </button>
-          <button type="button" className="oa-nav-chip" onClick={() => onNavigate?.('agent')}>
-            Codex
-          </button>
-          <button type="button" className="oa-nav-chip oa-nav-refresh" onClick={() => loadBootstrap(activeBotId)}>
-            Sync
-          </button>
-        </div>
-      </header>
-
-      {(errorBanner || toastMsg) && (
-        <div className={`oa-banner ${errorBanner ? 'is-error' : 'is-toast'}`}>
-          <span>{errorBanner || toastMsg}</span>
-          <button type="button" onClick={() => { setErrorBanner(''); setToastMsg(''); }}>Dismiss</button>
-        </div>
-      )}
-
-      {/* ===== BODY SPLIT LAYOUT ===== */}
-      <div className="oa-workspace">
-        {/* LEFT SIDEBAR: ORGANIZATION ROSTER */}
-        <aside className={`oa-sidebar ${sidebarOpen ? 'is-open' : ''}`}>
-          <div className="oa-sidebar-header">
-            <div>
-              <h3>Organization Bots</h3>
-              <span className="oa-scope-tag">Shared VM: {workspaceScope || 'office'}</span>
-            </div>
-            <button type="button" className="oa-hire-btn" onClick={() => setShowHireModal(true)}>
-              + Hire Bot
-            </button>
+            {newMenuOpen && (
+              <div className="gb-popover" onClick={() => setNewMenuOpen(false)}>
+                <button type="button" onClick={() => setHireModalOpen(true)}>New Specialist Bot</button>
+                <button type="button" onClick={() => {
+                  setNewGroupForm({ name: '', description: '', memberBotIds: bots.slice(0, 3).map((b) => b.id) });
+                  setGroupModalOpen(true);
+                }}>New Multi-Bot Group Chat</button>
+                <button type="button" onClick={handleStartTeachTask}>Teach a Task (Show-a-Bot)</button>
+              </div>
+            )}
           </div>
 
-          <div className="oa-bot-list">
-            {bots.map((b) => {
-              const isSelected = activeBot?.id === b.id;
-              return (
-                <div
-                  key={b.id}
-                  className={`oa-bot-card ${isSelected ? 'is-active' : ''}`}
-                  onClick={() => {
-                    setActiveBotId(b.id);
-                    setActiveTab('command');
-                    setSidebarOpen(false);
-                  }}
-                >
-                  <div className="oa-bot-avatar" style={{ background: b.accentColor || '#4f46e5' }}>
-                    {getBotInitials(b.name)}
-                  </div>
-                  <div className="oa-bot-info">
-                    <div className="oa-bot-name-row">
-                      <strong>{b.name}</strong>
-                      {Boolean(b.isCoordinator) && <span className="oa-lead-tag">Lead</span>}
-                    </div>
-                    <p>{b.role}</p>
-                    <div className="oa-bot-foot">
-                      <span className={`oa-dot ${b.status === 'working' ? 'is-working' : ''}`} />
-                      <span>{b.status === 'working' ? 'Working' : b.model}</span>
-                      {!b.isCoordinator && (
-                        <button
-                          type="button"
-                          className="oa-mini-del"
-                          onClick={(e) => { e.stopPropagation(); handleDeleteBot(b.id); }}
-                          title="Remove Bot"
-                        >
-                          x
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          <div className="oa-sidebar-footer">
-            <div className="oa-bridge-mini">
-              <h4>Recent Agent-Bridge Handoffs</h4>
-              {bridgeMessages.length === 0 ? (
-                <p className="oa-muted">No inter-bot delegation recorded yet.</p>
-              ) : (
-                bridgeMessages.slice(0, 4).map((bm) => (
-                  <div key={bm.id} className="oa-bridge-mini-item">
-                    <strong>{bm.taskSummary.slice(0, 68)}</strong>
-                    <span>{formatTimeShort(bm.createdAt)} · {bm.status}</span>
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-        </aside>
-
-        {sidebarOpen && <div className="oa-backdrop" onClick={() => setSidebarOpen(false)} />}
-
-        {/* RIGHT MAIN PANEL */}
-        <main className="oa-main">
-          <nav className="oa-tabs">
-            <button type="button" className={activeTab === 'command' ? 'is-active' : ''} onClick={() => setActiveTab('command')}>
-              Command &amp; Bridge
+          <nav className="gb-rail-nav">
+            <button
+              type="button"
+              className={section === 'workspace' ? 'is-active' : ''}
+              title="Bots & Group Chats"
+              onClick={() => setSection('workspace')}
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
+                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+              </svg>
             </button>
-            <button type="button" className={activeTab === 'routines' ? 'is-active' : ''} onClick={() => setActiveTab('routines')}>
-              Routines ({routines.length})
+            <button
+              type="button"
+              className={section === 'routines' ? 'is-active' : ''}
+              title="Routines (Scheduled Workflows)"
+              onClick={() => setSection('routines')}
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
+                <circle cx="12" cy="12" r="9" />
+                <polyline points="12 7 12 12 15.5 14" />
+              </svg>
             </button>
-            <button type="button" className={activeTab === 'vault' ? 'is-active' : ''} onClick={() => setActiveTab('vault')}>
-              Apps &amp; MCP Vault ({connections.length + mcpServers.length})
+            <button
+              type="button"
+              className={section === 'connectors' ? 'is-active' : ''}
+              title="Connectors & Custom MCP"
+              onClick={() => setSection('connectors')}
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
+                <rect x="3" y="3" width="7" height="7" rx="1.5" />
+                <rect x="14" y="3" width="7" height="7" rx="1.5" />
+                <rect x="3" y="14" width="7" height="7" rx="1.5" />
+                <rect x="14" y="14" width="7" height="7" rx="1.5" />
+              </svg>
             </button>
-            <button type="button" className={activeTab === 'memory' ? 'is-active' : ''} onClick={() => setActiveTab('memory')}>
-              Memory &amp; Show-a-Bot ({skills.length})
+            <button
+              type="button"
+              className={section === 'skills' ? 'is-active' : ''}
+              title="Skills (Show-a-Bot) & Memory"
+              onClick={() => setSection('skills')}
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
+                <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+              </svg>
             </button>
-            <button type="button" className={activeTab === 'audit' ? 'is-active' : ''} onClick={() => setActiveTab('audit')}>
-              Approvals &amp; Audit {pendingApprovals.length > 0 ? `(${pendingApprovals.length})` : ''}
+            <button
+              type="button"
+              className={section === 'activity' ? 'is-active' : ''}
+              title="Approvals & Audit Activity"
+              onClick={() => setSection('activity')}
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+              </svg>
+              {pendingApprovals.length > 0 && <span className="gb-rail-dot">{pendingApprovals.length}</span>}
             </button>
           </nav>
+        </div>
 
-          {/* ==================== TAB 1: COMMAND & BRIDGE ==================== */}
-          {activeTab === 'command' && activeBot && (
-            <section className="oa-command-view">
-              <div className="oa-bot-header">
-                <div>
-                  <h2>{activeBot.name}</h2>
-                  <p>{activeBot.role}</p>
+        <div className="gb-rail-bottom">
+          <button
+            type="button"
+            className={computerOpen ? 'is-active' : ''}
+            title="Toggle Live Cloud Computer Panel"
+            onClick={() => setComputerOpen((v) => !v)}
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
+              <rect x="2" y="3" width="20" height="14" rx="2" />
+              <line x1="8" y1="21" x2="16" y2="21" />
+              <line x1="12" y1="17" x2="12" y2="21" />
+            </svg>
+            <span className="gb-vm-online-dot" />
+          </button>
+          <button type="button" title="Command Palette (Ctrl+K)" onClick={() => setCmdPaletteOpen(true)}>
+            <span className="gb-kbd-icon">⌘K</span>
+          </button>
+          <button type="button" title="Toggle GrokNight Dark / Light" onClick={toggleTheme}>
+            {theme === 'dark' ? '☀' : '☾'}
+          </button>
+          <button type="button" title="Back to Chat" onClick={() => onNavigate?.('chat')}>
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
+              <polyline points="15 18 9 12 15 6" />
+            </svg>
+          </button>
+        </div>
+      </aside>
+
+      {/* ==================== 2. SECONDARY DRAWER: ROSTER & GROUP CHATS ==================== */}
+      <aside className={`gb-drawer ${mobileDrawerOpen ? 'is-open' : ''}`}>
+        <div className="gb-drawer-top">
+          <div className="gb-drawer-title-row">
+            <h2>Office Agent</h2>
+            <div className="gb-drawer-links">
+              <button type="button" onClick={() => onNavigate?.('chat')}>Chat</button>
+              <button type="button" onClick={() => onNavigate?.('agent')}>Codex</button>
+            </div>
+          </div>
+          <div className="gb-search-row">
+            <input
+              type="text"
+              placeholder="Filter bots, groups... (⌘K)"
+              value={rosterSearch}
+              onChange={(e) => setRosterSearch(e.target.value)}
+            />
+          </div>
+        </div>
+
+        <div className="gb-drawer-scroll">
+          {/* PRIMARY BOT */}
+          {primaryBot && (
+            <div className="gb-section-block">
+              <div className="gb-section-label">PRIMARY BOT</div>
+              <button
+                type="button"
+                className={`gb-roster-item ${section === 'workspace' && channelType === 'bot' && activeBot?.id === primaryBot.id ? 'is-selected' : ''}`}
+                style={{ '--bot-accent': primaryBot.accentColor || '#0890ff' }}
+                onClick={() => {
+                  setChannelType('bot');
+                  setActiveBotId(primaryBot.id);
+                  setSection('workspace');
+                  setMobileDrawerOpen(false);
+                }}
+              >
+                <BotFaceAvatar color={primaryBot.accentColor} working={primaryBot.status === 'working'} size={32} isPrimary />
+                <div className="gb-roster-meta">
+                  <strong>{primaryBot.name}</strong>
+                  <span>{primaryBot.role}</span>
                 </div>
-                <div className="oa-bot-header-actions">
-                  <button type="button" className="oa-btn-ghost" onClick={() => setActiveTab('memory')}>
-                    Memory ({activeMemories.length})
-                  </button>
-                  <button type="button" className="oa-btn-ghost" onClick={handleClearThread}>
-                    Clear Thread
-                  </button>
+              </button>
+            </div>
+          )}
+
+          {/* TEAM BOTS */}
+          <div className="gb-section-block">
+            <div className="gb-section-label">
+              <span>TEAM BOTS ({teamBots.length})</span>
+              <button type="button" onClick={() => setHireModalOpen(true)}>+ Bot</button>
+            </div>
+            {filteredBots.map((b) => (
+              <button
+                key={b.id}
+                type="button"
+                className={`gb-roster-item ${section === 'workspace' && channelType === 'bot' && activeBot?.id === b.id ? 'is-selected' : ''}`}
+                style={{ '--bot-accent': b.accentColor || '#06b6d4' }}
+                onClick={() => {
+                  setChannelType('bot');
+                  setActiveBotId(b.id);
+                  setSection('workspace');
+                  setMobileDrawerOpen(false);
+                }}
+              >
+                <BotFaceAvatar color={b.accentColor} working={b.status === 'working'} size={30} />
+                <div className="gb-roster-meta">
+                  <strong>{b.name}</strong>
+                  <span>{b.role}</span>
                 </div>
+              </button>
+            ))}
+          </div>
+
+          {/* MULTI-BOT GROUP CHATS */}
+          <div className="gb-section-block">
+            <div className="gb-section-label">
+              <span>GROUP CHATS ({groups.length})</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setNewGroupForm({ name: '', description: '', memberBotIds: bots.slice(0, 3).map((b) => b.id) });
+                  setGroupModalOpen(true);
+                }}
+              >
+                + Group
+              </button>
+            </div>
+            {filteredGroups.map((g) => (
+              <button
+                key={g.id}
+                type="button"
+                className={`gb-roster-item ${section === 'workspace' && channelType === 'group' && activeGroup?.id === g.id ? 'is-selected' : ''}`}
+                onClick={() => {
+                  setChannelType('group');
+                  setActiveGroupId(g.id);
+                  setSection('workspace');
+                  setMobileDrawerOpen(false);
+                }}
+              >
+                <span className="gb-hash-tile">#</span>
+                <div className="gb-roster-meta">
+                  <strong>#{g.name}</strong>
+                  <span>{g.memberBotIds?.length || 0} bots · shared VM</span>
+                </div>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* BOTTOM DURABLE MEMORY & VM STRIP */}
+        <div className="gb-drawer-footer">
+          <div className="gb-vm-status-card" onClick={() => setComputerOpen((v) => !v)}>
+            <div className="gb-vm-head">
+              <span className="gb-green-pulse" />
+              <strong>Cloud Computer</strong>
+              <span className="gb-mono">{workspaceFiles.length} files</span>
+            </div>
+            <div className="gb-muted gb-mono">{workspaceScope || 'office_vm'}</div>
+          </div>
+
+          {activeMemories.length > 0 && (
+            <div className="gb-rule-strip" onClick={() => setSection('skills')}>
+              <span className="gb-rule-tag">Lasting Rule</span>
+              <p>{activeMemories[0].content}</p>
+            </div>
+          )}
+        </div>
+      </aside>
+
+      {mobileDrawerOpen && <div className="gb-backdrop" onClick={() => setMobileDrawerOpen(false)} />}
+
+      {/* ==================== 3. CENTRAL MAIN CANVAS ==================== */}
+      <main className="gb-canvas">
+        {/* Global Notification Toast / Error */}
+        {banner.text && (
+          <div className={`gb-toast is-${banner.type || 'info'}`}>
+            <span>{banner.text}</span>
+            <button type="button" onClick={() => setBanner({ type: '', text: '' })}>×</button>
+          </div>
+        )}
+
+        {/* Grok Bot Floating "Teach a Task" (Show-a-Bot) Recording Bar */}
+        {recordingTask && (
+          <div className="gb-record-bar">
+            <div className="gb-record-left">
+              <span className="gb-rec-dot" />
+              <strong>Teach a Task Recording</strong>
+              <span className="gb-mono">{formatTimer(recordingSeconds)}</span>
+              <span className="gb-badge">{recordedSteps.length} steps captured</span>
+            </div>
+            <div className="gb-record-right">
+              <input
+                type="text"
+                placeholder="Skill name (e.g. Daily Competitor Audit)"
+                value={compileSkillName}
+                onChange={(e) => setCompileSkillName(e.target.value)}
+              />
+              <button type="button" className="gb-btn-blue" onClick={handleStopAndCompileTask}>
+                Stop &amp; Compile Skill
+              </button>
+              <button type="button" className="gb-btn-subtle" onClick={() => { setRecordingTask(false); setTakeoverActive(false); }}>
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* ---------- VIEW A: WORKSPACE (BOT CHAT OR GROUP CHAT) ---------- */}
+        {section === 'workspace' && (
+          <div className="gb-chat-shell">
+            <header className="gb-chat-header">
+              <div className="gb-chat-header-left">
+                <button type="button" className="gb-mobile-burger" onClick={() => setMobileDrawerOpen(true)}>☰</button>
+                {channelType === 'group' && activeGroup ? (
+                  <>
+                    <div className="gb-avatar-stack">
+                      {(activeGroup.memberBotIds || []).slice(0, 4).map((id) => {
+                        const mb = bots.find((x) => x.id === id);
+                        return <BotFaceAvatar key={id} color={mb?.accentColor || '#0890ff'} size={26} />;
+                      })}
+                    </div>
+                    <div>
+                      <h3>#{activeGroup.name}</h3>
+                      <p>{activeGroup.description || `${activeGroup.memberBotIds?.length || 0} bots collaborating in shared VM`}</p>
+                    </div>
+                  </>
+                ) : activeBot ? (
+                  <>
+                    <BotFaceAvatar color={activeBot.accentColor} working={isSending || activeBot.status === 'working'} size={34} isPrimary={Boolean(activeBot.isCoordinator)} />
+                    <div>
+                      <h3>{activeBot.name}</h3>
+                      <p>{activeBot.role}</p>
+                    </div>
+                  </>
+                ) : null}
               </div>
 
-              {/* Inline Pending Human Approval Cards */}
-              {pendingApprovals.length > 0 && (
-                <div className="oa-inline-approvals">
-                  <div className="oa-inline-app-head">
-                    <strong>Human Approval Required ({pendingApprovals.length})</strong>
-                    <span>Zero silent outbound actions — review caption &amp; asset before live execution.</span>
-                  </div>
-                  {pendingApprovals.map((apr) => {
-                    let payload = {};
-                    let prevMeta = {};
-                    try { payload = JSON.parse(apr.payloadJson || '{}'); } catch {}
-                    try { prevMeta = JSON.parse(apr.previewMetaJson || '{}'); } catch {}
-                    const isEditing = editingApproval?.id === apr.id;
-                    return (
-                      <div key={apr.id} className="oa-approval-card">
-                        <div className="oa-approval-top">
-                          <div>
-                            <span className="oa-pill oa-pill-amber">{apr.provider.toUpperCase()}</span>
-                            <strong>{apr.title}</strong>
-                            <span className="oa-muted">{apr.actionName}</span>
-                          </div>
-                          <span>{formatTimeShort(apr.createdAt)}</span>
-                        </div>
+              <div className="gb-chat-header-actions">
+                <button type="button" className="gb-hdr-pill" onClick={handleStartTeachTask}>
+                  ● Teach a task
+                </button>
+                <button type="button" className="gb-hdr-pill" onClick={() => setSection('skills')}>
+                  Memory ({activeMemories.length})
+                </button>
+                <button type="button" className={`gb-hdr-pill ${computerOpen ? 'is-on' : ''}`} onClick={() => setComputerOpen((v) => !v)}>
+                  Computer View
+                </button>
+                <button type="button" className="gb-hdr-pill" onClick={handleClearCurrentThread}>
+                  Clear
+                </button>
+              </div>
+            </header>
 
-                        <div className="oa-approval-body">
-                          {prevMeta.publicMediaPath && (
-                            <img
-                              src={`${API_BASE_URL}${prevMeta.publicMediaPath}`}
-                              alt="Staged Post"
-                              className="oa-approval-img"
-                              onClick={() => setPreviewMediaPath(`${API_BASE_URL}${prevMeta.publicMediaPath}`)}
-                            />
-                          )}
-                          <div className="oa-approval-payload">
-                            {isEditing ? (
-                              <textarea
-                                rows={4}
-                                value={editedCaption}
-                                onChange={(e) => setEditedCaption(e.target.value)}
-                              />
-                            ) : (
-                              <p>{payload.caption || JSON.stringify(payload)}</p>
-                            )}
-                          </div>
-                        </div>
-
-                        <div className="oa-approval-actions">
-                          <button type="button" className="oa-btn-approve" onClick={() => handleDecideApproval(apr, 'approve')}>
-                            Approve &amp; Execute
-                          </button>
-                          <button
-                            type="button"
-                            className="oa-btn-ghost"
+            {/* Inline Human-in-the-Loop Approval Gate Banner */}
+            {pendingApprovals.length > 0 && (
+              <div className="gb-approval-banner">
+                <div className="gb-approval-banner-head">
+                  <strong>Human Approval Required ({pendingApprovals.length})</strong>
+                  <span>Execution paused before external mutation — verify before releasing.</span>
+                </div>
+                {pendingApprovals.map((apr) => {
+                  let payload = {};
+                  let prevMeta = {};
+                  try { payload = JSON.parse(apr.payloadJson || '{}'); } catch {}
+                  try { prevMeta = JSON.parse(apr.previewMetaJson || '{}'); } catch {}
+                  const isEditing = editingApprovalId === apr.id;
+                  return (
+                    <div key={apr.id} className="gb-approval-card">
+                      <div className="gb-approval-row">
+                        {prevMeta.publicMediaPath && (
+                          <img
+                            src={`${API_BASE_URL}${prevMeta.publicMediaPath}`}
+                            alt="Staged media"
+                            className="gb-approval-thumb"
                             onClick={() => {
-                              if (isEditing) {
-                                setEditingApproval(null);
-                              } else {
-                                setEditingApproval(apr);
-                                setEditedCaption(payload.caption || '');
-                              }
+                              setActivePageArtifact({ path: apr.title, kind: 'image', previewUrl: `${API_BASE_URL}${prevMeta.publicMediaPath}` });
+                              setComputerOpen(true);
+                              setComputerTab('pages');
                             }}
-                          >
-                            {isEditing ? 'Done Edit' : 'Edit Caption'}
-                          </button>
-                          <button type="button" className="oa-btn-reject" onClick={() => handleDecideApproval(apr, 'reject')}>
-                            Reject
-                          </button>
+                          />
+                        )}
+                        <div className="gb-approval-info">
+                          <div className="gb-approval-title">
+                            <span className="gb-badge gb-badge-amber">{apr.provider.toUpperCase()}</span>
+                            <strong>{apr.title}</strong>
+                            <span className="gb-mono gb-muted">{apr.actionName}</span>
+                          </div>
+                          {isEditing ? (
+                            <textarea rows={3} value={editedCaption} onChange={(e) => setEditedCaption(e.target.value)} />
+                          ) : (
+                            <p>{payload.caption || JSON.stringify(payload)}</p>
+                          )}
+                          <div className="gb-approval-btns">
+                            <button type="button" className="gb-btn-green" onClick={() => handleDecideApproval(apr, 'approve')}>
+                              Approve &amp; Execute
+                            </button>
+                            <button
+                              type="button"
+                              className="gb-btn-subtle"
+                              onClick={() => {
+                                if (isEditing) setEditingApprovalId('');
+                                else { setEditingApprovalId(apr.id); setEditedCaption(payload.caption || ''); }
+                              }}
+                            >
+                              {isEditing ? 'Done Edit' : 'Edit'}
+                            </button>
+                            <button type="button" className="gb-btn-danger" onClick={() => handleDecideApproval(apr, 'reject')}>
+                              Reject
+                            </button>
+                          </div>
                         </div>
                       </div>
-                    );
-                  })}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Thread Stream */}
+            <div className="gb-thread">
+              {activeThreadMessages.length <= 1 && (
+                <div className="gb-starters">
+                  {QUICK_STARTERS.map((s) => (
+                    <button key={s.title} type="button" className="gb-starter-card" disabled={isSending} onClick={() => handleSendMessage(s.prompt)}>
+                      <span>{s.tag}</span>
+                      <strong>{s.title}</strong>
+                    </button>
+                  ))}
                 </div>
               )}
 
-              {/* Quick Starter Workflows */}
-              <div className="oa-quick-grid">
-                {QUICK_WORKFLOWS.map((w) => (
-                  <button
-                    key={w.id}
-                    type="button"
-                    className="oa-quick-card"
-                    disabled={Boolean(runningBotId)}
-                    onClick={() => handleSendCommand(w.prompt)}
-                  >
-                    <span className="oa-quick-badge">{w.badge}</span>
-                    <strong>{w.title}</strong>
-                  </button>
-                ))}
-              </div>
+              {activeThreadMessages.map(renderStreamMessage)}
 
-              {/* Conversation Thread */}
-              <div className="oa-thread">
-                {activeMessages.map(renderMessageCard)}
-                {runningBotId === activeBot.id && (
-                  <div className="oa-working-indicator">
-                    <div className="oa-spinner-sm" />
-                    <span>{activeBot.name} is orchestrating tools, delegation &amp; shared workspace...</span>
-                  </div>
-                )}
-                <div ref={messagesEndRef} />
-              </div>
+              {isSending && (
+                <div className="gb-thinking-row">
+                  <BotFaceAvatar color={activeBot?.accentColor || '#0890ff'} working size={28} />
+                  <span>{channelType === 'group' ? `#${activeGroup?.name} team is collaborating...` : `${activeBot?.name} is working on your Cloud Computer...`}</span>
+                </div>
+              )}
+              <div ref={threadEndRef} />
+            </div>
 
-              {/* Command Composer */}
-              <form
-                className="oa-composer"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  handleSendCommand();
+            {/* Grok Bot Minimalist Floating Composer */}
+            <form
+              className="gb-composer"
+              onSubmit={(e) => {
+                e.preventDefault();
+                handleSendMessage();
+              }}
+            >
+              <textarea
+                rows={2}
+                placeholder={channelType === 'group' && activeGroup
+                  ? `Message #${activeGroup.name} (2-6 bots will coordinate)...`
+                  : `Delegate anything to ${activeBot?.name || 'Office Agent'}...`}
+                value={promptInput}
+                onChange={(e) => setPromptInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    handleSendMessage();
+                  }
                 }}
-              >
-                <div className="oa-composer-top">
+              />
+              <div className="gb-composer-bar">
+                <div className="gb-composer-left">
                   <select value={selectedModel} onChange={(e) => setSelectedModel(e.target.value)}>
                     {OFFICE_MODELS.map((m) => (
-                      <option key={m.id} value={m.id}>{m.label} ({m.badge})</option>
+                      <option key={m.id} value={m.id}>{m.label}</option>
                     ))}
                   </select>
-                  <span className="oa-muted">Token-efficient lazy MCP discovery active</span>
-                </div>
-                <div className="oa-composer-row">
-                  <textarea
-                    rows={2}
-                    placeholder={`Give ${activeBot.name} an office task, multi-bot delegation, Canva poster, or Instagram workflow...`}
-                    value={promptInput}
-                    onChange={(e) => setPromptInput(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' && !e.shiftKey) {
-                        e.preventDefault();
-                        handleSendCommand();
-                      }
-                    }}
-                  />
-                  <button type="submit" disabled={Boolean(runningBotId) || !promptInput.trim()}>
-                    {runningBotId ? 'Running...' : 'Execute'}
+                  <button
+                    type="button"
+                    className={`gb-voice-btn ${isListeningVoice ? 'is-live' : ''}`}
+                    title="Voice Chat / Dictation"
+                    onClick={handleToggleVoice}
+                  >
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1">
+                      <line x1="4" y1="10" x2="4" y2="14" />
+                      <line x1="8" y1="7" x2="8" y2="17" />
+                      <line x1="12" y1="4" x2="12" y2="20" />
+                      <line x1="16" y1="7" x2="16" y2="17" />
+                      <line x1="20" y1="10" x2="20" y2="14" />
+                    </svg>
+                    <span>{isListeningVoice ? 'Listening...' : 'Voice'}</span>
                   </button>
                 </div>
-              </form>
-            </section>
-          )}
+                <button type="submit" className="gb-send-btn" disabled={isSending || !promptInput.trim()}>
+                  {isSending ? 'Working...' : 'Send ↑'}
+                </button>
+              </div>
+            </form>
+          </div>
+        )}
 
-          {/* ==================== TAB 2: ROUTINES ==================== */}
-          {activeTab === 'routines' && (
-            <section className="oa-panel-grid">
-              <div className="oa-card">
-                <h3>Create Proactive Routine</h3>
-                <p className="oa-muted">Bots wake up automatically on schedule, execute in your shared workspace, and queue Approvals before external publishing.</p>
-                <form className="oa-form" onSubmit={handleCreateRoutine}>
+        {/* ---------- VIEW B: ROUTINES ---------- */}
+        {section === 'routines' && (
+          <div className="gb-page-scroll">
+            <div className="gb-page-header">
+              <div>
+                <h2>Routines</h2>
+                <p>Autonomous background schedules that execute on your Cloud Computer even when your laptop is closed.</p>
+              </div>
+              <button type="button" className="gb-mobile-burger" onClick={() => setMobileDrawerOpen(true)}>☰</button>
+            </div>
+
+            <div className="gb-two-col">
+              <div className="gb-card">
+                <h3>New Scheduled Routine</h3>
+                <form className="gb-form" onSubmit={handleCreateRoutine}>
                   <label>Assigned Bot</label>
                   <select value={newRoutineForm.botId} onChange={(e) => setNewRoutineForm((p) => ({ ...p, botId: e.target.value }))}>
                     {bots.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
                   </select>
 
-                  <label>Routine Name</label>
-                  <input
-                    type="text"
-                    placeholder="e.g. Morning IG Campaign Brief"
-                    value={newRoutineForm.name}
-                    onChange={(e) => setNewRoutineForm((p) => ({ ...p, name: e.target.value }))}
-                  />
+                  <label>Routine Title</label>
+                  <input type="text" placeholder="e.g. Daily 08:00 WIB Competitor & IG Brief" value={newRoutineForm.name} onChange={(e) => setNewRoutineForm((p) => ({ ...p, name: e.target.value }))} />
 
-                  <div className="oa-row-2">
+                  <div className="gb-row-2">
                     <div>
-                      <label>Schedule Mode</label>
+                      <label>Cadence</label>
                       <select
                         value={newRoutineForm.scheduleType}
                         onChange={(e) => setNewRoutineForm((p) => ({
                           ...p,
                           scheduleType: e.target.value,
-                          scheduleExpr: e.target.value === 'interval' ? 'every:60m' : e.target.value === 'daily' ? 'daily:09:00' : 'cron:0 9 * * *'
+                          scheduleExpr: e.target.value === 'interval' ? 'every:60m' : e.target.value === 'daily' ? 'daily:09:00' : 'cron:0 9 * * 1-5'
                         }))}
                       >
-                        <option value="daily">Daily Time</option>
+                        <option value="daily">Daily</option>
                         <option value="interval">Interval</option>
                         <option value="weekly">Weekly</option>
-                        <option value="cron">Cron Expression</option>
+                        <option value="cron">Cron</option>
                       </select>
                     </div>
                     <div>
-                      <label>Schedule Expression</label>
-                      <input
-                        type="text"
-                        placeholder="daily:09:00 | every:30m"
-                        value={newRoutineForm.scheduleExpr}
-                        onChange={(e) => setNewRoutineForm((p) => ({ ...p, scheduleExpr: e.target.value }))}
-                      />
+                      <label>Schedule</label>
+                      <input type="text" value={newRoutineForm.scheduleExpr} onChange={(e) => setNewRoutineForm((p) => ({ ...p, scheduleExpr: e.target.value }))} />
                     </div>
                   </div>
 
-                  <label>Routine Prompt Instruction</label>
-                  <textarea
-                    rows={3}
-                    placeholder="What should the bot do every run?"
-                    value={newRoutineForm.prompt}
-                    onChange={(e) => setNewRoutineForm((p) => ({ ...p, prompt: e.target.value }))}
-                  />
+                  <label>Autonomous Prompt</label>
+                  <textarea rows={4} placeholder="Describe what the bot should research, draft, design, or stage..." value={newRoutineForm.prompt} onChange={(e) => setNewRoutineForm((p) => ({ ...p, prompt: e.target.value }))} />
 
-                  <label className="oa-check">
-                    <input
-                      type="checkbox"
-                      checked={newRoutineForm.approvalRequired}
-                      onChange={(e) => setNewRoutineForm((p) => ({ ...p, approvalRequired: e.target.checked }))}
-                    />
-                    Require Human Approval Gate before external publishing
+                  <label className="gb-check">
+                    <input type="checkbox" checked={newRoutineForm.approvalRequired} onChange={(e) => setNewRoutineForm((p) => ({ ...p, approvalRequired: e.target.checked }))} />
+                    Enforce Human Approval Gate before external actions
                   </label>
-
-                  <button type="submit" className="oa-btn-primary">Save &amp; Schedule Routine</button>
+                  <button type="submit" className="gb-btn-blue">Schedule Routine</button>
                 </form>
               </div>
 
-              <div className="oa-card">
-                <h3>Scheduled Routines ({routines.length})</h3>
-                <div className="oa-stack">
-                  {routines.map((r) => {
-                    const botName = bots.find((b) => b.id === r.botId)?.name || 'Bot';
-                    return (
-                      <div key={r.id} className="oa-item-box">
-                        <div className="oa-item-head">
+              <div className="gb-stack">
+                {routines.map((r) => {
+                  const botObj = bots.find((b) => b.id === r.botId);
+                  return (
+                    <div key={r.id} className="gb-card">
+                      <div className="gb-card-top">
+                        <div className="gb-flex-row">
+                          <BotFaceAvatar color={botObj?.accentColor || '#0890ff'} size={28} />
                           <div>
                             <strong>{r.name}</strong>
-                            <div className="oa-muted">{botName} · {r.scheduleExpr} ({r.timezone})</div>
-                          </div>
-                          <span className={`oa-pill ${r.enabled ? 'oa-pill-green' : 'oa-pill-muted'}`}>
-                            {r.enabled ? 'Active' : 'Paused'}
-                          </span>
-                        </div>
-                        <p className="oa-item-body">{r.prompt}</p>
-                        {r.lastSummary && <div className="oa-last-run">Last ({r.lastStatus}): {r.lastSummary}</div>}
-                        <div className="oa-item-foot">
-                          <span>Next: {r.enabled ? formatTimeShort(r.nextRunAt) : 'Paused'}</span>
-                          <div className="oa-btn-group">
-                            <button type="button" className="oa-btn-ghost" onClick={() => handleToggleRoutine(r)}>
-                              {r.enabled ? 'Pause' : 'Enable'}
-                            </button>
-                            <button
-                              type="button"
-                              className="oa-btn-primary-sm"
-                              disabled={runningRoutineId === r.id}
-                              onClick={() => handleRunRoutineNow(r)}
-                            >
-                              {runningRoutineId === r.id ? 'Running...' : 'Run Now'}
-                            </button>
-                            <button type="button" className="oa-btn-reject-sm" onClick={() => handleDeleteRoutine(r.id)}>
-                              Delete
-                            </button>
+                            <div className="gb-muted">{botObj?.name || 'Bot'} · {r.scheduleExpr} ({r.timezone})</div>
                           </div>
                         </div>
+                        <span className={`gb-badge ${r.enabled ? 'gb-badge-green' : ''}`}>{r.enabled ? 'Active' : 'Paused'}</span>
                       </div>
-                    );
-                  })}
-                </div>
-              </div>
-            </section>
-          )}
-
-          {/* ==================== TAB 3: APPS & MCP VAULT ==================== */}
-          {activeTab === 'vault' && (
-            <section className="oa-panel-grid">
-              <div className="oa-card">
-                <h3>Connect App (AES-256-GCM Encrypted Vault)</h3>
-                <p className="oa-muted">Credentials are encrypted server-side and NEVER exposed in plain text to the browser or AI prompts.</p>
-                <form className="oa-form" onSubmit={handleSaveConnection}>
-                  <label>Provider</label>
-                  <select
-                    value={newConnForm.provider}
-                    onChange={(e) => setNewConnForm((p) => ({ ...p, provider: e.target.value }))}
-                  >
-                    <option value="instagram">Instagram Graph API (Business/Creator)</option>
-                    <option value="canva">Canva Connect API</option>
-                    <option value="google_workspace">Google Workspace / Gmail / Sheets</option>
-                    <option value="github">GitHub Token</option>
-                    <option value="notion">Notion Integration</option>
-                    <option value="custom_api">Custom Webhook / REST API</option>
-                  </select>
-
-                  <label>Account Label</label>
-                  <input
-                    type="text"
-                    placeholder="e.g. @brand.official Instagram"
-                    value={newConnForm.label}
-                    onChange={(e) => setNewConnForm((p) => ({ ...p, label: e.target.value }))}
-                  />
-
-                  {newConnForm.provider === 'instagram' && (
-                    <>
-                      <label>Instagram Business User ID (IG User ID)</label>
-                      <input
-                        type="text"
-                        placeholder="e.g. 17841400000000000"
-                        value={newConnForm.igUserId}
-                        onChange={(e) => setNewConnForm((p) => ({ ...p, igUserId: e.target.value }))}
-                      />
-                    </>
-                  )}
-
-                  <label>Access Token / API Secret</label>
-                  <input
-                    type="password"
-                    placeholder="Paste OAuth Access Token / System User Token"
-                    value={newConnForm.accessToken}
-                    onChange={(e) => setNewConnForm((p) => ({ ...p, accessToken: e.target.value }))}
-                  />
-
-                  <label>OAuth Scopes</label>
-                  <input
-                    type="text"
-                    value={newConnForm.scopes}
-                    onChange={(e) => setNewConnForm((p) => ({ ...p, scopes: e.target.value }))}
-                  />
-
-                  <button type="submit" className="oa-btn-primary">Encrypt &amp; Save to Vault</button>
-                </form>
-
-                <div className="oa-webhook-box">
-                  <strong>Instagram / Canva Webhook Endpoint</strong>
-                  <code>{`${typeof window !== 'undefined' ? window.location.origin : 'https://www.deepernova.com'}/api/office-agent/webhooks/instagram`}</code>
-                  <span className="oa-muted">Supports Meta `hub.challenge` &amp; `X-Hub-Signature-256` HMAC verification.</span>
-                </div>
-
-                <h4 className="oa-subhead">Saved Connections ({connections.length})</h4>
-                <div className="oa-stack">
-                  {connections.length === 0 ? (
-                    <p className="oa-muted">No app tokens saved yet. Built-in Sandbox Studio &amp; Web Search already work out-of-the-box.</p>
-                  ) : connections.map((c) => (
-                    <div key={c.id} className="oa-item-box">
-                      <div className="oa-item-head">
-                        <div>
-                          <span className="oa-pill oa-pill-cyan">{c.provider}</span>
-                          <strong>{c.label}</strong>
-                        </div>
-                        <span className="oa-muted">{c.meta?.tokenPreview || c.status}</span>
-                      </div>
-                      {testResults[c.id] && (
-                        <pre className="oa-code-mini">{JSON.stringify(testResults[c.id], null, 2)}</pre>
-                      )}
-                      <div className="oa-item-foot">
-                        <span>{c.externalAccountId ? `ID: ${c.externalAccountId}` : c.scopes}</span>
-                        <div className="oa-btn-group">
-                          <button type="button" className="oa-btn-ghost" onClick={() => handleTestConnection(c.id)}>Test Live</button>
-                          <button type="button" className="oa-btn-reject-sm" onClick={() => handleDeleteConnection(c.id)}>Revoke</button>
+                      <p className="gb-card-desc">{r.prompt}</p>
+                      {r.lastSummary && <div className="gb-last-trace">Last run ({r.lastStatus}): {r.lastSummary}</div>}
+                      <div className="gb-card-foot">
+                        <span className="gb-muted">Next: {r.enabled ? formatTime(r.nextRunAt) : 'Paused'}</span>
+                        <div className="gb-btn-row">
+                          <button type="button" className="gb-btn-subtle" onClick={() => handleToggleRoutine(r)}>{r.enabled ? 'Pause' : 'Enable'}</button>
+                          <button type="button" className="gb-btn-blue" disabled={runningRoutineId === r.id} onClick={() => handleRunRoutineNow(r)}>
+                            {runningRoutineId === r.id ? 'Running...' : 'Run now'}
+                          </button>
                         </div>
                       </div>
                     </div>
-                  ))}
-                </div>
+                  );
+                })}
               </div>
+            </div>
+          </div>
+        )}
 
-              <div className="oa-card">
-                <h3>Custom MCP Servers (`Streamable HTTP` &amp; `stdio`)</h3>
-                <p className="oa-muted">Plug any Model Context Protocol server (Canva Official MCP, CRM, Stripe, Notion, ERP) with lazy schema discovery.</p>
-                <form className="oa-form" onSubmit={handleAddMcpServer}>
-                  <label>MCP Server Name</label>
-                  <input
-                    type="text"
-                    placeholder="e.g. Canva Official MCP"
-                    value={newMcpForm.name}
-                    onChange={(e) => setNewMcpForm((p) => ({ ...p, name: e.target.value }))}
-                  />
+        {/* ---------- VIEW C: CONNECTORS CATALOG & CUSTOM MCP (GROK.COM/CONNECTORS STYLE) ---------- */}
+        {section === 'connectors' && (
+          <div className="gb-page-scroll">
+            <div className="gb-page-header">
+              <div>
+                <h2>Connectors &amp; MCP</h2>
+                <p>Link real business apps via AES-256-GCM encrypted Vault or plug any Streamable HTTP / stdio Model Context Protocol server.</p>
+              </div>
+              <button type="button" className="gb-mobile-burger" onClick={() => setMobileDrawerOpen(true)}>☰</button>
+            </div>
+
+            <div className="gb-filter-bar">
+              <input
+                type="text"
+                placeholder="Search Canva, Instagram, Google Workspace, Slack, Shopify..."
+                value={connectorSearch}
+                onChange={(e) => setConnectorSearch(e.target.value)}
+              />
+              <div className="gb-cat-pills">
+                {['All', 'Social & Design', 'Productivity', 'Engineering', 'CRM & Business'].map((cat) => (
+                  <button key={cat} type="button" className={connectorCategory === cat ? 'is-active' : ''} onClick={() => setConnectorCategory(cat)}>
+                    {cat}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="gb-catalog-grid">
+              {filteredCatalog.map((app) => {
+                const linked = connections.find((c) => c.provider === app.provider);
+                return (
+                  <div key={app.provider} className={`gb-app-card ${linked ? 'is-connected' : ''}`}>
+                    <div className="gb-app-head">
+                      <span className="gb-app-tile" style={{ background: app.color }}>{app.badge}</span>
+                      <div>
+                        <strong>{app.name}</strong>
+                        <span className="gb-muted">{app.category}</span>
+                      </div>
+                      {linked && <span className="gb-badge gb-badge-green">Connected</span>}
+                    </div>
+                    <p>{app.desc}</p>
+                    {linked && connTestResults[linked.id] && (
+                      <pre className="gb-mini-pre">{JSON.stringify(connTestResults[linked.id], null, 2)}</pre>
+                    )}
+                    <div className="gb-card-foot">
+                      <span className="gb-mono gb-muted">{linked ? (linked.meta?.tokenPreview || 'AES-256-GCM') : 'Not linked'}</span>
+                      <div className="gb-btn-row">
+                        {linked ? (
+                          <>
+                            <button type="button" className="gb-btn-subtle" onClick={() => handleTestConnection(linked.id)}>Test</button>
+                            <button type="button" className="gb-btn-danger" onClick={() => handleRevokeConnection(linked.id)}>Disconnect</button>
+                          </>
+                        ) : (
+                          <button type="button" className="gb-btn-blue" onClick={() => openConnectModal(app)}>Connect</button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Custom MCP Servers + Webhook Endpoint */}
+            <div className="gb-two-col gb-mt">
+              <div className="gb-card">
+                <h3>Add Custom MCP Server</h3>
+                <p className="gb-muted">Supports Streamable HTTP (HTTPS JSON-RPC with SSRF Shield) and safe stdio (`npx`, `uvx`, `node`, `python`).</p>
+                <form className="gb-form" onSubmit={handleAddMcp}>
+                  <label>Server Name</label>
+                  <input type="text" placeholder="e.g. Canva Official MCP" value={newMcpForm.name} onChange={(e) => setNewMcpForm((p) => ({ ...p, name: e.target.value }))} />
                   <label>Transport</label>
                   <select value={newMcpForm.transport} onChange={(e) => setNewMcpForm((p) => ({ ...p, transport: e.target.value }))}>
-                    <option value="streamable_http">Streamable HTTP (HTTPS JSON-RPC)</option>
-                    <option value="stdio">Local stdio (npx / uvx / node allowlist)</option>
+                    <option value="streamable_http">Streamable HTTP (Remote URL)</option>
+                    <option value="stdio">Local stdio (CLI)</option>
                   </select>
-                  <label>{newMcpForm.transport === 'stdio' ? 'CLI Command' : 'Endpoint URL'}</label>
-                  <input
-                    type="text"
-                    placeholder={newMcpForm.transport === 'stdio' ? 'npx -y @canva/cli@latest mcp' : 'https://mcp.canva.com/mcp'}
-                    value={newMcpForm.endpoint}
-                    onChange={(e) => setNewMcpForm((p) => ({ ...p, endpoint: e.target.value }))}
-                  />
-                  <label>Bearer Auth Header (Optional)</label>
-                  <input
-                    type="password"
-                    placeholder="Bearer token or API key"
-                    value={newMcpForm.authHeader}
-                    onChange={(e) => setNewMcpForm((p) => ({ ...p, authHeader: e.target.value }))}
-                  />
-                  <button type="submit" className="oa-btn-primary">Connect &amp; Discover Tools</button>
+                  <label>{newMcpForm.transport === 'stdio' ? 'Command' : 'Endpoint URL'}</label>
+                  <input type="text" placeholder={newMcpForm.transport === 'stdio' ? 'npx -y @canva/cli@latest mcp' : 'https://mcp.canva.com/mcp'} value={newMcpForm.endpoint} onChange={(e) => setNewMcpForm((p) => ({ ...p, endpoint: e.target.value }))} />
+                  <label>Bearer Auth Header (Encrypted)</label>
+                  <input type="password" placeholder="Optional Authorization header" value={newMcpForm.authHeader} onChange={(e) => setNewMcpForm((p) => ({ ...p, authHeader: e.target.value }))} />
+                  <button type="submit" className="gb-btn-blue">Connect &amp; Sync tools/list</button>
                 </form>
+              </div>
 
-                <h4 className="oa-subhead">Connected MCP Servers ({mcpServers.length})</h4>
-                <div className="oa-stack">
+              <div className="gb-card">
+                <h3>Connected MCP Servers ({mcpServers.length})</h3>
+                <div className="gb-stack">
                   {mcpServers.length === 0 ? (
-                    <p className="oa-muted">No custom MCP server connected yet.</p>
+                    <p className="gb-muted">No custom MCP server registered yet.</p>
                   ) : mcpServers.map((m) => (
-                    <div key={m.id} className="oa-item-box">
-                      <div className="oa-item-head">
-                        <div>
-                          <span className="oa-pill oa-pill-indigo">{m.transport}</span>
-                          <strong>{m.name}</strong>
-                        </div>
-                        <span className="oa-muted">{(m.tools || []).length} tools</span>
+                    <div key={m.id} className="gb-subcard">
+                      <div className="gb-card-top">
+                        <strong>{m.name}</strong>
+                        <span className="gb-badge">{(m.tools || []).length} tools</span>
                       </div>
-                      <div className="oa-muted oa-truncate">{m.endpoint}</div>
-                      {m.lastError && <div className="oa-err-inline">{m.lastError}</div>}
-                      {Array.isArray(m.tools) && m.tools.length > 0 && (
-                        <div className="oa-tool-strip">
-                          {m.tools.slice(0, 12).map((t) => (
-                            <span key={t.name} className="oa-tool-chip">{t.name}</span>
-                          ))}
-                        </div>
-                      )}
-                      <div className="oa-item-foot">
-                        <span>Last sync: {formatTimeShort(m.lastSyncAt)}</span>
-                        <div className="oa-btn-group">
-                          <button type="button" className="oa-btn-ghost" onClick={() => handleSyncMcp(m.id)}>Sync tools/list</button>
-                          <button type="button" className="oa-btn-reject-sm" onClick={() => handleDeleteMcp(m.id)}>Remove</button>
+                      <div className="gb-mono gb-muted gb-ellipsis">{m.endpoint}</div>
+                      {m.lastError && <div className="gb-err-text">{m.lastError}</div>}
+                      <div className="gb-card-foot">
+                        <span className="gb-muted">{formatTime(m.lastSyncAt)}</span>
+                        <div className="gb-btn-row">
+                          <button type="button" className="gb-btn-subtle" onClick={() => handleSyncMcp(m.id)}>Sync</button>
+                          <button type="button" className="gb-btn-danger" onClick={async () => {
+                            await fetch(`${API_BASE_URL}/api/office-agent/mcp/${encodeURIComponent(m.id)}`, { method: 'DELETE', credentials: 'include', headers: apiHeaders });
+                            loadBootstrap(activeBotId);
+                          }}>Remove</button>
                         </div>
                       </div>
                     </div>
                   ))}
                 </div>
-              </div>
-            </section>
-          )}
 
-          {/* ==================== TAB 4: MEMORY & SHOW-A-BOT ==================== */}
-          {activeTab === 'memory' && (
-            <section className="oa-panel-grid">
-              <div className="oa-card">
-                <h3>Per-Bot Isolated Memory ({activeBot?.name})</h3>
-                <p className="oa-muted">Private persistent rules, brand voice preferences &amp; facts stored separately per bot.</p>
-                <form className="oa-form" onSubmit={handleAddMemory}>
-                  <div className="oa-row-2">
-                    <div>
-                      <label>Kind</label>
-                      <select value={newMemForm.kind} onChange={(e) => setNewMemForm((p) => ({ ...p, kind: e.target.value }))}>
-                        <option value="rule">Standing Rule</option>
-                        <option value="preference">Brand Preference</option>
-                        <option value="fact">Business Fact</option>
-                        <option value="log">Operational Log</option>
-                      </select>
-                    </div>
-                    <div className="oa-align-end">
-                      <label className="oa-check">
-                        <input type="checkbox" checked={newMemForm.pinned} onChange={(e) => setNewMemForm((p) => ({ ...p, pinned: e.target.checked }))} />
-                        Pin to Top
-                      </label>
-                    </div>
+                <div className="gb-webhook-strip">
+                  <strong>Meta / Instagram Webhook Callback URL</strong>
+                  <code>{`${typeof window !== 'undefined' ? window.location.origin : 'https://www.deepernova.com'}/api/office-agent/webhooks/instagram`}</code>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ---------- VIEW D: SKILLS (SHOW-A-BOT) & DURABLE MEMORY ---------- */}
+        {section === 'skills' && (
+          <div className="gb-page-scroll">
+            <div className="gb-page-header">
+              <div>
+                <h2>Skills &amp; Durable Memory</h2>
+                <p>Teach repeatable multi-step workflows via Show-a-Bot and maintain cross-chat rules for each bot.</p>
+              </div>
+              <div className="gb-btn-row">
+                <button type="button" className="gb-btn-blue" onClick={handleStartTeachTask}>● Teach a Task Now</button>
+                <button type="button" className="gb-mobile-burger" onClick={() => setMobileDrawerOpen(true)}>☰</button>
+              </div>
+            </div>
+
+            <div className="gb-two-col">
+              <div className="gb-card">
+                <h3>Durable Memory — {activeBot?.name}</h3>
+                <form className="gb-form" onSubmit={handleAddMemory}>
+                  <div className="gb-row-2">
+                    <select value={newMemForm.kind} onChange={(e) => setNewMemForm((p) => ({ ...p, kind: e.target.value }))}>
+                      <option value="rule">Standing Rule</option>
+                      <option value="preference">Preference</option>
+                      <option value="fact">Fact</option>
+                      <option value="log">Dated Log</option>
+                    </select>
+                    <label className="gb-check">
+                      <input type="checkbox" checked={newMemForm.pinned} onChange={(e) => setNewMemForm((p) => ({ ...p, pinned: e.target.checked }))} />
+                      Pin permanently
+                    </label>
                   </div>
-                  <textarea
-                    rows={2}
-                    placeholder="e.g. Brand colors are Deep Navy #0F172A & Electric Orange #F97316; always speak warm Indonesian."
-                    value={newMemForm.content}
-                    onChange={(e) => setNewMemForm((p) => ({ ...p, content: e.target.value }))}
-                  />
-                  <button type="submit" className="oa-btn-primary">Save Bot Memory</button>
+                  <textarea rows={2} placeholder="e.g. Never send external messages without my explicit approval." value={newMemForm.content} onChange={(e) => setNewMemForm((p) => ({ ...p, content: e.target.value }))} />
+                  <button type="submit" className="gb-btn-blue">Save Memory</button>
                 </form>
 
-                <div className="oa-stack">
-                  {activeMemories.map((mem) => (
-                    <div key={mem.id} className="oa-item-box">
-                      <div className="oa-item-head">
-                        <span className="oa-pill oa-pill-indigo">{mem.kind}</span>
-                        <button type="button" className="oa-mini-del" onClick={() => handleDeleteMemory(mem.id)}>Delete</button>
+                <div className="gb-stack gb-mt">
+                  {activeMemories.map((m) => (
+                    <div key={m.id} className="gb-subcard">
+                      <div className="gb-card-top">
+                        <span className="gb-badge gb-badge-blue">{m.kind}</span>
+                        <button type="button" className="gb-link-del" onClick={async () => {
+                          await fetch(`${API_BASE_URL}/api/office-agent/memories/${encodeURIComponent(m.id)}`, { method: 'DELETE', credentials: 'include', headers: apiHeaders });
+                          loadBootstrap(activeBotId);
+                        }}>Delete</button>
                       </div>
-                      <p className="oa-item-body">{mem.content}</p>
+                      <p className="gb-card-desc">{m.content}</p>
                     </div>
                   ))}
                 </div>
               </div>
 
-              <div className="oa-card">
-                <h3>&ldquo;Show-a-Bot&rdquo; Workflow Recorder &amp; Skill Compiler</h3>
-                <p className="oa-muted">Demonstrate step-by-step team actions once and compile into a reusable Skill that any bot or Routine can trigger.</p>
-                <form className="oa-form" onSubmit={handleCompileSkill}>
-                  <div className="oa-row-2">
-                    <div>
-                      <label>Skill Name</label>
-                      <input
-                        type="text"
-                        placeholder="e.g. Product Launch IG Carousel"
-                        value={skillBuilder.name}
-                        onChange={(e) => setSkillBuilder((p) => ({ ...p, name: e.target.value }))}
-                      />
-                    </div>
-                    <div>
-                      <label>Trigger Phrase</label>
-                      <input
-                        type="text"
-                        placeholder="e.g. launch promo ig"
-                        value={skillBuilder.triggerPhrase}
-                        onChange={(e) => setSkillBuilder((p) => ({ ...p, triggerPhrase: e.target.value }))}
-                      />
-                    </div>
-                  </div>
-
-                  {skillBuilder.steps.map((st, idx) => (
-                    <div key={idx} className="oa-step-builder-row">
-                      <span className="oa-step-num">#{idx + 1}</span>
-                      <select
-                        value={st.actor}
-                        onChange={(e) => {
-                          const next = [...skillBuilder.steps];
-                          next[idx] = { ...next[idx], actor: e.target.value };
-                          setSkillBuilder((p) => ({ ...p, steps: next }));
-                        }}
-                      >
-                        {bots.map((b) => <option key={b.id} value={b.name}>{b.name}</option>)}
-                      </select>
-                      <input
-                        type="text"
-                        placeholder="action (e.g. render_visual_poster)"
-                        value={st.action}
-                        onChange={(e) => {
-                          const next = [...skillBuilder.steps];
-                          next[idx] = { ...next[idx], action: e.target.value };
-                          setSkillBuilder((p) => ({ ...p, steps: next }));
-                        }}
-                      />
-                      <input
-                        type="text"
-                        placeholder="Instruction detail"
-                        value={st.detail}
-                        onChange={(e) => {
-                          const next = [...skillBuilder.steps];
-                          next[idx] = { ...next[idx], detail: e.target.value };
-                          setSkillBuilder((p) => ({ ...p, steps: next }));
-                        }}
-                      />
-                    </div>
-                  ))}
-
-                  <div className="oa-btn-group">
-                    <button
-                      type="button"
-                      className="oa-btn-ghost"
-                      onClick={() => setSkillBuilder((p) => ({
-                        ...p,
-                        steps: [...p.steps, { actor: bots[0]?.name || 'Chief of Staff', action: 'write_workspace_file', detail: '' }]
-                      }))}
-                    >
-                      + Add Recorded Step
-                    </button>
-                    <button type="submit" className="oa-btn-primary">Compile to Skill</button>
-                  </div>
-                </form>
-
-                <h4 className="oa-subhead">Compiled Skills ({skills.length})</h4>
-                <div className="oa-stack">
+              <div className="gb-card">
+                <h3>Compiled &ldquo;Show-a-Bot&rdquo; Skills ({skills.length})</h3>
+                <div className="gb-stack">
                   {skills.map((sk) => (
-                    <div key={sk.id} className="oa-item-box">
-                      <div className="oa-item-head">
+                    <div key={sk.id} className="gb-subcard">
+                      <div className="gb-card-top">
                         <strong>{sk.name}</strong>
-                        <button type="button" className="oa-btn-primary-sm" onClick={() => handleRunSkillNow(sk)}>
+                        <button
+                          type="button"
+                          className="gb-btn-blue"
+                          onClick={() => {
+                            setSection('workspace');
+                            handleSendMessage(`Jalankan Skill "${sk.name}":\n${sk.compiledMarkdown}`);
+                          }}
+                        >
                           Run Skill
                         </button>
                       </div>
-                      <pre className="oa-code-mini">{sk.compiledMarkdown}</pre>
+                      <pre className="gb-mini-pre">{sk.compiledMarkdown}</pre>
                     </div>
                   ))}
                 </div>
               </div>
-            </section>
-          )}
+            </div>
+          </div>
+        )}
 
-          {/* ==================== TAB 5: APPROVALS, WORKSPACE & AUDIT ==================== */}
-          {activeTab === 'audit' && (
-            <section className="oa-panel-grid">
-              <div className="oa-card">
-                <h3>Approval History &amp; Queue ({approvals.length})</h3>
-                <div className="oa-stack">
+        {/* ---------- VIEW E: APPROVALS & TRANSPARENT AUDIT ACTIVITY ---------- */}
+        {section === 'activity' && (
+          <div className="gb-page-scroll">
+            <div className="gb-page-header">
+              <div>
+                <h2>Approvals &amp; Security Audit Ledger</h2>
+                <p>Zero silent background actions — every external publish gate, tool execution, and bridge handoff is logged.</p>
+              </div>
+              <button type="button" className="gb-mobile-burger" onClick={() => setMobileDrawerOpen(true)}>☰</button>
+            </div>
+
+            <div className="gb-two-col">
+              <div className="gb-card">
+                <h3>Approval Queue &amp; History ({approvals.length})</h3>
+                <div className="gb-stack">
                   {approvals.length === 0 ? (
-                    <p className="oa-muted">No external publish approvals queued yet.</p>
+                    <p className="gb-muted">No approval requests yet.</p>
                   ) : approvals.map((apr) => {
                     let payload = {};
-                    let resObj = {};
                     try { payload = JSON.parse(apr.payloadJson || '{}'); } catch {}
-                    try { resObj = JSON.parse(apr.executionResultJson || '{}'); } catch {}
                     return (
-                      <div key={apr.id} className="oa-item-box">
-                        <div className="oa-item-head">
-                          <div>
-                            <span className={`oa-pill ${apr.status === 'pending' ? 'oa-pill-amber' : apr.status === 'executed' ? 'oa-pill-green' : 'oa-pill-muted'}`}>
-                              {apr.status}
-                            </span>
-                            <strong>{apr.title}</strong>
-                          </div>
-                          <span className="oa-muted">{formatTimeShort(apr.createdAt)}</span>
+                      <div key={apr.id} className="gb-subcard">
+                        <div className="gb-card-top">
+                          <strong>{apr.title}</strong>
+                          <span className={`gb-badge ${apr.status === 'pending' ? 'gb-badge-amber' : apr.status === 'executed' ? 'gb-badge-green' : ''}`}>{apr.status}</span>
                         </div>
-                        <p className="oa-item-body">{payload.caption || apr.actionName}</p>
-                        {apr.decisionNote && <div className="oa-last-run">Note: {apr.decisionNote}</div>}
-                        {resObj?.error && <div className="oa-err-inline">{resObj.error}</div>}
+                        <p className="gb-card-desc">{payload.caption || apr.actionName}</p>
                         {apr.status === 'pending' && (
-                          <div className="oa-btn-group">
-                            <button type="button" className="oa-btn-approve" onClick={() => handleDecideApproval(apr, 'approve')}>Approve &amp; Execute</button>
-                            <button type="button" className="oa-btn-reject" onClick={() => handleDecideApproval(apr, 'reject')}>Reject</button>
+                          <div className="gb-btn-row">
+                            <button type="button" className="gb-btn-green" onClick={() => handleDecideApproval(apr, 'approve')}>Approve</button>
+                            <button type="button" className="gb-btn-danger" onClick={() => handleDecideApproval(apr, 'reject')}>Reject</button>
                           </div>
                         )}
                       </div>
                     );
                   })}
                 </div>
-
-                <h3 className="oa-subhead">Shared Office Workspace Files ({workspaceFiles.length})</h3>
-                <div className="oa-stack">
-                  {workspaceFiles.length === 0 ? (
-                    <p className="oa-muted">No shared files generated yet.</p>
-                  ) : workspaceFiles.map((f) => {
-                    const url = `${API_BASE_URL}/api/office-agent/workspace/file?path=${encodeURIComponent(f.path)}&ownerKey=${encodeURIComponent(ownerKey)}`;
-                    return (
-                      <div key={f.path} className="oa-file-row">
-                        <div>
-                          <strong>{f.path}</strong>
-                          <span className="oa-muted"> · {f.size} bytes</span>
-                        </div>
-                        <div className="oa-btn-group">
-                          <a href={url} target="_blank" rel="noreferrer" className="oa-btn-ghost">Open</a>
-                          <a href={`${url}&download=1`} target="_blank" rel="noreferrer" className="oa-btn-primary-sm">Download</a>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
               </div>
 
-              <div className="oa-card">
-                <h3>Transparent Security &amp; Execution Audit Ledger</h3>
-                <p className="oa-muted">Anti-silent-action guarantee: every tool invocation, routine tick, webhook verify, and vault update is recorded visibly.</p>
-                <div className="oa-audit-list">
+              <div className="gb-card">
+                <h3>Audit Ledger ({auditLogs.length})</h3>
+                <div className="gb-audit-scroll">
                   {auditLogs.map((log) => (
-                    <div key={log.id} className="oa-audit-row">
-                      <div className="oa-audit-top">
-                        <span className={`oa-pill ${log.status === 'error' ? 'oa-pill-red' : log.status === 'pending_approval' ? 'oa-pill-amber' : 'oa-pill-green'}`}>
-                          {log.provider} · {log.actionName}
+                    <div key={log.id} className="gb-audit-item">
+                      <div className="gb-card-top">
+                        <span className={`gb-badge ${log.status === 'error' ? 'gb-badge-red' : log.status === 'pending_approval' ? 'gb-badge-amber' : 'gb-badge-green'}`}>
+                          {log.provider}.{log.actionName}
                         </span>
-                        <span className="oa-muted">{formatTimeShort(log.createdAt)}</span>
+                        <span className="gb-muted">{formatTime(log.createdAt)}</span>
                       </div>
                       <p>{log.summary}</p>
                     </div>
                   ))}
                 </div>
               </div>
-            </section>
-          )}
-        </main>
-      </div>
+            </div>
+          </div>
+        )}
+      </main>
 
-      {/* HIRE SPECIALIST BOT MODAL */}
-      {showHireModal && (
-        <div className="oa-modal-overlay" onClick={() => setShowHireModal(false)}>
-          <div className="oa-modal" onClick={(e) => e.stopPropagation()}>
-            <h3>Hire New Specialist Office Bot</h3>
-            <form className="oa-form" onSubmit={handleHireBot}>
-              <label>Bot Name</label>
-              <input
-                type="text"
-                placeholder="e.g. Finance & Tax Analyst"
-                value={newBotForm.name}
-                onChange={(e) => setNewBotForm((p) => ({ ...p, name: e.target.value }))}
-                required
-              />
-              <label>Role / Responsibility</label>
-              <input
-                type="text"
-                placeholder="e.g. Invoice parser, budget controller & CSV analyst"
-                value={newBotForm.role}
-                onChange={(e) => setNewBotForm((p) => ({ ...p, role: e.target.value }))}
-              />
-              <div className="oa-row-2">
-                <div>
-                  <label>Default LLM Engine</label>
-                  <select value={newBotForm.model} onChange={(e) => setNewBotForm((p) => ({ ...p, model: e.target.value }))}>
-                    {OFFICE_MODELS.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
-                  </select>
-                </div>
-                <div>
-                  <label>Badge Color</label>
-                  <input
-                    type="color"
-                    value={newBotForm.accentColor}
-                    onChange={(e) => setNewBotForm((p) => ({ ...p, accentColor: e.target.value }))}
-                  />
-                </div>
+      {/* ==================== 4. RIGHT DYNAMIC SPLIT PANE: LIVE CLOUD COMPUTER & PAGES ==================== */}
+      {computerOpen && (
+        <aside className="gb-computer-pane" aria-label="Cloud Computer Preview">
+          <div className="gb-comp-chrome">
+            <div className="gb-comp-title">
+              <span className="gb-green-pulse" />
+              <strong>Cloud Computer</strong>
+              <span className="gb-mono gb-muted">Linux VM</span>
+            </div>
+            <div className="gb-comp-tabs">
+              <button type="button" className={computerTab === 'browser' ? 'is-active' : ''} onClick={() => setComputerTab('browser')}>Browser</button>
+              <button type="button" className={computerTab === 'pages' ? 'is-active' : ''} onClick={() => setComputerTab('pages')}>Pages</button>
+              <button type="button" className={computerTab === 'terminal' ? 'is-active' : ''} onClick={() => setComputerTab('terminal')}>Terminal</button>
+              <button type="button" className={computerTab === 'files' ? 'is-active' : ''} onClick={() => setComputerTab('files')}>Files</button>
+            </div>
+            <button type="button" className="gb-comp-close" onClick={() => setComputerOpen(false)}>×</button>
+          </div>
+
+          {/* SUBTAB 1: LIVE BROWSER + TAKEOVER MODE */}
+          {computerTab === 'browser' && (
+            <div className="gb-comp-body">
+              <form className="gb-browser-bar" onSubmit={handleBrowserNavigate}>
+                <input
+                  type="text"
+                  value={browserUrlInput}
+                  onChange={(e) => setBrowserUrlInput(e.target.value)}
+                  placeholder="https://..."
+                />
+                <button type="submit" disabled={browserBusy}>{browserBusy ? '...' : 'Go'}</button>
+              </form>
+
+              <div className={`gb-takeover-bar ${takeoverActive ? 'is-live' : ''}`}>
+                <span>{takeoverActive ? 'Takeover active — click screen or type to control VM browser' : 'Live agent desktop preview'}</span>
+                <button type="button" onClick={() => setTakeoverActive((v) => !v)}>
+                  {takeoverActive ? "I'm done" : 'Take control'}
+                </button>
               </div>
-              <label>Standing System Rules</label>
-              <textarea
-                rows={3}
-                placeholder="Permanent behavioral rules isolated to this bot..."
-                value={newBotForm.systemRules}
-                onChange={(e) => setNewBotForm((p) => ({ ...p, systemRules: e.target.value }))}
-              />
-              <div className="oa-btn-group">
-                <button type="button" className="oa-btn-ghost" onClick={() => setShowHireModal(false)}>Cancel</button>
-                <button type="submit" className="oa-btn-primary">Create Bot</button>
+
+              {takeoverActive && (
+                <div className="gb-takeover-controls">
+                  <input
+                    type="text"
+                    placeholder="Optional text to type at next click..."
+                    value={takeoverTextInput}
+                    onChange={(e) => setTakeoverTextInput(e.target.value)}
+                  />
+                  <button type="button" onClick={() => handleViewportScroll(-480)}>↑</button>
+                  <button type="button" onClick={() => handleViewportScroll(480)}>↓</button>
+                </div>
+              )}
+
+              <div className={`gb-browser-viewport ${takeoverActive ? 'is-interactive' : ''}`}>
+                {computerState?.screenshotUrl ? (
+                  <img
+                    src={`${API_BASE_URL}${computerState.screenshotUrl}`}
+                    alt={computerState.title || 'Live Cloud Browser'}
+                    onClick={handleViewportClick}
+                  />
+                ) : (
+                  <div className="gb-viewport-empty">
+                    <div className="gb-vp-icon">🖥</div>
+                    <strong>Cloud Browser Ready</strong>
+                    <p>Enter any URL above or ask a bot to browse with `browser_preview` to stream the live virtual desktop here.</p>
+                    <button type="button" className="gb-btn-blue" onClick={handleBrowserNavigate}>
+                      Open {browserUrlInput}
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* SUBTAB 2: PAGES / ARTIFACTS */}
+          {computerTab === 'pages' && (
+            <div className="gb-comp-body gb-pages-body">
+              {activePageArtifact ? (
+                <div className="gb-page-preview">
+                  <div className="gb-page-preview-head">
+                    <strong>{activePageArtifact.path}</strong>
+                    <a
+                      href={`${API_BASE_URL}/api/office-agent/workspace/file?path=${encodeURIComponent(activePageArtifact.path)}&ownerKey=${encodeURIComponent(ownerKey)}&download=1`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="gb-btn-blue"
+                    >
+                      Download
+                    </a>
+                  </div>
+                  {activePageArtifact.kind === 'image' || /\.(png|jpe?g|webp)$/i.test(activePageArtifact.path || '') ? (
+                    <img
+                      src={activePageArtifact.previewUrl || `${API_BASE_URL}/api/office-agent/workspace/file?path=${encodeURIComponent(activePageArtifact.path)}&ownerKey=${encodeURIComponent(ownerKey)}`}
+                      alt={activePageArtifact.path}
+                      className="gb-page-img"
+                    />
+                  ) : (
+                    <iframe
+                      title={activePageArtifact.path}
+                      src={`${API_BASE_URL}/api/office-agent/workspace/file?path=${encodeURIComponent(activePageArtifact.path)}&ownerKey=${encodeURIComponent(ownerKey)}`}
+                      className="gb-page-iframe"
+                    />
+                  )}
+                </div>
+              ) : (
+                <div className="gb-viewport-empty">
+                  <strong>Pages &amp; Artifacts</strong>
+                  <p>Generated 1080×1350 visual posters, campaign briefs, and HTML dashboards open side-by-side here.</p>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* SUBTAB 3: LIVE CLOUD TERMINAL */}
+          {computerTab === 'terminal' && (
+            <div className="gb-comp-body gb-term-body">
+              <div className="gb-term-output">
+                {terminalLog.map((line, i) => (
+                  <pre key={i} className={`gb-term-line is-${line.type}`}>{line.text}</pre>
+                ))}
+              </div>
+              <form className="gb-term-input" onSubmit={handleRunTerminal}>
+                <span>$</span>
+                <input
+                  type="text"
+                  placeholder="ls, node -v, python --version..."
+                  value={terminalInput}
+                  onChange={(e) => setTerminalInput(e.target.value)}
+                  disabled={terminalBusy}
+                />
+                <button type="submit" disabled={terminalBusy}>Run</button>
+              </form>
+            </div>
+          )}
+
+          {/* SUBTAB 4: SHARED VM FILES */}
+          {computerTab === 'files' && (
+            <div className="gb-comp-body gb-files-body">
+              {workspaceFiles.length === 0 ? (
+                <div className="gb-viewport-empty">
+                  <strong>Shared VM Disk Empty</strong>
+                  <p>Files created by any bot in your organization appear here automatically.</p>
+                </div>
+              ) : workspaceFiles.map((f) => (
+                <div key={f.path} className="gb-file-item">
+                  <div
+                    className="gb-file-name"
+                    onClick={() => {
+                      setActivePageArtifact({ path: f.path, kind: /\.(png|jpe?g|webp)$/i.test(f.path) ? 'image' : 'file' });
+                      setComputerTab('pages');
+                    }}
+                  >
+                    <strong>{f.path}</strong>
+                    <span className="gb-muted">{f.size} B</span>
+                  </div>
+                  <a
+                    href={`${API_BASE_URL}/api/office-agent/workspace/file?path=${encodeURIComponent(f.path)}&ownerKey=${encodeURIComponent(ownerKey)}&download=1`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="gb-btn-subtle"
+                  >
+                    ↓
+                  </a>
+                </div>
+              ))}
+            </div>
+          )}
+        </aside>
+      )}
+
+      {/* ==================== MODALS: COMMAND PALETTE, NEW BOT, NEW GROUP, CONNECT APP ==================== */}
+      {cmdPaletteOpen && (
+        <div className="gb-modal-overlay" onClick={() => setCmdPaletteOpen(false)}>
+          <div className="gb-palette" onClick={(e) => e.stopPropagation()}>
+            <input
+              autoFocus
+              type="text"
+              placeholder="Jump to bot, group chat, Teach a Task, Connectors, or view..."
+              value={cmdQuery}
+              onChange={(e) => setCmdQuery(e.target.value)}
+            />
+            <div className="gb-palette-list">
+              {paletteActions.map((act) => (
+                <button
+                  key={act.id}
+                  type="button"
+                  onClick={() => {
+                    act.run();
+                    setCmdPaletteOpen(false);
+                    setCmdQuery('');
+                  }}
+                >
+                  <div>
+                    <strong>{act.label}</strong>
+                    <span>{act.sub}</span>
+                  </div>
+                  <span className="gb-badge">{act.group}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {hireModalOpen && (
+        <div className="gb-modal-overlay" onClick={() => setHireModalOpen(false)}>
+          <div className="gb-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="gb-modal-head">
+              <BotFaceAvatar color={newBotForm.accentColor} size={42} />
+              <div>
+                <h3>Create Persistent AI Teammate</h3>
+                <p className="gb-muted">Shares your Cloud Computer VM with isolated durable memory.</p>
+              </div>
+            </div>
+            <div className="gb-preset-row">
+              {ROLE_PRESETS.map((p) => (
+                <button
+                  key={p.name}
+                  type="button"
+                  onClick={() => setNewBotForm((f) => ({ ...f, name: p.name, role: p.role, accentColor: p.accent }))}
+                >
+                  {p.name}
+                </button>
+              ))}
+            </div>
+            <form className="gb-form" onSubmit={handleCreateBot}>
+              <label>Bot Name</label>
+              <input type="text" required value={newBotForm.name} onChange={(e) => setNewBotForm((p) => ({ ...p, name: e.target.value }))} placeholder="e.g. Revenue Ops Lead" />
+              <label>Role</label>
+              <input type="text" value={newBotForm.role} onChange={(e) => setNewBotForm((p) => ({ ...p, role: e.target.value }))} placeholder="What does this teammate own?" />
+              <label>Accent Identity</label>
+              <div className="gb-swatches">
+                {BOT_ACCENT_SWATCHES.map((hex) => (
+                  <button
+                    key={hex}
+                    type="button"
+                    className={newBotForm.accentColor === hex ? 'is-picked' : ''}
+                    style={{ background: hex }}
+                    onClick={() => setNewBotForm((p) => ({ ...p, accentColor: hex }))}
+                  />
+                ))}
+              </div>
+              <label>Standing Rules</label>
+              <textarea rows={3} value={newBotForm.systemRules} onChange={(e) => setNewBotForm((p) => ({ ...p, systemRules: e.target.value }))} placeholder="Permanent boundaries & voice..." />
+              <div className="gb-btn-row gb-end">
+                <button type="button" className="gb-btn-subtle" onClick={() => setHireModalOpen(false)}>Cancel</button>
+                <button type="submit" className="gb-btn-blue">Create Bot</button>
               </div>
             </form>
           </div>
         </div>
       )}
 
-      {/* MEDIA PREVIEW LIGHTBOX */}
-      {previewMediaPath && (
-        <div className="oa-modal-overlay" onClick={() => setPreviewMediaPath('')}>
-          <div className="oa-lightbox" onClick={(e) => e.stopPropagation()}>
-            <img src={previewMediaPath} alt="Visual Artifact" />
-            <button type="button" className="oa-btn-primary" onClick={() => setPreviewMediaPath('')}>Close Preview</button>
+      {groupModalOpen && (
+        <div className="gb-modal-overlay" onClick={() => setGroupModalOpen(false)}>
+          <div className="gb-modal" onClick={(e) => e.stopPropagation()}>
+            <h3>Create Multi-Bot Group Chat (2–6 Bots)</h3>
+            <p className="gb-muted">Bots coordinate directly inside one shared channel and hand off milestones autonomously.</p>
+            <form className="gb-form" onSubmit={handleCreateGroup}>
+              <label>Channel Name</label>
+              <input type="text" required placeholder="e.g. q4-product-launch" value={newGroupForm.name} onChange={(e) => setNewGroupForm((p) => ({ ...p, name: e.target.value }))} />
+              <label>Goal / Description</label>
+              <input type="text" placeholder="Shared mission for this bot squad" value={newGroupForm.description} onChange={(e) => setNewGroupForm((p) => ({ ...p, description: e.target.value }))} />
+              <label>Select 2–6 Participating Bots</label>
+              <div className="gb-member-picks">
+                {bots.map((b) => {
+                  const checked = newGroupForm.memberBotIds.includes(b.id);
+                  return (
+                    <label key={b.id} className={`gb-member-chip ${checked ? 'is-on' : ''}`}>
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => {
+                          setNewGroupForm((p) => ({
+                            ...p,
+                            memberBotIds: checked
+                              ? p.memberBotIds.filter((x) => x !== b.id)
+                              : [...p.memberBotIds, b.id].slice(0, 6)
+                          }));
+                        }}
+                      />
+                      <BotFaceAvatar color={b.accentColor} size={22} />
+                      <span>{b.name}</span>
+                    </label>
+                  );
+                })}
+              </div>
+              <div className="gb-btn-row gb-end">
+                <button type="button" className="gb-btn-subtle" onClick={() => setGroupModalOpen(false)}>Cancel</button>
+                <button type="submit" className="gb-btn-blue">Launch Group Chat</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {connectModalApp && (
+        <div className="gb-modal-overlay" onClick={() => setConnectModalApp(null)}>
+          <div className="gb-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="gb-modal-head">
+              <span className="gb-app-tile" style={{ background: connectModalApp.color }}>{connectModalApp.badge}</span>
+              <div>
+                <h3>Connect {connectModalApp.name}</h3>
+                <p className="gb-muted">Encrypted server-side with AES-256-GCM. Plaintext keys never reach the LLM.</p>
+              </div>
+            </div>
+            <form className="gb-form" onSubmit={handleSaveVaultConnection}>
+              <label>Account Label</label>
+              <input type="text" required value={connModalForm.label} onChange={(e) => setConnModalForm((p) => ({ ...p, label: e.target.value }))} />
+              {connectModalApp.needsIgUserId && (
+                <>
+                  <label>Instagram Business User ID</label>
+                  <input type="text" placeholder="17841400000000000" value={connModalForm.igUserId} onChange={(e) => setConnModalForm((p) => ({ ...p, igUserId: e.target.value }))} />
+                </>
+              )}
+              <label>OAuth Access Token / API Key</label>
+              <input type="password" required placeholder="Paste token securely..." value={connModalForm.accessToken} onChange={(e) => setConnModalForm((p) => ({ ...p, accessToken: e.target.value }))} />
+              <label>Scopes</label>
+              <input type="text" value={connModalForm.scopes} onChange={(e) => setConnModalForm((p) => ({ ...p, scopes: e.target.value }))} />
+              <div className="gb-btn-row gb-end">
+                <button type="button" className="gb-btn-subtle" onClick={() => setConnectModalApp(null)}>Cancel</button>
+                <button type="submit" className="gb-btn-blue">Encrypt &amp; Connect</button>
+              </div>
+            </form>
           </div>
         </div>
       )}

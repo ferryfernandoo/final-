@@ -129,6 +129,29 @@ export function ensureStarterOfficeWorkspace(ownerKey) {
   agentSandboxService.getSandboxDir(workspaceScope);
 
   if (existingBots.length > 0) {
+    // Ensure at least 1 collaborative Group Chat exists even for previously provisioned workspaces
+    const existingGroups = officeAgentDb.listGroups(cleanOwner);
+    if (existingGroups.length === 0) {
+      const lead = existingBots.find((b) => b.isCoordinator) || existingBots[0];
+      const grp = officeAgentDb.createGroup({
+        id: `grp_${uuidv4().slice(0, 8)}`,
+        ownerKey: cleanOwner,
+        name: 'campaign-ops',
+        description: 'Multi-bot launch room: Chief of Staff coordinates Canva Creative Lead & Social Growth Ops.',
+        memberBotIds: existingBots.slice(0, 6).map((b) => b.id),
+        leadBotId: lead?.id || ''
+      });
+      officeAgentDb.addGroupMessage({
+        id: `gmsg_${uuidv4().slice(0, 10)}`,
+        groupId: grp.id,
+        ownerKey: cleanOwner,
+        senderType: 'assistant',
+        senderBotId: lead?.id || '',
+        senderName: lead?.name || 'Chief of Staff',
+        senderColor: lead?.accentColor || '#0890ff',
+        content: 'Group channel **#campaign-ops** aktif. Semua anggota berbagi Cloud Computer & workspace yang sama — beri satu objektif dan tim akan berkoordinasi langsung di sini.'
+      });
+    }
     return { bots: existingBots, workspaceScope, seeded: false };
   }
 
@@ -268,6 +291,26 @@ export function ensureStarterOfficeWorkspace(ownerKey) {
     actionName: 'workspace.provisioned',
     status: 'ok',
     summary: 'Auto-provisioned 3 specialist Office Bots, starter skill, and guarded routine.'
+  });
+
+  // Seed default Multi-Bot Group Chat (#campaign-ops)
+  const grp = officeAgentDb.createGroup({
+    id: `grp_${uuidv4().slice(0, 8)}`,
+    ownerKey: cleanOwner,
+    name: 'campaign-ops',
+    description: 'Multi-bot launch room: Chief of Staff coordinates Canva Creative Lead & Social Growth Ops.',
+    memberBotIds: [chiefId, canvaId, socialId],
+    leadBotId: chiefId
+  });
+  officeAgentDb.addGroupMessage({
+    id: `gmsg_${uuidv4().slice(0, 10)}`,
+    groupId: grp.id,
+    ownerKey: cleanOwner,
+    senderType: 'assistant',
+    senderBotId: chiefId,
+    senderName: 'Chief of Staff',
+    senderColor: '#0890ff',
+    content: 'Group channel **#campaign-ops** aktif. Tim spesialis (Chief of Staff, Canva Creative Lead, Social & Growth Ops) siap berkoordinasi langsung di satu ruang kerja.'
   });
 
   return { bots: officeAgentDb.listBots(cleanOwner), workspaceScope, seeded: true };
@@ -946,6 +989,8 @@ Available Tools:
 9. inspect_mcp_tool: {"server_id":"...","tool_name":"..."} -> Lazy-load exact MCP JSON schema only when needed
 10. call_mcp_tool: {"server_id":"...","tool_name":"...","arguments":{...}} -> Call dynamic MCP server tool
 11. save_memory: {"kind":"rule|preference|fact|log","content":"..."} -> Save lasting insight to your isolated memory
+12. browser_preview: {"url":"https://..."} -> Open live webpage in the Cloud Computer browser panel & capture visual screenshot
+13. request_secure_form: {"provider":"canva|instagram|custom","label":"Account Label","reason":"Why needed"} -> Render an encrypted inline Secure Form card so user can submit credentials safely without putting secrets into chat history!
 
 CRITICAL RULES:
 - Emit at most 2 tool calls per turn, then wait for TOOL OBSERVATION.
@@ -1069,6 +1114,8 @@ export async function runBotTurn({
   const generatedArtifacts = [];
   const pendingApprovals = [];
   const bridgeEvents = [];
+  const secureForms = [];
+  let latestBrowserSnapshot = null;
   let finalReply = '';
   let modelUsed = bot.model || 'nemotron-3.5-lightning';
   let platformUsed = 'freellm';
@@ -1250,6 +1297,28 @@ export async function runBotTurn({
               pinned: 0
             });
             obs = { ok: true, memoryId: savedMem.id };
+          } else if (call.name === 'browser_preview') {
+            const snap = await navigateCloudBrowser({
+              ownerKey: cleanOwner,
+              url: String(call.args?.url || ''),
+              triggeredBy: bot.name
+            });
+            latestBrowserSnapshot = snap;
+            obs = { ok: snap.ok, url: snap.url, title: snap.title, mediaId: snap.mediaId, error: snap.error };
+          } else if (call.name === 'request_secure_form') {
+            const formReq = {
+              id: `sform_${uuidv4().slice(0, 8)}`,
+              provider: String(call.args?.provider || 'custom').toLowerCase(),
+              label: String(call.args?.label || `${call.args?.provider || 'App'} Account`),
+              reason: String(call.args?.reason || 'Connect encrypted credentials directly to your Vault.')
+            };
+            secureForms.push(formReq);
+            obs = {
+              ok: true,
+              status: 'SECURE_FORM_DISPLAYED',
+              formId: formReq.id,
+              message: 'Encrypted Secure Form widget displayed inline to the user. Credentials go directly into AES-256-GCM Vault and never enter chat history.'
+            };
           } else {
             obs = { ok: false, error: `Unknown tool: ${call.name}` };
           }
@@ -1308,7 +1377,9 @@ export async function runBotTurn({
       toolSteps,
       bridgeEvents,
       artifacts: generatedArtifacts,
-      approvalIds: pendingApprovals.map((a) => a.id)
+      approvalIds: pendingApprovals.map((a) => a.id),
+      secureForms,
+      browserSnapshot: latestBrowserSnapshot
     }
   });
 
@@ -1324,8 +1395,274 @@ export async function runBotTurn({
     toolSteps,
     bridgeEvents,
     artifacts: generatedArtifacts,
-    approvals: pendingApprovals
+    approvals: pendingApprovals,
+    secureForms,
+    browserSnapshot: latestBrowserSnapshot
   };
+}
+
+// ============================================================================
+// 8. LIVE CLOUD COMPUTER (INTERACTIVE BROWSER, TAKEOVER & TERMINAL) + GROUP CHATS
+// ============================================================================
+
+const cloudBrowserStateMap = new Map(); // ownerKey -> { url, title, mediaId, screenshotUrl, updatedAt, status }
+
+export function getCloudBrowserState(ownerKey) {
+  const cleanOwner = normalizeOwnerKey(ownerKey);
+  const existing = cloudBrowserStateMap.get(cleanOwner);
+  return existing || {
+    url: 'about:blank',
+    title: 'Cloud Computer Ready',
+    mediaId: null,
+    screenshotUrl: null,
+    updatedAt: null,
+    status: 'idle'
+  };
+}
+
+export async function navigateCloudBrowser({ ownerKey, url = '', triggeredBy = 'user' }) {
+  const cleanOwner = normalizeOwnerKey(ownerKey);
+  let targetUrl = String(url || '').trim();
+  if (!targetUrl) throw new Error('URL is required');
+  if (!/^https?:\/\//i.test(targetUrl)) targetUrl = `https://${targetUrl}`;
+
+  const safe = await verifySafeExternalUrlWithDns(targetUrl);
+  if (!safe.ok) {
+    throw new Error(`Browser URL blocked by SSRF shield: ${safe.reason}`);
+  }
+
+  const browserExe = findChromiumExecutable();
+  if (!browserExe) {
+    throw new Error('Headless Chromium/Edge not available on server.');
+  }
+
+  let browser = null;
+  try {
+    browser = await puppeteer.launch({
+      executablePath: browserExe,
+      headless: true,
+      args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-gpu', '--disable-dev-shm-usage']
+    });
+    const page = await browser.newPage();
+    await page.setViewport({ width: 1280, height: 800, deviceScaleFactor: 1 });
+    await page.setUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36');
+    await page.goto(safe.safeUrl, { waitUntil: 'domcontentloaded', timeout: 15000 }).catch(() => {});
+    await new Promise((r) => setTimeout(r, 850));
+
+    const finalUrl = page.url();
+    const title = (await page.title().catch(() => '')) || finalUrl;
+    const mediaId = `vm_${Date.now()}_${cleanOwner.slice(0, 12).replace(/[^a-zA-Z0-9]/g, '')}.jpg`;
+    const outPath = path.join(OFFICE_MEDIA_DIR, mediaId);
+    await page.screenshot({ path: outPath, type: 'jpeg', quality: 82 });
+
+    const state = {
+      ok: true,
+      url: finalUrl,
+      title,
+      mediaId,
+      screenshotUrl: `/api/office-agent/media/${encodeURIComponent(mediaId)}`,
+      updatedAt: Date.now(),
+      status: 'online'
+    };
+    cloudBrowserStateMap.set(cleanOwner, state);
+
+    officeAgentDb.addAuditLog({
+      id: `aud_${uuidv4().slice(0, 10)}`,
+      ownerKey: cleanOwner,
+      sourceType: 'chat',
+      provider: 'cloud_browser',
+      actionName: 'browser.navigate',
+      status: 'ok',
+      summary: `${triggeredBy} opened ${finalUrl} in Cloud Computer`
+    });
+    return state;
+  } finally {
+    if (browser) await browser.close().catch(() => {});
+  }
+}
+
+export async function interactCloudBrowser({ ownerKey, url = '', action = 'click', x = 640, y = 400, text = '', deltaY = 480 }) {
+  const cleanOwner = normalizeOwnerKey(ownerKey);
+  const current = getCloudBrowserState(cleanOwner);
+  let targetUrl = String(url || current.url || '').trim();
+  if (!targetUrl || targetUrl === 'about:blank') {
+    throw new Error('Open a webpage URL in Cloud Computer first before interacting.');
+  }
+  if (!/^https?:\/\//i.test(targetUrl)) targetUrl = `https://${targetUrl}`;
+  const safe = await verifySafeExternalUrlWithDns(targetUrl);
+  if (!safe.ok) throw new Error(`Blocked by SSRF shield: ${safe.reason}`);
+
+  const browserExe = findChromiumExecutable();
+  if (!browserExe) throw new Error('Headless Chromium/Edge not available.');
+
+  let browser = null;
+  try {
+    browser = await puppeteer.launch({
+      executablePath: browserExe,
+      headless: true,
+      args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-gpu', '--disable-dev-shm-usage']
+    });
+    const page = await browser.newPage();
+    await page.setViewport({ width: 1280, height: 800, deviceScaleFactor: 1 });
+    await page.goto(safe.safeUrl, { waitUntil: 'domcontentloaded', timeout: 15000 }).catch(() => {});
+    await new Promise((r) => setTimeout(r, 500));
+
+    let stepDetail = '';
+    if (action === 'click') {
+      const cx = Math.min(1275, Math.max(5, Math.round(Number(x) || 640)));
+      const cy = Math.min(795, Math.max(5, Math.round(Number(y) || 400)));
+      await page.mouse.click(cx, cy);
+      await new Promise((r) => setTimeout(r, 900));
+      stepDetail = `Click viewport at (${cx}, ${cy}) on ${safe.safeUrl}`;
+    } else if (action === 'type') {
+      const cx = Math.min(1275, Math.max(5, Math.round(Number(x) || 640)));
+      const cy = Math.min(795, Math.max(5, Math.round(Number(y) || 400)));
+      await page.mouse.click(cx, cy);
+      if (text) {
+        await page.keyboard.type(String(text).slice(0, 300));
+        await page.keyboard.press('Enter');
+      }
+      await new Promise((r) => setTimeout(r, 900));
+      stepDetail = `Type "${String(text).slice(0, 40)}" at (${cx}, ${cy})`;
+    } else if (action === 'scroll') {
+      const dy = Math.min(2000, Math.max(-2000, Math.round(Number(deltaY) || 480)));
+      await page.evaluate((d) => window.scrollBy(0, d), dy);
+      await new Promise((r) => setTimeout(r, 400));
+      stepDetail = `Scroll vertically by ${dy}px`;
+    }
+
+    const finalUrl = page.url();
+    const title = (await page.title().catch(() => '')) || finalUrl;
+    const mediaId = `vm_${Date.now()}_${cleanOwner.slice(0, 12).replace(/[^a-zA-Z0-9]/g, '')}.jpg`;
+    const outPath = path.join(OFFICE_MEDIA_DIR, mediaId);
+    await page.screenshot({ path: outPath, type: 'jpeg', quality: 82 });
+
+    const state = {
+      ok: true,
+      url: finalUrl,
+      title,
+      mediaId,
+      screenshotUrl: `/api/office-agent/media/${encodeURIComponent(mediaId)}`,
+      updatedAt: Date.now(),
+      status: 'online',
+      stepRecorded: { action: `browser.${action}`, detail: stepDetail }
+    };
+    cloudBrowserStateMap.set(cleanOwner, state);
+    return state;
+  } finally {
+    if (browser) await browser.close().catch(() => {});
+  }
+}
+
+export async function runWorkspaceTerminalCommand({ ownerKey, command = '' }) {
+  const cleanOwner = normalizeOwnerKey(ownerKey);
+  const workspaceScope = getOwnerWorkspaceSandboxId(cleanOwner);
+  const cmd = String(command || '').trim();
+  if (!cmd) throw new Error('Terminal command is required');
+
+  const execRes = await agentSandboxService.executeInSandbox(workspaceScope, {
+    command: cmd,
+    timeoutMs: 20000
+  });
+  officeAgentDb.addAuditLog({
+    id: `aud_${uuidv4().slice(0, 10)}`,
+    ownerKey: cleanOwner,
+    sourceType: 'chat',
+    provider: 'cloud_vm',
+    actionName: 'terminal.exec',
+    status: execRes?.exitCode === 0 ? 'ok' : 'error',
+    summary: `Executed VM command: ${cmd.slice(0, 100)}`
+  });
+  return {
+    ok: execRes?.exitCode === 0,
+    stdout: execRes?.stdout || '',
+    stderr: execRes?.stderr || '',
+    exitCode: execRes?.exitCode ?? 0,
+    files: agentSandboxService.listFiles(workspaceScope)
+  };
+}
+
+export async function runGroupTurn({ ownerKey, groupId, userMessage, modelOverride = '', publicOrigin = '' }) {
+  const cleanOwner = normalizeOwnerKey(ownerKey);
+  ensureStarterOfficeWorkspace(cleanOwner);
+  const group = officeAgentDb.getGroup(groupId, cleanOwner);
+  if (!group) throw new Error('Group Chat not found');
+
+  let memberIds = [];
+  try { memberIds = JSON.parse(group.memberBotIdsJson || '[]'); } catch {}
+  const allBots = officeAgentDb.listBots(cleanOwner);
+  const members = memberIds.map((id) => allBots.find((b) => b.id === id)).filter(Boolean);
+  const leadBot = members.find((b) => b.id === group.leadBotId) || members[0] || allBots[0];
+  if (!leadBot) throw new Error('No bots available in group');
+
+  officeAgentDb.addGroupMessage({
+    id: `gmsg_${uuidv4().slice(0, 10)}`,
+    groupId: group.id,
+    ownerKey: cleanOwner,
+    senderType: 'user',
+    senderName: 'You',
+    senderColor: '#0890ff',
+    content: userMessage
+  });
+
+  const teammateRosterStr = members
+    .filter((m) => m.id !== leadBot.id)
+    .map((m) => `${m.name} (${m.role})`)
+    .join(', ');
+
+  const groupPrompt = `[GROUP CHAT #${group.name} | Members: ${teammateRosterStr || 'Solo'}]\nCoordinate with your teammates via delegate_to_bot when specialist execution helps, then summarize clearly.\n\nUser request: ${userMessage}`;
+
+  const leadRes = await runBotTurn({
+    ownerKey: cleanOwner,
+    botId: leadBot.id,
+    userMessage: groupPrompt,
+    sourceType: 'chat',
+    modelOverride,
+    publicOrigin,
+    depth: 0
+  });
+
+  // Surface each delegated teammate's concrete update directly in the Group Chat transcript!
+  for (const ev of (leadRes.bridgeEvents || [])) {
+    const subBot = allBots.find((b) => b.name === ev.to);
+    officeAgentDb.addGroupMessage({
+      id: `gmsg_${uuidv4().slice(0, 10)}`,
+      groupId: group.id,
+      ownerKey: cleanOwner,
+      senderType: 'assistant',
+      senderBotId: subBot?.id || '',
+      senderName: ev.to,
+      senderColor: subBot?.accentColor || '#06b6d4',
+      content: ev.summary || `Completed delegated task: ${ev.task}`,
+      metadata: {
+        delegatedBy: ev.from,
+        artifacts: ev.artifacts || [],
+        approvalIds: (ev.approvals || []).map((a) => a.id)
+      }
+    });
+  }
+
+  const savedLeadGroupMsg = officeAgentDb.addGroupMessage({
+    id: `gmsg_${uuidv4().slice(0, 10)}`,
+    groupId: group.id,
+    ownerKey: cleanOwner,
+    senderType: 'assistant',
+    senderBotId: leadBot.id,
+    senderName: leadBot.name,
+    senderColor: leadBot.accentColor || '#0890ff',
+    content: leadRes.reply,
+    metadata: {
+      modelUsed: leadRes.modelUsed,
+      durationMs: leadRes.durationMs,
+      toolSteps: leadRes.toolSteps,
+      bridgeEvents: leadRes.bridgeEvents,
+      artifacts: leadRes.artifacts,
+      approvalIds: (leadRes.approvals || []).map((a) => a.id),
+      secureForms: leadRes.secureForms || []
+    }
+  });
+
+  return { groupId: group.id, leadResult: leadRes, message: savedLeadGroupMsg };
 }
 
 // ============================================================================
@@ -1412,6 +1749,11 @@ export default {
   invokeMcpServerTool,
   decideApproval,
   runBotTurn,
+  runGroupTurn,
+  getCloudBrowserState,
+  navigateCloudBrowser,
+  interactCloudBrowser,
+  runWorkspaceTerminalCommand,
   executeRoutineNow,
   startOfficeRoutineScheduler
 };

@@ -615,6 +615,36 @@ export function initializeDatabase() {
   `);
   db.exec(`CREATE INDEX IF NOT EXISTS idx_office_audit_owner ON office_audit_logs(ownerKey, createdAt DESC)`);
 
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS office_groups (
+      id TEXT PRIMARY KEY,
+      ownerKey TEXT NOT NULL,
+      name TEXT NOT NULL,
+      description TEXT DEFAULT '',
+      memberBotIdsJson TEXT NOT NULL DEFAULT '[]',
+      leadBotId TEXT DEFAULT '',
+      createdAt INTEGER NOT NULL,
+      updatedAt INTEGER NOT NULL
+    )
+  `);
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_office_groups_owner ON office_groups(ownerKey, createdAt ASC)`);
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS office_group_messages (
+      id TEXT PRIMARY KEY,
+      groupId TEXT NOT NULL,
+      ownerKey TEXT NOT NULL,
+      senderType TEXT NOT NULL,
+      senderBotId TEXT DEFAULT '',
+      senderName TEXT DEFAULT '',
+      senderColor TEXT DEFAULT '#0890ff',
+      content TEXT NOT NULL,
+      metadataJson TEXT DEFAULT '{}',
+      createdAt INTEGER NOT NULL
+    )
+  `);
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_office_group_msgs ON office_group_messages(groupId, createdAt ASC)`);
+
   console.log('✅ Database initialized');
 }
 
@@ -2605,6 +2635,62 @@ export const officeAgentDb = {
   },
   listAuditLogs: (ownerKey, limit = 120) => {
     return db.prepare(`SELECT * FROM office_audit_logs WHERE ownerKey = ? ORDER BY createdAt DESC LIMIT ?`).all(ownerKey, limit);
+  },
+
+  // Multi-Bot Group Chats (Grok Bot 2-6 Bots Collaborative Rooms)
+  listGroups: (ownerKey) => {
+    return db.prepare(`SELECT * FROM office_groups WHERE ownerKey = ? ORDER BY createdAt ASC`).all(ownerKey);
+  },
+  getGroup: (id, ownerKey) => {
+    return ownerKey
+      ? db.prepare(`SELECT * FROM office_groups WHERE id = ? AND ownerKey = ?`).get(id, ownerKey)
+      : db.prepare(`SELECT * FROM office_groups WHERE id = ?`).get(id);
+  },
+  createGroup: (g) => {
+    const now = Date.now();
+    db.prepare(`
+      INSERT INTO office_groups (id, ownerKey, name, description, memberBotIdsJson, leadBotId, createdAt, updatedAt)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      g.id,
+      g.ownerKey,
+      g.name,
+      g.description || '',
+      typeof g.memberBotIdsJson === 'string' ? g.memberBotIdsJson : JSON.stringify(g.memberBotIds || []),
+      g.leadBotId || '',
+      now,
+      now
+    );
+    return officeAgentDb.getGroup(g.id, g.ownerKey);
+  },
+  deleteGroup: (id, ownerKey) => {
+    db.prepare(`DELETE FROM office_group_messages WHERE groupId = ? AND ownerKey = ?`).run(id, ownerKey);
+    return db.prepare(`DELETE FROM office_groups WHERE id = ? AND ownerKey = ?`).run(id, ownerKey);
+  },
+  listGroupMessages: (groupId, ownerKey, limit = 80) => {
+    return db.prepare(`SELECT * FROM office_group_messages WHERE groupId = ? AND ownerKey = ? ORDER BY createdAt ASC LIMIT ?`).all(groupId, ownerKey, limit);
+  },
+  addGroupMessage: (m) => {
+    const now = Date.now();
+    db.prepare(`
+      INSERT INTO office_group_messages (id, groupId, ownerKey, senderType, senderBotId, senderName, senderColor, content, metadataJson, createdAt)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      m.id,
+      m.groupId,
+      m.ownerKey,
+      m.senderType || 'user',
+      m.senderBotId || '',
+      m.senderName || '',
+      m.senderColor || '#0890ff',
+      m.content || '',
+      typeof m.metadataJson === 'string' ? m.metadataJson : JSON.stringify(m.metadata || {}),
+      m.createdAt || now
+    );
+    return db.prepare(`SELECT * FROM office_group_messages WHERE id = ?`).get(m.id);
+  },
+  clearGroupMessages: (groupId, ownerKey) => {
+    return db.prepare(`DELETE FROM office_group_messages WHERE groupId = ? AND ownerKey = ?`).run(groupId, ownerKey);
   }
 };
 
