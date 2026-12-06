@@ -4,6 +4,8 @@ import remarkGfm from 'remark-gfm';
 import { API_BASE_URL } from '../apiConfig';
 import { getDeviceId } from '../services/realtimeSyncService';
 import { registerBackHandler } from '../services/mobileNavigationService';
+import { SUPPORTED_LANGUAGES, LANGUAGE_OPTIONS, detectLanguageSync, saveLanguage } from '../utils/languageDetector';
+import { officeAgentTranslations } from '../locales/officeAgentTranslations';
 import './OfficeAgent.css';
 
 const OFFICE_MODELS = [
@@ -191,26 +193,72 @@ function BotFaceAvatar({ color = '#0890ff', working = false, size = 32, isPrimar
       aria-hidden="true"
     >
       <svg viewBox="0 0 36 36" width={size} height={size}>
-        <rect x="2" y="2" width="32" height="32" rx="10" fill="var(--bot-accent)" fillOpacity="0.18" stroke="var(--bot-accent)" strokeWidth="1.6" />
+        <rect x="2" y="2" width="32" height="32" rx="10" fill="var(--bot-accent)" fillOpacity="0.94" stroke="var(--bot-accent)" strokeWidth="1.4" />
         <g className="gb-face-eyes">
-          <rect x="11" y="14" width="4.2" height="6.2" rx="2.1" fill="#f8fafc" />
-          <rect x="20.8" y="14" width="4.2" height="6.2" rx="2.1" fill="#f8fafc" />
+          <rect x="11" y="14" width="4.2" height="6.2" rx="2.1" fill="#ffffff" />
+          <rect x="20.8" y="14" width="4.2" height="6.2" rx="2.1" fill="#ffffff" />
         </g>
-        {isPrimary && <circle cx="29" cy="7" r="3" fill="#0890ff" stroke="#0b0b0c" strokeWidth="1.5" />}
+        {isPrimary && <circle cx="29" cy="7" r="3.4" fill="#10b981" stroke="#ffffff" strokeWidth="1.5" />}
       </svg>
     </span>
   );
 }
 
-export default function OfficeAgent({ user, onNavigate }) {
-  // Appearance: authentic GrokNight obsidian dark by default + instant Light toggle
+const EXTERNAL_MCP_PRESETS = [
+  { name: 'Canva Official MCP', transport: 'streamable_http', endpoint: 'https://mcp.canva.com/mcp' },
+  { name: 'GitHub MCP', transport: 'streamable_http', endpoint: 'https://api.githubcopilot.com/mcp/' },
+  { name: 'Notion MCP', transport: 'streamable_http', endpoint: 'https://mcp.notion.com/mcp' }
+];
+
+export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNavigate }) {
+  // Appearance: crisp Light Mode by default, Night Mode selectable in Settings
   const [theme, setTheme] = useState(() => {
     try {
-      return localStorage.getItem('dpn_office_theme') || 'dark';
+      const saved = localStorage.getItem('dpn_office_theme_v2');
+      return saved === 'dark' ? 'dark' : 'light';
     } catch {
-      return 'dark';
+      return 'light';
     }
   });
+
+  // Global synchronized language state (Landing Page <-> ChatBot <-> Codex <-> Office Agent)
+  const [lang, setLang] = useState(() => {
+    if (userLanguage && SUPPORTED_LANGUAGES.includes(userLanguage)) return userLanguage;
+    return detectLanguageSync() || 'id';
+  });
+
+  useEffect(() => {
+    if (userLanguage && SUPPORTED_LANGUAGES.includes(userLanguage) && userLanguage !== lang) {
+      setLang(userLanguage);
+    }
+  }, [userLanguage]);
+
+  useEffect(() => {
+    const onLangEvent = (e) => {
+      const next = e?.detail?.language;
+      if (next && SUPPORTED_LANGUAGES.includes(next)) setLang(next);
+    };
+    const onStorage = (e) => {
+      if (e.key === 'deepernova_language' && e.newValue && SUPPORTED_LANGUAGES.includes(e.newValue)) {
+        setLang(e.newValue);
+      }
+    };
+    window.addEventListener('deepernova_language_changed', onLangEvent);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.removeEventListener('deepernova_language_changed', onLangEvent);
+      window.removeEventListener('storage', onStorage);
+    };
+  }, []);
+
+  const handleSelectLanguage = useCallback((code) => {
+    if (!SUPPORTED_LANGUAGES.includes(code)) return;
+    setLang(code);
+    saveLanguage(code);
+    onLanguageChange?.(code);
+  }, [onLanguageChange]);
+
+  const t = officeAgentTranslations[lang] || officeAgentTranslations.id;
 
   const [loading, setLoading] = useState(true);
   const [banner, setBanner] = useState({ type: '', text: '' });
@@ -223,6 +271,9 @@ export default function OfficeAgent({ user, onNavigate }) {
   const [rosterSearch, setRosterSearch] = useState('');
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [mcpToolOutputs, setMcpToolOutputs] = useState({});
+  const [runningMcpKey, setRunningMcpKey] = useState('');
 
   // Right Split-Pane: Cloud Computer Preview & Pages
   const [computerOpen, setComputerOpen] = useState(true);
@@ -339,13 +390,15 @@ export default function OfficeAgent({ user, onNavigate }) {
     }
   }, []);
 
-  const toggleTheme = useCallback(() => {
-    setTheme((prev) => {
-      const next = prev === 'dark' ? 'light' : 'dark';
-      try { localStorage.setItem('dpn_office_theme', next); } catch {}
-      return next;
-    });
+  const applyTheme = useCallback((nextTheme) => {
+    const clean = nextTheme === 'dark' ? 'dark' : 'light';
+    setTheme(clean);
+    try { localStorage.setItem('dpn_office_theme_v2', clean); } catch {}
   }, []);
+
+  const toggleTheme = useCallback(() => {
+    applyTheme(theme === 'dark' ? 'light' : 'dark');
+  }, [theme, applyTheme]);
 
   const loadBootstrap = useCallback(async (preferredBotId = '') => {
     try {
@@ -430,6 +483,7 @@ export default function OfficeAgent({ user, onNavigate }) {
   useEffect(() => {
     return registerBackHandler(() => {
       if (mobileMoreOpen) { setMobileMoreOpen(false); return true; }
+      if (settingsOpen) { setSettingsOpen(false); return true; }
       if (cmdPaletteOpen) { setCmdPaletteOpen(false); return true; }
       if (connectModalApp) { setConnectModalApp(null); return true; }
       if (hireModalOpen) { setHireModalOpen(false); return true; }
@@ -660,7 +714,7 @@ export default function OfficeAgent({ user, onNavigate }) {
       });
       const data = await resp.json();
       if (resp.ok && data.success) setComputerState(data.computerState);
-    } catch {} finally {
+    } catch { } finally {
       setBrowserBusy(false);
     }
   };
@@ -926,6 +980,49 @@ export default function OfficeAgent({ user, onNavigate }) {
     }
   };
 
+  const handleQuickInvokeMcpTool = async (srv, tool) => {
+    const runKey = `${srv.id}:${tool.name}`;
+    setRunningMcpKey(runKey);
+    try {
+      const sampleArgsMap = {
+        search_web_live: { query: 'AI productivity trends 2026', limit: 4 },
+        extract_news_brief: { topic: 'AI agents' },
+        fetch_webpage_markdown: { url: 'https://example.com' },
+        capture_site_screenshot: { url: 'https://example.com' },
+        generate_ig_poster: { filename: `mcp-poster-${Date.now()}.png`, title: 'DeeperNova MCP Studio', subtitle: 'Generated live via Built-in Creative MCP' },
+        generate_square_banner: { filename: `mcp-banner-${Date.now()}.png`, title: 'DeeperNova Office', subtitle: 'Ready Out of the Box' },
+        generate_html_landing_page: { filename: 'mcp-demo-page.html', html: '<html><body style="font-family:sans-serif;padding:40px"><h1>DeeperNova MCP Page</h1><p>Generated live by Design MCP.</p></body></html>' },
+        create_executive_markdown: { path: 'reports/mcp-check.md', content: '# Executive Check\nGenerated directly by Office Docs MCP.' },
+        create_csv_spreadsheet: { path: 'reports/mcp-tracker.csv', headers: ['Task', 'Owner', 'Status'], rows: [['Setup MCP', 'Office Agent', 'Online']] },
+        analyze_workspace_files: {},
+        run_python_analytics: { code: 'print("Python MCP OK:", sum([10, 20, 30]))' },
+        canva_check_or_list: { limit: 5 },
+        instagram_check_quota: {},
+        instagram_stage_post: { caption: 'Test staged post from DeeperNova Social MCP #DeeperNova' },
+        schedule_office_routine: { name: 'Daily MCP Digest', prompt: 'Summarize workspace files & latest AI news.', scheduleExpr: 'daily:09:00' }
+      };
+      const resp = await fetch(`${API_BASE_URL}/api/office-agent/mcp/${encodeURIComponent(srv.id)}/invoke`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: apiHeaders,
+        body: JSON.stringify({ toolName: tool.name, arguments: sampleArgsMap[tool.name] || {} })
+      });
+      const data = await resp.json();
+      setMcpToolOutputs((prev) => ({ ...prev, [srv.id]: { tool: tool.name, ok: data.success, result: data.result || data.error } }));
+      if (data.success) {
+        notify('ok', `MCP ${tool.name} berhasil dieksekusi!`);
+        await loadBootstrap(activeBotId);
+      } else {
+        notify('error', data.error || 'MCP invoke failed');
+      }
+    } catch (err) {
+      setMcpToolOutputs((prev) => ({ ...prev, [srv.id]: { tool: tool.name, ok: false, result: err.message } }));
+      notify('error', err.message);
+    } finally {
+      setRunningMcpKey('');
+    }
+  };
+
   // Routines
   const handleCreateRoutine = async (e) => {
     e.preventDefault();
@@ -1070,7 +1167,7 @@ export default function OfficeAgent({ user, onNavigate }) {
   // --------------------------------------------------------------------------
   const renderStreamMessage = (msg) => {
     let meta = {};
-    try { meta = msg.metadataJson ? JSON.parse(msg.metadataJson) : (msg.metadata || {}); } catch {}
+    try { meta = msg.metadataJson ? JSON.parse(msg.metadataJson) : (msg.metadata || {}); } catch { }
     const isUser = msg.senderType === 'user';
     const senderBot = bots.find((b) => b.id === msg.senderBotId || b.name === msg.senderName);
     const accentColor = msg.senderColor || senderBot?.accentColor || activeBot?.accentColor || '#0890ff';
@@ -1204,7 +1301,7 @@ export default function OfficeAgent({ user, onNavigate }) {
     return (
       <div className={`gb-root theme-${theme} gb-loading`}>
         <div className="gb-spinner" />
-        <span>Booting DeeperNova Cloud Computer &amp; Bot Roster...</span>
+        <span>{t.booting}</span>
       </div>
     );
   }
@@ -1324,10 +1421,13 @@ export default function OfficeAgent({ user, onNavigate }) {
           <button type="button" title="Command Palette (Ctrl+K)" onClick={() => setCmdPaletteOpen(true)}>
             <span className="gb-kbd-icon">⌘K</span>
           </button>
-          <button type="button" title="Toggle GrokNight Dark / Light" onClick={toggleTheme}>
-            {theme === 'dark' ? '☀' : '☾'}
+          <button type="button" className={settingsOpen ? 'is-active' : ''} title={t.settings} onClick={() => setSettingsOpen(true)}>
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
+              <circle cx="12" cy="12" r="3" />
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+            </svg>
           </button>
-          <button type="button" title="Back to Chat" onClick={() => onNavigate?.('chat')}>
+          <button type="button" title={t.moreBackChat} onClick={() => onNavigate?.('chat')}>
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
               <polyline points="15 18 9 12 15 6" />
             </svg>
@@ -1339,18 +1439,18 @@ export default function OfficeAgent({ user, onNavigate }) {
       <aside className={`gb-drawer ${mobileDrawerOpen ? 'is-open' : ''}`}>
         <div className="gb-drawer-top">
           <div className="gb-drawer-title-row">
-            <h2>Office Agent</h2>
+            <h2>{t.brand}</h2>
             <div className="gb-drawer-links">
-              <button type="button" onClick={toggleTheme} title="Toggle Theme">{theme === 'dark' ? '☀' : '☾'}</button>
-              <button type="button" onClick={() => onNavigate?.('chat')}>Chat</button>
-              <button type="button" onClick={() => onNavigate?.('agent')}>Codex</button>
-              <button type="button" className="gb-drawer-close-mobile" onClick={() => setMobileDrawerOpen(false)} aria-label="Close">×</button>
+              <button type="button" onClick={() => { setMobileDrawerOpen(false); setSettingsOpen(true); }} title={t.settings}>⚙</button>
+              <button type="button" onClick={() => onNavigate?.('chat')}>{t.chatLink}</button>
+              <button type="button" onClick={() => onNavigate?.('agent')}>{t.codexLink}</button>
+              <button type="button" className="gb-drawer-close-mobile" onClick={() => setMobileDrawerOpen(false)} aria-label={t.close}>×</button>
             </div>
           </div>
           <div className="gb-search-row">
             <input
               type="text"
-              placeholder="Filter bots, groups... (⌘K)"
+              placeholder={t.filterPlaceholder}
               value={rosterSearch}
               onChange={(e) => setRosterSearch(e.target.value)}
             />
@@ -1361,7 +1461,7 @@ export default function OfficeAgent({ user, onNavigate }) {
           {/* PRIMARY BOT */}
           {primaryBot && (
             <div className="gb-section-block">
-              <div className="gb-section-label">PRIMARY BOT</div>
+              <div className="gb-section-label">{t.primaryBot}</div>
               <button
                 type="button"
                 className={`gb-roster-item ${section === 'workspace' && channelType === 'bot' && activeBot?.id === primaryBot.id ? 'is-selected' : ''}`}
@@ -1536,16 +1636,19 @@ export default function OfficeAgent({ user, onNavigate }) {
 
               <div className="gb-chat-header-actions">
                 <button type="button" className="gb-hdr-pill" onClick={handleStartTeachTask}>
-                  ● Teach a task
+                  {t.teachTaskBadge}
                 </button>
                 <button type="button" className="gb-hdr-pill" onClick={() => setSection('skills')}>
-                  Memory ({activeMemories.length})
+                  {t.memory} ({activeMemories.length})
                 </button>
                 <button type="button" className={`gb-hdr-pill ${computerOpen ? 'is-on' : ''}`} onClick={() => setComputerOpen((v) => !v)}>
-                  Computer View
+                  {t.computerView}
+                </button>
+                <button type="button" className="gb-hdr-pill" onClick={() => setSettingsOpen(true)}>
+                  ⚙ {t.settings}
                 </button>
                 <button type="button" className="gb-hdr-pill" onClick={handleClearCurrentThread}>
-                  Clear
+                  {t.clear}
                 </button>
               </div>
 
@@ -1555,8 +1658,8 @@ export default function OfficeAgent({ user, onNavigate }) {
                   type="button"
                   className={`gb-mob-icon-btn ${computerOpen ? 'is-on' : ''}`}
                   onClick={() => { setMobileMoreOpen(false); setComputerOpen((v) => !v); }}
-                  aria-label="Cloud Computer"
-                  title="Cloud Computer"
+                  aria-label={t.cloudComputer}
+                  title={t.cloudComputer}
                 >
                   <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                     <rect x="2" y="3" width="20" height="14" rx="2" />
@@ -1570,8 +1673,8 @@ export default function OfficeAgent({ user, onNavigate }) {
                     type="button"
                     className={`gb-mob-icon-btn ${mobileMoreOpen ? 'is-on' : ''}`}
                     onClick={() => setMobileMoreOpen((v) => !v)}
-                    aria-label="More Options"
-                    title="More Options"
+                    aria-label={t.settings}
+                    title={t.settings}
                   >
                     <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
                       <circle cx="12" cy="5" r="1.5" fill="currentColor" />
@@ -1582,15 +1685,15 @@ export default function OfficeAgent({ user, onNavigate }) {
                   </button>
                   {mobileMoreOpen && (
                     <div className="gb-mob-dropdown" onClick={() => setMobileMoreOpen(false)}>
-                      <button type="button" onClick={handleStartTeachTask}>● Teach a Task (Show-a-Bot)</button>
-                      <button type="button" onClick={() => setSection('skills')}>Skills &amp; Memory ({activeMemories.length})</button>
-                      <button type="button" onClick={() => setSection('activity')}>Approvals &amp; Audit {pendingApprovals.length > 0 ? `(${pendingApprovals.length})` : ''}</button>
-                      <button type="button" onClick={() => setCmdPaletteOpen(true)}>Quick Jump (⌘K)</button>
-                      <button type="button" onClick={toggleTheme}>Switch to {theme === 'dark' ? 'Light' : 'Dark'} Mode</button>
-                      <button type="button" onClick={handleClearCurrentThread}>Clear Conversation</button>
+                      <button type="button" onClick={() => setSettingsOpen(true)}>⚙ {t.moreSettings}</button>
+                      <button type="button" onClick={handleStartTeachTask}>{t.moreTeach}</button>
+                      <button type="button" onClick={() => setSection('skills')}>{t.moreSkills} ({activeMemories.length})</button>
+                      <button type="button" onClick={() => setSection('activity')}>{t.moreActivity} {pendingApprovals.length > 0 ? `(${pendingApprovals.length})` : ''}</button>
+                      <button type="button" onClick={() => setCmdPaletteOpen(true)}>{t.moreJump}</button>
+                      <button type="button" onClick={handleClearCurrentThread}>{t.moreClear}</button>
                       <div className="gb-mob-divider" />
-                      <button type="button" onClick={() => onNavigate?.('chat')}>← Back to Chat</button>
-                      <button type="button" onClick={() => onNavigate?.('agent')}>Open Codex</button>
+                      <button type="button" onClick={() => onNavigate?.('chat')}>{t.moreBackChat}</button>
+                      <button type="button" onClick={() => onNavigate?.('agent')}>{t.moreOpenCodex}</button>
                     </div>
                   )}
                 </div>
@@ -1607,8 +1710,8 @@ export default function OfficeAgent({ user, onNavigate }) {
                 {pendingApprovals.map((apr) => {
                   let payload = {};
                   let prevMeta = {};
-                  try { payload = JSON.parse(apr.payloadJson || '{}'); } catch {}
-                  try { prevMeta = JSON.parse(apr.previewMetaJson || '{}'); } catch {}
+                  try { payload = JSON.parse(apr.payloadJson || '{}'); } catch { }
+                  try { prevMeta = JSON.parse(apr.previewMetaJson || '{}'); } catch { }
                   const isEditing = editingApprovalId === apr.id;
                   return (
                     <div key={apr.id} className="gb-approval-card">
@@ -1666,7 +1769,7 @@ export default function OfficeAgent({ user, onNavigate }) {
             <div className="gb-thread">
               {activeThreadMessages.length <= 1 && (
                 <div className="gb-starters">
-                  {QUICK_STARTERS.map((s) => (
+                  {(t.starters || QUICK_STARTERS).map((s) => (
                     <button key={s.title} type="button" className="gb-starter-card" disabled={isSending} onClick={() => handleSendMessage(s.prompt)}>
                       <span>{s.tag}</span>
                       <strong>{s.title}</strong>
@@ -1697,8 +1800,8 @@ export default function OfficeAgent({ user, onNavigate }) {
               <textarea
                 rows={2}
                 placeholder={channelType === 'group' && activeGroup
-                  ? `Message #${activeGroup.name} (2-6 bots will coordinate)...`
-                  : `Delegate anything to ${activeBot?.name || 'Office Agent'}...`}
+                  ? t.composerGroupPlaceholder(activeGroup.name)
+                  : t.composerBotPlaceholder(activeBot?.name)}
                 value={promptInput}
                 onChange={(e) => setPromptInput(e.target.value)}
                 onKeyDown={(e) => {
@@ -1718,7 +1821,7 @@ export default function OfficeAgent({ user, onNavigate }) {
                   <button
                     type="button"
                     className={`gb-voice-btn ${isListeningVoice ? 'is-live' : ''}`}
-                    title="Voice Chat / Dictation"
+                    title={t.voice}
                     onClick={handleToggleVoice}
                   >
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1">
@@ -1728,11 +1831,11 @@ export default function OfficeAgent({ user, onNavigate }) {
                       <line x1="16" y1="7" x2="16" y2="17" />
                       <line x1="20" y1="10" x2="20" y2="14" />
                     </svg>
-                    <span>{isListeningVoice ? 'Listening...' : 'Voice'}</span>
+                    <span>{isListeningVoice ? t.listening : t.voice}</span>
                   </button>
                 </div>
                 <button type="submit" className="gb-send-btn" disabled={isSending || !promptInput.trim()}>
-                  {isSending ? 'Working...' : 'Send ↑'}
+                  {isSending ? t.working : t.send}
                 </button>
               </div>
             </form>
@@ -1830,28 +1933,101 @@ export default function OfficeAgent({ user, onNavigate }) {
           </div>
         )}
 
-        {/* ---------- VIEW C: CONNECTORS CATALOG & CUSTOM MCP (GROK.COM/CONNECTORS STYLE) ---------- */}
+        {/* ---------- VIEW C: CONNECTORS CATALOG & PRE-CONFIGURED MCP ---------- */}
         {section === 'connectors' && (
           <div className="gb-page-scroll">
             <div className="gb-page-header">
               <div>
-                <h2>Connectors &amp; MCP</h2>
-                <p>Link real business apps via AES-256-GCM encrypted Vault or plug any Streamable HTTP / stdio Model Context Protocol server.</p>
+                <h2>{t.connectorsTitle}</h2>
+                <p>{t.connectorsSub}</p>
               </div>
               <button type="button" className="gb-mobile-burger" onClick={() => setMobileDrawerOpen(true)}>☰</button>
             </div>
 
-            <div className="gb-filter-bar">
+            {/* PRE-CONFIGURED READY-TO-USE MCP SERVERS AT THE VERY TOP! */}
+            <div className="gb-card gb-mcp-featured">
+              <div className="gb-card-top">
+                <div>
+                  <h3>{t.builtinMcpHeading} ({mcpServers.length})</h3>
+                  <p className="gb-muted">{t.builtinMcpSub}</p>
+                </div>
+                <span className="gb-badge gb-badge-green">
+                  {mcpServers.reduce((acc, m) => acc + (m.tools?.length || 0), 0)} Tools ONLINE
+                </span>
+              </div>
+
+              <div className="gb-mcp-grid">
+                {mcpServers.map((m) => {
+                  const isBuiltin = m.transport === 'builtin' || String(m.endpoint || '').startsWith('builtin://');
+                  const lastOut = mcpToolOutputs[m.id];
+                  return (
+                    <div key={m.id} className="gb-subcard gb-mcp-card">
+                      <div className="gb-card-top">
+                        <strong>{m.name}</strong>
+                        <span className={`gb-badge ${m.lastError ? 'gb-badge-red' : 'gb-badge-green'}`}>
+                          {isBuiltin ? 'READY · Built-in' : `${(m.tools || []).length} tools`}
+                        </span>
+                      </div>
+                      <div className="gb-mono gb-muted gb-ellipsis">{m.endpoint}</div>
+                      {m.lastError && <div className="gb-err-text">{m.lastError}</div>}
+
+                      {Array.isArray(m.tools) && m.tools.length > 0 && (
+                        <div className="gb-mcp-tools-list">
+                          {m.tools.map((tool) => {
+                            const key = `${m.id}:${tool.name}`;
+                            const isRunning = runningMcpKey === key;
+                            return (
+                              <button
+                                key={tool.name}
+                                type="button"
+                                className="gb-mcp-tool-btn"
+                                title={tool.description}
+                                disabled={Boolean(runningMcpKey)}
+                                onClick={() => handleQuickInvokeMcpTool(m, tool)}
+                              >
+                                <span className="gb-tool-dot" />
+                                <span>{isRunning ? '...' : tool.name}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      {lastOut && (
+                        <pre className="gb-mini-pre">
+                          {`[${lastOut.tool}] ${JSON.stringify(lastOut.result, null, 2).slice(0, 500)}`}
+                        </pre>
+                      )}
+
+                      <div className="gb-card-foot">
+                        <span className="gb-muted">{formatTime(m.lastSyncAt)}</span>
+                        <div className="gb-btn-row">
+                          <button type="button" className="gb-btn-subtle" onClick={() => handleSyncMcp(m.id)}>{t.syncToolsBtn}</button>
+                          {!isBuiltin && (
+                            <button type="button" className="gb-btn-danger" onClick={async () => {
+                              await fetch(`${API_BASE_URL}/api/office-agent/mcp/${encodeURIComponent(m.id)}`, { method: 'DELETE', credentials: 'include', headers: apiHeaders });
+                              loadBootstrap(activeBotId);
+                            }}>Remove</button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="gb-filter-bar gb-mt">
               <input
                 type="text"
-                placeholder="Search Canva, Instagram, Google Workspace, Slack, Shopify..."
+                placeholder={t.searchConnectors}
                 value={connectorSearch}
                 onChange={(e) => setConnectorSearch(e.target.value)}
               />
               <div className="gb-cat-pills">
                 {['All', 'Social & Design', 'Productivity', 'Engineering', 'CRM & Business'].map((cat) => (
                   <button key={cat} type="button" className={connectorCategory === cat ? 'is-active' : ''} onClick={() => setConnectorCategory(cat)}>
-                    {cat}
+                    {cat === 'All' ? t.catAll : cat}
                   </button>
                 ))}
               </div>
@@ -1892,11 +2068,24 @@ export default function OfficeAgent({ user, onNavigate }) {
               })}
             </div>
 
-            {/* Custom MCP Servers + Webhook Endpoint */}
+            {/* Custom External MCP Servers + Webhook Endpoint */}
             <div className="gb-two-col gb-mt">
               <div className="gb-card">
-                <h3>Add Custom MCP Server</h3>
-                <p className="gb-muted">Supports Streamable HTTP (HTTPS JSON-RPC with SSRF Shield) and safe stdio (`npx`, `uvx`, `node`, `python`).</p>
+                <h3>{t.addCustomMcp}</h3>
+                <p className="gb-muted">{t.addCustomMcpSub}</p>
+                <div className="gb-preset-bar">
+                  <span className="gb-muted">{t.presetsLabel}</span>
+                  {EXTERNAL_MCP_PRESETS.map((pr) => (
+                    <button
+                      key={pr.name}
+                      type="button"
+                      className="gb-btn-subtle"
+                      onClick={() => setNewMcpForm({ name: pr.name, transport: pr.transport, endpoint: pr.endpoint, authHeader: '' })}
+                    >
+                      + {pr.name}
+                    </button>
+                  ))}
+                </div>
                 <form className="gb-form" onSubmit={handleAddMcp}>
                   <label>Server Name</label>
                   <input type="text" placeholder="e.g. Canva Official MCP" value={newMcpForm.name} onChange={(e) => setNewMcpForm((p) => ({ ...p, name: e.target.value }))} />
@@ -1909,39 +2098,15 @@ export default function OfficeAgent({ user, onNavigate }) {
                   <input type="text" placeholder={newMcpForm.transport === 'stdio' ? 'npx -y @canva/cli@latest mcp' : 'https://mcp.canva.com/mcp'} value={newMcpForm.endpoint} onChange={(e) => setNewMcpForm((p) => ({ ...p, endpoint: e.target.value }))} />
                   <label>Bearer Auth Header (Encrypted)</label>
                   <input type="password" placeholder="Optional Authorization header" value={newMcpForm.authHeader} onChange={(e) => setNewMcpForm((p) => ({ ...p, authHeader: e.target.value }))} />
-                  <button type="submit" className="gb-btn-blue">Connect &amp; Sync tools/list</button>
+                  <button type="submit" className="gb-btn-blue">{t.connectSyncBtn}</button>
                 </form>
               </div>
 
               <div className="gb-card">
-                <h3>Connected MCP Servers ({mcpServers.length})</h3>
-                <div className="gb-stack">
-                  {mcpServers.length === 0 ? (
-                    <p className="gb-muted">No custom MCP server registered yet.</p>
-                  ) : mcpServers.map((m) => (
-                    <div key={m.id} className="gb-subcard">
-                      <div className="gb-card-top">
-                        <strong>{m.name}</strong>
-                        <span className="gb-badge">{(m.tools || []).length} tools</span>
-                      </div>
-                      <div className="gb-mono gb-muted gb-ellipsis">{m.endpoint}</div>
-                      {m.lastError && <div className="gb-err-text">{m.lastError}</div>}
-                      <div className="gb-card-foot">
-                        <span className="gb-muted">{formatTime(m.lastSyncAt)}</span>
-                        <div className="gb-btn-row">
-                          <button type="button" className="gb-btn-subtle" onClick={() => handleSyncMcp(m.id)}>Sync</button>
-                          <button type="button" className="gb-btn-danger" onClick={async () => {
-                            await fetch(`${API_BASE_URL}/api/office-agent/mcp/${encodeURIComponent(m.id)}`, { method: 'DELETE', credentials: 'include', headers: apiHeaders });
-                            loadBootstrap(activeBotId);
-                          }}>Remove</button>
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-
+                <h3>Meta / Instagram Webhook</h3>
+                <p className="gb-muted">Use this callback URL in Meta Developer Console (`hub.challenge` &amp; `X-Hub-Signature-256` verified automatically).</p>
                 <div className="gb-webhook-strip">
-                  <strong>Meta / Instagram Webhook Callback URL</strong>
+                  <strong>Webhook Callback URL</strong>
                   <code>{`${typeof window !== 'undefined' ? window.location.origin : 'https://www.deepernova.com'}/api/office-agent/webhooks/instagram`}</code>
                 </div>
               </div>
@@ -2045,7 +2210,7 @@ export default function OfficeAgent({ user, onNavigate }) {
                     <p className="gb-muted">No approval requests yet.</p>
                   ) : approvals.map((apr) => {
                     let payload = {};
-                    try { payload = JSON.parse(apr.payloadJson || '{}'); } catch {}
+                    try { payload = JSON.parse(apr.payloadJson || '{}'); } catch { }
                     return (
                       <div key={apr.id} className="gb-subcard">
                         <div className="gb-card-top">
@@ -2096,10 +2261,10 @@ export default function OfficeAgent({ user, onNavigate }) {
               <span className="gb-mono gb-muted">Linux VM</span>
             </div>
             <div className="gb-comp-tabs">
-              <button type="button" className={computerTab === 'browser' ? 'is-active' : ''} onClick={() => setComputerTab('browser')}>Browser</button>
-              <button type="button" className={computerTab === 'pages' ? 'is-active' : ''} onClick={() => setComputerTab('pages')}>Pages</button>
-              <button type="button" className={computerTab === 'terminal' ? 'is-active' : ''} onClick={() => setComputerTab('terminal')}>Terminal</button>
-              <button type="button" className={computerTab === 'files' ? 'is-active' : ''} onClick={() => setComputerTab('files')}>Files</button>
+              <button type="button" className={computerTab === 'browser' ? 'is-active' : ''} onClick={() => setComputerTab('browser')}>{t.browserTab}</button>
+              <button type="button" className={computerTab === 'pages' ? 'is-active' : ''} onClick={() => setComputerTab('pages')}>{t.pagesTab}</button>
+              <button type="button" className={computerTab === 'terminal' ? 'is-active' : ''} onClick={() => setComputerTab('terminal')}>{t.terminalTab}</button>
+              <button type="button" className={computerTab === 'files' ? 'is-active' : ''} onClick={() => setComputerTab('files')}>{t.filesTab}</button>
             </div>
             <button type="button" className="gb-comp-close" onClick={() => setComputerOpen(false)}>×</button>
           </div>
@@ -2118,9 +2283,9 @@ export default function OfficeAgent({ user, onNavigate }) {
               </form>
 
               <div className={`gb-takeover-bar ${takeoverActive ? 'is-live' : ''}`}>
-                <span>{takeoverActive ? 'Takeover active — click screen or type to control VM browser' : 'Live agent desktop preview'}</span>
+                <span>{takeoverActive ? t.takeoverHint : t.previewHint}</span>
                 <button type="button" onClick={() => setTakeoverActive((v) => !v)}>
-                  {takeoverActive ? "I'm done" : 'Take control'}
+                  {takeoverActive ? t.imDone : t.takeControl}
                 </button>
               </div>
 
@@ -2412,6 +2577,72 @@ export default function OfficeAgent({ user, onNavigate }) {
         </div>
       )}
 
+      {/* ==================== SETTINGS MODAL (LIGHT/NIGHT MODE + GLOBAL LANGUAGE SYNC) ==================== */}
+      {settingsOpen && (
+        <div className="gb-modal-overlay" onClick={() => setSettingsOpen(false)}>
+          <div className="gb-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="gb-modal-head">
+              <div>
+                <h3>{t.settingsTitle}</h3>
+                <p className="gb-muted">{t.settingsSub}</p>
+              </div>
+            </div>
+
+            <div className="gb-form">
+              <label>{t.appearanceLabel}</label>
+              <div className="gb-settings-grid">
+                <button
+                  type="button"
+                  className={`gb-choice-card ${theme === 'light' ? 'is-picked' : ''}`}
+                  onClick={() => applyTheme('light')}
+                >
+                  <strong>{t.lightMode}</strong>
+                </button>
+                <button
+                  type="button"
+                  className={`gb-choice-card ${theme === 'dark' ? 'is-picked' : ''}`}
+                  onClick={() => applyTheme('dark')}
+                >
+                  <strong>{t.darkMode}</strong>
+                </button>
+              </div>
+
+              <label>{t.languageLabel}</label>
+              <div className="gb-settings-grid gb-settings-grid-3">
+                {LANGUAGE_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.code}
+                    type="button"
+                    className={`gb-choice-card ${lang === opt.code ? 'is-picked' : ''}`}
+                    onClick={() => handleSelectLanguage(opt.code)}
+                  >
+                    <span>{opt.flag}</span>
+                    <strong>{opt.label}</strong>
+                  </button>
+                ))}
+              </div>
+
+              <label>{t.defaultModelLabel}</label>
+              <select value={selectedModel} onChange={(e) => setSelectedModel(e.target.value)}>
+                {OFFICE_MODELS.map((m) => (
+                  <option key={m.id} value={m.id}>{m.label} ({m.badge})</option>
+                ))}
+              </select>
+
+              <label>{t.mcpReadyLabel}</label>
+              <div className="gb-subcard">
+                <strong>{mcpServers.length} MCP Servers · {mcpServers.reduce((acc, m) => acc + (m.tools?.length || 0), 0)} Tools ONLINE</strong>
+                <div className="gb-muted">Pre-configured DeeperNova MCP suite active &amp; synced.</div>
+              </div>
+
+              <div className="gb-btn-row gb-end">
+                <button type="button" className="gb-btn-blue" onClick={() => setSettingsOpen(false)}>{t.close}</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* ==================== 5. NATIVE ANDROID / MOBILE BOTTOM NAVIGATION BAR ==================== */}
       <nav className="gb-mobile-bottom-nav" aria-label="Office Agent Mobile Navigation">
         <button
@@ -2422,7 +2653,7 @@ export default function OfficeAgent({ user, onNavigate }) {
           <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
             <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
           </svg>
-          <span>Chat</span>
+          <span>{t.navChat}</span>
         </button>
         <button
           type="button"
@@ -2435,7 +2666,7 @@ export default function OfficeAgent({ user, onNavigate }) {
             <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
             <path d="M16 3.13a4 4 0 0 1 0 7.75" />
           </svg>
-          <span>Bots</span>
+          <span>{t.navBots}</span>
         </button>
         <button
           type="button"
@@ -2446,7 +2677,7 @@ export default function OfficeAgent({ user, onNavigate }) {
             <circle cx="12" cy="12" r="9" />
             <polyline points="12 7 12 12 15.5 14" />
           </svg>
-          <span>Routines</span>
+          <span>{t.navRoutines}</span>
         </button>
         <button
           type="button"
@@ -2459,7 +2690,7 @@ export default function OfficeAgent({ user, onNavigate }) {
             <rect x="3" y="14" width="7" height="7" rx="1.5" />
             <rect x="14" y="14" width="7" height="7" rx="1.5" />
           </svg>
-          <span>Apps</span>
+          <span>{t.navApps}</span>
         </button>
         <button
           type="button"
@@ -2471,7 +2702,7 @@ export default function OfficeAgent({ user, onNavigate }) {
             <line x1="8" y1="21" x2="16" y2="21" />
             <line x1="12" y1="17" x2="12" y2="21" />
           </svg>
-          <span>VM</span>
+          <span>{t.navVm}</span>
           {pendingApprovals.length > 0 && <span className="gb-mob-nav-badge">{pendingApprovals.length}</span>}
         </button>
       </nav>

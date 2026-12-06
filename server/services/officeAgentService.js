@@ -128,6 +128,9 @@ export function ensureStarterOfficeWorkspace(ownerKey) {
   // Ensure sandbox root exists
   agentSandboxService.getSandboxDir(workspaceScope);
 
+  // Always guarantee the 4 pre-configured DeeperNova Built-in MCP servers are active & synced!
+  ensureBuiltinMcpServers(cleanOwner);
+
   if (existingBots.length > 0) {
     // Ensure at least 1 collaborative Group Chat exists even for previously provisioned workspaces
     const existingGroups = officeAgentDb.listGroups(cleanOwner);
@@ -564,9 +567,299 @@ async function callHttpMcp(endpoint, authHeaderValue, payload, timeoutMs = 14000
   }
 }
 
+// ============================================================================
+// 5A. PRE-CONFIGURED BUILT-IN DEEPERNOVA MCP SERVERS (READY OUT-OF-THE-BOX!)
+// ============================================================================
+
+const BUILTIN_MCP_PACKS = [
+  {
+    slug: 'research-mcp',
+    name: 'DeeperNova Web & Deep Research MCP',
+    endpoint: 'builtin://research-mcp',
+    tools: [
+      {
+        name: 'search_web_live',
+        description: 'Run live DeeperNova + Google hybrid web search for real-time news, trends & facts.',
+        inputSchema: { type: 'object', properties: { query: { type: 'string' }, limit: { type: 'number' } }, required: ['query'] }
+      },
+      {
+        name: 'fetch_webpage_markdown',
+        description: 'Fetch any public webpage (SSRF-shielded) and extract clean readable text.',
+        inputSchema: { type: 'object', properties: { url: { type: 'string' } }, required: ['url'] }
+      },
+      {
+        name: 'extract_news_brief',
+        description: 'Gather top breaking news headlines & concise executive briefs on any topic.',
+        inputSchema: { type: 'object', properties: { topic: { type: 'string' } }, required: ['topic'] }
+      },
+      {
+        name: 'capture_site_screenshot',
+        description: 'Open any public URL in Cloud Computer Browser and capture a live visual screenshot.',
+        inputSchema: { type: 'object', properties: { url: { type: 'string' } }, required: ['url'] }
+      }
+    ]
+  },
+  {
+    slug: 'design-mcp',
+    name: 'DeeperNova Creative & Canva Studio MCP',
+    endpoint: 'builtin://design-mcp',
+    tools: [
+      {
+        name: 'generate_ig_poster',
+        description: 'Render a crisp 1080x1350 Instagram editorial poster PNG in shared VM & stage public media URL.',
+        inputSchema: { type: 'object', properties: { filename: { type: 'string' }, title: { type: 'string' }, subtitle: { type: 'string' }, accent: { type: 'string' }, html: { type: 'string' } } }
+      },
+      {
+        name: 'generate_square_banner',
+        description: 'Render a 1080x1080 square social banner / carousel slide PNG.',
+        inputSchema: { type: 'object', properties: { filename: { type: 'string' }, title: { type: 'string' }, subtitle: { type: 'string' }, accent: { type: 'string' }, html: { type: 'string' } } }
+      },
+      {
+        name: 'generate_html_landing_page',
+        description: 'Create a responsive standalone HTML page in shared VM (pages/) viewable in Pages pane.',
+        inputSchema: { type: 'object', properties: { filename: { type: 'string' }, html: { type: 'string' } }, required: ['filename', 'html'] }
+      }
+    ]
+  },
+  {
+    slug: 'docs-mcp',
+    name: 'DeeperNova Office Docs & Analytics MCP',
+    endpoint: 'builtin://docs-mcp',
+    tools: [
+      {
+        name: 'create_executive_markdown',
+        description: 'Write a structured report, SOP, or proposal Markdown file into shared Cloud VM.',
+        inputSchema: { type: 'object', properties: { path: { type: 'string' }, content: { type: 'string' } }, required: ['path', 'content'] }
+      },
+      {
+        name: 'create_csv_spreadsheet',
+        description: 'Generate a clean tabular CSV dataset/tracker in shared Cloud VM.',
+        inputSchema: { type: 'object', properties: { path: { type: 'string' }, headers: { type: 'array' }, rows: { type: 'array' } }, required: ['path'] }
+      },
+      {
+        name: 'analyze_workspace_files',
+        description: 'List and summarize all files stored on your shared Cloud Computer workspace.',
+        inputSchema: { type: 'object', properties: {} }
+      },
+      {
+        name: 'run_python_analytics',
+        description: 'Execute a Python 3 script inside your isolated Office sandbox VM and return stdout.',
+        inputSchema: { type: 'object', properties: { code: { type: 'string' } }, required: ['code'] }
+      }
+    ]
+  },
+  {
+    slug: 'social-mcp',
+    name: 'DeeperNova Social, Canva & Automation MCP',
+    endpoint: 'builtin://social-mcp',
+    tools: [
+      {
+        name: 'canva_check_or_list',
+        description: 'Check Canva Connect Vault status & list recent Canva designs.',
+        inputSchema: { type: 'object', properties: { limit: { type: 'number' } } }
+      },
+      {
+        name: 'instagram_check_quota',
+        description: 'Check Instagram Graph API connection & remaining 50 posts / 24h quota.',
+        inputSchema: { type: 'object', properties: {} }
+      },
+      {
+        name: 'instagram_stage_post',
+        description: 'Stage an Instagram post into mandatory Human Approval Gate before live publish.',
+        inputSchema: { type: 'object', properties: { caption: { type: 'string' }, media_id: { type: 'string' }, image_url: { type: 'string' } }, required: ['caption'] }
+      },
+      {
+        name: 'schedule_office_routine',
+        description: 'Create an automated scheduled Routine (daily/interval/cron) assigned to a bot.',
+        inputSchema: { type: 'object', properties: { name: { type: 'string' }, prompt: { type: 'string' }, scheduleExpr: { type: 'string' } }, required: ['name', 'prompt'] }
+      }
+    ]
+  }
+];
+
+export function ensureBuiltinMcpServers(ownerKey) {
+  const cleanOwner = normalizeOwnerKey(ownerKey);
+  const existing = officeAgentDb.listMcpServers(cleanOwner);
+  const existingEndpoints = new Set(existing.map((m) => m.endpoint));
+  const now = Date.now();
+
+  for (const pack of BUILTIN_MCP_PACKS) {
+    if (existingEndpoints.has(pack.endpoint)) continue;
+    officeAgentDb.upsertMcpServer({
+      id: `mcp_builtin_${pack.slug}_${cleanOwner.slice(0, 12).replace(/[^a-zA-Z0-9]/g, '')}`,
+      ownerKey: cleanOwner,
+      name: pack.name,
+      transport: 'builtin',
+      endpoint: pack.endpoint,
+      toolsJson: JSON.stringify(pack.tools),
+      enabled: 1,
+      lastSyncAt: now,
+      lastError: ''
+    });
+  }
+}
+
+async function executeBuiltinMcpTool(endpoint, toolName, args = {}, ownerKey = 'guest_office') {
+  const cleanOwner = normalizeOwnerKey(ownerKey);
+  const workspaceScope = getOwnerWorkspaceSandboxId(cleanOwner);
+
+  if (toolName === 'search_web_live' || toolName === 'extract_news_brief') {
+    const q = String(args?.query || args?.topic || 'AI technology latest news').trim();
+    const limit = Math.min(8, Math.max(1, Number(args?.limit || 5)));
+    const sr = await webSearchService.searchGoogle(q, limit);
+    return {
+      ok: true,
+      query: q,
+      results: (sr.results || []).slice(0, limit).map((r) => ({ title: r.title, url: r.url, snippet: (r.snippet || '').slice(0, 220) }))
+    };
+  }
+
+  if (toolName === 'fetch_webpage_markdown') {
+    const rawUrl = String(args?.url || '').trim();
+    const safe = await verifySafeExternalUrlWithDns(rawUrl);
+    if (!safe.ok) throw new Error(`Blocked by SSRF shield: ${safe.reason}`);
+    const resp = await fetch(safe.safeUrl, { headers: { 'User-Agent': 'DeeperNova-OfficeMCP/1.0' } });
+    const html = await resp.text();
+    const cleaned = html
+      .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+      .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 4000);
+    return { ok: true, url: safe.safeUrl, status: resp.status, text: cleaned };
+  }
+
+  if (toolName === 'capture_site_screenshot') {
+    return navigateCloudBrowser({ ownerKey: cleanOwner, url: String(args?.url || 'https://example.com'), triggeredBy: 'Research MCP' });
+  }
+
+  if (toolName === 'generate_ig_poster' || toolName === 'generate_square_banner') {
+    const isSquare = toolName === 'generate_square_banner';
+    const w = 1080;
+    const h = isSquare ? 1080 : 1350;
+    const accent = String(args?.accent || '#0890ff');
+    const title = String(args?.title || 'DeeperNova Office Agent');
+    const subtitle = String(args?.subtitle || 'Autonomous AI Operations · Ready Out of the Box');
+    const fallbackHtml = `<div style="width:${w}px;height:${h}px;background:linear-gradient(145deg,#090d1a 0%,#0f172a 55%,${accent} 140%);color:#fff;padding:88px;display:flex;flex-direction:column;justify-content:space-between;font-family:'Inter',Segoe UI,sans-serif;"><div style="font-size:24px;letter-spacing:0.18em;text-transform:uppercase;color:#93c5fd;font-weight:700;">DEEPERNOVA STUDIO MCP</div><div><h1 style="font-size:82px;line-height:1.05;font-weight:800;margin-bottom:28px;">${title}</h1><p style="font-size:34px;line-height:1.45;color:#cbd5e1;max-width:860px;">${subtitle}</p></div><div style="display:flex;justify-content:space-between;align-items:center;border-top:2px solid rgba(255,255,255,0.2);padding-top:28px;font-size:26px;color:#e2e8f0;"><span>www.deepernova.com</span><span style="background:${accent};padding:10px 26px;border-radius:999px;font-weight:700;">${w}x${h}</span></div></div>`;
+    return renderStudioPosterInSandbox({
+      ownerKey: cleanOwner,
+      filename: args?.filename || `${isSquare ? 'banner' : 'poster'}-${Date.now()}.png`,
+      html: args?.html || fallbackHtml,
+      width: w,
+      height: h
+    });
+  }
+
+  if (toolName === 'generate_html_landing_page') {
+    const fname = String(args?.filename || `page-${Date.now()}.html`).replace(/[^a-zA-Z0-9._-]/g, '_');
+    const rel = fname.startsWith('pages/') ? fname : `pages/${fname}`;
+    agentSandboxService.writeFile(workspaceScope, rel, String(args?.html || '<h1>Generated Page</h1>'));
+    return { ok: true, path: rel };
+  }
+
+  if (toolName === 'create_executive_markdown') {
+    const rel = String(args?.path || `reports/brief-${Date.now()}.md`);
+    agentSandboxService.writeFile(workspaceScope, rel, String(args?.content || '# Executive Brief'));
+    return { ok: true, path: rel, bytes: String(args?.content || '').length };
+  }
+
+  if (toolName === 'create_csv_spreadsheet') {
+    const rel = String(args?.path || `reports/data-${Date.now()}.csv`);
+    const headers = Array.isArray(args?.headers) ? args.headers : ['Item', 'Status', 'Owner'];
+    const rows = Array.isArray(args?.rows) ? args.rows : [['Campaign Launch', 'Ready', 'Chief of Staff']];
+    const csv = [headers.join(','), ...rows.map((r) => (Array.isArray(r) ? r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(',') : String(r)))].join('\n');
+    agentSandboxService.writeFile(workspaceScope, rel, csv);
+    return { ok: true, path: rel, rows: rows.length };
+  }
+
+  if (toolName === 'analyze_workspace_files') {
+    const files = agentSandboxService.listFiles(workspaceScope);
+    return { ok: true, workspaceScope, count: files.length, files: files.slice(0, 40) };
+  }
+
+  if (toolName === 'run_python_analytics') {
+    const code = String(args?.code || 'print("Office Python Analytics Ready")');
+    const res = await agentSandboxService.executeInSandbox(workspaceScope, { language: 'python', code, timeoutMs: 20000 });
+    return { ok: res?.exitCode === 0, stdout: res?.stdout || '', stderr: res?.stderr || '', exitCode: res?.exitCode ?? 0 };
+  }
+
+  if (toolName === 'canva_check_or_list') {
+    return executeCanvaAction(cleanOwner, 'canva.list_designs', args);
+  }
+
+  if (toolName === 'instagram_check_quota') {
+    return checkInstagramAccount(cleanOwner);
+  }
+
+  if (toolName === 'instagram_stage_post') {
+    const bots = officeAgentDb.listBots(cleanOwner);
+    const botId = bots[0]?.id || 'bot_chief';
+    const approval = officeAgentDb.createApproval({
+      id: `apr_${uuidv4().slice(0, 8)}`,
+      ownerKey: cleanOwner,
+      botId,
+      provider: 'instagram',
+      actionName: 'instagram.publish_post',
+      riskLevel: 'high',
+      title: 'Publish Instagram Post (via Social MCP)',
+      payload: { caption: String(args?.caption || ''), media_id: args?.media_id || '', image_url: args?.image_url || '' },
+      previewMeta: {
+        mediaId: args?.media_id || '',
+        publicMediaPath: args?.media_id ? `/api/office-agent/media/${encodeURIComponent(args.media_id)}` : null
+      }
+    });
+    return { ok: true, status: 'PENDING_HUMAN_APPROVAL', approvalId: approval.id };
+  }
+
+  if (toolName === 'schedule_office_routine') {
+    const bots = officeAgentDb.listBots(cleanOwner);
+    const botId = bots[0]?.id || 'bot_chief';
+    const expr = String(args?.scheduleExpr || 'daily:09:00');
+    const type = expr.startsWith('every:') ? 'interval' : expr.startsWith('cron:') ? 'cron' : 'daily';
+    const routine = officeAgentDb.createRoutine({
+      id: `rtn_${uuidv4().slice(0, 8)}`,
+      botId,
+      ownerKey: cleanOwner,
+      name: String(args?.name || 'Automated MCP Routine').slice(0, 90),
+      prompt: String(args?.prompt || 'Generate daily executive update.'),
+      scheduleType: type,
+      scheduleExpr: expr,
+      timezone: 'Asia/Jakarta',
+      approvalRequired: 1,
+      enabled: 1,
+      nextRunAt: computeNextRunAt(type, expr)
+    });
+    return { ok: true, routineId: routine.id, name: routine.name, nextRunAt: routine.nextRunAt };
+  }
+
+  throw new Error(`Unknown built-in MCP tool: ${toolName}`);
+}
+
 export async function syncMcpServerTools(serverId, ownerKey) {
   const srv = officeAgentDb.getMcpServerRaw(serverId, ownerKey);
   if (!srv) throw new Error('MCP server not found');
+
+  if (srv.transport === 'builtin' || String(srv.endpoint || '').startsWith('builtin://')) {
+    const pack = BUILTIN_MCP_PACKS.find((p) => p.endpoint === srv.endpoint);
+    const tools = pack ? pack.tools : [];
+    const updated = officeAgentDb.upsertMcpServer({
+      ...srv,
+      toolsJson: JSON.stringify(tools),
+      lastSyncAt: Date.now(),
+      lastError: ''
+    });
+    officeAgentDb.addAuditLog({
+      id: `aud_${uuidv4().slice(0, 10)}`,
+      ownerKey,
+      sourceType: 'mcp',
+      provider: srv.name,
+      actionName: 'mcp.tools_list',
+      status: 'ok',
+      summary: `Verified ${tools.length} built-in tools on "${srv.name}"`
+    });
+    return { ok: true, server: updated, tools };
+  }
 
   const decryptedAuth = decryptVaultSecret(srv.authHeaderEnc, srv.iv, srv.authTag);
   const authVal = typeof decryptedAuth === 'object' ? decryptedAuth?.token || '' : (decryptedAuth || '');
@@ -646,7 +939,9 @@ export async function invokeMcpServerTool(srv, ownerKey, toolName, args = {}) {
   };
 
   let result;
-  if (srv.transport === 'stdio') {
+  if (srv.transport === 'builtin' || String(srv.endpoint || '').startsWith('builtin://')) {
+    result = await executeBuiltinMcpTool(srv.endpoint, toolName, args || {}, ownerKey);
+  } else if (srv.transport === 'stdio') {
     const resps = await callStdioMcp(srv.endpoint, [
       { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'DeeperNova-OfficeAgent', version: '1.0.0' } } },
       callReq
