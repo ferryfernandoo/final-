@@ -79,7 +79,7 @@ function saveCachedDcrClient(cacheKey, data) {
   try {
     db.exec(`CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT)`);
     db.prepare(`INSERT OR REPLACE INTO app_settings (key, value) VALUES (?, ?)`).run(cacheKey, JSON.stringify(data));
-  } catch {}
+  } catch { }
 }
 
 async function discoverMcpOAuthMetadata(mcpUrl) {
@@ -100,7 +100,7 @@ async function discoverMcpOAuthMetadata(mcpUrl) {
         resourceScopes = pr.scopes_supported;
       }
     }
-  } catch {}
+  } catch { }
 
   const asResp = await fetch(`${authServerOrigin}/.well-known/oauth-authorization-server`, { timeout: 8000 });
   if (!asResp.ok) {
@@ -449,7 +449,7 @@ export async function executeGoogleWorkspaceApi({ ownerKey, action, params = {},
         body: JSON.stringify({
           requests: [{ insertText: { location: { index: 1 }, text: bodyText } }]
         })
-      }).catch(() => {});
+      }).catch(() => { });
     }
     return {
       ok: true,
@@ -476,7 +476,7 @@ export async function executeGoogleWorkspaceApi({ ownerKey, action, params = {},
         method: 'POST',
         headers,
         body: JSON.stringify({ values: rows })
-      }).catch(() => {});
+      }).catch(() => { });
     }
     return {
       ok: true,
@@ -535,6 +535,56 @@ export const CLOUD_APP_SHORTCUTS = {
 
 const persistentBrowsers = new Map(); // ownerKey -> session state + live CDP screencast subscribers
 const inFlightLaunches = new Map(); // ownerKey -> launch Promise lock
+const activitySubscribers = new Map(); // ownerKey -> Set<res> (receives live agent_activity even when VM pane is closed!)
+
+export function broadcastOfficeActivity(ownerKey, eventPayload = {}) {
+  const safeOwner = String(ownerKey || 'guest_office').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 48);
+  const fullEvent = {
+    id: `act_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    ts: Date.now(),
+    ...eventPayload
+  };
+  const sess = persistentBrowsers.get(safeOwner);
+  if (sess?.subscribers && sess.subscribers.size > 0) {
+    broadcastToSubscribers(sess, 'agent_activity', fullEvent);
+  }
+  const extraSubs = activitySubscribers.get(safeOwner);
+  if (extraSubs && extraSubs.size > 0) {
+    for (const sub of Array.from(extraSubs)) {
+      const ok = writeSseEvent(sub, 'agent_activity', fullEvent);
+      if (!ok) extraSubs.delete(sub);
+    }
+  }
+  return fullEvent;
+}
+
+export function subscribeOfficeActivityStream(ownerKey, req, res) {
+  const safeOwner = String(ownerKey || 'guest_office').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 48);
+  res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('Connection', 'keep-alive');
+  res.setHeader('X-Accel-Buffering', 'no');
+  res.flushHeaders?.();
+  writeSseEvent(res, 'connected', { ownerKey: safeOwner, ts: Date.now() });
+
+  if (!activitySubscribers.has(safeOwner)) {
+    activitySubscribers.set(safeOwner, new Set());
+  }
+  const set = activitySubscribers.get(safeOwner);
+  set.add(res);
+
+  const keepAlive = setInterval(() => {
+    try { if (!res.writableEnded && !res.destroyed) res.write(': ping\n\n'); } catch {}
+  }, 15000);
+
+  const cleanup = () => {
+    clearInterval(keepAlive);
+    set.delete(res);
+    if (set.size === 0) activitySubscribers.delete(safeOwner);
+  };
+  req.on('close', cleanup);
+  req.on('aborted', cleanup);
+}
 
 function getDesktopHomeUrl() {
   const port = process.env.PORT || 3001;
@@ -842,13 +892,13 @@ export function renderCloudDesktopHomeHtml() {
 function findChromiumExe() {
   const candidates = process.platform === 'win32'
     ? [
-        'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
-        'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
-        'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
-        'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
-        process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'Google\\Chrome\\Application\\chrome.exe') : '',
-        process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'Microsoft\\Edge\\Application\\msedge.exe') : ''
-      ]
+      'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+      'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
+      'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
+      'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
+      process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'Google\\Chrome\\Application\\chrome.exe') : '',
+      process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'Microsoft\\Edge\\Application\\msedge.exe') : ''
+    ]
     : ['/usr/bin/google-chrome', '/usr/bin/chromium-browser', '/usr/bin/chromium', '/usr/bin/microsoft-edge'];
   return candidates.find((p) => p && fs.existsSync(p)) || null;
 }
@@ -859,8 +909,8 @@ setInterval(async () => {
   for (const [key, sess] of persistentBrowsers.entries()) {
     if (sess.updatedAt < cutoff && !sess.busy && (!sess.subscribers || sess.subscribers.size === 0)) {
       persistentBrowsers.delete(key);
-      try { await stopScreencast(sess); } catch {}
-      try { await sess.browser.close(); } catch {}
+      try { await stopScreencast(sess); } catch { }
+      try { await sess.browser.close(); } catch { }
     }
   }
 }, 3 * 60 * 1000).unref?.();
@@ -909,7 +959,7 @@ async function ensureBotTab(sess, { botId = '', botName = '', botColor = '', for
     // Keep max 12 tabs per workspace so memory stays crisp
     if (pages.length >= 12) {
       const oldestOther = pages.find((p) => p !== sess.page) || pages[0];
-      if (oldestOther) await oldestOther.close().catch(() => {});
+      if (oldestOther) await oldestOther.close().catch(() => { });
     }
     const newPage = await sess.browser.newPage();
     await newPage.setViewport({ width: 1280, height: 800, deviceScaleFactor: 1 });
@@ -919,7 +969,7 @@ async function ensureBotTab(sess, { botId = '', botName = '', botColor = '', for
     if (botName) newPage.__dpnBotName = botName;
     if (botColor) newPage.__dpnBotColor = botColor;
     sess.page = newPage;
-    await newPage.bringToFront().catch(() => {});
+    await newPage.bringToFront().catch(() => { });
     if (sess.subscribers && sess.subscribers.size > 0) {
       await ensureScreencastRunning(sess);
     }
@@ -934,7 +984,7 @@ async function ensureBotTab(sess, { botId = '', botName = '', botColor = '', for
     const owned = pages.find((p) => p.__dpnBotId === botId);
     if (owned) {
       sess.page = owned;
-      await owned.bringToFront().catch(() => {});
+      await owned.bringToFront().catch(() => { });
       if (sess.subscribers && sess.subscribers.size > 0) {
         await ensureScreencastRunning(sess);
       }
@@ -980,8 +1030,8 @@ async function stopScreencast(sess) {
   if (!sess) return;
   sess.screencastActive = false;
   if (sess.cdp) {
-    try { await sess.cdp.send('Page.stopScreencast'); } catch {}
-    try { await sess.cdp.detach(); } catch {}
+    try { await sess.cdp.send('Page.stopScreencast'); } catch { }
+    try { await sess.cdp.detach(); } catch { }
     sess.cdp = null;
   }
 }
@@ -1027,7 +1077,7 @@ async function ensureScreencastRunning(sess) {
 
     cdp.on('Page.screencastFrame', async (params) => {
       // Always ACK immediately so Chromium keeps sending frames smoothly
-      cdp.send('Page.screencastFrameAck', { sessionId: params.sessionId }).catch(() => {});
+      cdp.send('Page.screencastFrameAck', { sessionId: params.sessionId }).catch(() => { });
       if (!params?.data) return;
 
       sess.lastFrameBase64 = params.data;
@@ -1086,10 +1136,10 @@ function attachPageMetadataHooks(sess, page) {
       });
       setTimeout(() => {
         if (sess.subscribers && sess.subscribers.size > 0 && sess.page === page) {
-          pushFreshFrameToSubscribers(sess).catch(() => {});
+          pushFreshFrameToSubscribers(sess).catch(() => { });
         }
       }, 450);
-    } catch {}
+    } catch { }
   });
 
   page.on('load', async () => {
@@ -1100,7 +1150,7 @@ function attachPageMetadataHooks(sess, page) {
       if (sess.subscribers && sess.subscribers.size > 0) {
         await pushFreshFrameToSubscribers(sess);
       }
-    } catch {}
+    } catch { }
   });
 }
 
@@ -1112,7 +1162,7 @@ async function ensurePersistentSession(ownerKey) {
       if (existing.page && !existing.page.isClosed()) {
         existing.updatedAt = Date.now();
         if (existing.page.url() === 'about:blank') {
-          await existing.page.goto(getDesktopHomeUrl(), { waitUntil: 'domcontentloaded', timeout: 8000 }).catch(() => {});
+          await existing.page.goto(getDesktopHomeUrl(), { waitUntil: 'domcontentloaded', timeout: 8000 }).catch(() => { });
           existing.url = 'desktop://home';
           existing.title = 'DeeperNova Cloud OS Desktop';
         }
@@ -1122,12 +1172,12 @@ async function ensurePersistentSession(ownerKey) {
       await existing.page.setViewport({ width: 1280, height: 800, deviceScaleFactor: 1 });
       await existing.page.setUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36');
       attachPageMetadataHooks(existing, existing.page);
-      await existing.page.goto(getDesktopHomeUrl(), { waitUntil: 'domcontentloaded', timeout: 8000 }).catch(() => {});
+      await existing.page.goto(getDesktopHomeUrl(), { waitUntil: 'domcontentloaded', timeout: 8000 }).catch(() => { });
       existing.url = 'desktop://home';
       existing.title = 'DeeperNova Cloud OS Desktop';
       existing.updatedAt = Date.now();
       return existing;
-    } catch {}
+    } catch { }
   }
 
   if (inFlightLaunches.has(safeOwner)) {
@@ -1189,20 +1239,20 @@ async function ensurePersistentSession(ownerKey) {
       try {
         const newPage = await target.page();
         if (!newPage) return;
-        await newPage.setViewport({ width: 1280, height: 800, deviceScaleFactor: 1 }).catch(() => {});
-        await newPage.setUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36').catch(() => {});
+        await newPage.setViewport({ width: 1280, height: 800, deviceScaleFactor: 1 }).catch(() => { });
+        await newPage.setUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36').catch(() => { });
         attachPageMetadataHooks(sess, newPage);
         sess.page = newPage;
         sess.cachedTabs = await getSessionTabs(sess);
         if (sess.subscribers && sess.subscribers.size > 0) {
           await ensureScreencastRunning(sess);
-          setTimeout(() => pushFreshFrameToSubscribers(sess).catch(() => {}), 450);
+          setTimeout(() => pushFreshFrameToSubscribers(sess).catch(() => { }), 450);
         }
-      } catch {}
+      } catch { }
     });
 
     if (page.url() === 'about:blank') {
-      await page.goto(getDesktopHomeUrl(), { waitUntil: 'domcontentloaded', timeout: 8000 }).catch(() => {});
+      await page.goto(getDesktopHomeUrl(), { waitUntil: 'domcontentloaded', timeout: 8000 }).catch(() => { });
     }
     sess.url = formatDisplayUrl(page.url());
     sess.title = (await page.title().catch(() => '')) || 'DeeperNova Cloud OS Desktop';
@@ -1251,14 +1301,14 @@ export async function subscribeCloudScreencast(ownerKey, req, res) {
       if (!res.writableEnded && !res.destroyed) {
         res.write(': ping\n\n');
       }
-    } catch {}
+    } catch { }
   }, 15000);
 
   const cleanup = () => {
     clearInterval(keepAlive);
     sess.subscribers.delete(res);
     if (sess.subscribers.size === 0) {
-      stopScreencast(sess).catch(() => {});
+      stopScreencast(sess).catch(() => { });
     }
   };
 
@@ -1320,21 +1370,21 @@ export async function sendCloudInput(ownerKey, payload = {}) {
     if (shiftKey) mods.push('Shift');
     if (altKey) mods.push('Alt');
     if (metaKey) mods.push('Meta');
-    for (const m of mods) await sess.page.keyboard.down(m).catch(() => {});
-    await sess.page.keyboard.press(k).catch(() => {});
-    for (const m of mods.reverse()) await sess.page.keyboard.up(m).catch(() => {});
+    for (const m of mods) await sess.page.keyboard.down(m).catch(() => { });
+    await sess.page.keyboard.press(k).catch(() => { });
+    for (const m of mods.reverse()) await sess.page.keyboard.up(m).catch(() => { });
     stepDetail = `Key ${mods.length ? `${mods.join('+')}+` : ''}${k}`;
   } else if (action === 'back') {
-    await sess.page.goBack({ waitUntil: 'domcontentloaded', timeout: 8000 }).catch(() => {});
+    await sess.page.goBack({ waitUntil: 'domcontentloaded', timeout: 8000 }).catch(() => { });
     stepDetail = 'Navigate Back';
   } else if (action === 'forward') {
-    await sess.page.goForward({ waitUntil: 'domcontentloaded', timeout: 8000 }).catch(() => {});
+    await sess.page.goForward({ waitUntil: 'domcontentloaded', timeout: 8000 }).catch(() => { });
     stepDetail = 'Navigate Forward';
   } else if (action === 'reload') {
-    await sess.page.reload({ waitUntil: 'domcontentloaded', timeout: 10000 }).catch(() => {});
+    await sess.page.reload({ waitUntil: 'domcontentloaded', timeout: 10000 }).catch(() => { });
     stepDetail = 'Reload page';
   } else if (action === 'home') {
-    await sess.page.goto(getDesktopHomeUrl(), { waitUntil: 'domcontentloaded', timeout: 8000 }).catch(() => {});
+    await sess.page.goto(getDesktopHomeUrl(), { waitUntil: 'domcontentloaded', timeout: 8000 }).catch(() => { });
     stepDetail = 'Open Cloud OS Desktop Home';
   } else if (action === 'new_tab') {
     const newPage = await sess.browser.newPage();
@@ -1342,8 +1392,8 @@ export async function sendCloudInput(ownerKey, payload = {}) {
     await newPage.setUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36');
     attachPageMetadataHooks(sess, newPage);
     sess.page = newPage;
-    await newPage.goto(getDesktopHomeUrl(), { waitUntil: 'domcontentloaded', timeout: 8000 }).catch(() => {});
-    await newPage.bringToFront().catch(() => {});
+    await newPage.goto(getDesktopHomeUrl(), { waitUntil: 'domcontentloaded', timeout: 8000 }).catch(() => { });
+    await newPage.bringToFront().catch(() => { });
     if (sess.subscribers.size > 0) await ensureScreencastRunning(sess);
     stepDetail = 'Open New Tab';
   } else if (action === 'switch_tab') {
@@ -1351,7 +1401,7 @@ export async function sendCloudInput(ownerKey, payload = {}) {
     const target = pages[Number(index)];
     if (target) {
       sess.page = target;
-      await target.bringToFront().catch(() => {});
+      await target.bringToFront().catch(() => { });
       if (sess.subscribers.size > 0) await ensureScreencastRunning(sess);
       stepDetail = `Switch to Tab ${Number(index) + 1}`;
     }
@@ -1362,7 +1412,7 @@ export async function sendCloudInput(ownerKey, payload = {}) {
       const owned = pages.find((p) => p.__dpnBotId === targetBotId);
       if (owned) {
         sess.page = owned;
-        await owned.bringToFront().catch(() => {});
+        await owned.bringToFront().catch(() => { });
         if (sess.subscribers.size > 0) await ensureScreencastRunning(sess);
         stepDetail = `Focused ${owned.__dpnBotName || targetBotId}'s tab`;
       }
@@ -1371,16 +1421,16 @@ export async function sendCloudInput(ownerKey, payload = {}) {
     const pages = (await sess.browser.pages()).filter((p) => !p.isClosed());
     const target = pages[Number(index)];
     if (pages.length <= 1 && target) {
-      await target.goto(getDesktopHomeUrl(), { waitUntil: 'domcontentloaded', timeout: 8000 }).catch(() => {});
+      await target.goto(getDesktopHomeUrl(), { waitUntil: 'domcontentloaded', timeout: 8000 }).catch(() => { });
       stepDetail = 'Reset tab to Desktop Home';
     } else if (target) {
       const wasActive = target === sess.page;
-      await target.close().catch(() => {});
+      await target.close().catch(() => { });
       if (wasActive) {
         const remaining = (await sess.browser.pages()).filter((p) => !p.isClosed());
         sess.page = remaining[Math.max(0, Number(index) - 1)] || remaining[0];
         if (sess.page) {
-          await sess.page.bringToFront().catch(() => {});
+          await sess.page.bringToFront().catch(() => { });
           if (sess.subscribers.size > 0) await ensureScreencastRunning(sess);
         }
       }
@@ -1393,7 +1443,7 @@ export async function sendCloudInput(ownerKey, payload = {}) {
     try {
       sess.cachedTabs = await getSessionTabs(sess);
       await pushFreshFrameToSubscribers(sess);
-    } catch {}
+    } catch { }
   }, action === 'wheel' || action === 'key' ? 120 : 280);
 
   const tabs = await getSessionTabs(sess);
@@ -1519,7 +1569,7 @@ export async function persistentBrowserNavigate({
     if (botId || forceNewTab) {
       await ensureBotTab(sess, { botId, botName: botName || triggeredBy, botColor, forceNewTab });
     }
-    await sess.page.goto(finalTarget, { waitUntil: 'domcontentloaded', timeout: 20000 }).catch(() => {});
+    await sess.page.goto(finalTarget, { waitUntil: 'domcontentloaded', timeout: 20000 }).catch(() => { });
     await new Promise((r) => setTimeout(r, isDesktopHome ? 250 : 950));
     const snap = await capturePersistentSnapshot(sess);
     officeAgentDb.addAuditLog({
@@ -1582,7 +1632,7 @@ export async function persistentBrowserGoogleSearch({
   sess.busy = true;
   try {
     await ensureBotTab(sess, { botId, botName: botName || 'AI Employee', botColor, forceNewTab: openNewTab });
-    await sess.page.goto(searchUrl, { waitUntil: 'domcontentloaded', timeout: 20000 }).catch(() => {});
+    await sess.page.goto(searchUrl, { waitUntil: 'domcontentloaded', timeout: 20000 }).catch(() => { });
     await new Promise((r) => setTimeout(r, 1100));
 
     const results = await sess.page.evaluate(() => {
@@ -1701,7 +1751,7 @@ export async function persistentBrowserSemanticAction({
             const r = direct.getBoundingClientRect();
             if (r.width > 4 && r.height > 4) best = direct;
           }
-        } catch {}
+        } catch { }
       }
 
       // 2. Semantic text / aria-label / placeholder / title match
@@ -1821,7 +1871,7 @@ export async function getCloudBrowserAppSessions(ownerKey) {
   try {
     const tmpCdp = await sess.page.createCDPSession();
     const { cookies = [] } = await tmpCdp.send('Network.getAllCookies');
-    await tmpCdp.detach().catch(() => {});
+    await tmpCdp.detach().catch(() => { });
 
     const hasCookie = (domainSub, names) => cookies.some((c) => {
       const d = String(c.domain || '').toLowerCase();
@@ -1850,7 +1900,7 @@ export async function persistentBrowserInteract({ ownerKey, url = '', action = '
     if (url && sess.page.url() === 'about:blank') {
       const safe = await verifySafeExternalUrlWithDns(url);
       if (safe.ok) {
-        await sess.page.goto(safe.safeUrl, { waitUntil: 'domcontentloaded', timeout: 15000 }).catch(() => {});
+        await sess.page.goto(safe.safeUrl, { waitUntil: 'domcontentloaded', timeout: 15000 }).catch(() => { });
         await new Promise((r) => setTimeout(r, 700));
       }
     }
@@ -1888,11 +1938,11 @@ export async function persistentBrowserInteract({ ownerKey, url = '', action = '
       await new Promise((r) => setTimeout(r, 450));
       stepDetail = `Scroll ${dy}px`;
     } else if (action === 'back') {
-      await sess.page.goBack({ waitUntil: 'domcontentloaded', timeout: 10000 }).catch(() => {});
+      await sess.page.goBack({ waitUntil: 'domcontentloaded', timeout: 10000 }).catch(() => { });
       await new Promise((r) => setTimeout(r, 700));
       stepDetail = 'Navigate Back';
     } else if (action === 'reload') {
-      await sess.page.reload({ waitUntil: 'domcontentloaded', timeout: 12000 }).catch(() => {});
+      await sess.page.reload({ waitUntil: 'domcontentloaded', timeout: 12000 }).catch(() => { });
       await new Promise((r) => setTimeout(r, 800));
       stepDetail = 'Reload page';
     }
@@ -1926,5 +1976,7 @@ export default {
   persistentBrowserSemanticAction,
   persistentBrowserInteract,
   subscribeCloudScreencast,
-  sendCloudInput
+  sendCloudInput,
+  broadcastOfficeActivity,
+  subscribeOfficeActivityStream
 };

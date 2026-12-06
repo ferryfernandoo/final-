@@ -44,7 +44,9 @@ import {
   persistentBrowserSemanticAction,
   persistentBrowserInteract,
   subscribeCloudScreencast as _subscribeCloudScreencast,
-  sendCloudInput as _sendCloudInput
+  sendCloudInput as _sendCloudInput,
+  broadcastOfficeActivity,
+  subscribeOfficeActivityStream as _subscribeOfficeActivityStream
 } from './officeOAuthAndComputerService.js';
 import {
   VERIFIED_OAUTH_MCP_REGISTRY,
@@ -1502,8 +1504,124 @@ export async function runBotTurn({
   let modelUsed = bot.model || 'nemotron-3.5-lightning';
   let platformUsed = 'freellm';
 
+function describeLiveToolActivity(bot, call) {
+  const name = call.name;
+  const a = call.args || {};
+  if (name === 'delegate_to_bot' || name === 'request_from_teammate') {
+    const target = a.target_bot || a.to || 'Rekan AI';
+    const task = String(a.task || a.request || '').slice(0, 110);
+    return {
+      kind: 'delegating',
+      targetBotName: target,
+      message: `${bot.name} ${name === 'request_from_teammate' ? 'menagih' : 'memerintahkan'} → ${target}: "${task}"`
+    };
+  }
+  if (name === 'computer_google_search') {
+    return { kind: 'browser', message: `${bot.name} sedang searching Google di layar: "${String(a.query || '').slice(0, 70)}"` };
+  }
+  if (name === 'computer_open_tab') {
+    return { kind: 'browser', message: `${bot.name} sedang membuka tab browser baru (${a.app || a.search_query || a.url || 'Desktop'})` };
+  }
+  if (name === 'computer_open_app' || name === 'browser_preview') {
+    return { kind: 'browser', message: `${bot.name} sedang membuka ${a.app || a.url || 'web'} di layar Cloud VM` };
+  }
+  if (name === 'computer_read_screen') {
+    return { kind: 'browser', message: `${bot.name} sedang membaca elemen & tampilan layar Cloud VM...` };
+  }
+  if (name === 'computer_click_element' || name === 'computer_click') {
+    return { kind: 'browser', message: `${bot.name} mengklik "${a.target || `(${a.x}, ${a.y})`}" di layar` };
+  }
+  if (name === 'computer_fill_input' || name === 'computer_type') {
+    return { kind: 'browser', message: `${bot.name} mengetik "${String(a.text || '').slice(0, 36)}" di layar` };
+  }
+  if (name === 'computer_scroll') {
+    return { kind: 'browser', message: `${bot.name} sedang scroll layar ke ${a.direction === 'up' ? 'atas' : 'bawah'}` };
+  }
+  if (name === 'render_visual_poster') {
+    return { kind: 'design', message: `${bot.name} sedang mendesain & merender visual poster...` };
+  }
+  if (name === 'asset.list_designs' || name === 'asset.save_design' || name === 'asset.deliver_to_teammate') {
+    return { kind: 'asset', message: `${bot.name} mengakses Shared Design Vault (${name.replace('asset.', '')})` };
+  }
+  if (name === 'instagram.publish_post') {
+    return { kind: 'approval', message: `${bot.name} menyiapkan draft upload Instagram ke Approval Gate...` };
+  }
+  if (name === 'web_search') {
+    return { kind: 'search', message: `${bot.name} sedang riset web: "${String(a.query || '').slice(0, 70)}"` };
+  }
+  return { kind: 'tool', message: `${bot.name} menjalankan ${name}...` };
+}
+
+function buildFallbackAutonomousCalls({ bot, userMessage, teammates }) {
+  const msg = String(userMessage || '');
+  const low = msg.toLowerCase();
+  const isActionable = /(buka|open|cari|search|google|canva|docs|sheets|gmail|drive|instagram|\big\b|desain|poster|iklan|upload|suruh|perintah|minta|tagih|karyawan|anak buah|tim|youtube|tiktok|github|notion|x\.com|twitter|web|situs|http)/i.test(low);
+  if (!isActionable) return [];
+
+  const synthesized = [];
+  // 1. If Leader AI is asked to command/involve Canva or Instagram employees -> delegate visibly!
+  if (bot.isCoordinator) {
+    const canvaBot = teammates.find((t) => t.id !== bot.id && /canva|design|creative/i.test(`${t.name} ${t.role}`));
+    const igBot = teammates.find((t) => t.id !== bot.id && /social|ig|instagram|growth/i.test(`${t.name} ${t.role}`));
+    if (canvaBot && /(canva|desain|poster|konten|banner|visual|gambar)/i.test(low)) {
+      synthesized.push({
+        name: 'delegate_to_bot',
+        args: { target_bot: canvaBot.name, task: `Kerjakan bagian desain/Canva dari perintah user: "${msg.slice(0, 260)}". Buka tab Canva atau cek/buat desain di Shared Design Vault.` }
+      });
+    }
+    if (igBot && /(instagram|\big\b|iklan|upload|post|caption|sosmed|tiktok)/i.test(low)) {
+      synthesized.push({
+        name: 'delegate_to_bot',
+        args: { target_bot: igBot.name, task: `Kerjakan bagian Instagram/sosmed dari perintah user: "${msg.slice(0, 260)}". Cek desain di Shared Design Vault atau tagih Canva Creative Lead, lalu buka Instagram / siapkan Approval Gate.` }
+      });
+    }
+    if (synthesized.length > 0) return synthesized;
+  }
+
+  // 2. Direct URL or app shortcut on Cloud VM screen
+  const urlMatch = msg.match(/https?:\/\/[^\s"'<>]+/i);
+  if (urlMatch) {
+    return [{ name: 'computer_open_tab', args: { url: urlMatch[0] } }];
+  }
+  const appMap = [
+    [/\bcanva\b/i, 'canva'],
+    [/google\s*docs|gdocs/i, 'google_docs'],
+    [/google\s*sheets|gsheets/i, 'google_sheets'],
+    [/\bgmail\b/i, 'gmail'],
+    [/google\s*drive/i, 'google_drive'],
+    [/\binstagram\b|\big\b/i, 'instagram'],
+    [/\byoutube\b/i, 'youtube'],
+    [/\btiktok\b/i, 'tiktok'],
+    [/\bgithub\b/i, 'github'],
+    [/\bnotion\b/i, 'notion'],
+    [/\bpinterest\b/i, 'pinterest']
+  ];
+  for (const [re, appKey] of appMap) {
+    if (re.test(low)) {
+      return [{ name: 'computer_open_tab', args: { app: appKey } }];
+    }
+  }
+
+  // 3. Google search live on screen
+  if (/(cari|search|google|riset|cek|lihat)/i.test(low)) {
+    const cleanQ = msg.replace(/^(tolong|coba|buka|google|cariin|cari|search|di layar|di google)\s+/gi, '').trim().slice(0, 90) || msg.slice(0, 90);
+    return [{ name: 'computer_google_search', args: { query: cleanQ, open_new_tab: true } }];
+  }
+  return [];
+}
+
   try {
+    broadcastOfficeActivity(cleanOwner, {
+      kind: 'thinking',
+      botId: bot.id,
+      botName: bot.name,
+      botColor: bot.accentColor || '#0890ff',
+      depth,
+      message: `${bot.name} sedang membaca perintah & merencanakan aksi...`
+    });
+
     const maxIters = depth > 0 ? 3 : 5;
+    let nudgedForAction = false;
     for (let iter = 0; iter < maxIters; iter++) {
       const llmRes = await callOfficeLlm({
         requestedModel: modelOverride || bot.model || 'nemotron-3.5-lightning',
@@ -1512,7 +1630,24 @@ export async function runBotTurn({
       modelUsed = llmRes.modelUsed || modelUsed;
       platformUsed = llmRes.platformUsed || platformUsed;
 
-      const calls = parseOfficeToolCalls(llmRes.content);
+      let calls = parseOfficeToolCalls(llmRes.content);
+      if (calls.length === 0 && toolSteps.length === 0) {
+        const fallbackCalls = buildFallbackAutonomousCalls({ bot, userMessage, teammates });
+        if (fallbackCalls.length > 0 && !nudgedForAction) {
+          nudgedForAction = true;
+          conversation.push({ role: 'assistant', content: llmRes.content });
+          conversation.push({
+            role: 'user',
+            content: 'PENTING: Jangan hanya menjawab dengan teks! Jalankan aksinya SEKARANG juga dengan memanggil minimal satu tag <office_tool name="...">{"...":"..."}</office_tool> (misalnya computer_google_search, computer_open_tab, delegate_to_bot, atau asset.list_designs) agar terlihat langsung di layar Cloud Computer!'
+          });
+          continue;
+        }
+        if (fallbackCalls.length > 0) {
+          // Deterministic real execution fallback so lightweight models STILL operate the screen & command subordinates!
+          calls = fallbackCalls;
+        }
+      }
+
       if (calls.length === 0) {
         finalReply = stripOfficeToolTags(llmRes.content);
         break;
@@ -1524,6 +1659,15 @@ export async function runBotTurn({
       for (const call of calls.slice(0, 3)) {
         const stepId = `step_${uuidv4().slice(0, 6)}`;
         let obs = {};
+        const liveMeta = describeLiveToolActivity(bot, call);
+        broadcastOfficeActivity(cleanOwner, {
+          ...liveMeta,
+          botId: bot.id,
+          botName: bot.name,
+          botColor: bot.accentColor || '#0890ff',
+          tool: call.name,
+          depth
+        });
         try {
           if (call.name === 'web_search') {
             const q = String(call.args?.query || userMessage).trim();
@@ -2039,6 +2183,15 @@ export async function runBotTurn({
     }
   } finally {
     officeAgentDb.updateBot(bot.id, cleanOwner, { status: 'idle' });
+    if (depth === 0) {
+      broadcastOfficeActivity(cleanOwner, {
+        kind: 'done',
+        botId: bot.id,
+        botName: bot.name,
+        botColor: bot.accentColor || '#0890ff',
+        message: `${bot.name} selesai menjalankan tugas!`
+      });
+    }
   }
 
   const durationMs = Date.now() - startMs;
@@ -2122,6 +2275,10 @@ export async function subscribeCloudScreencast(ownerKey, req, res) {
 
 export async function sendCloudInput(ownerKey, payload = {}) {
   return _sendCloudInput(normalizeOwnerKey(ownerKey), payload);
+}
+
+export function subscribeOfficeActivityStream(ownerKey, req, res) {
+  return _subscribeOfficeActivityStream(normalizeOwnerKey(ownerKey), req, res);
 }
 
 export async function getCloudBrowserAppSessions(ownerKey) {

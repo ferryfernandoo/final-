@@ -35,6 +35,7 @@ import officeAgentService, {
   interactCloudBrowser,
   renderCloudDesktopHomeHtml,
   subscribeCloudScreencast,
+  subscribeOfficeActivityStream,
   sendCloudInput,
   runWorkspaceTerminalCommand,
   VERIFIED_OAUTH_MCP_REGISTRY,
@@ -842,6 +843,11 @@ router.get('/desktop-home', (req, res) => {
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   res.setHeader('Cache-Control', 'no-store');
   res.send(renderCloudDesktopHomeHtml());
+});
+
+router.get('/activity/stream', (req, res) => {
+  const ownerKey = resolveOwnerKey(req);
+  subscribeOfficeActivityStream(ownerKey, req, res);
 });
 
 router.get('/computer/stream', async (req, res) => {

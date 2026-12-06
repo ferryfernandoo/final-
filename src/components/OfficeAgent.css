@@ -1217,6 +1217,90 @@
   font-size: 12.5px;
 }
 
+/* Live Real-Time Agent Activity & Delegation Card in Chat */
+.gb-live-agent-card {
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--bg-surface);
+  border: 1px solid rgba(8, 144, 255, 0.32);
+  box-shadow: 0 6px 20px rgba(8, 144, 255, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.gb-live-agent-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12.5px;
+}
+
+.gb-live-agent-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-left: 6px;
+  border-left: 2px solid var(--border);
+}
+
+.gb-live-step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+
+.gb-live-step.is-current {
+  color: var(--text-main);
+  font-weight: 600;
+}
+
+.gb-live-step.is-delegating {
+  color: #0284c7;
+  font-weight: 600;
+}
+
+/* Floating Live Agent HUD Pill right on top of the Cloud Computer Screen */
+.gb-vm-agent-hud {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 10px;
+  z-index: 15;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.86);
+  backdrop-filter: blur(12px);
+  color: #f8fafc;
+  font-size: 11.5px;
+  font-weight: 600;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.28);
+  pointer-events: none;
+  animation: gbBubblePop 0.22s ease-out;
+}
+
+.gb-vm-agent-hud.is-delegating {
+  background: rgba(2, 132, 199, 0.92);
+}
+
+.gb-vm-agent-hud.is-done {
+  background: rgba(5, 150, 105, 0.92);
+}
+
+.gb-hud-pulse {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  animation: gbPulse 1.1s ease-in-out infinite;
+}
+
 /* Grok Bot Floating Composer */
 .gb-composer {
   margin: 0 18px 16px;

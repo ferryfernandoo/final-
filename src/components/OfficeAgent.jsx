@@ -400,6 +400,9 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
   const [workspaceFiles, setWorkspaceFiles] = useState([]);
   const [officeAssets, setOfficeAssets] = useState([]);
   const [journeyLogs, setJourneyLogs] = useState([]);
+  const [liveAgentFeed, setLiveAgentFeed] = useState([]);
+  const [liveScreenHud, setLiveScreenHud] = useState(null);
+  const hudClearTimerRef = useRef(null);
   const [uploadingAsset, setUploadingAsset] = useState(false);
   const designUploadRef = useRef(null);
 
@@ -615,6 +618,36 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
     }
   }, []);
 
+  const handleIncomingAgentActivity = useCallback((ev) => {
+    try {
+      const data = JSON.parse(ev.data || '{}');
+      if (!data.message) return;
+      if (data.kind === 'done') {
+        setLiveScreenHud(data);
+        if (hudClearTimerRef.current) clearTimeout(hudClearTimerRef.current);
+        hudClearTimerRef.current = setTimeout(() => setLiveScreenHud(null), 4200);
+        return;
+      }
+      setLiveScreenHud(data);
+      if (hudClearTimerRef.current) clearTimeout(hudClearTimerRef.current);
+      setLiveAgentFeed((prev) => {
+        if (prev.some((x) => x.id === data.id)) return prev;
+        return [...prev.slice(-14), data];
+      });
+    } catch { }
+  }, []);
+
+  // Background live agent activity stream when Cloud Computer browser pane is closed (e.g. Android mobile)
+  useEffect(() => {
+    if (!ownerKey || (computerOpen && computerTab === 'browser')) return;
+    const es = new EventSource(`${API_BASE_URL}/api/office-agent/activity/stream?ownerKey=${encodeURIComponent(ownerKey)}`, { withCredentials: true });
+    es.addEventListener('agent_activity', handleIncomingAgentActivity);
+    return () => {
+      es.removeEventListener('agent_activity', handleIncomingAgentActivity);
+      es.close();
+    };
+  }, [ownerKey, computerOpen, computerTab, handleIncomingAgentActivity]);
+
   // Auto-connect Live CDP Screencast Stream (SSE) whenever Cloud Computer Browser is open
   useEffect(() => {
     if (!computerOpen || computerTab !== 'browser' || !ownerKey) return;
@@ -672,6 +705,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
     es.addEventListener('status', onStatus);
     es.addEventListener('frame', onFrame);
     es.addEventListener('meta', onMeta);
+    es.addEventListener('agent_activity', handleIncomingAgentActivity);
     es.onerror = () => {
       setVmStreamStatus('reconnecting');
     };
@@ -680,9 +714,10 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
       es.removeEventListener('status', onStatus);
       es.removeEventListener('frame', onFrame);
       es.removeEventListener('meta', onMeta);
+      es.removeEventListener('agent_activity', handleIncomingAgentActivity);
       es.close();
     };
-  }, [computerOpen, computerTab, ownerKey]);
+  }, [computerOpen, computerTab, ownerKey, handleIncomingAgentActivity]);
 
   // Command Palette shortcut (Ctrl+K / Cmd+K) & Esc
   useEffect(() => {
@@ -759,6 +794,13 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
     if (!text || isSending) return;
     if (!overrideText) setPromptInput('');
     setIsSending(true);
+    setLiveAgentFeed([{
+      id: `init_${Date.now()}`,
+      kind: 'thinking',
+      botName: activeBot?.name || 'Chief of Staff',
+      botColor: activeBot?.accentColor || '#0890ff',
+      message: `${activeBot?.name || 'Chief of Staff'} menerima perintah & mulai mengoordinasikan aksi...`
+    }]);
     setBanner({ type: '', text: '' });
 
     if (recordingTask) {
@@ -2232,9 +2274,22 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
               {activeThreadMessages.map(renderStreamMessage)}
 
               {isSending && (
-                <div className="gb-thinking-row">
-                  <BotFaceAvatar kind={activeBot} color={activeBot?.accentColor || '#0890ff'} working size={34} />
-                  <span>{channelType === 'group' ? `#${activeGroup?.name} team is collaborating...` : `${activeBot?.name} is working on your Cloud Computer...`}</span>
+                <div className="gb-live-agent-card">
+                  <div className="gb-live-agent-head">
+                    <BotFaceAvatar kind={activeBot} color={activeBot?.accentColor || '#0890ff'} working size={34} />
+                    <div>
+                      <strong>{channelType === 'group' ? `#${activeGroup?.name} sedang berkolaborasi...` : `${activeBot?.name} sedang beraksi di Cloud Computer...`}</strong>
+                      <div className="gb-muted">Pantau perintah antar-AI &amp; aksi layar secara live di bawah ini</div>
+                    </div>
+                  </div>
+                  <div className="gb-live-agent-steps">
+                    {liveAgentFeed.map((ev, idx) => (
+                      <div key={ev.id || idx} className={`gb-live-step is-${ev.kind || 'tool'} ${idx === liveAgentFeed.length - 1 ? 'is-current' : ''}`}>
+                        <span className="gb-tab-bot-dot" style={{ background: ev.botColor || '#0890ff' }} />
+                        <span>{ev.message}</span>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               )}
               <div ref={threadEndRef} />
@@ -2937,6 +2992,14 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
                     <button type="button" className="gb-btn-blue" onClick={() => handleOpenCloudApp('home', true)}>
                       Buka Desktop Sekarang
                     </button>
+                  </div>
+                )}
+
+                {/* Real-Time Agent Screen HUD Pill — shows WHO is controlling the screen & WHAT they are doing! */}
+                {liveScreenHud?.message && (
+                  <div className={`gb-vm-agent-hud is-${liveScreenHud.kind || 'browser'}`}>
+                    <span className="gb-hud-pulse" style={{ background: liveScreenHud.botColor || '#0890ff' }} />
+                    <span>{liveScreenHud.message}</span>
                   </div>
                 )}
               </div>
