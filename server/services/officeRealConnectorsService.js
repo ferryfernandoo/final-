@@ -24,7 +24,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { officeAgentDb } from '../database.js';
 import { verifySafeExternalUrlWithDns } from '../aiCyberSecurityShield.js';
 
-// 12 Live-Verified Official Vendor Remote MCP Servers with RFC 7591 DCR Support
+// 9 Live-Verified Official Vendor Remote MCP Servers that accept `deepernova.com` via RFC 7591 DCR!
 export const VERIFIED_OAUTH_MCP_REGISTRY = {
   canva: {
     provider: 'canva',
@@ -32,13 +32,6 @@ export const VERIFIED_OAUTH_MCP_REGISTRY = {
     mcpUrl: 'https://mcp.canva.com/mcp',
     transport: 'streamable_http',
     fallbackScopes: 'profile:read design:meta:read design:content:read design:content:write folder:read asset:read asset:write brandtemplate:content:read'
-  },
-  figma: {
-    provider: 'figma',
-    name: 'Figma Official MCP',
-    mcpUrl: 'https://mcp.figma.com/mcp',
-    transport: 'streamable_http',
-    fallbackScopes: ''
   },
   notion: {
     provider: 'notion',
@@ -61,13 +54,6 @@ export const VERIFIED_OAUTH_MCP_REGISTRY = {
     transport: 'sse',
     fallbackScopes: ''
   },
-  vercel: {
-    provider: 'vercel',
-    name: 'Vercel Official MCP',
-    mcpUrl: 'https://mcp.vercel.com/',
-    transport: 'streamable_http',
-    fallbackScopes: ''
-  },
   cloudflare: {
     provider: 'cloudflare',
     name: 'Cloudflare Official MCP',
@@ -87,13 +73,6 @@ export const VERIFIED_OAUTH_MCP_REGISTRY = {
     name: 'Webflow Official MCP',
     mcpUrl: 'https://mcp.webflow.com/sse',
     transport: 'sse',
-    fallbackScopes: ''
-  },
-  intercom: {
-    provider: 'intercom',
-    name: 'Intercom Official MCP',
-    mcpUrl: 'https://mcp.intercom.com/mcp',
-    transport: 'streamable_http',
     fallbackScopes: ''
   },
   paypal: {
@@ -537,6 +516,24 @@ export async function testRealProviderConnection({
     return { success: resp.ok, liveVerified: resp.ok, status: resp.status, user: data?.user || data };
   }
 
+  if (provider === 'figma') {
+    if (!token) return { success: false, error: 'Masukkan Figma Personal Access Token (figd_...).' };
+    const resp = await fetch('https://api.figma.com/v1/me', {
+      headers: { 'X-Figma-Token': token }
+    });
+    const data = await resp.json().catch(() => ({}));
+    return { success: resp.ok, liveVerified: resp.ok, status: resp.status, user: data };
+  }
+
+  if (provider === 'vercel') {
+    if (!token) return { success: false, error: 'Masukkan Vercel Access Token.' };
+    const resp = await fetch('https://api.vercel.com/v2/user', {
+      headers: { 'Authorization': `Bearer ${token}` }
+    });
+    const data = await resp.json().catch(() => ({}));
+    return { success: resp.ok, liveVerified: resp.ok, status: resp.status, user: data?.user || data };
+  }
+
   if (provider === 'github') {
     if (!token) return { success: false, error: 'GitHub Personal Access Token / OAuth Token kosong.' };
     const resp = await fetch('https://api.github.com/user', {
@@ -672,6 +669,32 @@ export async function executeNativeConnectorTool({
   encryptVaultSecret,
   maskSecret
 }) {
+  // ---- FIGMA REST API ----
+  if (toolName === 'figma.get_file') {
+    const { token } = await getFreshConnectionCredentials({ ownerKey, provider: 'figma', decryptVaultSecret, encryptVaultSecret, maskSecret });
+    if (!token) return { ok: false, needsConnection: true, message: 'Figma Personal Access Token (figd_...) belum dihubungkan di Apps & MCP Vault.' };
+    const fileKey = String(args.file_key || '').trim();
+    if (!fileKey) return { ok: false, error: 'file_key is required' };
+    const resp = await fetch(`https://api.figma.com/v1/files/${encodeURIComponent(fileKey)}?depth=2`, {
+      headers: { 'X-Figma-Token': token }
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) return { ok: false, error: data.err || JSON.stringify(data) };
+    return { ok: true, name: data.name, lastModified: data.lastModified, pages: (data.document?.children || []).map((c) => ({ id: c.id, name: c.name, type: c.type })) };
+  }
+
+  // ---- VERCEL REST API ----
+  if (toolName === 'vercel.list_deployments') {
+    const { token } = await getFreshConnectionCredentials({ ownerKey, provider: 'vercel', decryptVaultSecret, encryptVaultSecret, maskSecret });
+    if (!token) return { ok: false, needsConnection: true, message: 'Vercel Access Token belum dihubungkan di Apps & MCP Vault.' };
+    const resp = await fetch('https://api.vercel.com/v6/deployments?limit=8', {
+      headers: { 'Authorization': `Bearer ${token}` }
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) return { ok: false, error: data?.error?.message || JSON.stringify(data) };
+    return { ok: true, deployments: (data.deployments || []).map((d) => ({ uid: d.uid, name: d.name, url: d.url, state: d.state, created: d.created })) };
+  }
+
   // ---- GITHUB ----
   if (toolName.startsWith('github.')) {
     const { token } = await getFreshConnectionCredentials({ ownerKey, provider: 'github', decryptVaultSecret, encryptVaultSecret, maskSecret });

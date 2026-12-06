@@ -510,6 +510,7 @@ export async function executeGoogleWorkspaceApi({ ownerKey, action, params = {},
 export const CLOUD_APP_SHORTCUTS = {
   home: 'desktop://home',
   canva: 'https://www.canva.com/',
+  figma: 'https://www.figma.com/',
   google_docs: 'https://docs.google.com/document/u/0/',
   google_sheets: 'https://docs.google.com/spreadsheets/u/0/',
   gmail: 'https://mail.google.com/',

@@ -30,8 +30,8 @@ const ROLE_PRESETS = [
 ];
 
 const OAUTH_DCR_PROVIDERS = new Set([
-  'canva', 'figma', 'notion', 'linear', 'atlassian', 'vercel',
-  'cloudflare', 'sentry', 'webflow', 'intercom', 'paypal', 'huggingface'
+  'canva', 'notion', 'linear', 'atlassian',
+  'cloudflare', 'sentry', 'webflow', 'paypal', 'huggingface'
 ]);
 
 const CONNECTORS_CATALOG = [
@@ -49,14 +49,14 @@ const CONNECTORS_CATALOG = [
   },
   {
     provider: 'figma',
-    name: 'Figma Official MCP',
+    name: 'Figma API & Cloud VM',
     category: 'Social & Design',
     badge: 'FG',
     color: '#a259ff',
-    oauthMcp: true,
-    desc: '1-Click Official Figma Remote MCP (OAuth 2.1 + DCR) untuk membaca komponen, frame, dan design context asli.',
-    tokenLabel: 'Figma Token (Gunakan tombol Login OAuth)',
-    defaultScopes: 'mcp:connect'
+    cloudApp: 'figma',
+    desc: 'Inspeksi file, halaman & frame desain Figma asli via Personal Access Token (`figma.get_file`) atau langsung di Cloud VM.',
+    tokenLabel: 'Figma Personal Access Token (figd_...)',
+    defaultScopes: 'file_content:read'
   },
   {
     provider: 'google_workspace',
@@ -159,13 +159,13 @@ const CONNECTORS_CATALOG = [
     defaultScopes: 'jira:work,confluence:content'
   },
   {
-    provider: 'vercel',
-    name: 'Vercel Official MCP',
-    category: 'Engineering',
-    badge: 'VC',
-    color: '#0f172a',
+    provider: 'webflow',
+    name: 'Webflow Official MCP',
+    category: 'Social & Design',
+    badge: 'WF',
+    color: '#146ef5',
     oauthMcp: true,
-    desc: '1-Click Official Vercel Remote MCP (OAuth 2.1) untuk cek deployment, project logs, dan domain.',
+    desc: '1-Click Official Webflow Remote MCP (OAuth 2.1 SSE) untuk mengelola situs, CMS collections, dan halaman live.',
     defaultScopes: 'mcp'
   },
   {
@@ -186,6 +186,26 @@ const CONNECTORS_CATALOG = [
     color: '#362d59',
     oauthMcp: true,
     desc: '1-Click Official Sentry Remote MCP (OAuth 2.1) untuk investigasi error produksi & stacktrace live.',
+    defaultScopes: 'mcp'
+  },
+  {
+    provider: 'huggingface',
+    name: 'Hugging Face Official MCP',
+    category: 'Engineering',
+    badge: 'HF',
+    color: '#f59e0b',
+    oauthMcp: true,
+    desc: '1-Click Official Hugging Face Remote MCP (OAuth 2.1) untuk akses model, dataset, Spaces & riset AI.',
+    defaultScopes: 'mcp'
+  },
+  {
+    provider: 'paypal',
+    name: 'PayPal Official MCP',
+    category: 'CRM & Business',
+    badge: 'PP',
+    color: '#003087',
+    oauthMcp: true,
+    desc: '1-Click Official PayPal Remote MCP (OAuth 2.1) untuk invoice, transaksi, produk & laporan pembayaran.',
     defaultScopes: 'mcp'
   },
   {
@@ -268,10 +288,10 @@ function BotFaceAvatar({ kind = 'chief', color = '#0890ff', working = false, siz
 
 const EXTERNAL_MCP_PRESETS = [
   { name: 'Canva Official MCP', transport: 'streamable_http', endpoint: 'https://mcp.canva.com/mcp', provider: 'canva' },
-  { name: 'Figma Official MCP', transport: 'streamable_http', endpoint: 'https://mcp.figma.com/mcp', provider: 'figma' },
   { name: 'Notion Official MCP', transport: 'streamable_http', endpoint: 'https://mcp.notion.com/mcp', provider: 'notion' },
   { name: 'Linear Official MCP', transport: 'streamable_http', endpoint: 'https://mcp.linear.app/mcp', provider: 'linear' },
   { name: 'Atlassian Jira/Confluence MCP', transport: 'sse', endpoint: 'https://mcp.atlassian.com/v1/sse', provider: 'atlassian' },
+  { name: 'Cloudflare Official MCP', transport: 'streamable_http', endpoint: 'https://mcp.cloudflare.com/mcp', provider: 'cloudflare' },
   { name: 'Sentry Official MCP', transport: 'streamable_http', endpoint: 'https://mcp.sentry.dev/mcp', provider: 'sentry' }
 ];
 
@@ -541,7 +561,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
     const onOAuthMsg = (ev) => handleDonePayload(ev?.data);
     const onStorageEv = (ev) => {
       if (ev.key === 'dpn_office_oauth_event' && ev.newValue) {
-        try { handleDonePayload(JSON.parse(ev.newValue)); } catch {}
+        try { handleDonePayload(JSON.parse(ev.newValue)); } catch { }
       }
     };
 
@@ -549,14 +569,14 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
     try {
       bc = new BroadcastChannel('dpn_office_oauth');
       bc.onmessage = (ev) => handleDonePayload(ev?.data);
-    } catch {}
+    } catch { }
 
     window.addEventListener('message', onOAuthMsg);
     window.addEventListener('storage', onStorageEv);
     return () => {
       window.removeEventListener('message', onOAuthMsg);
       window.removeEventListener('storage', onStorageEv);
-      try { bc?.close(); } catch {}
+      try { bc?.close(); } catch { }
     };
   }, [activeBotId, loadBootstrap, notify]);
 
@@ -577,7 +597,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
           setPendingOAuthStateId('');
           notify('error', d.error || 'OAuth gagal');
         }
-      } catch {}
+      } catch { }
     }, 2200);
     return () => { cancelled = true; clearInterval(iv); };
   }, [pendingOAuthStateId, activeBotId, loadBootstrap, notify]);
