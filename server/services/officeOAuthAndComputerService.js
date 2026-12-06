@@ -574,7 +574,7 @@ export function subscribeOfficeActivityStream(ownerKey, req, res) {
   set.add(res);
 
   const keepAlive = setInterval(() => {
-    try { if (!res.writableEnded && !res.destroyed) res.write(': ping\n\n'); } catch {}
+    try { if (!res.writableEnded && !res.destroyed) res.write(': ping\n\n'); } catch { }
   }, 15000);
 
   const cleanup = () => {
@@ -862,7 +862,7 @@ export function renderCloudDesktopHomeHtml() {
     <span>•</span>
     <span><b>Click, Scroll &amp; Type</b> directly on this screen</span>
     <span>•</span>
-    <span>Cookies saved persistently on disk</span>
+    <button id="testChimeBtn" type="button" style="border:none;background:linear-gradient(135deg,#0ea5e9,#2563eb);color:#fff;padding:5px 12px;border-radius:999px;font-size:12px;font-weight:700;cursor:pointer;">🔊 Test Suara VM</button>
   </div>
 
   <script>
@@ -872,6 +872,31 @@ export function renderCloudDesktopHomeHtml() {
     }
     tick();
     setInterval(tick, 1000);
+    var chimeBtn = document.getElementById('testChimeBtn');
+    if (chimeBtn) {
+      chimeBtn.addEventListener('click', function () {
+        try {
+          var Ctx = window.AudioContext || window.webkitAudioContext;
+          var ctx = new Ctx();
+          ctx.resume();
+          var notes = [523.25, 659.25, 783.99];
+          notes.forEach(function (freq, idx) {
+            var osc = ctx.createOscillator();
+            var g = ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.value = freq;
+            var t0 = ctx.currentTime + idx * 0.14;
+            g.gain.setValueAtTime(0.001, t0);
+            g.gain.exponentialRampToValueAtTime(0.24, t0 + 0.03);
+            g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.24);
+            osc.connect(g);
+            g.connect(ctx.destination);
+            osc.start(t0);
+            osc.stop(t0 + 0.25);
+          });
+        } catch (e) {}
+      });
+    }
     document.getElementById('searchForm').addEventListener('submit', function (e) {
       e.preventDefault();
       var raw = (document.getElementById('q').value || '').trim();
@@ -1123,6 +1148,9 @@ function attachPageMetadataHooks(sess, page) {
   if (!page || page.__dpnHooksAttached) return;
   page.__dpnHooksAttached = true;
 
+  // Install real-time Web Audio + <video>/<audio> PCM16 capture tap for live VM sound streaming!
+  installPageAudioTap(sess, page).catch(() => { });
+
   page.on('framenavigated', async (frame) => {
     if (frame !== page.mainFrame()) return;
     if (sess.page !== page) return;
@@ -1156,6 +1184,177 @@ function attachPageMetadataHooks(sess, page) {
       }
     } catch { }
   });
+}
+
+async function installPageAudioTap(sess, page) {
+  if (!page || page.__dpnAudioTapInstalled) return;
+  page.__dpnAudioTapInstalled = true;
+
+  try {
+    await page.exposeFunction('__dpnPushVmAudio', (b64Pcm16, sampleRate, peak) => {
+      try {
+        if (!b64Pcm16 || sess.page !== page) return;
+        if (!sess.subscribers || sess.subscribers.size === 0) return;
+        if (Number(peak) < 0.002) return; // Silence gate: zero bandwidth when silent!
+        broadcastToSubscribers(sess, 'audio', {
+          pcm: b64Pcm16,
+          sampleRate: Number(sampleRate) || 22050,
+          peak: Math.min(1, Number(peak) || 0),
+          ts: Date.now()
+        });
+      } catch { }
+    });
+  } catch { }
+
+  const injectScript = () => {
+    if (window.__dpnVmAudioHookActive) return;
+    window.__dpnVmAudioHookActive = true;
+
+    let tapCtx = null;
+    let tapGain = null;
+    let tapProc = null;
+    const TARGET_SR = 22050;
+
+    function ensureTapGraph() {
+      if (tapCtx && tapGain) {
+        if (tapCtx.state === 'suspended') tapCtx.resume().catch(() => {});
+        return { ctx: tapCtx, gain: tapGain };
+      }
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return null;
+      tapCtx = new Ctx();
+      tapGain = tapCtx.createGain();
+      tapGain.gain.value = 1.0;
+      tapProc = tapCtx.createScriptProcessor(4096, 1, 1);
+
+      tapProc.onaudioprocess = (ev) => {
+        if (typeof window.__dpnPushVmAudio !== 'function') return;
+        const input = ev.inputBuffer.getChannelData(0);
+        let peak = 0;
+        for (let i = 0; i < input.length; i++) {
+          const a = Math.abs(input[i]);
+          if (a > peak) peak = a;
+        }
+        if (peak < 0.002) return;
+
+        // Downsample to 22050Hz mono PCM16 for crisp, low-latency streaming
+        const srcSr = tapCtx.sampleRate || 48000;
+        const ratio = srcSr / TARGET_SR;
+        const outLen = Math.max(1, Math.floor(input.length / ratio));
+        const pcm16 = new Int16Array(outLen);
+        for (let i = 0; i < outLen; i++) {
+          const s = Math.max(-1, Math.min(1, input[Math.floor(i * ratio)] || 0));
+          pcm16[i] = s < 0 ? Math.round(s * 32768) : Math.round(s * 32767);
+        }
+        const bytes = new Uint8Array(pcm16.buffer);
+        let bin = '';
+        for (let i = 0; i < bytes.length; i += 0x8000) {
+          bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+        }
+        try {
+          window.__dpnPushVmAudio(btoa(bin), TARGET_SR, Number(peak.toFixed(4)));
+        } catch { }
+      };
+
+      const silentSink = tapCtx.createGain();
+      silentSink.gain.value = 0;
+      tapGain.connect(tapProc);
+      tapProc.connect(silentSink);
+      silentSink.connect(tapCtx.destination);
+      if (tapCtx.state === 'suspended') tapCtx.resume().catch(() => {});
+      return { ctx: tapCtx, gain: tapGain };
+    }
+
+    // 1. Intercept Web Audio API nodes connecting to any AudioDestinationNode
+    const origConnect = AudioNode.prototype.connect;
+    AudioNode.prototype.connect = function (dest, ...rest) {
+      const res = origConnect.call(this, dest, ...rest);
+      try {
+        if (dest && dest.context && dest === dest.context.destination && this !== tapProc && this !== tapGain && !this.__dpnTapped) {
+          this.__dpnTapped = true;
+          const ctx = dest.context;
+          if (!ctx.__dpnMirrorProc) {
+            const mProc = ctx.createScriptProcessor(4096, 1, 1);
+            const mZero = ctx.createGain();
+            mZero.gain.value = 0;
+            mProc.onaudioprocess = (ev) => {
+              if (typeof window.__dpnPushVmAudio !== 'function') return;
+              const inp = ev.inputBuffer.getChannelData(0);
+              let peak = 0;
+              for (let i = 0; i < inp.length; i++) {
+                const a = Math.abs(inp[i]);
+                if (a > peak) peak = a;
+              }
+              if (peak < 0.002) return;
+              const srcSr = ctx.sampleRate || 48000;
+              const ratio = srcSr / TARGET_SR;
+              const outLen = Math.max(1, Math.floor(inp.length / ratio));
+              const pcm16 = new Int16Array(outLen);
+              for (let i = 0; i < outLen; i++) {
+                const s = Math.max(-1, Math.min(1, inp[Math.floor(i * ratio)] || 0));
+                pcm16[i] = s < 0 ? Math.round(s * 32768) : Math.round(s * 32767);
+              }
+              const bytes = new Uint8Array(pcm16.buffer);
+              let bin = '';
+              for (let i = 0; i < bytes.length; i += 0x8000) {
+                bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+              }
+              try { window.__dpnPushVmAudio(btoa(bin), TARGET_SR, Number(peak.toFixed(4))); } catch { }
+            };
+            origConnect.call(mProc, mZero);
+            origConnect.call(mZero, ctx.destination);
+            ctx.__dpnMirrorProc = mProc;
+          }
+          origConnect.call(this, ctx.__dpnMirrorProc);
+        }
+      } catch { }
+      return res;
+    };
+
+    // 2. Hook all <video> and <audio> elements (YouTube, Instagram Reels, TikTok, HTML5 players)
+    function hookMediaElement(el) {
+      if (!el || el.__dpnAudioHooked) return;
+      el.__dpnAudioHooked = true;
+      const attach = () => {
+        try {
+          const g = ensureTapGraph();
+          if (!g) return;
+          if (typeof el.captureStream === 'function') {
+            const ms = el.captureStream();
+            if (ms && ms.getAudioTracks().length > 0) {
+              const src = g.ctx.createMediaStreamSource(ms);
+              src.connect(g.gain);
+              return;
+            }
+          }
+          const mes = g.ctx.createMediaElementSource(el);
+          mes.connect(g.gain);
+          mes.connect(g.ctx.destination);
+        } catch { }
+      };
+      el.addEventListener('play', attach, { once: true });
+      if (!el.paused) attach();
+    }
+
+    const origPlay = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function (...args) {
+      hookMediaElement(this);
+      return origPlay.apply(this, args);
+    };
+
+    const scanMedia = () => {
+      try {
+        document.querySelectorAll('video, audio').forEach(hookMediaElement);
+      } catch { }
+    };
+    scanMedia();
+    setInterval(scanMedia, 2500);
+  };
+
+  try {
+    await page.evaluateOnNewDocument(injectScript);
+    await page.evaluate(injectScript).catch(() => { });
+  } catch { }
 }
 
 async function ensurePersistentSession(ownerKey) {
@@ -1205,6 +1404,7 @@ async function ensurePersistentSession(ownerKey) {
         '--disable-gpu',
         '--disable-dev-shm-usage',
         '--disable-blink-features=AutomationControlled',
+        '--autoplay-policy=no-user-gesture-required',
         '--window-size=1280,800'
       ]
     });

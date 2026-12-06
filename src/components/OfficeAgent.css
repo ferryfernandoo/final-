@@ -1726,12 +1726,13 @@
   gap: 2px;
 }
 
+.gb-comp-audio,
 .gb-comp-expand,
 .gb-comp-close {
   border: none;
   background: transparent;
   color: var(--text-muted);
-  font-size: 16px;
+  font-size: 15px;
   width: 26px;
   height: 26px;
   border-radius: 6px;
@@ -1741,6 +1742,12 @@
   justify-content: center;
 }
 
+.gb-comp-audio.is-playing {
+  background: rgba(16, 185, 129, 0.16);
+  animation: gbPulse 0.8s ease-in-out infinite;
+}
+
+.gb-comp-audio:hover,
 .gb-comp-expand:hover,
 .gb-comp-close:hover {
   background: var(--bg-surface);

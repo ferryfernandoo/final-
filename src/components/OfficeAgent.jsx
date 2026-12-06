@@ -371,6 +371,12 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
   const [liveFrameSrc, setLiveFrameSrc] = useState('');
   const [vmStreamStatus, setVmStreamStatus] = useState('booting'); // booting | live | reconnecting
   const [vmTabs, setVmTabs] = useState([]);
+  const [vmAudioEnabled, setVmAudioEnabled] = useState(true);
+  const [vmAudioActive, setVmAudioActive] = useState(false);
+  const vmAudioEnabledRef = useRef(true);
+  const vmAudioCtxRef = useRef(null);
+  const vmAudioNextTimeRef = useRef(0);
+  const vmAudioActiveTimerRef = useRef(null);
   const [clickRipple, setClickRipple] = useState(null);
   const [activePageArtifact, setActivePageArtifact] = useState(null);
   const [terminalInput, setTerminalInput] = useState('');
@@ -619,6 +625,75 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
     }
   }, []);
 
+  const unlockVmAudioContext = useCallback(() => {
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return null;
+      if (!vmAudioCtxRef.current) {
+        vmAudioCtxRef.current = new Ctx();
+      }
+      if (vmAudioCtxRef.current.state === 'suspended') {
+        vmAudioCtxRef.current.resume().catch(() => { });
+      }
+      return vmAudioCtxRef.current;
+    } catch {
+      return null;
+    }
+  }, []);
+
+  const handleToggleVmAudio = useCallback(() => {
+    setVmAudioEnabled((prev) => {
+      const next = !prev;
+      vmAudioEnabledRef.current = next;
+      if (next) {
+        unlockVmAudioContext();
+        notify('info', '🔊 Suara Cloud Computer aktif!');
+      } else {
+        setVmAudioActive(false);
+      }
+      return next;
+    });
+  }, [unlockVmAudioContext, notify]);
+
+  const handleIncomingVmAudio = useCallback((ev) => {
+    if (!vmAudioEnabledRef.current) return;
+    try {
+      const data = JSON.parse(ev.data || '{}');
+      if (!data.pcm) return;
+      const ctx = unlockVmAudioContext();
+      if (!ctx || ctx.state === 'suspended') return;
+
+      const binStr = atob(data.pcm);
+      const len = binStr.length;
+      const bytes = new Uint8Array(len);
+      for (let i = 0; i < len; i++) bytes[i] = binStr.charCodeAt(i);
+      const pcm16 = new Int16Array(bytes.buffer);
+      if (pcm16.length === 0) return;
+
+      const sampleRate = Number(data.sampleRate) || 22050;
+      const audioBuf = ctx.createBuffer(1, pcm16.length, sampleRate);
+      const ch = audioBuf.getChannelData(0);
+      for (let i = 0; i < pcm16.length; i++) {
+        ch[i] = pcm16[i] / 32768;
+      }
+
+      const src = ctx.createBufferSource();
+      src.buffer = audioBuf;
+      src.connect(ctx.destination);
+
+      const now = ctx.currentTime;
+      if (vmAudioNextTimeRef.current < now || vmAudioNextTimeRef.current - now > 0.65) {
+        vmAudioNextTimeRef.current = now + 0.04;
+      }
+      src.start(vmAudioNextTimeRef.current);
+      vmAudioNextTimeRef.current += audioBuf.duration;
+
+      setVmAudioActive(true);
+      if (vmAudioActiveTimerRef.current) clearTimeout(vmAudioActiveTimerRef.current);
+      vmAudioActiveTimerRef.current = setTimeout(() => setVmAudioActive(false), 550);
+    } catch { }
+  }, [unlockVmAudioContext]);
+
   const handleIncomingAgentActivity = useCallback((ev) => {
     try {
       const data = JSON.parse(ev.data || '{}');
@@ -706,6 +781,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
     es.addEventListener('status', onStatus);
     es.addEventListener('frame', onFrame);
     es.addEventListener('meta', onMeta);
+    es.addEventListener('audio', handleIncomingVmAudio);
     es.addEventListener('agent_activity', handleIncomingAgentActivity);
     es.onerror = () => {
       setVmStreamStatus('reconnecting');
@@ -715,10 +791,11 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
       es.removeEventListener('status', onStatus);
       es.removeEventListener('frame', onFrame);
       es.removeEventListener('meta', onMeta);
+      es.removeEventListener('audio', handleIncomingVmAudio);
       es.removeEventListener('agent_activity', handleIncomingAgentActivity);
       es.close();
     };
-  }, [computerOpen, computerTab, ownerKey, handleIncomingAgentActivity]);
+  }, [computerOpen, computerTab, ownerKey, handleIncomingVmAudio, handleIncomingAgentActivity]);
 
   // Command Palette shortcut (Ctrl+K / Cmd+K) & Esc
   useEffect(() => {
@@ -987,6 +1064,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
 
   const handleViewportClick = async (e) => {
     if (!takeoverActive || !liveFrameSrc) return;
+    if (vmAudioEnabledRef.current) unlockVmAudioContext();
     const isTouchMobile = typeof window !== 'undefined' && (window.innerWidth <= 920 || window.matchMedia?.('(pointer: coarse)')?.matches);
     if (!isTouchMobile) {
       vmViewportRef.current?.focus();
@@ -2880,6 +2958,14 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
             <div className="gb-comp-win-btns">
               <button
                 type="button"
+                className={`gb-comp-audio ${vmAudioEnabled ? 'is-on' : ''} ${vmAudioActive ? 'is-playing' : ''}`}
+                onClick={handleToggleVmAudio}
+                title={vmAudioEnabled ? 'Suara Cloud VM Aktif (klik untuk mute)' : 'Suara Cloud VM Dimatikan (klik untuk aktifkan)'}
+              >
+                {vmAudioEnabled ? '🔊' : '🔇'}
+              </button>
+              <button
+                type="button"
                 className="gb-comp-expand"
                 onClick={() => setComputerExpanded((v) => !v)}
                 title={computerExpanded ? 'Restore size' : 'Expand Cloud Desktop'}
@@ -3163,7 +3249,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
                 <div className="gb-asset-grid">
                   {officeAssets.map((a) => {
                     let delivered = [];
-                    try { delivered = JSON.parse(a.deliveredToJson || '[]'); } catch {}
+                    try { delivered = JSON.parse(a.deliveredToJson || '[]'); } catch { }
                     return (
                       <div key={a.id} className="gb-asset-card">
                         {a.publicUrl && a.kind === 'design' && (
