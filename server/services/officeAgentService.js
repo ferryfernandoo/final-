@@ -1611,7 +1611,15 @@ export async function runBotTurn({
       if (canvaBot) synthesized.push({ name: 'delegate_to_bot', args: { target_bot: canvaBot.name, task: `Bantu eksekusi bagian kreatif/desain dari: "${msg.slice(0, 220)}"` } });
       if (igBot) synthesized.push({ name: 'delegate_to_bot', args: { target_bot: igBot.name, task: `Bantu eksekusi bagian riset/sosmed dari: "${msg.slice(0, 220)}"` } });
     }
-    const appMap = [
+    if (synthesized.length > 0) return synthesized;
+  }
+
+  // 2. Direct URL or app shortcut on Cloud VM screen
+  const urlMatch = msg.match(/https?:\/\/[^\s"'<>]+/i);
+  if (urlMatch) {
+    return [{ name: 'computer_open_tab', args: { url: urlMatch[0] } }];
+  }
+  const appMap = [
       [/\bcanva\b/i, 'canva'],
       [/google\s*docs|gdocs/i, 'google_docs'],
       [/google\s*sheets|gsheets/i, 'google_sheets'],
