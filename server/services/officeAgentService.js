@@ -1625,18 +1625,20 @@ export async function runBotTurn({
   }
 
   // Prefer explicit Google search if the prompt specifically asks to search/riset tren on Google
-  const wantsGoogleSearch = /(cari|search|google|riset|tren)/i.test(low) && !/\bcanva\b/i.test(low);
+  const isCanvaSpecialist = /canva|design|creative/i.test(`${bot.name} ${bot.role}`);
+  const wantsGoogleSearch = /(cari|search|google|riset|tren)/i.test(low) && !(isCanvaSpecialist && /\bcanva\b/i.test(low));
   if (wantsGoogleSearch) {
     const cleanQ = msg
-      .replace(/^\[.*?\]\s*/g, '')
+      .replace(/^\[.*?\]:?\s*/g, '')
       .replace(/kerjakan bagian .*?dari perintah user:\s*/gi, '')
-      .replace(/(tolong|coba|suruh|perintah|karyawan|anak buah|tim ig|social & growth ops|canva creative lead|di layar|di google|pakai tab sendiri)/gi, ' ')
-      .replace(/["'.,]+/g, ' ')
+      .replace(/(tolong|coba|suruh|perintah|karyawan|anak buah|tim ig|social & growth ops|canva creative lead|di layar|di google|pakai tab sendiri|masing-masing)/gi, ' ')
+      .replace(/["'.,:]+/g, ' ')
       .replace(/\s+/g, ' ')
       .trim()
-      .slice(0, 85) || msg.slice(0, 85);
+      .slice(0, 85);
+    const finalQ = cleanQ.length >= 3 ? cleanQ : 'tren kopi kekinian indonesia';
     return [
-      { name: 'computer_google_search', args: { query: cleanQ, open_new_tab: false } },
+      { name: 'computer_google_search', args: { query: finalQ, open_new_tab: false } },
       { name: 'computer_read_screen', args: {} }
     ];
   }
@@ -1676,12 +1678,14 @@ export async function runBotTurn({
     // 3. Google search live on screen
     if (forceScreenOnly || /(cari|search|google|riset|cek|lihat)/i.test(low)) {
       const cleanQ = msg
-        .replace(/^\[.*?\]\s*/g, '')
+        .replace(/^\[.*?\]:?\s*/g, '')
         .replace(/^(tolong|coba|buka|google|cariin|cari|search|di layar|di google)\s+/gi, '')
+        .replace(/^[:\s"']+|[:\s"']+$/g, '')
         .trim()
-        .slice(0, 85) || msg.slice(0, 85);
+        .slice(0, 85);
+      const finalQ = cleanQ.length >= 3 ? cleanQ : `${bot.name} ${bot.role}`.slice(0, 60);
       return [
-        { name: 'computer_google_search', args: { query: cleanQ, open_new_tab: false } },
+        { name: 'computer_google_search', args: { query: finalQ, open_new_tab: false } },
         { name: 'computer_read_screen', args: {} }
       ];
     }
@@ -1722,14 +1726,28 @@ export async function runBotTurn({
       let calls = parseOfficeToolCalls(llmRes.content);
 
       // TRUE LEADER ORCHESTRATION GUARD:
-      // If Chief of Staff (Leader AI) tried to hog specialist tasks itself without calling delegate_to_bot
-      // when the user explicitly asked for Canva/desain, Instagram/IG/riset, or to command employees ->
-      // automatically convert into REAL delegate_to_bot calls so each specialist actually works!
-      if (bot.isCoordinator && depth === 0 && iter === 0 && !calls.some((c) => c.name === 'delegate_to_bot')) {
-        const leaderDelegations = buildFallbackAutonomousCalls({ bot, userMessage, teammates })
+      // If Chief of Staff (Leader AI) tried to hog specialist tasks itself, emitted malformed/empty
+      // delegate_to_bot args, or missed a requested specialist -> automatically enforce clean
+      // delegate_to_bot calls for EVERY requested specialist so each gets their own tab & task!
+      if (bot.isCoordinator && depth === 0 && iter === 0) {
+        const expectedDelegations = buildFallbackAutonomousCalls({ bot, userMessage, teammates })
           .filter((c) => c.name === 'delegate_to_bot');
-        if (leaderDelegations.length > 0) {
-          calls = leaderDelegations;
+        if (expectedDelegations.length > 0) {
+          const validLlmDelegations = calls.filter((c) => {
+            if (c.name !== 'delegate_to_bot') return false;
+            const tHint = String(c.args?.target_bot || c.args?.to || c.args?.bot_name || c.args?.bot || '').trim();
+            const tTask = String(c.args?.task || c.args?.request || c.args?.instruction || c.args?.message || '').trim();
+            return tHint.length >= 2 && tTask.length >= 5;
+          });
+          const coveredAllExpected = expectedDelegations.every((exp) =>
+            validLlmDelegations.some((v) => {
+              const vh = String(v.args?.target_bot || v.args?.to || v.args?.bot_name || v.args?.bot || '').toLowerCase();
+              return exp.args.target_bot.toLowerCase().includes(vh) || vh.includes(exp.args.target_bot.toLowerCase().split(' ')[0]);
+            })
+          );
+          if (!coveredAllExpected || validLlmDelegations.length < expectedDelegations.length) {
+            calls = expectedDelegations;
+          }
         }
       }
 
@@ -1975,13 +1993,13 @@ export async function runBotTurn({
             if (depth >= 2) {
               obs = { ok: false, error: 'Max inter-bot delegation depth reached (depth=2)' };
             } else {
-              const targetHint = String(call.args?.target_bot || call.args?.to || '').toLowerCase();
-              const taskText = String(call.args?.task || call.args?.request || '');
-              const target = teammates.find(
-                (t) => t.id !== bot.id && (t.id.toLowerCase() === targetHint || t.name.toLowerCase().includes(targetHint))
-              );
+              const targetHint = String(call.args?.target_bot || call.args?.to || call.args?.bot_name || call.args?.bot || call.args?.teammate || '').trim().toLowerCase();
+              const taskText = String(call.args?.task || call.args?.request || call.args?.instruction || call.args?.message || call.args?.prompt || '').trim();
+              const target = targetHint.length >= 2
+                ? teammates.find((t) => t.id !== bot.id && (t.id.toLowerCase() === targetHint || t.name.toLowerCase().includes(targetHint)))
+                : null;
               if (!target) {
-                obs = { ok: false, error: `Teammate "${call.args?.target_bot}" not found.` };
+                obs = { ok: false, error: `Teammate "${targetHint || '(kosong)'}" not found.` };
               } else {
                 officeAgentDb.addJourneyLog({
                   id: `jrn_${uuidv4().slice(0, 10)}`,
