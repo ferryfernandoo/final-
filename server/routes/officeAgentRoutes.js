@@ -28,6 +28,7 @@ import officeAgentService, {
   runBotTurn,
   runGroupTurn,
   getCloudBrowserState,
+  getCloudBrowserAppSessions,
   navigateCloudBrowser,
   readCloudBrowserDom,
   interactCloudBrowser,
@@ -35,6 +36,9 @@ import officeAgentService, {
   subscribeCloudScreencast,
   sendCloudInput,
   runWorkspaceTerminalCommand,
+  VERIFIED_OAUTH_MCP_REGISTRY,
+  getOAuthStateStatus,
+  testRealProviderConnection,
   startUniversalMcpOAuth,
   completeUniversalMcpOAuthCallback,
   startGoogleWorkspaceOAuth,
@@ -89,7 +93,7 @@ function buildMaskedConnection(c) {
 // ----------------------------------------------------------------------------
 // 1. BOOTSTRAP ENTIRE OFFICE AGENT STUDIO
 // ----------------------------------------------------------------------------
-router.get('/bootstrap', (req, res) => {
+router.get('/bootstrap', async (req, res) => {
   try {
     const ownerKey = resolveOwnerKey(req);
     const { bots, workspaceScope, seeded } = ensureStarterOfficeWorkspace(ownerKey);
@@ -125,6 +129,7 @@ router.get('/bootstrap', (req, res) => {
       groupMessagesById[g.id] = officeAgentDb.listGroupMessages(g.id, ownerKey, 80);
     }
     const computerState = getCloudBrowserState(ownerKey);
+    const browserSessions = await getCloudBrowserAppSessions(ownerKey);
 
     res.json({
       success: true,
@@ -138,6 +143,8 @@ router.get('/bootstrap', (req, res) => {
       groups,
       groupMessagesById,
       computerState,
+      browserSessions,
+      oauthMcpProviders: Object.keys(VERIFIED_OAUTH_MCP_REGISTRY),
       bridgeMessages,
       routines,
       connections,
@@ -462,25 +469,14 @@ router.post('/connections/:id/test', async (req, res) => {
     const ownerKey = resolveOwnerKey(req);
     const conn = officeAgentDb.getConnectionRaw(req.params.id, ownerKey);
     if (!conn) return res.status(404).json({ success: false, error: 'Connection not found' });
-    const creds = decryptVaultSecret(conn.encryptedCreds, conn.iv, conn.authTag);
-    const token = creds?.accessToken || '';
-
-    if (conn.provider === 'canva') {
-      if (!token) return res.json({ success: false, error: 'Canva access token kosong.' });
-      const resp = await fetch('https://api.canva.com/rest/v1/users/me', {
-        headers: { 'Authorization': `Bearer ${token}` }
-      });
-      const data = await resp.json().catch(() => ({}));
-      return res.json({ success: resp.ok, status: resp.status, data });
-    }
-    if (conn.provider === 'instagram') {
-      const igId = creds?.igUserId || conn.externalAccountId;
-      if (!token || !igId) return res.json({ success: false, error: 'IG User ID atau Access Token kosong.' });
-      const resp = await fetch(`https://graph.facebook.com/v21.0/${encodeURIComponent(igId)}?fields=username,followers_count,media_count&access_token=${encodeURIComponent(token)}`);
-      const data = await resp.json().catch(() => ({}));
-      return res.json({ success: resp.ok, status: resp.status, data });
-    }
-    return res.json({ success: Boolean(token), message: token ? 'AES-256-GCM decrypted token verified intact.' : 'Metadata-only connector.' });
+    const out = await testRealProviderConnection({
+      conn,
+      ownerKey,
+      decryptVaultSecret,
+      encryptVaultSecret,
+      maskSecret
+    });
+    return res.json(out);
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
@@ -529,6 +525,7 @@ router.post('/mcp', async (req, res) => {
     const fresh = officeAgentDb.getMcpServerRaw(srv.id, ownerKey);
     let savedTools = [];
     try { savedTools = JSON.parse(fresh?.toolsJson || '[]'); } catch {}
+    const needsOAuth = Boolean(syncError && /HTTP 401|Unauthorized/i.test(syncError) && !authHeader);
     res.json({
       success: true,
       server: {
@@ -543,7 +540,8 @@ router.post('/mcp', async (req, res) => {
         lastError: fresh.lastError
       },
       toolsDiscovered: tools.length,
-      syncError
+      syncError,
+      needsOAuth
     });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
@@ -938,11 +936,25 @@ router.post('/oauth/mcp/start', async (req, res) => {
   }
 });
 
+router.get('/oauth/status', (req, res) => {
+  const state = String(req.query?.state || '');
+  res.json({ success: true, ...getOAuthStateStatus(state) });
+});
+
 router.get('/oauth/mcp/callback', async (req, res) => {
   const { code, state, error, error_description } = req.query || {};
+  const emitScript = (payloadObj) => `
+    (function(){
+      var msg = ${JSON.stringify(payloadObj)};
+      try { if (window.opener) window.opener.postMessage(msg, '*'); } catch(e){}
+      try { var bc = new BroadcastChannel('dpn_office_oauth'); bc.postMessage(msg); bc.close(); } catch(e){}
+      try { localStorage.setItem('dpn_office_oauth_event', JSON.stringify(Object.assign({}, msg, { ts: Date.now() }))); } catch(e){}
+      setTimeout(function(){ window.close(); }, 950);
+    })();
+  `;
   if (error || !code || !state) {
     const msg = String(error_description || error || 'OAuth authorization cancelled');
-    return res.status(400).send(`<!DOCTYPE html><html><body style="font-family:sans-serif;padding:32px;text-align:center;"><h2>OAuth Cancelled</h2><p>${msg}</p><script>window.opener&&window.opener.postMessage({type:'dpn_office_oauth_done',ok:false,error:${JSON.stringify(msg)}},'*');setTimeout(()=>window.close(),1800);</script></body></html>`);
+    return res.status(400).send(`<!DOCTYPE html><html><body style="font-family:sans-serif;padding:32px;text-align:center;"><h2>OAuth Cancelled</h2><p>${msg}</p><script>${emitScript({ type: 'dpn_office_oauth_done', ok: false, error: msg })}</script></body></html>`);
   }
   try {
     const out = await completeUniversalMcpOAuthCallback({
@@ -952,10 +964,10 @@ router.get('/oauth/mcp/callback', async (req, res) => {
       maskSecret,
       syncMcpServerTools
     });
-    return res.status(200).send(`<!DOCTYPE html><html><body style="font-family:sans-serif;padding:32px;text-align:center;"><h2>✅ Connected ${out.name}!</h2><p>${out.toolsDiscovered} official live MCP tools synced to your DeeperNova Office Agent.</p><script>if(window.opener){window.opener.postMessage({type:'dpn_office_oauth_done',ok:true,provider:${JSON.stringify(out.provider)},name:${JSON.stringify(out.name)},toolsDiscovered:${out.toolsDiscovered}},'*');setTimeout(()=>window.close(),1100);}else{setTimeout(()=>location.href='/office-agent',1200);}</script></body></html>`);
+    return res.status(200).send(`<!DOCTYPE html><html><body style="font-family:sans-serif;padding:32px;text-align:center;"><h2>✅ Connected ${out.name}!</h2><p>${out.toolsDiscovered} official live MCP tools synced to your DeeperNova Office Agent.</p><script>${emitScript({ type: 'dpn_office_oauth_done', ok: true, provider: out.provider, name: out.name, toolsDiscovered: out.toolsDiscovered })}</script></body></html>`);
   } catch (err) {
     const msg = err.message || 'OAuth token exchange failed';
-    return res.status(400).send(`<!DOCTYPE html><html><body style="font-family:sans-serif;padding:32px;text-align:center;"><h2>OAuth Error</h2><p>${msg}</p><script>window.opener&&window.opener.postMessage({type:'dpn_office_oauth_done',ok:false,error:${JSON.stringify(msg)}},'*');</script></body></html>`);
+    return res.status(400).send(`<!DOCTYPE html><html><body style="font-family:sans-serif;padding:32px;text-align:center;"><h2>OAuth Error</h2><p>${msg}</p><script>${emitScript({ type: 'dpn_office_oauth_done', ok: false, error: msg })}</script></body></html>`);
   }
 });
 

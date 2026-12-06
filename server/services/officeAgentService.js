@@ -29,18 +29,29 @@ import { dispatchFreeLlmRequest } from '../apiProxyService.js';
 import { verifySafeExternalUrlWithDns } from '../aiCyberSecurityShield.js';
 import {
   renderCloudDesktopHomeHtml,
+  getOAuthStateStatus,
   startUniversalMcpOAuth,
   completeUniversalMcpOAuthCallback,
   startGoogleWorkspaceOAuth,
   completeGoogleWorkspaceOAuth,
   executeGoogleWorkspaceApi,
   getPersistentBrowserState,
+  getCloudBrowserAppSessions as _getCloudBrowserAppSessions,
   persistentBrowserNavigate,
   persistentBrowserReadDom,
+  persistentBrowserSemanticAction,
   persistentBrowserInteract,
   subscribeCloudScreencast as _subscribeCloudScreencast,
   sendCloudInput as _sendCloudInput
 } from './officeOAuthAndComputerService.js';
+import {
+  VERIFIED_OAUTH_MCP_REGISTRY,
+  getFreshConnectionCredentials,
+  executeRemoteHttpMcpSession,
+  testRealProviderConnection,
+  executeNativeConnectorTool,
+  executeApprovedNativeConnectorAction
+} from './officeRealConnectorsService.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -875,7 +886,21 @@ export async function syncMcpServerTools(serverId, ownerKey) {
     return { ok: true, server: updated, tools };
   }
 
-  const decryptedAuth = decryptVaultSecret(srv.authHeaderEnc, srv.iv, srv.authTag);
+  // Auto-refresh OAuth 2.1 Bearer token if this MCP server is linked to an OAuth provider
+  if (String(srv.id || '').startsWith('mcp_oauth_')) {
+    const provMatch = String(srv.id).match(/^mcp_oauth_([a-z0-9_]+)_/i);
+    if (provMatch?.[1]) {
+      await getFreshConnectionCredentials({
+        ownerKey,
+        provider: provMatch[1],
+        decryptVaultSecret,
+        encryptVaultSecret,
+        maskSecret
+      }).catch(() => {});
+    }
+  }
+  const freshSrv = officeAgentDb.getMcpServerRaw(serverId, ownerKey) || srv;
+  const decryptedAuth = decryptVaultSecret(freshSrv.authHeaderEnc, freshSrv.iv, freshSrv.authTag);
   const authVal = typeof decryptedAuth === 'object' ? decryptedAuth?.token || '' : (decryptedAuth || '');
 
   const initReq = {
@@ -885,20 +910,19 @@ export async function syncMcpServerTools(serverId, ownerKey) {
     params: {
       protocolVersion: '2025-03-26',
       capabilities: {},
-      clientInfo: { name: 'DeeperNova-OfficeAgent', version: '1.0.0' }
+      clientInfo: { name: 'DeeperNova-OfficeAgent', version: '2.0.0' }
     }
   };
   const listReq = { jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} };
 
   try {
     let tools = [];
-    if (srv.transport === 'stdio') {
-      const resps = await callStdioMcp(srv.endpoint, [initReq, { jsonrpc: '2.0', method: 'notifications/initialized' }, listReq]);
+    if (freshSrv.transport === 'stdio') {
+      const resps = await callStdioMcp(freshSrv.endpoint, [initReq, { jsonrpc: '2.0', method: 'notifications/initialized' }, listReq]);
       const listResp = resps.find((r) => r.id === 2);
       tools = Array.isArray(listResp?.result?.tools) ? listResp.result.tools : [];
     } else {
-      await callHttpMcp(srv.endpoint, authVal, initReq).catch(() => null);
-      const listResp = await callHttpMcp(srv.endpoint, authVal, listReq);
+      const listResp = await executeRemoteHttpMcpSession(freshSrv.endpoint, authVal, listReq);
       tools = Array.isArray(listResp?.result?.tools) ? listResp.result.tools : [];
     }
 
@@ -943,7 +967,20 @@ export async function syncMcpServerTools(serverId, ownerKey) {
 }
 
 export async function invokeMcpServerTool(srv, ownerKey, toolName, args = {}) {
-  const decryptedAuth = decryptVaultSecret(srv.authHeaderEnc, srv.iv, srv.authTag);
+  if (String(srv.id || '').startsWith('mcp_oauth_')) {
+    const provMatch = String(srv.id).match(/^mcp_oauth_([a-z0-9_]+)_/i);
+    if (provMatch?.[1]) {
+      await getFreshConnectionCredentials({
+        ownerKey,
+        provider: provMatch[1],
+        decryptVaultSecret,
+        encryptVaultSecret,
+        maskSecret
+      }).catch(() => {});
+    }
+  }
+  const freshSrv = officeAgentDb.getMcpServerRaw(srv.id, ownerKey) || srv;
+  const decryptedAuth = decryptVaultSecret(freshSrv.authHeaderEnc, freshSrv.iv, freshSrv.authTag);
   const authVal = typeof decryptedAuth === 'object' ? decryptedAuth?.token || '' : (decryptedAuth || '');
   const callReq = {
     jsonrpc: '2.0',
@@ -953,16 +990,16 @@ export async function invokeMcpServerTool(srv, ownerKey, toolName, args = {}) {
   };
 
   let result;
-  if (srv.transport === 'builtin' || String(srv.endpoint || '').startsWith('builtin://')) {
-    result = await executeBuiltinMcpTool(srv.endpoint, toolName, args || {}, ownerKey);
-  } else if (srv.transport === 'stdio') {
-    const resps = await callStdioMcp(srv.endpoint, [
-      { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'DeeperNova-OfficeAgent', version: '1.0.0' } } },
+  if (freshSrv.transport === 'builtin' || String(freshSrv.endpoint || '').startsWith('builtin://')) {
+    result = await executeBuiltinMcpTool(freshSrv.endpoint, toolName, args || {}, ownerKey);
+  } else if (freshSrv.transport === 'stdio') {
+    const resps = await callStdioMcp(freshSrv.endpoint, [
+      { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'DeeperNova-OfficeAgent', version: '2.0.0' } } },
       callReq
     ]);
     result = resps.find((r) => r.id === 10)?.result || resps[resps.length - 1];
   } else {
-    const resp = await callHttpMcp(srv.endpoint, authVal, callReq);
+    const resp = await executeRemoteHttpMcpSession(freshSrv.endpoint, authVal, callReq);
     if (resp?.error) throw new Error(resp.error.message || JSON.stringify(resp.error));
     result = resp?.result ?? resp;
   }
@@ -1192,6 +1229,16 @@ export async function decideApproval({ ownerKey, approvalId, decision, editedPay
       const srv = officeAgentDb.getMcpServerRaw(srvId, cleanOwner);
       if (!srv) throw new Error('Target MCP server not found');
       result = await invokeMcpServerTool(srv, cleanOwner, toolName, payload);
+    } else {
+      const nativeRes = await executeApprovedNativeConnectorAction({
+        ownerKey: cleanOwner,
+        approval,
+        payload,
+        decryptVaultSecret,
+        encryptVaultSecret,
+        maskSecret
+      });
+      if (nativeRes) result = nativeRes;
     }
 
     const resolved = officeAgentDb.resolveApproval(approvalId, cleanOwner, 'executed', note || 'Approved & executed', result);
@@ -1290,30 +1337,34 @@ Available Tools:
 1. web_search: {"query":"..."} -> Live DeeperNova + Google web search
 2. write_workspace_file: {"path":"reports/brief.md","content":"..."} -> Save doc/code/copy to shared Office workspace
 3. read_workspace_file: {"path":"..."} -> Read file in shared workspace
-4. render_visual_poster: {"filename":"ig-poster.png","width":1080,"height":1350,"html":"<div style='...'>...</div>"} -> Render studio visual PNG/JPG via headless Chromium (for Instagram / Canva alternative!)
-5. canva.list_designs: {"limit":10} | canva.autofill_and_export: {"brand_template_id":"...","data":{...}}
-6. instagram.get_account: {} -> Check connected IG profile & 50/24h publishing quota
-7. instagram.publish_post: {"caption":"...","media_id":"optional mediaId or sandbox image filename","image_url":"optional https url"} -> Queues MANDATORY Human Approval Gate before live publish!
-8. delegate_to_bot: {"target_bot":"Canva Creative Lead","task":"..."} -> Delegate subtask to teammate bot via agent-bridge!
-9. inspect_mcp_tool: {"server_id":"...","tool_name":"..."} -> Lazy-load exact MCP JSON schema only when needed
-10. call_mcp_tool: {"server_id":"...","tool_name":"...","arguments":{...}} -> Call dynamic MCP server tool
-11. save_memory: {"kind":"rule|preference|fact|log","content":"..."} -> Save lasting insight to your isolated memory
-12. browser_preview / computer_open_app: {"app":"canva|google_docs|google_sheets|gmail|google_drive|instagram|notion","url":"optional https://..."} -> Open REAL app inside your persistent logged-in Cloud Computer browser (cookies & Google/Canva logins persist!)
-13. computer_read_screen: {} -> Inspect live DOM interactive buttons/inputs with (x, y) coordinates + visible text on the current Cloud Computer screen
-14. computer_click: {"x":640,"y":300} | computer_type: {"x":640,"y":300,"text":"...","pressEnter":true} | computer_press_key: {"key":"Enter|Tab|Escape"} -> Directly operate real Canva, Google Docs, Google Sheets, Gmail, or any web app inside Cloud Computer!
-15. computer_request_takeover: {"reason":"Please sign into your Google/Canva account on Cloud Computer then click Done"} -> Opens Cloud Computer in Takeover mode so user logs in once (session persists!)
-16. google.create_doc: {"title":"...","content":"..."} | google.create_sheet: {"title":"...","rows":[[...]]} | google.list_drive_files: {} | google.list_gmail: {} -> Real Google Workspace REST API (creates live docs.google.com / sheets.google.com URLs when OAuth connected!)
-17. request_secure_form: {"provider":"canva|instagram|google_workspace|custom","label":"Account Label","reason":"Why needed"} -> Encrypted inline Secure Form card
+4. render_visual_poster: {"filename":"ig-poster.png","width":1080,"height":1350,"html":"<div style='...'>...</div>"} -> Render studio visual PNG/JPG via headless Chromium
+5. inspect_mcp_tool: {"server_id":"...","tool_name":"..."} | call_mcp_tool: {"server_id":"...","tool_name":"...","arguments":{...}} -> Execute real tools on ANY connected Remote MCP (Canva, Figma, Notion, Linear, Atlassian/Jira, Vercel, Cloudflare, Sentry, Webflow, Intercom, PayPal, HuggingFace, or Custom MCP!)
+6. computer_open_app: {"app":"canva|google_docs|google_sheets|gmail|google_drive|instagram|notion|github","url":"optional https://..."} -> Open REAL web app in persistent logged-in Cloud Computer VM
+7. computer_read_screen: {} -> Read live DOM, login-wall status (needsLogin), and interactive buttons/inputs on Cloud Computer
+8. computer_click_element: {"target":"Blank document"} -> Semantic DOM click on visible button/link/menuitem by text, aria-label, or CSS selector!
+9. computer_fill_input: {"target":"Email or phone","text":"...","pressEnter":true} -> Semantic DOM input/editor typing (works on inputs, textareas, Notion, Gmail, Google Docs!)
+10. computer_click: {"x":640,"y":300} | computer_type: {"x":640,"y":300,"text":"...","pressEnter":true} | computer_press_key: {"key":"Enter|Tab|Escape"} -> Low-level Cloud Computer mouse/keyboard control
+11. computer_request_takeover: {"reason":"Please sign into your Google/Canva account on Cloud VM then tell me when ready"} -> Prompts user to log in once (cookies persist permanently!)
+12. google.create_doc: {"title":"...","content":"..."} | google.create_sheet: {"title":"...","rows":[[...]]} | google.list_drive_files: {} | google.list_gmail: {} -> Real Google Workspace REST API
+13. github.list_repos: {"limit":10} | github.list_issues: {"repo":"owner/repo"} | github.create_issue: {"repo":"owner/repo","title":"...","body":"..."} -> Real GitHub REST API
+14. slack.list_channels: {} | slack.read_channel: {"channel":"C..."} | slack.send_message: {"channel":"C...","text":"..."} (Approval Gate) -> Real Slack Web API / Webhook
+15. telegram.get_updates: {} | telegram.send_message: {"chat_id":"...","text":"..."} (Approval Gate) -> Real Telegram Bot API
+16. discord.send_message: {"channel_id":"...","content":"..."} (Approval Gate) -> Real Discord Bot / Webhook API
+17. notion.search: {"query":"..."} | notion.create_page: {"parent_page_id":"...","title":"...","content":"..."} -> Real Notion REST API
+18. canva.list_designs: {"limit":10} | canva.autofill_and_export: {"brand_template_id":"...","data":{...}} -> Real Canva REST API
+19. instagram.get_account: {} | instagram.publish_post: {"caption":"...","media_id":"...","image_url":"..."} (Approval Gate) -> Real Instagram Graph API
+20. whatsapp.send_message: {"to":"628...","text":"..."} (Approval Gate) -> Real WhatsApp Cloud API
+21. http.call_connected_api: {"url":"...","method":"GET|POST","body":{...}} -> Call user's Custom REST / Webhook API
+22. delegate_to_bot: {"target_bot":"Canva Creative Lead","task":"..."} | save_memory: {"kind":"rule|fact","content":"..."} | request_secure_form: {"provider":"...","label":"...","reason":"..."}
 
-CRITICAL RULES:
-- REAL APP FIRST (NO FAKE PNG SUBSTITUTES!): When the user asks to create a Canva design or work in Google Docs/Sheets/Gmail/Notion:
-  1) If official remote MCP (e.g. "Canva Official MCP", "Notion Official MCP") is in [CONNECTED APPS & CUSTOM MCP INDEX], call its real tools via call_mcp_tool (e.g. generate-design / create-design) so a REAL editable Canva/Notion asset is created!
-  2) If Google Workspace API is connected, call google.create_doc / google.create_sheet / google.list_drive_files / google.list_gmail for real docs.google.com / sheets.google.com links!
-  3) Otherwise open the REAL web app in your Persistent Cloud Computer via computer_open_app (app="canva"|"google_docs"|"google_sheets"|"gmail") -> computer_read_screen -> click/type directly (or call computer_request_takeover if a login screen appears!).
-  4) Only use render_visual_poster if the user specifically asks for a quick standalone PNG/JPG image export.
+CRITICAL RULES (CLAUDE + GROKBOT REAL EXECUTION STANDARD):
+- ZERO FICTIONAL CLAIMS: Never fabricate external URLs, fake document IDs, or pretend an action ran if the tool returned needsConnection or needsLogin.
+- 3-PILLAR APP EXECUTION ORDER:
+  1) If an Official Remote MCP (Canva, Figma, Notion, Linear, Atlassian, Vercel, Cloudflare, Sentry, etc.) is listed in [CONNECTED APPS & CUSTOM MCP INDEX], call its real tools via call_mcp_tool!
+  2) If a Direct Native Connector (GitHub, Slack, Telegram, Discord, Google Workspace, Instagram, WhatsApp, Notion) is in Apps, call its native tool (github.*, slack.*, telegram.*, discord.*, google.*, etc.)!
+  3) For web apps (Canva, Google Docs/Sheets/Gmail/Drive, Instagram, Notion, X) when no API token is linked, operate the REAL web app inside the Persistent Cloud Computer: computer_open_app -> computer_read_screen -> if needsLogin=true, call computer_request_takeover and ask the user to log in once on the live Cloud VM screen; if logged in, operate directly with computer_click_element & computer_fill_input!
 - Emit at most 2 tool calls per turn, then wait for TOOL OBSERVATION.
-- Never fabricate API tokens, links, or pretend Instagram published live when Approval Gate is pending.
-- Always respond clearly in the user's language once actions finish (no XML tags in your final message).`;
+- Respond concisely in the user's language without raw XML tags.`;
 }
 
 function parseOfficeToolCalls(text = '') {
@@ -1631,8 +1682,27 @@ export async function runBotTurn({
               ok: true,
               url: screen.url,
               title: screen.title,
+              needsLogin: Boolean(screen.needsLogin),
               visibleText: (screen.visibleText || '').slice(0, 900),
-              interactiveElements: (screen.interactive || []).slice(0, 25)
+              interactiveElements: (screen.interactive || []).slice(0, 28)
+            };
+          } else if (call.name === 'computer_click_element' || call.name === 'computer_fill_input') {
+            const snap = await persistentBrowserSemanticAction({
+              ownerKey: cleanOwner,
+              mode: call.name === 'computer_fill_input' ? 'fill_input' : 'click_element',
+              target: String(call.args?.target || call.args?.text_match || call.args?.selector || ''),
+              text: String(call.args?.text || call.args?.value || ''),
+              pressEnter: Boolean(call.args?.pressEnter),
+              clearFirst: call.args?.clearFirst !== false
+            });
+            latestBrowserSnapshot = snap;
+            obs = {
+              ok: snap.ok,
+              url: snap.url,
+              title: snap.title,
+              matchedElement: snap.matchedElement || null,
+              step: snap.stepRecorded || null,
+              error: snap.error || undefined
             };
           } else if (call.name === 'computer_click' || call.name === 'computer_type' || call.name === 'computer_press_key') {
             const actionType = call.name === 'computer_click' ? 'click' : call.name === 'computer_type' ? 'type' : 'key';
@@ -1656,6 +1726,13 @@ export async function runBotTurn({
               message: 'Takeover prompt opened on user screen. Ask user to log in once in Cloud Computer (cookies persist!) and tell you when ready.'
             };
           } else if (call.name.startsWith('google.')) {
+            await getFreshConnectionCredentials({
+              ownerKey: cleanOwner,
+              provider: 'google_workspace',
+              decryptVaultSecret,
+              encryptVaultSecret,
+              maskSecret
+            }).catch(() => {});
             obs = await executeGoogleWorkspaceApi({
               ownerKey: cleanOwner,
               action: call.name,
@@ -1677,7 +1754,27 @@ export async function runBotTurn({
               message: 'Encrypted Secure Form widget displayed inline to the user. Credentials go directly into AES-256-GCM Vault and never enter chat history.'
             };
           } else {
-            obs = { ok: false, error: `Unknown tool: ${call.name}` };
+            const nativeObs = await executeNativeConnectorTool({
+              ownerKey: cleanOwner,
+              bot,
+              runId,
+              toolName: call.name,
+              args: call.args || {},
+              decryptVaultSecret,
+              encryptVaultSecret,
+              maskSecret
+            });
+            if (nativeObs) {
+              if (nativeObs.approvalStaged) {
+                pendingApprovals.push(nativeObs.approvalStaged);
+                const { approvalStaged, ...cleanObs } = nativeObs;
+                obs = cleanObs;
+              } else {
+                obs = nativeObs;
+              }
+            } else {
+              obs = { ok: false, error: `Unknown tool: ${call.name}` };
+            }
           }
         } catch (toolErr) {
           obs = { ok: false, error: toolErr.message };
@@ -1801,7 +1898,14 @@ export async function sendCloudInput(ownerKey, payload = {}) {
   return _sendCloudInput(normalizeOwnerKey(ownerKey), payload);
 }
 
+export async function getCloudBrowserAppSessions(ownerKey) {
+  return _getCloudBrowserAppSessions(normalizeOwnerKey(ownerKey));
+}
+
 export {
+  VERIFIED_OAUTH_MCP_REGISTRY,
+  getOAuthStateStatus,
+  testRealProviderConnection,
   renderCloudDesktopHomeHtml,
   startUniversalMcpOAuth,
   completeUniversalMcpOAuthCallback,

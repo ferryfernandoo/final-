@@ -14,6 +14,7 @@ import puppeteer from 'puppeteer-core';
 import { v4 as uuidv4 } from 'uuid';
 import db, { officeAgentDb } from '../database.js';
 import { verifySafeExternalUrlWithDns } from '../aiCyberSecurityShield.js';
+import { VERIFIED_OAUTH_MCP_REGISTRY } from './officeRealConnectorsService.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -30,33 +31,27 @@ if (!fs.existsSync(OFFICE_PROFILES_DIR)) fs.mkdirSync(OFFICE_PROFILES_DIR, { rec
 // ============================================================================
 
 export const OFFICIAL_OAUTH_MCP_APPS = {
-  canva: {
-    provider: 'canva',
-    name: 'Canva Official MCP',
-    mcpUrl: 'https://mcp.canva.com/mcp',
-    fallbackScopes: 'profile:read design:meta:read design:content:read design:content:write folder:read asset:read asset:write brandtemplate:content:read'
-  },
-  notion: {
-    provider: 'notion',
-    name: 'Notion Official MCP',
-    mcpUrl: 'https://mcp.notion.com/mcp',
-    fallbackScopes: ''
-  },
-  linear: {
-    provider: 'linear',
-    name: 'Linear Official MCP',
-    mcpUrl: 'https://mcp.linear.app/mcp',
-    fallbackScopes: ''
-  }
+  ...VERIFIED_OAUTH_MCP_REGISTRY
 };
 
-const pendingOAuthStates = new Map(); // state -> { ownerKey, provider, name, mcpUrl, issuer, tokenEndpoint, clientId, redirectUri, codeVerifier, createdAt }
+const pendingOAuthStates = new Map(); // state -> { ownerKey, provider, name, mcpUrl, transport, issuer, tokenEndpoint, clientId, redirectUri, codeVerifier, createdAt }
+const completedOAuthResults = new Map(); // state -> { status: 'pending'|'completed'|'error', provider, name, toolsDiscovered, error, updatedAt }
+
+export function getOAuthStateStatus(state) {
+  if (!state) return { status: 'unknown' };
+  if (completedOAuthResults.has(state)) return completedOAuthResults.get(state);
+  if (pendingOAuthStates.has(state)) return { status: 'pending' };
+  return { status: 'unknown' };
+}
 
 // Purge stale OAuth states older than 15 minutes
 setInterval(() => {
   const cutoff = Date.now() - 15 * 60 * 1000;
   for (const [k, v] of pendingOAuthStates.entries()) {
     if (v.createdAt < cutoff) pendingOAuthStates.delete(k);
+  }
+  for (const [k, v] of completedOAuthResults.entries()) {
+    if ((v.updatedAt || 0) < cutoff) completedOAuthResults.delete(k);
   }
 }, 5 * 60 * 1000).unref?.();
 
@@ -170,6 +165,7 @@ export async function startUniversalMcpOAuth({ ownerKey, provider = 'canva', mcp
     provider: String(provider || 'custom_mcp').toLowerCase(),
     name: displayName,
     mcpUrl: safe.safeUrl,
+    transport: preset?.transport || (/\/sse(\?|$)/i.test(safe.safeUrl) ? 'sse' : 'streamable_http'),
     issuer: meta.issuer,
     tokenEndpoint: meta.tokenEndpoint,
     clientId: dcr.client_id,
@@ -178,6 +174,7 @@ export async function startUniversalMcpOAuth({ ownerKey, provider = 'canva', mcp
     codeVerifier,
     createdAt: Date.now()
   });
+  completedOAuthResults.set(state, { status: 'pending', provider: String(provider || 'custom_mcp').toLowerCase(), name: displayName, updatedAt: Date.now() });
 
   const scopeStr = preset?.fallbackScopes || (meta.scopesSupported || []).slice(0, 12).join(' ');
   const authUrl = new URL(meta.authorizationEndpoint);
@@ -267,7 +264,7 @@ export async function completeUniversalMcpOAuthCallback({ code, state, encryptVa
     id: srvId,
     ownerKey: entry.ownerKey,
     name: entry.name,
-    transport: 'streamable_http',
+    transport: entry.transport || (/\/sse(\?|$)/i.test(entry.mcpUrl) ? 'sse' : 'streamable_http'),
     endpoint: entry.mcpUrl,
     authHeaderEnc: mcpAuthEnc.encryptedCreds,
     iv: mcpAuthEnc.iv,
@@ -284,6 +281,16 @@ export async function completeUniversalMcpOAuthCallback({ code, state, encryptVa
   } catch (err) {
     syncWarning = err.message;
   }
+
+  completedOAuthResults.set(state, {
+    status: 'completed',
+    ok: true,
+    provider: entry.provider,
+    name: entry.name,
+    toolsDiscovered,
+    syncWarning,
+    updatedAt: Date.now()
+  });
 
   officeAgentDb.addAuditLog({
     id: `aud_${uuidv4().slice(0, 10)}`,
@@ -1437,9 +1444,19 @@ export async function persistentBrowserReadDom({ ownerKey }) {
   sess.busy = true;
   try {
     const domInfo = await sess.page.evaluate(() => {
-      const visibleText = (document.body?.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 1800);
+      const visibleText = (document.body?.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 2000);
+      const urlLower = (location.href || '').toLowerCase();
+      const hasPasswordField = Boolean(document.querySelector('input[type="password"]'));
+      const needsLogin = hasPasswordField
+        || urlLower.includes('accounts.google.com/v3/signin')
+        || urlLower.includes('accounts.google.com/servicelogin')
+        || urlLower.includes('canva.com/login')
+        || urlLower.includes('instagram.com/accounts/login')
+        || urlLower.includes('github.com/login')
+        || urlLower.includes('notion.so/login');
+
       const interactive = [];
-      const els = document.querySelectorAll('a, button, input, textarea, [role="button"], [contenteditable="true"], select');
+      const els = document.querySelectorAll('a, button, input, textarea, [role="button"], [role="menuitem"], [role="tab"], [contenteditable="true"], select');
       for (const el of els) {
         const rect = el.getBoundingClientRect();
         if (rect.width < 6 || rect.height < 6 || rect.bottom < 0 || rect.top > 820) continue;
@@ -1450,23 +1467,198 @@ export async function persistentBrowserReadDom({ ownerKey }) {
           el.value ||
           el.getAttribute('title') ||
           ''
-        ).replace(/\s+/g, ' ').trim().slice(0, 70);
-        if (!label && el.tagName !== 'INPUT' && el.tagName !== 'TEXTAREA') continue;
+        ).replace(/\s+/g, ' ').trim().slice(0, 75);
+        if (!label && el.tagName !== 'INPUT' && el.tagName !== 'TEXTAREA' && !el.isContentEditable) continue;
         interactive.push({
           tag: el.tagName.toLowerCase(),
-          type: el.getAttribute('type') || el.getAttribute('role') || '',
+          type: el.getAttribute('type') || el.getAttribute('role') || (el.isContentEditable ? 'contenteditable' : ''),
           label: label || el.tagName.toLowerCase(),
           x: Math.round(rect.left + rect.width / 2),
           y: Math.round(rect.top + rect.height / 2)
         });
-        if (interactive.length >= 35) break;
+        if (interactive.length >= 40) break;
       }
-      return { visibleText, interactive };
+      return { visibleText, needsLogin, interactive };
     });
     const snap = await capturePersistentSnapshot(sess);
     return { ...snap, ...domInfo };
   } finally {
     sess.busy = false;
+  }
+}
+
+/**
+ * Semantic DOM Web App Operator (How GrokBot / Manus / Claude Computer-Use operates real Web Apps!)
+ * Finds visible buttons/links/inputs/editors by text, aria-label, placeholder, or CSS selector
+ * so bots never miss elements due to rough (x, y) estimation.
+ */
+export async function persistentBrowserSemanticAction({
+  ownerKey,
+  mode = 'click_element', // 'click_element' | 'fill_input'
+  target = '',
+  text = '',
+  pressEnter = false,
+  clearFirst = true
+}) {
+  const sess = await ensurePersistentSession(ownerKey);
+  sess.busy = true;
+  try {
+    const query = String(target || '').trim();
+    const matched = await sess.page.evaluate(({ modeName, q }) => {
+      const qLow = q.toLowerCase();
+      const selectorPool = modeName === 'fill_input'
+        ? 'input:not([type="hidden"]), textarea, [contenteditable="true"], .kix-appview-editor, [role="textbox"], [role="combobox"], [role="searchbox"]'
+        : 'button, a, [role="button"], [role="menuitem"], [role="option"], [role="tab"], input[type="submit"], input[type="button"], [tabindex]';
+
+      let best = null;
+      let bestScore = 0;
+
+      // 1. Direct CSS selector match if valid
+      if (q && (/^[#.\[]/.test(q) || q.includes('['))) {
+        try {
+          const direct = document.querySelector(q);
+          if (direct) {
+            const r = direct.getBoundingClientRect();
+            if (r.width > 4 && r.height > 4) best = direct;
+          }
+        } catch {}
+      }
+
+      // 2. Semantic text / aria-label / placeholder / title match
+      if (!best) {
+        const candidates = Array.from(document.querySelectorAll(selectorPool));
+        for (const el of candidates) {
+          const r = el.getBoundingClientRect();
+          if (r.width < 5 || r.height < 5 || r.bottom < 0 || r.right < 0) continue;
+          const texts = [
+            el.getAttribute('aria-label') || '',
+            el.getAttribute('placeholder') || '',
+            el.getAttribute('title') || '',
+            el.getAttribute('name') || '',
+            (el.innerText || '').slice(0, 120),
+            el.value || ''
+          ].map((s) => s.replace(/\s+/g, ' ').trim().toLowerCase()).filter(Boolean);
+
+          if (!qLow && modeName === 'fill_input') {
+            // Default to first prominent visible input/editor
+            best = el;
+            break;
+          }
+
+          for (const t of texts) {
+            let sc = 0;
+            if (t === qLow) sc = 100;
+            else if (t.startsWith(qLow)) sc = 80;
+            else if (t.includes(qLow)) sc = 60;
+            else if (qLow.includes(t) && t.length >= 4) sc = 40;
+            if (sc > bestScore) {
+              bestScore = sc;
+              best = el;
+            }
+          }
+        }
+      }
+
+      if (!best) return { found: false };
+      best.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+      const rect = best.getBoundingClientRect();
+      return {
+        found: true,
+        tag: best.tagName.toLowerCase(),
+        label: (best.getAttribute('aria-label') || best.getAttribute('placeholder') || best.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 60),
+        x: Math.min(1275, Math.max(5, Math.round(rect.left + rect.width / 2))),
+        y: Math.min(795, Math.max(5, Math.round(rect.top + rect.height / 2))),
+        isInput: best.tagName === 'INPUT' || best.tagName === 'TEXTAREA'
+      };
+    }, { modeName: mode, q: query });
+
+    if (!matched.found) {
+      const snap = await capturePersistentSnapshot(sess);
+      return {
+        ok: false,
+        ...snap,
+        error: `Element matching "${query}" not found on current screen (${sess.url}). Call computer_read_screen to inspect visible buttons/inputs.`
+      };
+    }
+
+    await sess.page.mouse.click(matched.x, matched.y);
+    await new Promise((r) => setTimeout(r, 220));
+
+    if (mode === 'fill_input') {
+      if (clearFirst && matched.isInput) {
+        await sess.page.keyboard.down('Control');
+        await sess.page.keyboard.press('a');
+        await sess.page.keyboard.up('Control');
+        await sess.page.keyboard.press('Backspace');
+      }
+      if (text) {
+        await sess.page.keyboard.type(String(text).slice(0, 1500), { delay: 14 });
+      }
+      if (pressEnter) {
+        await sess.page.keyboard.press('Enter');
+      }
+      await new Promise((r) => setTimeout(r, 900));
+    } else {
+      await new Promise((r) => setTimeout(r, 950));
+    }
+
+    const snap = await capturePersistentSnapshot(sess);
+    return {
+      ...snap,
+      matchedElement: matched,
+      stepRecorded: {
+        action: `browser.${mode}`,
+        detail: mode === 'fill_input'
+          ? `Fill "${matched.label || query}" with "${String(text).slice(0, 35)}"`
+          : `Click element "${matched.label || query}" at (${matched.x}, ${matched.y})`
+      }
+    };
+  } finally {
+    sess.busy = false;
+  }
+}
+
+/**
+ * Checks which real web apps currently have an active authenticated session cookie
+ * inside the user's persistent Cloud Computer profile (checks ONLY cookie domain/name, NEVER values!).
+ */
+export async function getCloudBrowserAppSessions(ownerKey) {
+  const safeOwner = String(ownerKey || 'guest_office').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 48);
+  const sess = persistentBrowsers.get(safeOwner);
+  const empty = {
+    vmRunning: false,
+    google_workspace: false,
+    canva: false,
+    instagram: false,
+    notion: false,
+    github: false,
+    figma: false
+  };
+  if (!sess || !isBrowserAlive(sess.browser) || !sess.page || sess.page.isClosed()) {
+    return empty;
+  }
+
+  try {
+    const tmpCdp = await sess.page.createCDPSession();
+    const { cookies = [] } = await tmpCdp.send('Network.getAllCookies');
+    await tmpCdp.detach().catch(() => {});
+
+    const hasCookie = (domainSub, names) => cookies.some((c) => {
+      const d = String(c.domain || '').toLowerCase();
+      return d.includes(domainSub) && names.includes(c.name);
+    });
+
+    return {
+      vmRunning: true,
+      google_workspace: hasCookie('google.com', ['SID', '__Secure-1PSID', '__Secure-3PSID']),
+      canva: hasCookie('canva.com', ['cat', 'uas']),
+      instagram: hasCookie('instagram.com', ['sessionid']),
+      notion: hasCookie('notion.so', ['token_v2']),
+      github: hasCookie('github.com', ['user_session']),
+      figma: hasCookie('figma.com', ['__Host-figma.authn'])
+    };
+  } catch {
+    return { ...empty, vmRunning: true };
   }
 }
 
@@ -1538,14 +1730,17 @@ export default {
   OFFICIAL_OAUTH_MCP_APPS,
   CLOUD_APP_SHORTCUTS,
   renderCloudDesktopHomeHtml,
+  getOAuthStateStatus,
   startUniversalMcpOAuth,
   completeUniversalMcpOAuthCallback,
   startGoogleWorkspaceOAuth,
   completeGoogleWorkspaceOAuth,
   executeGoogleWorkspaceApi,
   getPersistentBrowserState,
+  getCloudBrowserAppSessions,
   persistentBrowserNavigate,
   persistentBrowserReadDom,
+  persistentBrowserSemanticAction,
   persistentBrowserInteract,
   subscribeCloudScreencast,
   sendCloudInput

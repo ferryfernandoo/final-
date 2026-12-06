@@ -305,7 +305,7 @@ app.use(aiSecurityFirewallMiddleware);
 // 🛡️ ADVANCED SECURITY HEADERS (HELMET, COOP, ANTI-CLICKJACKING, ANTI-SNIFF)
 app.use(helmet({
   crossOriginResourcePolicy: false, // Managed with granular public vs private policy below
-  crossOriginOpenerPolicy: { policy: 'same-origin' },
+  crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' },
   crossOriginEmbedderPolicy: false, // Disabled globally to allow embedding public assets/fonts/iframes
   frameguard: { action: 'sameorigin' },
   noSniff: true,
@@ -8486,4 +8486,4 @@ const httpServer = app.listen(PORT, '0.0.0.0', () => {
   }
 });
 httpServer.keepAliveTimeout = 95000;
-httpServer.headersTimeout = 96000;
+httpServe

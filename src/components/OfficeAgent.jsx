@@ -29,25 +29,34 @@ const ROLE_PRESETS = [
   { name: 'Growth Researcher', role: 'Competitor Intelligence, Pricing Audits & Web Scraping', accent: '#a855f7' }
 ];
 
+const OAUTH_DCR_PROVIDERS = new Set([
+  'canva', 'figma', 'notion', 'linear', 'atlassian', 'vercel',
+  'cloudflare', 'sentry', 'webflow', 'intercom', 'paypal', 'huggingface'
+]);
+
 const CONNECTORS_CATALOG = [
   {
     provider: 'canva',
-    name: 'Canva Connect',
+    name: 'Canva Official MCP',
     category: 'Social & Design',
     badge: 'CV',
     color: '#00c4cc',
-    desc: 'Brand templates, autofill jobs, design listing & high-res PNG/JPG export (plus built-in Studio Renderer fallback).',
+    oauthMcp: true,
+    cloudApp: 'canva',
+    desc: '1-Click Official Canva Remote MCP (OAuth 2.1 + PKCE) untuk membuat & mengedit desain Canva asli + sesi Cloud VM.',
+    tokenLabel: 'Canva Access Token (Opsional jika pakai Login OAuth)',
     defaultScopes: 'design:content:read,design:content:write,asset:read,brandtemplate:content:read'
   },
   {
-    provider: 'instagram',
-    name: 'Instagram Graph API',
+    provider: 'figma',
+    name: 'Figma Official MCP',
     category: 'Social & Design',
-    badge: 'IG',
-    color: '#e1306c',
-    desc: 'Business & Creator 2-step media publishing, 50/24h publishing quota tracking, and Meta webhooks.',
-    defaultScopes: 'instagram_basic,instagram_content_publish,pages_show_list',
-    needsIgUserId: true
+    badge: 'FG',
+    color: '#a259ff',
+    oauthMcp: true,
+    desc: '1-Click Official Figma Remote MCP (OAuth 2.1 + DCR) untuk membaca komponen, frame, dan design context asli.',
+    tokenLabel: 'Figma Token (Gunakan tombol Login OAuth)',
+    defaultScopes: 'mcp:connect'
   },
   {
     provider: 'google_workspace',
@@ -55,88 +64,150 @@ const CONNECTORS_CATALOG = [
     category: 'Productivity',
     badge: 'GW',
     color: '#4285f4',
-    desc: 'Gmail triage, Google Drive docs, Sheets reporting, and Calendar scheduling.',
-    defaultScopes: 'gmail.modify,drive.file,calendar.events'
-  },
-  {
-    provider: 'microsoft_365',
-    name: 'Microsoft 365',
-    category: 'Productivity',
-    badge: 'M3',
-    color: '#0078d4',
-    desc: 'Outlook mail, OneDrive files, SharePoint sites, and Teams workspace sync.',
-    defaultScopes: 'Mail.ReadWrite,Files.ReadWrite,Calendars.ReadWrite'
+    cloudApp: 'google_docs',
+    desc: 'Operasikan Google Docs, Sheets, Gmail & Drive asli di Cloud VM persisten atau via OAuth Access Token (`google.create_doc/create_sheet`).',
+    tokenLabel: 'Google OAuth Access Token (ya29....)',
+    defaultScopes: 'documents,spreadsheets,drive.file,gmail.readonly'
   },
   {
     provider: 'notion',
-    name: 'Notion',
+    name: 'Notion Official MCP',
     category: 'Productivity',
     badge: 'NT',
-    color: '#e4e4e7',
-    desc: 'Read and write databases, SOP wikis, campaign calendars, and meeting notes.',
+    color: '#cbd5e1',
+    oauthMcp: true,
+    cloudApp: 'notion',
+    desc: '1-Click Official Notion Remote MCP (OAuth 2.1) atau Integration Secret (`ntn_...`) untuk baca/tulis halaman & database.',
+    tokenLabel: 'Notion Integration Secret (ntn_...)',
     defaultScopes: 'read_content,update_content,insert_content'
   },
   {
     provider: 'slack',
-    name: 'Slack',
+    name: 'Slack Workspace',
     category: 'Productivity',
     badge: 'SL',
     color: '#4a154b',
-    desc: 'Route team bot updates, daily digests, and approval notifications to Slack channels.',
+    needsAccountField: 'Default Channel ID (mis. C01234567 — opsional jika pakai Webhook)',
+    tokenLabel: 'Slack Bot Token (xoxb-...) atau Incoming Webhook URL',
+    desc: 'Baca riwayat channel (`slack.read_channel`) & kirim pesan terverifikasi via Approval Gate (`slack.send_message`).',
     defaultScopes: 'chat:write,channels:read,channels:history'
+  },
+  {
+    provider: 'telegram',
+    name: 'Telegram Bot',
+    category: 'Social & Design',
+    badge: 'TG',
+    color: '#229ed9',
+    needsAccountField: 'Default Telegram Chat ID (mis. 123456789 atau @channel)',
+    tokenLabel: 'Telegram Bot Token dari @BotFather (123456:ABC...)',
+    desc: 'Jembatan gaya GrokBot/OpenClaw: baca pesan masuk (`telegram.get_updates`) & balas via Approval Gate (`telegram.send_message`).',
+    defaultScopes: 'bot:updates,bot:sendMessage'
+  },
+  {
+    provider: 'discord',
+    name: 'Discord Channel / Bot',
+    category: 'Social & Design',
+    badge: 'DC',
+    color: '#5865f2',
+    needsAccountField: 'Discord Channel ID (kosongkan jika pakai Webhook URL)',
+    tokenLabel: 'Discord Webhook URL atau Bot Token',
+    desc: 'Kirim update tim, laporan riset, dan notifikasi otomatis ke server Discord (`discord.send_message`).',
+    defaultScopes: 'webhook,messages.write'
+  },
+  {
+    provider: 'instagram',
+    name: 'Instagram Graph API',
+    category: 'Social & Design',
+    badge: 'IG',
+    color: '#e1306c',
+    cloudApp: 'instagram',
+    needsIgUserId: true,
+    tokenLabel: 'Meta / Instagram Graph Access Token',
+    desc: 'Publikasi 2-tahap resmi Meta Graph API v21.0, cek kuota 50 post/24 jam, atau kelola langsung via Cloud VM.',
+    defaultScopes: 'instagram_basic,instagram_content_publish'
   },
   {
     provider: 'github',
     name: 'GitHub',
     category: 'Engineering',
     badge: 'GH',
-    color: '#6e7681',
-    desc: 'Issues, Pull Requests, release summaries, and repository automation.',
-    defaultScopes: 'repo,read:org'
+    color: '#475569',
+    cloudApp: 'github',
+    tokenLabel: 'GitHub Personal Access Token (ghp_... / github_pat_...)',
+    desc: 'Daftar repositori, inspeksi issue/PR, dan buat GitHub Issue nyata (`github.list_repos`, `github.create_issue`).',
+    defaultScopes: 'repo,read:user'
   },
   {
     provider: 'linear',
-    name: 'Linear',
+    name: 'Linear Official MCP',
     category: 'Engineering',
     badge: 'LN',
     color: '#5e6ad2',
-    desc: 'Sprint triage, bug issue creation, roadmap sync, and status digests.',
+    oauthMcp: true,
+    tokenLabel: 'Linear API Key (lin_api_...)',
+    desc: '1-Click Official Linear Remote MCP (OAuth 2.1 + DCR) untuk kelola sprint, issue, project & roadmap.',
     defaultScopes: 'read,write,issues:create'
   },
   {
-    provider: 'shopify',
-    name: 'Shopify',
-    category: 'CRM & Business',
-    badge: 'SH',
-    color: '#95bf47',
-    desc: 'Order monitoring, catalog updates, inventory alerts, and sales reports.',
-    defaultScopes: 'read_orders,read_products,write_products'
+    provider: 'atlassian',
+    name: 'Atlassian (Jira & Confluence)',
+    category: 'Engineering',
+    badge: 'JR',
+    color: '#0052cc',
+    oauthMcp: true,
+    desc: '1-Click Official Atlassian Remote MCP (OAuth 2.1 SSE) untuk cari & buat tiket Jira serta dokumen Confluence.',
+    defaultScopes: 'jira:work,confluence:content'
   },
   {
-    provider: 'hubspot',
-    name: 'HubSpot CRM',
-    category: 'CRM & Business',
-    badge: 'HS',
-    color: '#ff7a59',
-    desc: 'Lead enrichment, pipeline tracking, deal notes, and follow-up tasks.',
-    defaultScopes: 'crm.objects.contacts.read,crm.objects.deals.write'
+    provider: 'vercel',
+    name: 'Vercel Official MCP',
+    category: 'Engineering',
+    badge: 'VC',
+    color: '#0f172a',
+    oauthMcp: true,
+    desc: '1-Click Official Vercel Remote MCP (OAuth 2.1) untuk cek deployment, project logs, dan domain.',
+    defaultScopes: 'mcp'
+  },
+  {
+    provider: 'cloudflare',
+    name: 'Cloudflare Official MCP',
+    category: 'Engineering',
+    badge: 'CF',
+    color: '#f38020',
+    oauthMcp: true,
+    desc: '1-Click Official Cloudflare Remote MCP (OAuth 2.1) untuk Workers, KV, R2, dan analitik edge.',
+    defaultScopes: 'mcp'
+  },
+  {
+    provider: 'sentry',
+    name: 'Sentry Official MCP',
+    category: 'Engineering',
+    badge: 'ST',
+    color: '#362d59',
+    oauthMcp: true,
+    desc: '1-Click Official Sentry Remote MCP (OAuth 2.1) untuk investigasi error produksi & stacktrace live.',
+    defaultScopes: 'mcp'
   },
   {
     provider: 'whatsapp_business',
-    name: 'WhatsApp Business',
+    name: 'WhatsApp Cloud API',
     category: 'CRM & Business',
     badge: 'WA',
     color: '#25d366',
-    desc: 'Customer inquiry triage, broadcast drafts, and guarded outbound replies.',
-    defaultScopes: 'whatsapp_business_messaging,whatsapp_business_management'
+    needsAccountField: 'WhatsApp Phone Number ID (Meta Developer Console)',
+    tokenLabel: 'Meta Permanent System User Token',
+    desc: 'Kirim balasan pelanggan WhatsApp Business resmi (`whatsapp.send_message`) dengan Human Approval Gate.',
+    defaultScopes: 'whatsapp_business_messaging'
   },
   {
     provider: 'custom_api',
-    name: 'Custom REST / Webhook',
+    name: 'Custom REST / Webhook API',
     category: 'CRM & Business',
     badge: 'API',
     color: '#0890ff',
-    desc: 'Connect any internal ERP, billing API, or proprietary webhook with AES-256-GCM encryption.',
+    needsAccountField: 'Base Endpoint / Webhook URL (https://...)',
+    tokenLabel: 'Bearer Token / API Key (Opsional)',
+    desc: 'Hubungkan ERP, CRM, atau webhook internal perusahaan (`http.call_connected_api`) terenkripsi AES-256-GCM.',
     defaultScopes: 'custom:read,custom:write'
   }
 ];
@@ -196,9 +267,12 @@ function BotFaceAvatar({ kind = 'chief', color = '#0890ff', working = false, siz
 }
 
 const EXTERNAL_MCP_PRESETS = [
-  { name: 'Canva Official MCP', transport: 'streamable_http', endpoint: 'https://mcp.canva.com/mcp' },
-  { name: 'GitHub MCP', transport: 'streamable_http', endpoint: 'https://api.githubcopilot.com/mcp/' },
-  { name: 'Notion MCP', transport: 'streamable_http', endpoint: 'https://mcp.notion.com/mcp' }
+  { name: 'Canva Official MCP', transport: 'streamable_http', endpoint: 'https://mcp.canva.com/mcp', provider: 'canva' },
+  { name: 'Figma Official MCP', transport: 'streamable_http', endpoint: 'https://mcp.figma.com/mcp', provider: 'figma' },
+  { name: 'Notion Official MCP', transport: 'streamable_http', endpoint: 'https://mcp.notion.com/mcp', provider: 'notion' },
+  { name: 'Linear Official MCP', transport: 'streamable_http', endpoint: 'https://mcp.linear.app/mcp', provider: 'linear' },
+  { name: 'Atlassian Jira/Confluence MCP', transport: 'sse', endpoint: 'https://mcp.atlassian.com/v1/sse', provider: 'atlassian' },
+  { name: 'Sentry Official MCP', transport: 'streamable_http', endpoint: 'https://mcp.sentry.dev/mcp', provider: 'sentry' }
 ];
 
 export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNavigate }) {
@@ -294,6 +368,8 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
   const [messagesByBot, setMessagesByBot] = useState({});
   const [groupMessagesById, setGroupMessagesById] = useState({});
   const [computerState, setComputerState] = useState({ url: 'about:blank', title: 'Cloud Computer Ready', screenshotUrl: null, status: 'idle' });
+  const [browserSessions, setBrowserSessions] = useState({});
+  const [pendingOAuthStateId, setPendingOAuthStateId] = useState('');
   const [bridgeMessages, setBridgeMessages] = useState([]);
   const [routines, setRoutines] = useState([]);
   const [connections, setConnections] = useState([]);
@@ -422,6 +498,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
       setMessagesByBot(data.messagesByBot || {});
       setGroupMessagesById(data.groupMessagesById || {});
       if (data.computerState) setComputerState(data.computerState);
+      if (data.browserSessions) setBrowserSessions(data.browserSessions);
       setBridgeMessages(data.bridgeMessages || []);
       setRoutines(data.routines || []);
       setConnections(data.connections || []);
@@ -448,21 +525,62 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
     loadBootstrap();
   }, [loadBootstrap]);
 
-  // Listen for real Official OAuth popup completion (Canva, Notion, Linear, Google)
+  // Triple-redundant listener for real Official OAuth popup completion (postMessage + BroadcastChannel + storage + state poll)
   useEffect(() => {
-    const onOAuthMsg = (ev) => {
-      const d = ev?.data;
+    const handleDonePayload = (d) => {
       if (!d || d.type !== 'dpn_office_oauth_done') return;
+      setPendingOAuthStateId('');
       if (d.ok) {
-        notify('ok', `✅ ${d.name || d.provider} terhubung via OAuth resmi! (${d.toolsDiscovered || 0} MCP tools aktif)`);
+        notify('ok', `✅ ${d.name || d.provider} terhubung resmi! (${d.toolsDiscovered || 0} live MCP tools tersinkron)`);
         loadBootstrap(activeBotId);
       } else {
         notify('error', `OAuth gagal: ${d.error || 'Dibatalkan'}`);
       }
     };
+
+    const onOAuthMsg = (ev) => handleDonePayload(ev?.data);
+    const onStorageEv = (ev) => {
+      if (ev.key === 'dpn_office_oauth_event' && ev.newValue) {
+        try { handleDonePayload(JSON.parse(ev.newValue)); } catch {}
+      }
+    };
+
+    let bc = null;
+    try {
+      bc = new BroadcastChannel('dpn_office_oauth');
+      bc.onmessage = (ev) => handleDonePayload(ev?.data);
+    } catch {}
+
     window.addEventListener('message', onOAuthMsg);
-    return () => window.removeEventListener('message', onOAuthMsg);
+    window.addEventListener('storage', onStorageEv);
+    return () => {
+      window.removeEventListener('message', onOAuthMsg);
+      window.removeEventListener('storage', onStorageEv);
+      try { bc?.close(); } catch {}
+    };
   }, [activeBotId, loadBootstrap, notify]);
+
+  // Poll `/oauth/status` while an OAuth popup flow is pending (100% immune to COOP/cross-origin restrictions)
+  useEffect(() => {
+    if (!pendingOAuthStateId) return;
+    let cancelled = false;
+    const iv = setInterval(async () => {
+      try {
+        const r = await fetch(`${API_BASE_URL}/api/office-agent/oauth/status?state=${encodeURIComponent(pendingOAuthStateId)}`, { credentials: 'include' });
+        const d = await r.json();
+        if (cancelled) return;
+        if (d.status === 'completed') {
+          setPendingOAuthStateId('');
+          notify('ok', `✅ ${d.name || d.provider} terhubung via OAuth 2.1! (${d.toolsDiscovered || 0} live MCP tools aktif)`);
+          loadBootstrap(activeBotId);
+        } else if (d.status === 'error') {
+          setPendingOAuthStateId('');
+          notify('error', d.error || 'OAuth gagal');
+        }
+      } catch {}
+    }, 2200);
+    return () => { cancelled = true; clearInterval(iv); };
+  }, [pendingOAuthStateId, activeBotId, loadBootstrap, notify]);
 
   // Responsive initial state for right Computer pane
   useEffect(() => {
@@ -874,7 +992,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
     }
   };
 
-  const handleStartOfficialOAuth = async (provider) => {
+  const handleStartOfficialOAuth = async (provider, customMcpUrl = '', customName = '') => {
     try {
       if (provider === 'google_workspace') {
         const resp = await fetch(`${API_BASE_URL}/api/office-agent/oauth/google/start`, {
@@ -885,10 +1003,10 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
         });
         const data = await resp.json();
         if (data.success && data.authorizeUrl) {
+          if (data.state) setPendingOAuthStateId(data.state);
           window.open(data.authorizeUrl, 'dpn_oauth_popup', 'width=560,height=720');
           return;
         }
-        // Fallback seamlessly to real Persistent Cloud Computer Google Workspace!
         notify('info', data.message || 'Membuka Google Docs langsung di Cloud Computer (login tersimpan permanen).');
         handleOpenCloudApp('google_docs', true);
         return;
@@ -898,17 +1016,18 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
         method: 'POST',
         credentials: 'include',
         headers: apiHeaders,
-        body: JSON.stringify({ provider })
+        body: JSON.stringify({ provider, mcpUrl: customMcpUrl, name: customName })
       });
       const data = await resp.json();
       if (!resp.ok || !data.success || !data.authorizeUrl) {
         throw new Error(data.error || `OAuth ${provider} gagal dimulai`);
       }
+      if (data.state) setPendingOAuthStateId(data.state);
       const popup = window.open(data.authorizeUrl, 'dpn_oauth_popup', 'width=560,height=740');
       if (!popup) {
         window.location.href = data.authorizeUrl;
       } else {
-        notify('info', `Jendela login resmi ${data.name} dibuka — klik Izinkan untuk menyinkronkan MCP asli!`);
+        notify('info', `Jendela login resmi ${data.name} dibuka — klik Izinkan/Allow untuk menyinkronkan MCP asli!`);
       }
     } catch (err) {
       notify('error', err.message);
@@ -1147,10 +1266,12 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
     notify('ok', 'Koneksi dicabut dari Vault.');
   };
 
-  // Custom MCP
+  // Custom MCP (with Claude-style automatic OAuth 2.1 + DCR discovery when endpoint returns 401!)
   const handleAddMcp = async (e) => {
     e.preventDefault();
-    if (!newMcpForm.name.trim() || !newMcpForm.endpoint.trim()) return;
+    const cleanName = newMcpForm.name.trim();
+    const cleanEndpoint = newMcpForm.endpoint.trim();
+    if (!cleanName || !cleanEndpoint) return;
     try {
       const resp = await fetch(`${API_BASE_URL}/api/office-agent/mcp`, {
         method: 'POST',
@@ -1161,6 +1282,11 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
       const data = await resp.json();
       if (!resp.ok || !data.success) throw new Error(data.error || 'MCP connect failed');
       setNewMcpForm({ name: '', transport: 'streamable_http', endpoint: '', authHeader: '' });
+      if (data.needsOAuth) {
+        notify('info', `${cleanName} dilindungi OAuth 2.1 — membuka jendela login resmi secara otomatis...`);
+        await handleStartOfficialOAuth('custom_mcp', cleanEndpoint, cleanName);
+        return;
+      }
       notify('ok', data.syncError ? `MCP disimpan (${data.syncError})` : `MCP terhubung: ${data.toolsDiscovered || 0} tools ditemukan.`);
       await loadBootstrap(activeBotId);
     } catch (err) {
@@ -2284,46 +2410,67 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
             <div className="gb-catalog-grid">
               {filteredCatalog.map((app) => {
                 const linked = connections.find((c) => c.provider === app.provider);
+                const vmLoggedIn = Boolean(browserSessions?.[app.provider]);
+                const supportsOAuth = Boolean(app.oauthMcp || OAUTH_DCR_PROVIDERS.has(app.provider));
                 return (
-                  <div key={app.provider} className={`gb-app-card ${linked ? 'is-connected' : ''}`}>
+                  <div key={app.provider} className={`gb-app-card ${(linked || vmLoggedIn) ? 'is-connected' : ''}`}>
                     <div className="gb-app-head">
                       <span className="gb-app-tile" style={{ background: app.color }}>{app.badge}</span>
                       <div>
                         <strong>{app.name}</strong>
                         <span className="gb-muted">{app.category}</span>
                       </div>
-                      {linked && <span className="gb-badge gb-badge-green">Connected</span>}
+                      {linked ? (
+                        <span className="gb-badge gb-badge-green">API / MCP Linked</span>
+                      ) : vmLoggedIn ? (
+                        <span className="gb-badge gb-badge-green">VM Logged In</span>
+                      ) : null}
                     </div>
                     <p>{app.desc}</p>
                     {linked && connTestResults[linked.id] && (
                       <pre className="gb-mini-pre">{JSON.stringify(connTestResults[linked.id], null, 2)}</pre>
                     )}
                     <div className="gb-card-foot">
-                      <span className="gb-mono gb-muted">{linked ? (linked.meta?.tokenPreview || 'AES-256-GCM') : 'Not linked'}</span>
+                      <span className="gb-mono gb-muted">
+                        {linked
+                          ? (linked.meta?.tokenPreview || 'OAuth 2.1 Active')
+                          : vmLoggedIn
+                            ? 'Cloud VM Session Active'
+                            : supportsOAuth
+                              ? '1-Click OAuth 2.1'
+                              : 'Ready to connect'}
+                      </span>
                       <div className="gb-btn-row">
                         {linked ? (
                           <>
                             <button type="button" className="gb-btn-subtle" onClick={() => handleTestConnection(linked.id)}>{t.test}</button>
+                            {app.cloudApp && (
+                              <button type="button" className="gb-btn-subtle" onClick={() => handleOpenCloudApp(app.cloudApp, true)}>
+                                Cloud VM
+                              </button>
+                            )}
                             <button type="button" className="gb-btn-danger" onClick={() => handleRevokeConnection(linked.id)}>{t.disconnect}</button>
                           </>
                         ) : (
                           <>
-                            {['canva', 'notion', 'linear'].includes(app.provider) && (
+                            {supportsOAuth && (
                               <button type="button" className="gb-btn-blue" onClick={() => handleStartOfficialOAuth(app.provider)}>
                                 Login OAuth
                               </button>
                             )}
-                            {['canva', 'google_workspace', 'instagram', 'notion'].includes(app.provider) && (
+                            {app.cloudApp && (
                               <button
                                 type="button"
-                                className={app.provider === 'google_workspace' ? 'gb-btn-blue' : 'gb-btn-subtle'}
-                                onClick={() => handleOpenCloudApp(app.provider === 'google_workspace' ? 'google_docs' : app.provider, true)}
+                                className={!supportsOAuth && app.provider === 'google_workspace' ? 'gb-btn-blue' : 'gb-btn-subtle'}
+                                onClick={() => handleOpenCloudApp(app.cloudApp, true)}
                               >
                                 Cloud VM
                               </button>
                             )}
-                            {!['canva', 'notion', 'linear'].includes(app.provider) && (
-                              <button type="button" className="gb-btn-subtle" onClick={() => openConnectModal(app)}>{t.connect}</button>
+                            {(!supportsOAuth || app.tokenLabel) && (
+                              <button type="button" className="gb-btn-subtle" onClick={() => openConnectModal(app)}>
+                                {supportsOAuth ? 'Token' : t.connect}
+                              </button>
                             )}
                           </>
                         )}
@@ -2939,14 +3086,25 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
             <form className="gb-form" onSubmit={handleSaveVaultConnection}>
               <label>Account Label</label>
               <input type="text" required value={connModalForm.label} onChange={(e) => setConnModalForm((p) => ({ ...p, label: e.target.value }))} />
-              {connectModalApp.needsIgUserId && (
+              {(connectModalApp.needsIgUserId || connectModalApp.needsAccountField) && (
                 <>
-                  <label>Instagram Business User ID</label>
-                  <input type="text" placeholder="17841400000000000" value={connModalForm.igUserId} onChange={(e) => setConnModalForm((p) => ({ ...p, igUserId: e.target.value }))} />
+                  <label>{connectModalApp.needsAccountField || 'Instagram Business User ID'}</label>
+                  <input
+                    type="text"
+                    placeholder={connectModalApp.needsIgUserId ? '17841400000000000' : 'ID / Endpoint URL'}
+                    value={connModalForm.igUserId}
+                    onChange={(e) => setConnModalForm((p) => ({ ...p, igUserId: e.target.value }))}
+                  />
                 </>
               )}
-              <label>OAuth Access Token / API Key</label>
-              <input type="password" required placeholder="Paste token securely..." value={connModalForm.accessToken} onChange={(e) => setConnModalForm((p) => ({ ...p, accessToken: e.target.value }))} />
+              <label>{connectModalApp.tokenLabel || 'OAuth Access Token / API Key / Webhook'}</label>
+              <input
+                type="password"
+                required={connectModalApp.provider !== 'custom_api'}
+                placeholder="Paste token / webhook securely..."
+                value={connModalForm.accessToken}
+                onChange={(e) => setConnModalForm((p) => ({ ...p, accessToken: e.target.value }))}
+              />
               <label>Scopes</label>
               <input type="text" value={connModalForm.scopes} onChange={(e) => setConnModalForm((p) => ({ ...p, scopes: e.target.value }))} />
               <div className="gb-btn-row gb-end">
