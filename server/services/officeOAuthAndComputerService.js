@@ -501,6 +501,7 @@ export async function executeGoogleWorkspaceApi({ ownerKey, action, params = {},
 // ============================================================================
 
 export const CLOUD_APP_SHORTCUTS = {
+  home: 'desktop://home',
   canva: 'https://www.canva.com/',
   google_docs: 'https://docs.google.com/document/u/0/',
   google_sheets: 'https://docs.google.com/spreadsheets/u/0/',
@@ -508,10 +509,317 @@ export const CLOUD_APP_SHORTCUTS = {
   google_drive: 'https://drive.google.com/',
   google_calendar: 'https://calendar.google.com/',
   instagram: 'https://www.instagram.com/',
-  notion: 'https://www.notion.so/'
+  notion: 'https://www.notion.so/',
+  youtube: 'https://www.youtube.com/',
+  github: 'https://github.com/',
+  google: 'https://www.google.com/'
 };
 
-const persistentBrowsers = new Map(); // ownerKey -> { browser, page, url, title, mediaId, screenshotUrl, updatedAt, status, busy }
+const persistentBrowsers = new Map(); // ownerKey -> session state + live CDP screencast subscribers
+const inFlightLaunches = new Map(); // ownerKey -> launch Promise lock
+
+function getDesktopHomeUrl() {
+  const port = process.env.PORT || 3001;
+  return `http://127.0.0.1:${port}/api/office-agent/desktop-home`;
+}
+
+function formatDisplayUrl(rawUrl) {
+  if (!rawUrl || rawUrl === 'about:blank') return 'desktop://home';
+  if (rawUrl.includes('/api/office-agent/desktop-home')) return 'desktop://home';
+  return rawUrl;
+}
+
+export function renderCloudDesktopHomeHtml() {
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=1280, initial-scale=1" />
+<title>DeeperNova Cloud OS Desktop</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 1280px;
+    height: 800px;
+    overflow: hidden;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+    background:
+      radial-gradient(900px 560px at 14% 12%, rgba(56, 189, 248, 0.26), transparent 62%),
+      radial-gradient(840px 540px at 88% 18%, rgba(129, 140, 248, 0.24), transparent 60%),
+      radial-gradient(760px 520px at 52% 96%, rgba(52, 211, 153, 0.18), transparent 62%),
+      linear-gradient(155deg, #f3f7ff 0%, #eef4ff 48%, #f8fafc 100%);
+    color: #0f172a;
+    display: flex;
+    flex-direction: column;
+    user-select: none;
+  }
+  .topbar {
+    height: 44px;
+    padding: 0 24px;
+    background: rgba(255, 255, 255, 0.8);
+    backdrop-filter: blur(18px);
+    border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #10b981;
+    box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.18);
+  }
+  .chip {
+    font-size: 11.5px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: rgba(8, 144, 255, 0.12);
+    color: #0284c7;
+    font-weight: 700;
+  }
+  .status-right {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    color: #334155;
+    font-variant-numeric: tabular-nums;
+  }
+  .main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 28px 64px 40px;
+    gap: 30px;
+  }
+  .hero {
+    text-align: center;
+  }
+  .hero h1 {
+    font-size: 40px;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    background: linear-gradient(135deg, #0f172a 0%, #1d4ed8 58%, #0284c7 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    margin-bottom: 8px;
+  }
+  .hero p {
+    font-size: 15px;
+    color: #475569;
+    font-weight: 500;
+  }
+  .search-form {
+    width: 680px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 10px 8px 20px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.94);
+    border: 1.5px solid rgba(15, 23, 42, 0.1);
+    box-shadow: 0 14px 36px rgba(15, 23, 42, 0.08);
+  }
+  .search-form input {
+    flex: 1;
+    border: none;
+    outline: none;
+    background: transparent;
+    font-size: 16px;
+    color: #0f172a;
+  }
+  .search-form button {
+    border: none;
+    border-radius: 999px;
+    padding: 11px 24px;
+    background: linear-gradient(135deg, #0890ff, #2563eb);
+    color: #ffffff;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    box-shadow: 0 6px 18px rgba(37, 99, 235, 0.28);
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(5, 168px);
+    gap: 18px;
+  }
+  .app-tile {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    padding: 18px 14px;
+    border-radius: 22px;
+    background: rgba(255, 255, 255, 0.88);
+    border: 1px solid rgba(15, 23, 42, 0.08);
+    box-shadow: 0 10px 26px rgba(15, 23, 42, 0.05);
+    text-decoration: none;
+    color: #0f172a;
+    transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease;
+  }
+  .app-tile:hover {
+    transform: translateY(-4px);
+    border-color: rgba(8, 144, 255, 0.45);
+    box-shadow: 0 18px 34px rgba(8, 144, 255, 0.14);
+  }
+  .app-icon {
+    width: 60px;
+    height: 60px;
+    border-radius: 17px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #ffffff;
+    font-size: 22px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    box-shadow: 0 10px 20px rgba(15, 23, 42, 0.16);
+  }
+  .app-name {
+    font-size: 14px;
+    font-weight: 700;
+  }
+  .app-sub {
+    font-size: 11.5px;
+    color: #64748b;
+  }
+  .dock {
+    height: 46px;
+    margin: 0 auto 18px;
+    padding: 0 22px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.86);
+    border: 1px solid rgba(15, 23, 42, 0.09);
+    box-shadow: 0 10px 28px rgba(15, 23, 42, 0.06);
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    font-size: 12.5px;
+    color: #334155;
+    font-weight: 600;
+  }
+  .dock b { color: #0284c7; }
+</style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="brand">
+      <span class="dot"></span>
+      <span>DeeperNova Cloud Computer</span>
+      <span class="chip">LIVE CHROMIUM · PERSISTENT LOGIN</span>
+    </div>
+    <div class="status-right">
+      <span>1280 × 800 HD</span>
+      <span id="clock">--:--</span>
+    </div>
+  </div>
+
+  <div class="main">
+    <div class="hero">
+      <h1>Your Real Cloud Desktop</h1>
+      <p>Click any app below, search the web, or let Office Agent operate Canva &amp; Google Workspace live</p>
+    </div>
+
+    <form class="search-form" id="searchForm">
+      <input id="q" type="text" placeholder="Search Google or type any website URL (e.g. canva.com, docs.google.com)..." autocomplete="off" />
+      <button type="submit">Open</button>
+    </form>
+
+    <div class="grid">
+      <a class="app-tile" href="https://www.canva.com">
+        <div class="app-icon" style="background:linear-gradient(135deg,#00c4cc,#7d2ae8);">Cv</div>
+        <div class="app-name">Canva</div>
+        <div class="app-sub">Live Design Studio</div>
+      </a>
+      <a class="app-tile" href="https://docs.google.com/document/u/0/">
+        <div class="app-icon" style="background:linear-gradient(135deg,#4285f4,#1a73e8);">Doc</div>
+        <div class="app-name">Google Docs</div>
+        <div class="app-sub">Real Documents</div>
+      </a>
+      <a class="app-tile" href="https://docs.google.com/spreadsheets/u/0/">
+        <div class="app-icon" style="background:linear-gradient(135deg,#34a853,#0f9d58);">Xls</div>
+        <div class="app-name">Google Sheets</div>
+        <div class="app-sub">Spreadsheets</div>
+      </a>
+      <a class="app-tile" href="https://mail.google.com">
+        <div class="app-icon" style="background:linear-gradient(135deg,#ea4335,#d93025);">M</div>
+        <div class="app-name">Gmail</div>
+        <div class="app-sub">Live Inbox</div>
+      </a>
+      <a class="app-tile" href="https://drive.google.com">
+        <div class="app-icon" style="background:linear-gradient(135deg,#fbbc04,#34a853);">Drv</div>
+        <div class="app-name">Google Drive</div>
+        <div class="app-sub">Cloud Storage</div>
+      </a>
+      <a class="app-tile" href="https://www.instagram.com">
+        <div class="app-icon" style="background:linear-gradient(135deg,#f58529,#dd2a7b,#8134af);">IG</div>
+        <div class="app-name">Instagram</div>
+        <div class="app-sub">Creator Studio</div>
+      </a>
+      <a class="app-tile" href="https://www.notion.so">
+        <div class="app-icon" style="background:linear-gradient(135deg,#1e293b,#0f172a);">N</div>
+        <div class="app-name">Notion</div>
+        <div class="app-sub">Team Wiki</div>
+      </a>
+      <a class="app-tile" href="https://www.youtube.com">
+        <div class="app-icon" style="background:linear-gradient(135deg,#ff0000,#cc0000);">YT</div>
+        <div class="app-name">YouTube</div>
+        <div class="app-sub">Media &amp; Research</div>
+      </a>
+      <a class="app-tile" href="https://github.com">
+        <div class="app-icon" style="background:linear-gradient(135deg,#334155,#0f172a);">GH</div>
+        <div class="app-name">GitHub</div>
+        <div class="app-sub">Code &amp; Issues</div>
+      </a>
+      <a class="app-tile" href="https://www.google.com">
+        <div class="app-icon" style="background:linear-gradient(135deg,#4285f4,#34a853);">G</div>
+        <div class="app-name">Google</div>
+        <div class="app-sub">Web Browser</div>
+      </a>
+    </div>
+  </div>
+
+  <div class="dock">
+    <span>Interactive Live Stream</span>
+    <span>•</span>
+    <span><b>Click, Scroll &amp; Type</b> directly on this screen</span>
+    <span>•</span>
+    <span>Cookies saved persistently on disk</span>
+  </div>
+
+  <script>
+    function tick() {
+      var el = document.getElementById('clock');
+      if (el) el.textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    }
+    tick();
+    setInterval(tick, 1000);
+    document.getElementById('searchForm').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var raw = (document.getElementById('q').value || '').trim();
+      if (!raw) return;
+      if (/^https?:\\/\\//i.test(raw)) {
+        window.location.href = raw;
+      } else if (/^[a-z0-9-]+(\\.[a-z0-9-]+)+(\\/.*)?$/i.test(raw) && !raw.includes(' ')) {
+        window.location.href = 'https://' + raw;
+      } else {
+        window.location.href = 'https://www.google.com/search?q=' + encodeURIComponent(raw);
+      }
+    });
+  </script>
+</body>
+</html>`;
+}
 
 function findChromiumExe() {
   const candidates = process.platform === 'win32'
@@ -531,8 +839,9 @@ function findChromiumExe() {
 setInterval(async () => {
   const cutoff = Date.now() - 20 * 60 * 1000;
   for (const [key, sess] of persistentBrowsers.entries()) {
-    if (sess.updatedAt < cutoff && !sess.busy) {
+    if (sess.updatedAt < cutoff && !sess.busy && (!sess.subscribers || sess.subscribers.size === 0)) {
       persistentBrowsers.delete(key);
+      try { await stopScreencast(sess); } catch {}
       try { await sess.browser.close(); } catch {}
     }
   }
@@ -545,6 +854,175 @@ function isBrowserAlive(browser) {
   return true;
 }
 
+async function getSessionTabs(sess) {
+  if (!sess || !isBrowserAlive(sess.browser)) return [];
+  try {
+    const pages = await sess.browser.pages();
+    const out = [];
+    for (let i = 0; i < pages.length; i++) {
+      const p = pages[i];
+      if (p.isClosed()) continue;
+      const rawUrl = p.url();
+      const title = (await p.title().catch(() => '')) || formatDisplayUrl(rawUrl);
+      out.push({
+        index: i,
+        url: formatDisplayUrl(rawUrl),
+        title: title.slice(0, 48),
+        active: p === sess.page
+      });
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+function writeSseEvent(res, eventName, payloadObj) {
+  try {
+    if (res.writableEnded || res.destroyed) return false;
+    res.write(`event: ${eventName}\ndata: ${JSON.stringify(payloadObj)}\n\n`);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function broadcastToSubscribers(sess, eventName, payloadObj) {
+  if (!sess?.subscribers || sess.subscribers.size === 0) return;
+  for (const sub of Array.from(sess.subscribers)) {
+    const ok = writeSseEvent(sub, eventName, payloadObj);
+    if (!ok) sess.subscribers.delete(sub);
+  }
+}
+
+async function stopScreencast(sess) {
+  if (!sess) return;
+  sess.screencastActive = false;
+  if (sess.cdp) {
+    try { await sess.cdp.send('Page.stopScreencast'); } catch {}
+    try { await sess.cdp.detach(); } catch {}
+    sess.cdp = null;
+  }
+}
+
+async function pushFreshFrameToSubscribers(sess) {
+  if (!sess || !sess.page || sess.page.isClosed()) return null;
+  try {
+    const base64 = await sess.page.screenshot({ type: 'jpeg', quality: 72, encoding: 'base64' });
+    const rawUrl = sess.page.url();
+    const displayUrl = formatDisplayUrl(rawUrl);
+    const title = (await sess.page.title().catch(() => '')) || displayUrl;
+    const tabs = await getSessionTabs(sess);
+    sess.url = displayUrl;
+    sess.title = title;
+    sess.lastFrameBase64 = base64;
+    sess.updatedAt = Date.now();
+    sess.lastBroadcastAt = Date.now();
+    const payload = {
+      frame: base64,
+      url: displayUrl,
+      title,
+      tabs,
+      ts: sess.updatedAt,
+      status: 'live'
+    };
+    broadcastToSubscribers(sess, 'frame', payload);
+    return payload;
+  } catch {
+    return null;
+  }
+}
+
+async function ensureScreencastRunning(sess) {
+  if (!sess || !sess.page || sess.page.isClosed()) return;
+  if (sess.screencastActive && sess.cdp && sess.cdpPage === sess.page) return;
+  await stopScreencast(sess);
+
+  try {
+    const cdp = await sess.page.createCDPSession();
+    sess.cdp = cdp;
+    sess.cdpPage = sess.page;
+    sess.screencastActive = true;
+
+    cdp.on('Page.screencastFrame', async (params) => {
+      // Always ACK immediately so Chromium keeps sending frames smoothly
+      cdp.send('Page.screencastFrameAck', { sessionId: params.sessionId }).catch(() => {});
+      if (!params?.data) return;
+
+      sess.lastFrameBase64 = params.data;
+      const now = Date.now();
+      sess.updatedAt = now;
+
+      if (!sess.subscribers || sess.subscribers.size === 0) return;
+      if (now - (sess.lastBroadcastAt || 0) < 110) return; // ~9 FPS cap for crisp responsiveness over Tunnel
+      sess.lastBroadcastAt = now;
+
+      const rawUrl = sess.page && !sess.page.isClosed() ? sess.page.url() : sess.url;
+      const displayUrl = formatDisplayUrl(rawUrl);
+      sess.url = displayUrl;
+      const tabs = sess.cachedTabs || [];
+      broadcastToSubscribers(sess, 'frame', {
+        frame: params.data,
+        url: displayUrl,
+        title: sess.title || displayUrl,
+        tabs,
+        ts: now,
+        status: 'live'
+      });
+    });
+
+    await cdp.send('Page.startScreencast', {
+      format: 'jpeg',
+      quality: 68,
+      maxWidth: 1280,
+      maxHeight: 800,
+      everyNthFrame: 1
+    });
+  } catch (err) {
+    sess.screencastActive = false;
+    console.warn('[CloudComputer] CDP startScreencast warning:', err.message);
+  }
+}
+
+function attachPageMetadataHooks(sess, page) {
+  if (!page || page.__dpnHooksAttached) return;
+  page.__dpnHooksAttached = true;
+
+  page.on('framenavigated', async (frame) => {
+    if (frame !== page.mainFrame()) return;
+    if (sess.page !== page) return;
+    try {
+      const displayUrl = formatDisplayUrl(page.url());
+      const title = (await page.title().catch(() => '')) || displayUrl;
+      sess.url = displayUrl;
+      sess.title = title;
+      sess.cachedTabs = await getSessionTabs(sess);
+      broadcastToSubscribers(sess, 'meta', {
+        url: displayUrl,
+        title,
+        tabs: sess.cachedTabs,
+        ts: Date.now()
+      });
+      setTimeout(() => {
+        if (sess.subscribers && sess.subscribers.size > 0 && sess.page === page) {
+          pushFreshFrameToSubscribers(sess).catch(() => {});
+        }
+      }, 450);
+    } catch {}
+  });
+
+  page.on('load', async () => {
+    if (sess.page !== page) return;
+    try {
+      sess.title = (await page.title().catch(() => '')) || formatDisplayUrl(page.url());
+      sess.cachedTabs = await getSessionTabs(sess);
+      if (sess.subscribers && sess.subscribers.size > 0) {
+        await pushFreshFrameToSubscribers(sess);
+      }
+    } catch {}
+  });
+}
+
 async function ensurePersistentSession(ownerKey) {
   const safeOwner = String(ownerKey || 'guest_office').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 48);
   const existing = persistentBrowsers.get(safeOwner);
@@ -552,63 +1030,300 @@ async function ensurePersistentSession(ownerKey) {
     try {
       if (existing.page && !existing.page.isClosed()) {
         existing.updatedAt = Date.now();
+        if (existing.page.url() === 'about:blank') {
+          await existing.page.goto(getDesktopHomeUrl(), { waitUntil: 'domcontentloaded', timeout: 8000 }).catch(() => {});
+          existing.url = 'desktop://home';
+          existing.title = 'DeeperNova Cloud OS Desktop';
+        }
         return existing;
       }
       existing.page = await existing.browser.newPage();
       await existing.page.setViewport({ width: 1280, height: 800, deviceScaleFactor: 1 });
+      await existing.page.setUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36');
+      attachPageMetadataHooks(existing, existing.page);
+      await existing.page.goto(getDesktopHomeUrl(), { waitUntil: 'domcontentloaded', timeout: 8000 }).catch(() => {});
+      existing.url = 'desktop://home';
+      existing.title = 'DeeperNova Cloud OS Desktop';
       existing.updatedAt = Date.now();
       return existing;
     } catch {}
   }
 
-  const exe = findChromiumExe();
-  if (!exe) throw new Error('Chromium/Edge executable not found on Cloud Computer.');
+  if (inFlightLaunches.has(safeOwner)) {
+    return inFlightLaunches.get(safeOwner);
+  }
 
-  const profileDir = path.join(OFFICE_PROFILES_DIR, safeOwner);
-  if (!fs.existsSync(profileDir)) fs.mkdirSync(profileDir, { recursive: true });
+  const launchPromise = (async () => {
+    const exe = findChromiumExe();
+    if (!exe) throw new Error('Chromium/Edge executable not found on Cloud Computer.');
 
-  const browser = await puppeteer.launch({
-    executablePath: exe,
-    headless: true,
-    userDataDir: profileDir,
-    args: [
-      '--no-sandbox',
-      '--disable-setuid-sandbox',
-      '--disable-gpu',
-      '--disable-dev-shm-usage',
-      '--disable-blink-features=AutomationControlled',
-      '--window-size=1280,800'
-    ]
-  });
+    const profileDir = path.join(OFFICE_PROFILES_DIR, safeOwner);
+    if (!fs.existsSync(profileDir)) fs.mkdirSync(profileDir, { recursive: true });
 
-  const pages = await browser.pages();
-  const page = pages[0] || await browser.newPage();
-  await page.setViewport({ width: 1280, height: 800, deviceScaleFactor: 1 });
-  await page.setUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36');
+    const browser = await puppeteer.launch({
+      executablePath: exe,
+      headless: true,
+      userDataDir: profileDir,
+      args: [
+        '--no-sandbox',
+        '--disable-setuid-sandbox',
+        '--disable-gpu',
+        '--disable-dev-shm-usage',
+        '--disable-blink-features=AutomationControlled',
+        '--window-size=1280,800'
+      ]
+    });
 
-  const sess = {
-    ownerKey: safeOwner,
-    browser,
-    page,
-    url: 'about:blank',
-    title: 'Persistent Cloud Computer Ready',
-    mediaId: null,
-    screenshotUrl: null,
-    updatedAt: Date.now(),
-    status: 'online',
-    persistentProfile: true,
-    busy: false
+    const pages = await browser.pages();
+    const page = pages[0] || await browser.newPage();
+    await page.setViewport({ width: 1280, height: 800, deviceScaleFactor: 1 });
+    await page.setUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36');
+
+    const sess = {
+      ownerKey: safeOwner,
+      browser,
+      page,
+      url: 'desktop://home',
+      title: 'DeeperNova Cloud OS Desktop',
+      mediaId: null,
+      screenshotUrl: null,
+      updatedAt: Date.now(),
+      status: 'online',
+      persistentProfile: true,
+      busy: false,
+      subscribers: new Set(),
+      cdp: null,
+      cdpPage: null,
+      screencastActive: false,
+      lastFrameBase64: null,
+      lastBroadcastAt: 0,
+      cachedTabs: []
+    };
+
+    attachPageMetadataHooks(sess, page);
+
+    // Auto-switch to new popup/blank tabs opened by target="_blank" links
+    browser.on('targetcreated', async (target) => {
+      if (target.type() !== 'page') return;
+      try {
+        const newPage = await target.page();
+        if (!newPage) return;
+        await newPage.setViewport({ width: 1280, height: 800, deviceScaleFactor: 1 }).catch(() => {});
+        await newPage.setUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36').catch(() => {});
+        attachPageMetadataHooks(sess, newPage);
+        sess.page = newPage;
+        sess.cachedTabs = await getSessionTabs(sess);
+        if (sess.subscribers && sess.subscribers.size > 0) {
+          await ensureScreencastRunning(sess);
+          setTimeout(() => pushFreshFrameToSubscribers(sess).catch(() => {}), 450);
+        }
+      } catch {}
+    });
+
+    if (page.url() === 'about:blank') {
+      await page.goto(getDesktopHomeUrl(), { waitUntil: 'domcontentloaded', timeout: 8000 }).catch(() => {});
+    }
+    sess.url = formatDisplayUrl(page.url());
+    sess.title = (await page.title().catch(() => '')) || 'DeeperNova Cloud OS Desktop';
+    sess.cachedTabs = await getSessionTabs(sess);
+
+    persistentBrowsers.set(safeOwner, sess);
+    return sess;
+  })();
+
+  inFlightLaunches.set(safeOwner, launchPromise);
+  try {
+    return await launchPromise;
+  } finally {
+    inFlightLaunches.delete(safeOwner);
+  }
+}
+
+export async function subscribeCloudScreencast(ownerKey, req, res) {
+  res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('Connection', 'keep-alive');
+  res.setHeader('X-Accel-Buffering', 'no');
+  res.flushHeaders?.();
+
+  writeSseEvent(res, 'status', { state: 'booting', message: 'Starting Live Cloud Desktop...' });
+
+  let sess;
+  try {
+    sess = await ensurePersistentSession(ownerKey);
+  } catch (err) {
+    writeSseEvent(res, 'error', { message: err.message || 'Failed to launch Cloud Computer' });
+    res.end();
+    return;
+  }
+
+  sess.subscribers.add(res);
+  sess.cachedTabs = await getSessionTabs(sess);
+
+  // Immediately push first live JPEG frame so the user sees the bright desktop in <1s
+  await pushFreshFrameToSubscribers(sess);
+  await ensureScreencastRunning(sess);
+
+  // Keepalive ping every 15s (prevents Cloudflare Tunnel / proxy idle timeout)
+  const keepAlive = setInterval(() => {
+    try {
+      if (!res.writableEnded && !res.destroyed) {
+        res.write(': ping\n\n');
+      }
+    } catch {}
+  }, 15000);
+
+  const cleanup = () => {
+    clearInterval(keepAlive);
+    sess.subscribers.delete(res);
+    if (sess.subscribers.size === 0) {
+      stopScreencast(sess).catch(() => {});
+    }
   };
-  persistentBrowsers.set(safeOwner, sess);
-  return sess;
+
+  req.on('close', cleanup);
+  req.on('aborted', cleanup);
+}
+
+export async function sendCloudInput(ownerKey, payload = {}) {
+  const sess = await ensurePersistentSession(ownerKey);
+  const {
+    action = 'click',
+    x = 640,
+    y = 400,
+    button = 'left',
+    deltaX = 0,
+    deltaY = 320,
+    text = '',
+    key = '',
+    pressEnter = false,
+    ctrlKey = false,
+    shiftKey = false,
+    altKey = false,
+    metaKey = false,
+    index = 0
+  } = payload;
+
+  sess.updatedAt = Date.now();
+  const cx = Math.min(1279, Math.max(1, Math.round(Number(x) || 640)));
+  const cy = Math.min(799, Math.max(1, Math.round(Number(y) || 400)));
+  let stepDetail = '';
+
+  if (action === 'click') {
+    await sess.page.mouse.click(cx, cy, { button: button === 'right' ? 'right' : 'left' });
+    stepDetail = `Click (${cx}, ${cy})`;
+  } else if (action === 'dblclick') {
+    await sess.page.mouse.click(cx, cy, { clickCount: 2 });
+    stepDetail = `Double click (${cx}, ${cy})`;
+  } else if (action === 'wheel') {
+    const dx = Math.min(1800, Math.max(-1800, Math.round(Number(deltaX) || 0)));
+    const dy = Math.min(1800, Math.max(-1800, Math.round(Number(deltaY) || 320)));
+    await sess.page.mouse.move(cx, cy);
+    await sess.page.mouse.wheel({ deltaX: dx, deltaY: dy });
+    stepDetail = `Scroll (${dx}, ${dy})`;
+  } else if (action === 'type') {
+    if (payload.x !== undefined && payload.y !== undefined && payload.x !== null && payload.y !== null) {
+      await sess.page.mouse.click(cx, cy);
+    }
+    if (text) {
+      await sess.page.keyboard.type(String(text).slice(0, 800), { delay: 10 });
+    }
+    if (pressEnter) {
+      await sess.page.keyboard.press('Enter');
+    }
+    stepDetail = `Type "${String(text).slice(0, 40)}"`;
+  } else if (action === 'key') {
+    const k = String(key || 'Enter').trim();
+    const mods = [];
+    if (ctrlKey) mods.push('Control');
+    if (shiftKey) mods.push('Shift');
+    if (altKey) mods.push('Alt');
+    if (metaKey) mods.push('Meta');
+    for (const m of mods) await sess.page.keyboard.down(m).catch(() => {});
+    await sess.page.keyboard.press(k).catch(() => {});
+    for (const m of mods.reverse()) await sess.page.keyboard.up(m).catch(() => {});
+    stepDetail = `Key ${mods.length ? `${mods.join('+')}+` : ''}${k}`;
+  } else if (action === 'back') {
+    await sess.page.goBack({ waitUntil: 'domcontentloaded', timeout: 8000 }).catch(() => {});
+    stepDetail = 'Navigate Back';
+  } else if (action === 'forward') {
+    await sess.page.goForward({ waitUntil: 'domcontentloaded', timeout: 8000 }).catch(() => {});
+    stepDetail = 'Navigate Forward';
+  } else if (action === 'reload') {
+    await sess.page.reload({ waitUntil: 'domcontentloaded', timeout: 10000 }).catch(() => {});
+    stepDetail = 'Reload page';
+  } else if (action === 'home') {
+    await sess.page.goto(getDesktopHomeUrl(), { waitUntil: 'domcontentloaded', timeout: 8000 }).catch(() => {});
+    stepDetail = 'Open Cloud OS Desktop Home';
+  } else if (action === 'new_tab') {
+    const newPage = await sess.browser.newPage();
+    await newPage.setViewport({ width: 1280, height: 800, deviceScaleFactor: 1 });
+    await newPage.setUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36');
+    attachPageMetadataHooks(sess, newPage);
+    sess.page = newPage;
+    await newPage.goto(getDesktopHomeUrl(), { waitUntil: 'domcontentloaded', timeout: 8000 }).catch(() => {});
+    await newPage.bringToFront().catch(() => {});
+    if (sess.subscribers.size > 0) await ensureScreencastRunning(sess);
+    stepDetail = 'Open New Tab';
+  } else if (action === 'switch_tab') {
+    const pages = (await sess.browser.pages()).filter((p) => !p.isClosed());
+    const target = pages[Number(index)];
+    if (target) {
+      sess.page = target;
+      await target.bringToFront().catch(() => {});
+      if (sess.subscribers.size > 0) await ensureScreencastRunning(sess);
+      stepDetail = `Switch to Tab ${Number(index) + 1}`;
+    }
+  } else if (action === 'close_tab') {
+    const pages = (await sess.browser.pages()).filter((p) => !p.isClosed());
+    const target = pages[Number(index)];
+    if (pages.length <= 1 && target) {
+      await target.goto(getDesktopHomeUrl(), { waitUntil: 'domcontentloaded', timeout: 8000 }).catch(() => {});
+      stepDetail = 'Reset tab to Desktop Home';
+    } else if (target) {
+      const wasActive = target === sess.page;
+      await target.close().catch(() => {});
+      if (wasActive) {
+        const remaining = (await sess.browser.pages()).filter((p) => !p.isClosed());
+        sess.page = remaining[Math.max(0, Number(index) - 1)] || remaining[0];
+        if (sess.page) {
+          await sess.page.bringToFront().catch(() => {});
+          if (sess.subscribers.size > 0) await ensureScreencastRunning(sess);
+        }
+      }
+      stepDetail = `Closed Tab ${Number(index) + 1}`;
+    }
+  }
+
+  // Schedule a crisp frame push right after action settles (ensures static UI state updates immediately)
+  setTimeout(async () => {
+    try {
+      sess.cachedTabs = await getSessionTabs(sess);
+      await pushFreshFrameToSubscribers(sess);
+    } catch {}
+  }, action === 'wheel' || action === 'key' ? 120 : 280);
+
+  const tabs = await getSessionTabs(sess);
+  sess.cachedTabs = tabs;
+  sess.url = formatDisplayUrl(sess.page.url());
+  sess.title = (await sess.page.title().catch(() => '')) || sess.url;
+
+  return {
+    ok: true,
+    url: sess.url,
+    title: sess.title,
+    tabs,
+    stepRecorded: { action: `browser.${action}`, detail: stepDetail }
+  };
 }
 
 async function capturePersistentSnapshot(sess) {
-  const finalUrl = sess.page.url();
+  const finalUrl = formatDisplayUrl(sess.page.url());
   const title = (await sess.page.title().catch(() => '')) || finalUrl;
   const mediaId = `vm_${Date.now()}_${sess.ownerKey.slice(0, 12)}.jpg`;
   const outPath = path.join(OFFICE_MEDIA_DIR, mediaId);
-  await sess.page.screenshot({ path: outPath, type: 'jpeg', quality: 82 });
+  const buf = await sess.page.screenshot({ path: outPath, type: 'jpeg', quality: 80 });
+  const tabs = await getSessionTabs(sess);
 
   sess.url = finalUrl;
   sess.title = title;
@@ -616,11 +1331,25 @@ async function capturePersistentSnapshot(sess) {
   sess.screenshotUrl = `/api/office-agent/media/${encodeURIComponent(mediaId)}`;
   sess.updatedAt = Date.now();
   sess.status = 'online';
+  sess.cachedTabs = tabs;
+  sess.lastFrameBase64 = Buffer.isBuffer(buf) ? buf.toString('base64') : null;
+
+  if (sess.lastFrameBase64 && sess.subscribers && sess.subscribers.size > 0) {
+    broadcastToSubscribers(sess, 'frame', {
+      frame: sess.lastFrameBase64,
+      url: finalUrl,
+      title,
+      tabs,
+      ts: sess.updatedAt,
+      status: 'live'
+    });
+  }
 
   return {
     ok: true,
     url: sess.url,
     title: sess.title,
+    tabs,
     mediaId: sess.mediaId,
     screenshotUrl: sess.screenshotUrl,
     updatedAt: sess.updatedAt,
@@ -634,42 +1363,59 @@ export function getPersistentBrowserState(ownerKey) {
   const sess = persistentBrowsers.get(safeOwner);
   if (!sess) {
     return {
-      url: 'about:blank',
-      title: 'Persistent Cloud Computer Ready',
+      url: 'desktop://home',
+      title: 'DeeperNova Cloud OS Desktop',
+      tabs: [],
       mediaId: null,
       screenshotUrl: null,
       updatedAt: null,
-      status: 'idle',
+      status: 'ready',
       persistentProfile: true
     };
   }
   return {
     url: sess.url,
     title: sess.title,
+    tabs: sess.cachedTabs || [],
     mediaId: sess.mediaId,
     screenshotUrl: sess.screenshotUrl,
     updatedAt: sess.updatedAt,
-    status: isBrowserAlive(sess.browser) ? 'online' : 'idle',
+    status: isBrowserAlive(sess.browser) ? 'online' : 'ready',
     persistentProfile: true
   };
 }
 
 export async function persistentBrowserNavigate({ ownerKey, url = '', app = '', triggeredBy = 'User' }) {
   let targetUrl = String(url || '').trim();
-  if (!targetUrl && app && CLOUD_APP_SHORTCUTS[String(app).toLowerCase()]) {
-    targetUrl = CLOUD_APP_SHORTCUTS[String(app).toLowerCase()];
+  const appLower = String(app || '').toLowerCase();
+  if (!targetUrl && appLower && CLOUD_APP_SHORTCUTS[appLower]) {
+    targetUrl = CLOUD_APP_SHORTCUTS[appLower];
   }
   if (!targetUrl) throw new Error('URL or app shortcut is required');
-  if (!/^https?:\/\//i.test(targetUrl)) targetUrl = `https://${targetUrl}`;
 
-  const safe = await verifySafeExternalUrlWithDns(targetUrl);
-  if (!safe.ok) throw new Error(`Blocked by SSRF shield: ${safe.reason}`);
+  const isDesktopHome = targetUrl === 'desktop://home' || targetUrl === 'home' || appLower === 'home';
+  let finalTarget = targetUrl;
+
+  if (isDesktopHome) {
+    finalTarget = getDesktopHomeUrl();
+  } else {
+    if (!/^https?:\/\//i.test(targetUrl)) {
+      if (/^[a-z0-9-]+(\.[a-z0-9-]+)+(\/.*)?$/i.test(targetUrl) && !targetUrl.includes(' ')) {
+        targetUrl = `https://${targetUrl}`;
+      } else {
+        targetUrl = `https://www.google.com/search?q=${encodeURIComponent(targetUrl)}`;
+      }
+    }
+    const safe = await verifySafeExternalUrlWithDns(targetUrl);
+    if (!safe.ok) throw new Error(`Blocked by SSRF shield: ${safe.reason}`);
+    finalTarget = safe.safeUrl;
+  }
 
   const sess = await ensurePersistentSession(ownerKey);
   sess.busy = true;
   try {
-    await sess.page.goto(safe.safeUrl, { waitUntil: 'domcontentloaded', timeout: 20000 }).catch(() => {});
-    await new Promise((r) => setTimeout(r, 1100));
+    await sess.page.goto(finalTarget, { waitUntil: 'domcontentloaded', timeout: 20000 }).catch(() => {});
+    await new Promise((r) => setTimeout(r, isDesktopHome ? 250 : 950));
     const snap = await capturePersistentSnapshot(sess);
     officeAgentDb.addAuditLog({
       id: `aud_${uuidv4().slice(0, 10)}`,
@@ -791,6 +1537,7 @@ export async function persistentBrowserInteract({ ownerKey, url = '', action = '
 export default {
   OFFICIAL_OAUTH_MCP_APPS,
   CLOUD_APP_SHORTCUTS,
+  renderCloudDesktopHomeHtml,
   startUniversalMcpOAuth,
   completeUniversalMcpOAuthCallback,
   startGoogleWorkspaceOAuth,
@@ -799,5 +1546,7 @@ export default {
   getPersistentBrowserState,
   persistentBrowserNavigate,
   persistentBrowserReadDom,
-  persistentBrowserInteract
+  persistentBrowserInteract,
+  subscribeCloudScreencast,
+  sendCloudInput
 };

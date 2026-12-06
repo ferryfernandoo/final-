@@ -1446,18 +1446,23 @@
 
 /* ---------- 4. RIGHT CLOUD COMPUTER SPLIT PANE ---------- */
 .gb-computer-pane {
-  width: 380px;
+  width: 416px;
   flex-shrink: 0;
   background: var(--bg-drawer);
   border-left: 1px solid var(--border);
   display: flex;
   flex-direction: column;
   min-height: 0;
+  transition: width 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.gb-computer-pane.is-expanded {
+  width: min(680px, 54vw);
 }
 
 .gb-comp-chrome {
-  height: 56px;
-  padding: 0 12px;
+  height: 52px;
+  padding: 0 10px;
   border-bottom: 1px solid var(--border);
   display: flex;
   align-items: center;
@@ -1469,7 +1474,32 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 12.5px;
+  font-size: 12px;
+  min-width: 0;
+}
+
+.gb-comp-title strong {
+  white-space: nowrap;
+}
+
+.gb-live-pill {
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.14);
+  color: #059669;
+}
+
+.gb-live-pill.is-booting {
+  background: rgba(8, 144, 255, 0.14);
+  color: #0284c7;
+}
+
+.gb-live-pill.is-reconnecting {
+  background: rgba(245, 158, 11, 0.16);
+  color: #b45309;
 }
 
 .gb-comp-tabs {
@@ -1481,7 +1511,7 @@
 }
 
 .gb-comp-tabs button {
-  padding: 4px 8px;
+  padding: 4px 7px;
   border: none;
   border-radius: 6px;
   background: transparent;
@@ -1496,12 +1526,31 @@
   color: var(--text-main);
 }
 
+.gb-comp-win-btns {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.gb-comp-expand,
 .gb-comp-close {
   border: none;
   background: transparent;
   color: var(--text-muted);
-  font-size: 18px;
+  font-size: 16px;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
   cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.gb-comp-expand:hover,
+.gb-comp-close:hover {
+  background: var(--bg-surface);
+  color: var(--text-main);
 }
 
 .gb-comp-body {
@@ -1509,39 +1558,114 @@
   display: flex;
   flex-direction: column;
   min-height: 0;
-  padding: 10px;
-  gap: 8px;
+  padding: 8px 10px 10px;
+  gap: 7px;
+}
+
+/* Real Chromium Multi-Tab Strip */
+.gb-vm-tabs-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow-x: auto;
+  padding-bottom: 1px;
+  scrollbar-width: none;
+}
+
+.gb-vm-tabs-bar::-webkit-scrollbar {
+  display: none;
+}
+
+.gb-vm-tab-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 150px;
+  padding: 4px 7px 4px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.gb-vm-tab-pill.is-active {
+  background: var(--bg-canvas);
+  color: var(--text-main);
+  border-color: var(--accent);
+}
+
+.gb-vm-tab-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gb-vm-tab-x {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 2px;
+}
+
+.gb-vm-tab-x:hover {
+  color: var(--red);
+}
+
+.gb-vm-tab-add {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  border: 1px dashed var(--border-strong);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.gb-vm-tab-add:hover {
+  border-color: var(--accent);
+  color: var(--accent);
 }
 
 .gb-browser-bar {
   display: flex;
-  gap: 6px;
+  gap: 4px;
 }
 
 .gb-browser-bar input {
   flex: 1;
-  padding: 6px 10px;
+  min-width: 0;
+  padding: 5px 9px;
   border-radius: 8px;
   border: 1px solid var(--border);
   background: var(--bg-surface);
   color: var(--text-main);
   font-family: ui-monospace, monospace;
-  font-size: 11.5px;
+  font-size: 11px;
 }
 
 .gb-browser-bar button {
-  padding: 6px 12px;
+  padding: 5px 10px;
   border-radius: 8px;
   border: none;
   background: var(--accent);
   color: #ffffff;
   font-weight: 700;
-  font-size: 12px;
+  font-size: 11.5px;
   cursor: pointer;
 }
 
 .gb-browser-bar .gb-vm-nav-btn {
-  padding: 6px 8px;
+  padding: 5px 7px;
   background: var(--bg-surface);
   color: var(--text-main);
   border: 1px solid var(--border);
@@ -1551,7 +1675,12 @@
   display: flex;
   gap: 5px;
   overflow-x: auto;
-  padding-bottom: 2px;
+  padding-bottom: 1px;
+  scrollbar-width: none;
+}
+
+.gb-vm-app-dock::-webkit-scrollbar {
+  display: none;
 }
 
 .gb-vm-app-dock button {
@@ -1572,80 +1701,142 @@
   background: var(--accent-soft);
 }
 
-.gb-takeover-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 7px 10px;
-  border-radius: 9px;
-  background: var(--bg-surface);
-  border: 1px solid var(--border);
-  font-size: 11.5px;
-}
-
-.gb-takeover-bar.is-live {
-  background: var(--accent-soft);
-  border-color: var(--accent);
-  color: var(--accent);
-}
-
-.gb-takeover-bar button {
-  padding: 4px 10px;
-  border-radius: 7px;
-  border: 1px solid var(--border-strong);
-  background: var(--bg-elevated);
-  color: var(--text-main);
-  font-size: 11px;
-  font-weight: 700;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
 .gb-takeover-controls {
   display: flex;
-  gap: 5px;
+  gap: 4px;
+  align-items: center;
 }
 
 .gb-takeover-controls input {
   flex: 1;
+  min-width: 0;
   padding: 5px 8px;
   border-radius: 7px;
   border: 1px solid var(--border);
   background: var(--bg-surface);
   color: var(--text-main);
-  font-size: 11.5px;
+  font-size: 11px;
 }
 
 .gb-takeover-controls button {
-  padding: 5px 9px;
+  padding: 5px 7px;
   border-radius: 7px;
   border: 1px solid var(--border);
   background: var(--bg-surface);
   color: var(--text-main);
+  font-size: 11px;
+  font-weight: 600;
   cursor: pointer;
+  white-space: nowrap;
 }
 
+.gb-takeover-controls button.is-live-ctrl {
+  border-color: rgba(16, 185, 129, 0.5);
+  background: rgba(16, 185, 129, 0.12);
+  color: #059669;
+}
+
+/* BRIGHT LUMINOUS CLOUD COMPUTER VIEWPORT (NEVER PITCH BLACK!) */
 .gb-browser-viewport {
   flex: 1;
+  min-height: 220px;
   border-radius: 12px;
-  border: 1px solid var(--border);
-  background: #070709;
+  border: 1px solid var(--border-strong);
+  background: linear-gradient(155deg, #edf4ff 0%, #f7faff 52%, #eef2ff 100%);
   overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: center;
+  position: relative;
+  outline: none;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7);
+}
+
+.gb-root.theme-dark .gb-browser-viewport {
+  background: linear-gradient(155deg, #111827 0%, #0f172a 100%);
 }
 
 .gb-browser-viewport.is-interactive {
-  border-color: var(--accent);
-  cursor: crosshair;
+  border-color: rgba(8, 144, 255, 0.55);
 }
 
-.gb-browser-viewport img {
+.gb-browser-viewport:focus {
+  box-shadow: 0 0 0 2px rgba(8, 144, 255, 0.25);
+}
+
+.gb-vm-screen-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  max-height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #f8fafc;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12);
+}
+
+.gb-vm-screen-stage img {
   width: 100%;
   height: 100%;
-  object-fit: contain;
+  display: block;
+  object-fit: fill;
+  cursor: pointer;
+  user-select: none;
+}
+
+.gb-vm-click-ripple {
+  position: absolute;
+  width: 24px;
+  height: 24px;
+  margin-left: -12px;
+  margin-top: -12px;
+  border-radius: 50%;
+  border: 2.5px solid #0890ff;
+  background: rgba(8, 144, 255, 0.22);
+  pointer-events: none;
+  animation: gbRipple 0.42s ease-out forwards;
+}
+
+@keyframes gbRipple {
+  0% { transform: scale(0.4); opacity: 1; }
+  100% { transform: scale(1.8); opacity: 0; }
+}
+
+.gb-viewport-booting {
+  padding: 24px 18px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  color: var(--text-muted);
+}
+
+.gb-viewport-booting strong {
+  color: var(--text-main);
+  font-size: 13.5px;
+}
+
+.gb-viewport-booting p {
+  margin: 0;
+  font-size: 12px;
+  max-width: 260px;
+  line-height: 1.45;
+}
+
+.gb-boot-orb {
+  width: 42px;
+  height: 42px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #38bdf8, #2563eb);
+  box-shadow: 0 10px 26px rgba(37, 99, 235, 0.28);
+  animation: gbBootPulse 1.4s ease-in-out infinite;
+}
+
+@keyframes gbBootPulse {
+  0%, 100% { transform: scale(0.95); opacity: 0.85; }
+  50% { transform: scale(1.06); opacity: 1; }
 }
 
 .gb-viewport-empty {
@@ -2437,7 +2628,8 @@
   }
 
   /* Full-screen Cloud Computer Sheet on Android */
-  .gb-computer-pane {
+  .gb-computer-pane,
+  .gb-computer-pane.is-expanded {
     position: fixed;
     inset: 0;
     width: 100vw;
@@ -2446,6 +2638,14 @@
     border-left: none;
     padding-top: env(safe-area-inset-top, 0px);
     padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
+  .gb-comp-expand {
+    display: none;
+  }
+
+  .gb-takeover-controls input {
+    font-size: 16px;
   }
 
   .gb-comp-chrome {

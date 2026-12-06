@@ -28,6 +28,7 @@ import webSearchService from '../webSearchService.js';
 import { dispatchFreeLlmRequest } from '../apiProxyService.js';
 import { verifySafeExternalUrlWithDns } from '../aiCyberSecurityShield.js';
 import {
+  renderCloudDesktopHomeHtml,
   startUniversalMcpOAuth,
   completeUniversalMcpOAuthCallback,
   startGoogleWorkspaceOAuth,
@@ -36,7 +37,9 @@ import {
   getPersistentBrowserState,
   persistentBrowserNavigate,
   persistentBrowserReadDom,
-  persistentBrowserInteract
+  persistentBrowserInteract,
+  subscribeCloudScreencast as _subscribeCloudScreencast,
+  sendCloudInput as _sendCloudInput
 } from './officeOAuthAndComputerService.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -387,13 +390,13 @@ export function computeNextRunAt(scheduleType = 'interval', scheduleExpr = 'ever
 function findChromiumExecutable() {
   const candidates = process.platform === 'win32'
     ? [
-        'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
-        'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
-        'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
-        'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
-        process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'Google\\Chrome\\Application\\chrome.exe') : '',
-        process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'Microsoft\\Edge\\Application\\msedge.exe') : ''
-      ]
+      'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+      'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
+      'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
+      'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
+      process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'Google\\Chrome\\Application\\chrome.exe') : '',
+      process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'Microsoft\\Edge\\Application\\msedge.exe') : ''
+    ]
     : ['/usr/bin/google-chrome', '/usr/bin/chromium-browser', '/usr/bin/chromium', '/usr/bin/microsoft-edge'];
   return candidates.find((p) => p && fs.existsSync(p)) || null;
 }
@@ -432,7 +435,7 @@ async function renderStudioPosterInSandbox({ ownerKey, filename = 'campaign-post
     });
     const page = await browser.newPage();
     await page.setViewport({ width: clampW, height: clampH, deviceScaleFactor: 1 });
-    await page.setContent(fullHtml, { waitUntil: 'networkidle2', timeout: 12000 }).catch(() => {});
+    await page.setContent(fullHtml, { waitUntil: 'networkidle2', timeout: 12000 }).catch(() => { });
     await new Promise((r) => setTimeout(r, 350));
 
     const outPath = agentSandboxService.safeResolvePath(sandboxId, `designs/${pngName}`);
@@ -454,7 +457,7 @@ async function renderStudioPosterInSandbox({ ownerKey, filename = 'campaign-post
       height: clampH
     };
   } finally {
-    if (browser) await browser.close().catch(() => {});
+    if (browser) await browser.close().catch(() => { });
   }
 }
 
@@ -494,7 +497,7 @@ async function callStdioMcp(commandLine, jsonRpcPayloads = [], timeoutMs = 15000
     let stderr = '';
     const responses = [];
     const timer = setTimeout(() => {
-      try { proc.kill('SIGKILL'); } catch {}
+      try { proc.kill('SIGKILL'); } catch { }
       reject(new Error(`stdio MCP timeout (${timeoutMs}ms): ${stderr.slice(0, 200)}`));
     }, timeoutMs);
 
@@ -508,13 +511,13 @@ async function callStdioMcp(commandLine, jsonRpcPayloads = [], timeoutMs = 15000
         try {
           const parsed = JSON.parse(clean);
           responses.push(parsed);
-        } catch {}
+        } catch { }
       }
       const targetIds = new Set(jsonRpcPayloads.filter((p) => p.id !== undefined).map((p) => p.id));
       const answered = responses.filter((r) => targetIds.has(r.id));
       if (answered.length >= targetIds.size) {
         clearTimeout(timer);
-        try { proc.kill('SIGTERM'); } catch {}
+        try { proc.kill('SIGTERM'); } catch { }
         resolve(responses);
       }
     });
@@ -569,7 +572,7 @@ async function callHttpMcp(endpoint, authHeaderValue, payload, timeoutMs = 14000
       for (let i = dataLines.length - 1; i >= 0; i--) {
         try {
           return JSON.parse(dataLines[i]);
-        } catch {}
+        } catch { }
       }
     }
     return JSON.parse(text);
@@ -1172,7 +1175,7 @@ export async function decideApproval({ ownerKey, approvalId, decision, editedPay
 
   // Approve -> execute real guarded action
   let payload = {};
-  try { payload = JSON.parse(approval.payloadJson || '{}'); } catch {}
+  try { payload = JSON.parse(approval.payloadJson || '{}'); } catch { }
   if (editedPayload && typeof editedPayload === 'object') {
     payload = { ...payload, ...editedPayload };
   }
@@ -1252,7 +1255,7 @@ function buildCompactBotSystemPrompt({ bot, ownerKey, teammates, connections, mc
     .filter((m) => m.enabled)
     .map((m) => {
       let names = [];
-      try { names = JSON.parse(m.toolsJson || '[]').map((t) => t.name).slice(0, 8); } catch {}
+      try { names = JSON.parse(m.toolsJson || '[]').map((t) => t.name).slice(0, 8); } catch { }
       return `- ${m.name} (${m.id}): tools=[${names.join(', ') || 'not synced'}]`;
     })
     .join('\n') || '- none';
@@ -1326,7 +1329,7 @@ function parseOfficeToolCalls(text = '') {
     } catch {
       const jsonMatch = rawBody.match(/\{[\s\S]*\}/);
       if (jsonMatch) {
-        try { args = JSON.parse(jsonMatch[0]); } catch {}
+        try { args = JSON.parse(jsonMatch[0]); } catch { }
       }
     }
     calls.push({ name: toolName, args });
@@ -1589,7 +1592,7 @@ export async function runBotTurn({
             if (!srv) obs = { ok: false, error: 'MCP server not found' };
             else {
               let tools = [];
-              try { tools = JSON.parse(srv.toolsJson || '[]'); } catch {}
+              try { tools = JSON.parse(srv.toolsJson || '[]'); } catch { }
               const found = tools.find((t) => t.name === call.args?.tool_name);
               obs = found ? { ok: true, tool: found } : { ok: false, error: `Tool '${call.args?.tool_name}' not found` };
             }
@@ -1790,7 +1793,16 @@ export async function interactCloudBrowser({ ownerKey, url = '', action = 'click
   });
 }
 
+export async function subscribeCloudScreencast(ownerKey, req, res) {
+  return _subscribeCloudScreencast(normalizeOwnerKey(ownerKey), req, res);
+}
+
+export async function sendCloudInput(ownerKey, payload = {}) {
+  return _sendCloudInput(normalizeOwnerKey(ownerKey), payload);
+}
+
 export {
+  renderCloudDesktopHomeHtml,
   startUniversalMcpOAuth,
   completeUniversalMcpOAuthCallback,
   startGoogleWorkspaceOAuth,
@@ -1833,7 +1845,7 @@ export async function runGroupTurn({ ownerKey, groupId, userMessage, modelOverri
   if (!group) throw new Error('Group Chat not found');
 
   let memberIds = [];
-  try { memberIds = JSON.parse(group.memberBotIdsJson || '[]'); } catch {}
+  try { memberIds = JSON.parse(group.memberBotIdsJson || '[]'); } catch { }
   const allBots = officeAgentDb.listBots(cleanOwner);
   const members = memberIds.map((id) => allBots.find((b) => b.id === id)).filter(Boolean);
   const leadBot = members.find((b) => b.id === group.leadBotId) || members[0] || allBots[0];

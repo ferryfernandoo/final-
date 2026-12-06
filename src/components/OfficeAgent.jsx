@@ -266,13 +266,18 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
   const [mcpToolOutputs, setMcpToolOutputs] = useState({});
   const [runningMcpKey, setRunningMcpKey] = useState('');
 
-  // Right Split-Pane: Cloud Computer Preview & Pages
+  // Right Split-Pane: Live Streaming Cloud Computer Preview & Pages
   const [computerOpen, setComputerOpen] = useState(true);
+  const [computerExpanded, setComputerExpanded] = useState(false);
   const [computerTab, setComputerTab] = useState('browser'); // browser | pages | terminal | files
-  const [browserUrlInput, setBrowserUrlInput] = useState('https://www.deepernova.com');
+  const [browserUrlInput, setBrowserUrlInput] = useState('desktop://home');
   const [browserBusy, setBrowserBusy] = useState(false);
-  const [takeoverActive, setTakeoverActive] = useState(false);
+  const [takeoverActive, setTakeoverActive] = useState(true);
   const [takeoverTextInput, setTakeoverTextInput] = useState('');
+  const [liveFrameSrc, setLiveFrameSrc] = useState('');
+  const [vmStreamStatus, setVmStreamStatus] = useState('booting'); // booting | live | reconnecting
+  const [vmTabs, setVmTabs] = useState([]);
+  const [clickRipple, setClickRipple] = useState(null);
   const [activePageArtifact, setActivePageArtifact] = useState(null);
   const [terminalInput, setTerminalInput] = useState('');
   const [terminalLog, setTerminalLog] = useState([
@@ -368,6 +373,10 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
 
   const threadEndRef = useRef(null);
   const recognitionRef = useRef(null);
+  const vmImgRef = useRef(null);
+  const vmViewportRef = useRef(null);
+  const urlBarFocusedRef = useRef(false);
+  const lastWheelAtRef = useRef(0);
 
   const apiHeaders = useMemo(() => ({
     'Content-Type': 'application/json',
@@ -461,6 +470,75 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
       setComputerOpen(false);
     }
   }, []);
+
+  // Auto-connect Live CDP Screencast Stream (SSE) whenever Cloud Computer Browser is open
+  useEffect(() => {
+    if (!computerOpen || computerTab !== 'browser' || !ownerKey) return;
+    setVmStreamStatus((prev) => (liveFrameSrc ? prev : 'booting'));
+    const streamUrl = `${API_BASE_URL}/api/office-agent/computer/stream?ownerKey=${encodeURIComponent(ownerKey)}`;
+    const es = new EventSource(streamUrl, { withCredentials: true });
+
+    const onStatus = (ev) => {
+      try {
+        const data = JSON.parse(ev.data || '{}');
+        if (data.state === 'booting' && !liveFrameSrc) setVmStreamStatus('booting');
+      } catch { }
+    };
+
+    const onFrame = (ev) => {
+      try {
+        const data = JSON.parse(ev.data || '{}');
+        if (data.frame) {
+          setLiveFrameSrc(`data:image/jpeg;base64,${data.frame}`);
+          setVmStreamStatus('live');
+        }
+        if (Array.isArray(data.tabs)) setVmTabs(data.tabs);
+        if (data.url || data.title) {
+          setComputerState((prev) => ({
+            ...prev,
+            url: data.url || prev.url,
+            title: data.title || prev.title,
+            status: 'online'
+          }));
+          if (data.url && !urlBarFocusedRef.current) {
+            setBrowserUrlInput(data.url);
+          }
+        }
+      } catch { }
+    };
+
+    const onMeta = (ev) => {
+      try {
+        const data = JSON.parse(ev.data || '{}');
+        if (Array.isArray(data.tabs)) setVmTabs(data.tabs);
+        if (data.url || data.title) {
+          setComputerState((prev) => ({
+            ...prev,
+            url: data.url || prev.url,
+            title: data.title || prev.title,
+            status: 'online'
+          }));
+          if (data.url && !urlBarFocusedRef.current) {
+            setBrowserUrlInput(data.url);
+          }
+        }
+      } catch { }
+    };
+
+    es.addEventListener('status', onStatus);
+    es.addEventListener('frame', onFrame);
+    es.addEventListener('meta', onMeta);
+    es.onerror = () => {
+      setVmStreamStatus('reconnecting');
+    };
+
+    return () => {
+      es.removeEventListener('status', onStatus);
+      es.removeEventListener('frame', onFrame);
+      es.removeEventListener('meta', onMeta);
+      es.close();
+    };
+  }, [computerOpen, computerTab, ownerKey]);
 
   // Command Palette shortcut (Ctrl+K / Cmd+K) & Esc
   useEffect(() => {
@@ -648,7 +726,49 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
     rec.start();
   };
 
-  // Live Cloud Computer Browser Navigation & Takeover Clicks
+  // Ultra-low-latency direct input to Live Cloud Computer (click, dblclick, wheel, type, key, tabs)
+  const sendLiveVmInput = useCallback(async (payload) => {
+    try {
+      const resp = await fetch(`${API_BASE_URL}/api/office-agent/computer/input`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: apiHeaders,
+        body: JSON.stringify(payload)
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (resp.ok && data.success) {
+        if (Array.isArray(data.tabs)) setVmTabs(data.tabs);
+        if (data.url && !urlBarFocusedRef.current) setBrowserUrlInput(data.url);
+        if (data.url || data.title) {
+          setComputerState((prev) => ({ ...prev, url: data.url || prev.url, title: data.title || prev.title, status: 'online' }));
+        }
+        if (recordingTask && data.stepRecorded) {
+          setRecordedSteps((prev) => [
+            ...prev,
+            { actor: activeBot?.name || 'Chief of Staff', ...data.stepRecorded }
+          ]);
+        }
+      }
+      return data;
+    } catch {
+      return null;
+    }
+  }, [apiHeaders, recordingTask, activeBot?.name]);
+
+  const mapPointerToVmCoords = (e) => {
+    const targetEl = vmImgRef.current || e.currentTarget;
+    const rect = targetEl.getBoundingClientRect();
+    const relX = Math.min(1, Math.max(0, (e.clientX - rect.left) / (rect.width || 1)));
+    const relY = Math.min(1, Math.max(0, (e.clientY - rect.top) / (rect.height || 1)));
+    return {
+      x: Math.round(relX * 1280),
+      y: Math.round(relY * 800),
+      pctX: relX * 100,
+      pctY: relY * 100
+    };
+  };
+
+  // Live Cloud Computer Browser Navigation & Direct Interactive Controls
   const handleBrowserNavigate = async (e) => {
     e?.preventDefault();
     if (!browserUrlInput.trim() || browserBusy) return;
@@ -663,6 +783,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
       const data = await resp.json();
       if (!resp.ok || !data.success) throw new Error(data.error || 'Navigation failed');
       setComputerState(data.computerState);
+      if (Array.isArray(data.computerState?.tabs)) setVmTabs(data.computerState.tabs);
       setBrowserUrlInput(data.computerState.url);
       if (recordingTask) {
         setRecordedSteps((prev) => [
@@ -670,7 +791,6 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
           { actor: activeBot?.name || 'Chief of Staff', action: 'browser_preview', detail: `Navigate to ${data.computerState.url}` }
         ]);
       }
-      await loadBootstrap(activeBotId);
     } catch (err) {
       notify('error', err.message);
     } finally {
@@ -679,38 +799,53 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
   };
 
   const handleViewportClick = async (e) => {
-    if (!takeoverActive || browserBusy || !computerState?.url || computerState.url === 'about:blank') return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    const x = Math.round(((e.clientX - rect.left) / rect.width) * 1280);
-    const y = Math.round(((e.clientY - rect.top) / rect.height) * 800);
-    setBrowserBusy(true);
-    try {
-      const resp = await fetch(`${API_BASE_URL}/api/office-agent/computer/browser/action`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: apiHeaders,
-        body: JSON.stringify({
-          url: computerState.url,
-          action: takeoverTextInput.trim() ? 'type' : 'click',
-          x,
-          y,
-          text: takeoverTextInput.trim()
-        })
-      });
-      const data = await resp.json();
-      if (!resp.ok || !data.success) throw new Error(data.error || 'Interaction failed');
+    if (!takeoverActive || !liveFrameSrc) return;
+    vmViewportRef.current?.focus();
+    const { x, y, pctX, pctY } = mapPointerToVmCoords(e);
+    setClickRipple({ id: Date.now(), left: `${pctX}%`, top: `${pctY}%` });
+    setTimeout(() => setClickRipple(null), 420);
+
+    if (takeoverTextInput.trim()) {
+      const textToType = takeoverTextInput.trim();
       setTakeoverTextInput('');
-      setComputerState(data.computerState);
-      if (recordingTask && data.computerState?.stepRecorded) {
-        setRecordedSteps((prev) => [
-          ...prev,
-          { actor: activeBot?.name || 'Chief of Staff', ...data.computerState.stepRecorded }
-        ]);
-      }
-    } catch (err) {
-      notify('error', err.message);
-    } finally {
-      setBrowserBusy(false);
+      await sendLiveVmInput({ action: 'type', x, y, text: textToType });
+    } else {
+      await sendLiveVmInput({ action: 'click', x, y });
+    }
+  };
+
+  const handleViewportDoubleClick = async (e) => {
+    if (!takeoverActive || !liveFrameSrc) return;
+    const { x, y } = mapPointerToVmCoords(e);
+    await sendLiveVmInput({ action: 'dblclick', x, y });
+  };
+
+  const handleViewportWheel = (e) => {
+    if (!takeoverActive || !liveFrameSrc) return;
+    const now = Date.now();
+    if (now - lastWheelAtRef.current < 90) return;
+    lastWheelAtRef.current = now;
+    const { x, y } = mapPointerToVmCoords(e);
+    sendLiveVmInput({ action: 'wheel', x, y, deltaX: e.deltaX || 0, deltaY: e.deltaY || 240 });
+  };
+
+  const handleViewportKeyDown = (e) => {
+    if (!takeoverActive || !liveFrameSrc) return;
+    const tag = (e.target?.tagName || '').toLowerCase();
+    if (tag === 'input' || tag === 'textarea') return;
+    if (['Shift', 'Control', 'Alt', 'Meta', 'CapsLock'].includes(e.key)) return;
+    e.preventDefault();
+    if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      sendLiveVmInput({ action: 'type', text: e.key });
+    } else {
+      sendLiveVmInput({
+        action: 'key',
+        key: e.key,
+        ctrlKey: e.ctrlKey,
+        shiftKey: e.shiftKey,
+        altKey: e.altKey,
+        metaKey: e.metaKey
+      });
     }
   };
 
@@ -730,8 +865,8 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
       const data = await resp.json();
       if (!resp.ok || !data.success) throw new Error(data.error || 'Failed to launch cloud app');
       setComputerState(data.computerState);
+      if (Array.isArray(data.computerState?.tabs)) setVmTabs(data.computerState.tabs);
       setBrowserUrlInput(data.computerState.url);
-      notify('ok', `Cloud Computer membuka ${data.computerState.title || appKey} (sesi login tersimpan permanen).`);
     } catch (err) {
       notify('error', err.message);
     } finally {
@@ -781,27 +916,11 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
   };
 
   const handleBrowserControlAction = async (action, extra = {}) => {
-    if (browserBusy) return;
-    setBrowserBusy(true);
-    try {
-      const resp = await fetch(`${API_BASE_URL}/api/office-agent/computer/browser/action`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: apiHeaders,
-        body: JSON.stringify({ url: computerState.url, action, ...extra })
-      });
-      const data = await resp.json();
-      if (resp.ok && data.success) {
-        setComputerState(data.computerState);
-        if (data.computerState?.url) setBrowserUrlInput(data.computerState.url);
-      }
-    } catch { } finally {
-      setBrowserBusy(false);
-    }
+    await sendLiveVmInput({ action, ...extra });
   };
 
   const handleViewportScroll = async (deltaY) => {
-    await handleBrowserControlAction('scroll', { deltaY });
+    await sendLiveVmInput({ action: 'wheel', x: 640, y: 400, deltaX: 0, deltaY });
   };
 
   // Live Cloud VM Terminal
@@ -2400,12 +2519,14 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
 
       {/* ==================== 4. RIGHT DYNAMIC SPLIT PANE: LIVE CLOUD COMPUTER & PAGES ==================== */}
       {computerOpen && (
-        <aside className="gb-computer-pane" aria-label="Cloud Computer Preview">
+        <aside className={`gb-computer-pane ${computerExpanded ? 'is-expanded' : ''}`} aria-label="Cloud Computer Preview">
           <div className="gb-comp-chrome">
             <div className="gb-comp-title">
               <span className="gb-green-pulse" />
               <strong>Cloud Computer</strong>
-              <span className="gb-mono gb-muted">Linux VM</span>
+              <span className={`gb-live-pill is-${vmStreamStatus}`}>
+                {vmStreamStatus === 'live' ? 'LIVE' : vmStreamStatus === 'reconnecting' ? 'SYNC' : 'BOOT'}
+              </span>
             </div>
             <div className="gb-comp-tabs">
               <button type="button" className={computerTab === 'browser' ? 'is-active' : ''} onClick={() => setComputerTab('browser')}>{t.browserTab}</button>
@@ -2413,27 +2534,76 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
               <button type="button" className={computerTab === 'terminal' ? 'is-active' : ''} onClick={() => setComputerTab('terminal')}>{t.terminalTab}</button>
               <button type="button" className={computerTab === 'files' ? 'is-active' : ''} onClick={() => setComputerTab('files')}>{t.filesTab}</button>
             </div>
-            <button type="button" className="gb-comp-close" onClick={() => setComputerOpen(false)}>×</button>
+            <div className="gb-comp-win-btns">
+              <button
+                type="button"
+                className="gb-comp-expand"
+                onClick={() => setComputerExpanded((v) => !v)}
+                title={computerExpanded ? 'Restore size' : 'Expand Cloud Desktop'}
+              >
+                {computerExpanded ? '⤡' : '⤢'}
+              </button>
+              <button type="button" className="gb-comp-close" onClick={() => setComputerOpen(false)}>×</button>
+            </div>
           </div>
 
-          {/* SUBTAB 1: LIVE BROWSER + TAKEOVER MODE */}
+          {/* SUBTAB 1: REAL-TIME LIVE CLOUD OS DESKTOP STREAM */}
           {computerTab === 'browser' && (
             <div className="gb-comp-body">
+              {/* Real Chromium Multi-Tab Strip */}
+              <div className="gb-vm-tabs-bar">
+                {(vmTabs.length > 0 ? vmTabs : [{ index: 0, title: computerState?.title || 'Cloud OS Desktop', active: true }]).map((tb) => (
+                  <div
+                    key={tb.index}
+                    className={`gb-vm-tab-pill ${tb.active ? 'is-active' : ''}`}
+                    onClick={() => handleBrowserControlAction('switch_tab', { index: tb.index })}
+                    title={tb.url || tb.title}
+                  >
+                    <span className="gb-vm-tab-label">{tb.title || 'Tab'}</span>
+                    <button
+                      type="button"
+                      className="gb-vm-tab-x"
+                      onClick={(ev) => {
+                        ev.stopPropagation();
+                        handleBrowserControlAction('close_tab', { index: tb.index });
+                      }}
+                      aria-label="Close tab"
+                    >
+                      ×
+                    </button>
+                  </div>
+                ))}
+                <button
+                  type="button"
+                  className="gb-vm-tab-add"
+                  onClick={() => handleBrowserControlAction('new_tab')}
+                  title="New Chromium Tab"
+                >
+                  +
+                </button>
+              </div>
+
+              {/* Real Browser Address Bar */}
               <form className="gb-browser-bar" onSubmit={handleBrowserNavigate}>
                 <button type="button" className="gb-vm-nav-btn" onClick={() => handleBrowserControlAction('back')} title="Back">←</button>
+                <button type="button" className="gb-vm-nav-btn" onClick={() => handleBrowserControlAction('forward')} title="Forward">→</button>
                 <button type="button" className="gb-vm-nav-btn" onClick={() => handleBrowserControlAction('reload')} title="Reload">↻</button>
+                <button type="button" className="gb-vm-nav-btn" onClick={() => handleBrowserControlAction('home')} title="Desktop Home">⌂</button>
                 <input
                   type="text"
                   value={browserUrlInput}
+                  onFocus={() => { urlBarFocusedRef.current = true; }}
+                  onBlur={() => { urlBarFocusedRef.current = false; }}
                   onChange={(e) => setBrowserUrlInput(e.target.value)}
-                  placeholder="https://..."
+                  placeholder="https://... or search Google"
                 />
                 <button type="submit" disabled={browserBusy}>{browserBusy ? '...' : 'Go'}</button>
               </form>
 
-              {/* 1-Click Persistent Real Web App Dock (Canva, Google Docs, Sheets, Gmail, Drive, Instagram) */}
+              {/* 1-Click Persistent Real Web App Dock */}
               <div className="gb-vm-app-dock">
                 {[
+                  { id: 'home', label: 'Desktop' },
                   { id: 'canva', label: 'Canva' },
                   { id: 'google_docs', label: 'Docs' },
                   { id: 'google_sheets', label: 'Sheets' },
@@ -2452,52 +2622,71 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
                 ))}
               </div>
 
-              <div className={`gb-takeover-bar ${takeoverActive ? 'is-live' : ''}`}>
-                <span>{takeoverActive ? t.takeoverHint : t.previewHint}</span>
-                <button type="button" onClick={() => setTakeoverActive((v) => !v)}>
-                  {takeoverActive ? t.imDone : t.takeControl}
-                </button>
-              </div>
-
-              {takeoverActive && (
-                <div className="gb-takeover-controls">
-                  <input
-                    type="text"
-                    placeholder="Ketik teks lalu klik layar VM / tekan Enter..."
-                    value={takeoverTextInput}
-                    onChange={(e) => setTakeoverTextInput(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' && takeoverTextInput.trim()) {
-                        e.preventDefault();
-                        handleBrowserControlAction('type', { text: takeoverTextInput.trim(), pressEnter: true });
-                        setTakeoverTextInput('');
-                      }
-                    }}
-                  />
-                  <button type="button" onClick={() => handleBrowserControlAction('key', { key: 'Enter' })} title="Enter">↵</button>
-                  <button type="button" onClick={() => handleBrowserControlAction('key', { key: 'Backspace' })} title="Backspace">⌫</button>
-                  <button type="button" onClick={() => handleViewportScroll(-480)} title="Scroll Up">↑</button>
-                  <button type="button" onClick={() => handleViewportScroll(480)} title="Scroll Down">↓</button>
-                </div>
-              )}
-
-              <div className={`gb-browser-viewport ${takeoverActive ? 'is-interactive' : ''}`}>
-                {computerState?.screenshotUrl ? (
-                  <img
-                    src={`${API_BASE_URL}${computerState.screenshotUrl}`}
-                    alt={computerState.title || 'Live Cloud Browser'}
-                    onClick={handleViewportClick}
-                  />
+              {/* Live Streaming Interactive Cloud Desktop Viewport (ZERO BLACK BOX!) */}
+              <div
+                ref={vmViewportRef}
+                tabIndex={0}
+                onKeyDown={handleViewportKeyDown}
+                className={`gb-browser-viewport ${takeoverActive ? 'is-interactive' : ''} ${liveFrameSrc ? 'is-streaming' : ''}`}
+              >
+                {liveFrameSrc ? (
+                  <div className="gb-vm-screen-stage">
+                    <img
+                      ref={vmImgRef}
+                      src={liveFrameSrc}
+                      alt={computerState.title || 'Live Cloud Computer Desktop'}
+                      draggable={false}
+                      onClick={handleViewportClick}
+                      onDoubleClick={handleViewportDoubleClick}
+                      onWheel={handleViewportWheel}
+                    />
+                    {clickRipple && (
+                      <span
+                        key={clickRipple.id}
+                        className="gb-vm-click-ripple"
+                        style={{ left: clickRipple.left, top: clickRipple.top }}
+                      />
+                    )}
+                  </div>
                 ) : (
-                  <div className="gb-viewport-empty">
-                    <div className="gb-vp-icon">🖥</div>
-                    <strong>Cloud Browser Ready</strong>
-                    <p>Enter any URL above or ask a bot to browse with `browser_preview` to stream the live virtual desktop here.</p>
-                    <button type="button" className="gb-btn-blue" onClick={handleBrowserNavigate}>
-                      Open {browserUrlInput}
+                  <div className="gb-viewport-booting">
+                    <div className="gb-boot-orb" />
+                    <strong>Menyalakan Cloud Computer Live...</strong>
+                    <p>Menghubungkan Chromium persisten (1280×800 HD) dengan streaming layar real-time.</p>
+                    <button type="button" className="gb-btn-blue" onClick={() => handleOpenCloudApp('home', true)}>
+                      Buka Desktop Sekarang
                     </button>
                   </div>
                 )}
+              </div>
+
+              {/* Compact Bottom Direct Keyboard / Mobile Input + Interactive Control Strip */}
+              <div className="gb-takeover-controls">
+                <input
+                  type="text"
+                  placeholder="Ketik teks di layar VM (atau langsung ketik saat layar diklik)..."
+                  value={takeoverTextInput}
+                  onChange={(e) => setTakeoverTextInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && takeoverTextInput.trim()) {
+                      e.preventDefault();
+                      sendLiveVmInput({ action: 'type', text: takeoverTextInput.trim(), pressEnter: true });
+                      setTakeoverTextInput('');
+                    }
+                  }}
+                />
+                <button type="button" onClick={() => handleBrowserControlAction('key', { key: 'Enter' })} title="Enter">↵</button>
+                <button type="button" onClick={() => handleBrowserControlAction('key', { key: 'Backspace' })} title="Backspace">⌫</button>
+                <button type="button" onClick={() => handleViewportScroll(-420)} title="Scroll Up">↑</button>
+                <button type="button" onClick={() => handleViewportScroll(420)} title="Scroll Down">↓</button>
+                <button
+                  type="button"
+                  className={takeoverActive ? 'is-live-ctrl' : ''}
+                  onClick={() => setTakeoverActive((v) => !v)}
+                  title={takeoverActive ? 'Kontrol langsung aktif' : 'Mode pantau saja'}
+                >
+                  {takeoverActive ? 'Control ON' : 'View Only'}
+                </button>
               </div>
             </div>
           )}

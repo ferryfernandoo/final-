@@ -31,6 +31,9 @@ import officeAgentService, {
   navigateCloudBrowser,
   readCloudBrowserDom,
   interactCloudBrowser,
+  renderCloudDesktopHomeHtml,
+  subscribeCloudScreencast,
+  sendCloudInput,
   runWorkspaceTerminalCommand,
   startUniversalMcpOAuth,
   completeUniversalMcpOAuthCallback,
@@ -826,8 +829,35 @@ router.post('/groups/:id/run', async (req, res) => {
 });
 
 // ----------------------------------------------------------------------------
-// 12. LIVE CLOUD COMPUTER (INTERACTIVE BROWSER, TAKEOVER & TERMINAL)
+// 12. LIVE CLOUD COMPUTER (REAL-TIME CDP STREAM, DIRECT INPUT & TERMINAL)
 // ----------------------------------------------------------------------------
+router.get('/desktop-home', (req, res) => {
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store');
+  res.send(renderCloudDesktopHomeHtml());
+});
+
+router.get('/computer/stream', async (req, res) => {
+  try {
+    const ownerKey = resolveOwnerKey(req);
+    await subscribeCloudScreencast(ownerKey, req, res);
+  } catch (err) {
+    if (!res.headersSent) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  }
+});
+
+router.post('/computer/input', async (req, res) => {
+  try {
+    const ownerKey = resolveOwnerKey(req);
+    const result = await sendCloudInput(ownerKey, req.body || {});
+    res.json({ success: true, ...result });
+  } catch (err) {
+    res.status(400).json({ success: false, error: err.message });
+  }
+});
+
 router.get('/computer/state', (req, res) => {
   try {
     const ownerKey = resolveOwnerKey(req);
