@@ -1572,15 +1572,15 @@ export async function runBotTurn({
     return { kind: 'tool', message: `${bot.name} menjalankan ${name}...` };
   }
 
-  function buildFallbackAutonomousCalls({ bot, userMessage, teammates }) {
+  function buildFallbackAutonomousCalls({ bot, userMessage, teammates, forceScreenOnly = false }) {
     const msg = String(userMessage || '');
     const low = msg.toLowerCase();
-    const isActionable = /(buka|open|cari|search|google|canva|docs|sheets|gmail|drive|instagram|\big\b|desain|poster|iklan|upload|suruh|perintah|minta|tagih|karyawan|anak buah|tim|youtube|tiktok|github|notion|x\.com|twitter|web|situs|http)/i.test(low);
+    const isActionable = forceScreenOnly || /(buka|open|cari|search|google|canva|docs|sheets|gmail|drive|instagram|\big\b|desain|poster|iklan|upload|suruh|perintah|minta|tagih|karyawan|anak buah|tim|youtube|tiktok|github|notion|x\.com|twitter|web|situs|http|tab|layar|komputer)/i.test(low);
     if (!isActionable) return [];
 
   const synthesized = [];
   // 1. If Leader AI is asked to command/involve Canva, Instagram, or ANY hired employee -> delegate visibly!
-  if (bot.isCoordinator) {
+  if (bot.isCoordinator && !forceScreenOnly) {
     const canvaBot = teammates.find((t) => t.id !== bot.id && /canva|design|creative/i.test(`${t.name} ${t.role}`));
     const igBot = teammates.find((t) => t.id !== bot.id && /social|ig|instagram|growth/i.test(`${t.name} ${t.role}`));
     const namedOthers = teammates.filter((t) =>
@@ -1592,33 +1592,55 @@ export async function runBotTurn({
     if (canvaBot && /(canva|desain|poster|konten|banner|visual|gambar)/i.test(low)) {
       synthesized.push({
         name: 'delegate_to_bot',
-        args: { target_bot: canvaBot.name, task: `Kerjakan bagian desain/Canva dari perintah user: "${msg.slice(0, 260)}". Masuk ke tab Canva yang sudah terbuka (atau buka tab baru Canva) / cek & buat desain di Shared Design Vault.` }
+        args: { target_bot: canvaBot.name, task: `Kerjakan bagian desain/Canva dari perintah user: "${msg.slice(0, 260)}". Buka tab Canva milikmu sendiri (computer_open_app app="canva") lalu baca layar & scroll/interaksi langsung di layar Cloud Computer.` }
       });
     }
     if (igBot && /(instagram|\big\b|iklan|upload|post|caption|sosmed|tiktok|tren|riset)/i.test(low)) {
       synthesized.push({
         name: 'delegate_to_bot',
-        args: { target_bot: igBot.name, task: `Kerjakan bagian Instagram/sosmed/riset dari perintah user: "${msg.slice(0, 260)}". Masuk ke tab Instagram yang sudah login (computer_switch_tab) atau searching Google di tab pribadimu, dan cek/tagih desain dari Canva Creative Lead bila perlu.` }
+        args: { target_bot: igBot.name, task: `Kerjakan bagian Instagram/sosmed/riset dari perintah user: "${msg.slice(0, 260)}". Buka tab browser milikmu sendiri untuk searching Google / masuk ke tab Instagram yang sudah login, lalu scroll & interaksi langsung di layar Cloud Computer.` }
       });
     }
     for (const nb of namedOthers.slice(0, 2)) {
       synthesized.push({
         name: 'delegate_to_bot',
-        args: { target_bot: nb.name, task: `Kerjakan tugas dari perintah user: "${msg.slice(0, 240)}"` }
+        args: { target_bot: nb.name, task: `Kerjakan tugas dari perintah user di tab browser milikmu sendiri: "${msg.slice(0, 240)}"` }
       });
     }
     if (synthesized.length === 0 && /(suruh|perintah|koordinasi|anak buah|karyawan|semua tim)/i.test(low)) {
-      if (canvaBot) synthesized.push({ name: 'delegate_to_bot', args: { target_bot: canvaBot.name, task: `Bantu eksekusi bagian kreatif/desain dari: "${msg.slice(0, 220)}"` } });
-      if (igBot) synthesized.push({ name: 'delegate_to_bot', args: { target_bot: igBot.name, task: `Bantu eksekusi bagian riset/sosmed dari: "${msg.slice(0, 220)}"` } });
+      if (canvaBot) synthesized.push({ name: 'delegate_to_bot', args: { target_bot: canvaBot.name, task: `Bantu eksekusi bagian kreatif/desain di tab Canva milikmu sendiri dari: "${msg.slice(0, 220)}"` } });
+      if (igBot) synthesized.push({ name: 'delegate_to_bot', args: { target_bot: igBot.name, task: `Bantu eksekusi bagian riset/sosmed di tab browser milikmu sendiri dari: "${msg.slice(0, 220)}"` } });
     }
     if (synthesized.length > 0) return synthesized;
   }
 
-  // 2. Direct URL or app shortcut on Cloud VM screen
+  // 2. Direct URL or app shortcut on Cloud VM screen (each bot gets its own labeled tab + interactive screen control!)
   const urlMatch = msg.match(/https?:\/\/[^\s"'<>]+/i);
   if (urlMatch) {
-    return [{ name: 'computer_open_tab', args: { url: urlMatch[0] } }];
+    return [
+      { name: 'computer_open_tab', args: { url: urlMatch[0] } },
+      { name: 'computer_read_screen', args: {} },
+      { name: 'computer_scroll', args: { direction: 'down', amount: 360 } }
+    ];
   }
+
+  // Prefer explicit Google search if the prompt specifically asks to search/riset tren on Google
+  const wantsGoogleSearch = /(cari|search|google|riset|tren)/i.test(low) && !/\bcanva\b/i.test(low);
+  if (wantsGoogleSearch) {
+    const cleanQ = msg
+      .replace(/^\[.*?\]\s*/g, '')
+      .replace(/kerjakan bagian .*?dari perintah user:\s*/gi, '')
+      .replace(/(tolong|coba|suruh|perintah|karyawan|anak buah|tim ig|social & growth ops|canva creative lead|di layar|di google|pakai tab sendiri)/gi, ' ')
+      .replace(/["'.,]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 85) || msg.slice(0, 85);
+    return [
+      { name: 'computer_google_search', args: { query: cleanQ, open_new_tab: false } },
+      { name: 'computer_read_screen', args: {} }
+    ];
+  }
+
   const appMap = [
       [/\bcanva\b/i, 'canva'],
       [/google\s*docs|gdocs/i, 'google_docs'],
@@ -1639,17 +1661,29 @@ export async function runBotTurn({
         if (existingOpen) {
           return [
             { name: 'computer_switch_tab', args: { tab_index: existingOpen.index, match: domainHint } },
-            { name: 'computer_read_screen', args: {} }
+            { name: 'computer_read_screen', args: {} },
+            { name: 'computer_scroll', args: { direction: 'down', amount: 340 } }
           ];
         }
-        return [{ name: 'computer_open_app', args: { app: appKey } }];
+        return [
+          { name: 'computer_open_app', args: { app: appKey } },
+          { name: 'computer_read_screen', args: {} },
+          { name: 'computer_scroll', args: { direction: 'down', amount: 340 } }
+        ];
       }
     }
 
     // 3. Google search live on screen
-    if (/(cari|search|google|riset|cek|lihat)/i.test(low)) {
-      const cleanQ = msg.replace(/^(tolong|coba|buka|google|cariin|cari|search|di layar|di google)\s+/gi, '').trim().slice(0, 90) || msg.slice(0, 90);
-      return [{ name: 'computer_google_search', args: { query: cleanQ, open_new_tab: true } }];
+    if (forceScreenOnly || /(cari|search|google|riset|cek|lihat)/i.test(low)) {
+      const cleanQ = msg
+        .replace(/^\[.*?\]\s*/g, '')
+        .replace(/^(tolong|coba|buka|google|cariin|cari|search|di layar|di google)\s+/gi, '')
+        .trim()
+        .slice(0, 85) || msg.slice(0, 85);
+      return [
+        { name: 'computer_google_search', args: { query: cleanQ, open_new_tab: false } },
+        { name: 'computer_read_screen', args: {} }
+      ];
     }
     return [];
   }
@@ -1675,6 +1709,8 @@ export async function runBotTurn({
 
     const maxIters = depth > 0 ? 3 : 5;
     let nudgedForAction = false;
+    let enforcedScreenOnce = false;
+    let didTouchScreen = false;
     for (let iter = 0; iter < maxIters; iter++) {
       const llmRes = await callOfficeLlm({
         requestedModel: modelOverride || bot.model || 'nemotron-3.5-lightning',
@@ -1704,13 +1740,23 @@ export async function runBotTurn({
           conversation.push({ role: 'assistant', content: llmRes.content });
           conversation.push({
             role: 'user',
-            content: 'PENTING: Jangan hanya menjawab dengan teks! Jalankan aksinya SEKARANG juga dengan memanggil minimal satu tag <office_tool name="...">{"...":"..."}</office_tool> (misalnya computer_google_search, computer_open_tab, delegate_to_bot, atau asset.list_designs) agar terlihat langsung di layar Cloud Computer!'
+            content: 'PENTING: Jangan hanya menjawab dengan teks! Jalankan aksinya SEKARANG juga di tab Cloud Computer milikmu sendiri dengan memanggil <office_tool name="computer_open_app|computer_open_tab|computer_google_search|computer_click_element|computer_scroll|delegate_to_bot">...</office_tool> agar user melihat kamu benar-benar mengendalikan layar!'
           });
           continue;
         }
         if (fallbackCalls.length > 0) {
-          // Deterministic real execution fallback so lightweight models STILL operate the screen & command subordinates!
           calls = fallbackCalls;
+        }
+      }
+
+      // REAL SCREEN-WORK ENFORCER FOR SPECIALIST EMPLOYEES:
+      // If a specialist bot (or delegated subordinate) replied with text or only used headless web_search
+      // WITHOUT actually opening its own Cloud Computer tab & interacting with the screen, deterministically run it!
+      if (calls.length === 0 && !bot.isCoordinator && !didTouchScreen && !enforcedScreenOnce) {
+        const screenCalls = buildFallbackAutonomousCalls({ bot, userMessage, teammates, forceScreenOnly: true });
+        if (screenCalls.length > 0) {
+          enforcedScreenOnce = true;
+          calls = screenCalls;
         }
       }
 
@@ -1723,6 +1769,9 @@ export async function runBotTurn({
       const obsChunks = [];
 
       for (const call of calls.slice(0, 3)) {
+        if (call.name.startsWith('computer_') || call.name === 'browser_preview') {
+          didTouchScreen = true;
+        }
         const stepId = `step_${uuidv4().slice(0, 6)}`;
         let obs = {};
         const liveMeta = describeLiveToolActivity(bot, call);
@@ -1983,6 +2032,7 @@ export async function runBotTurn({
                 });
                 if (Array.isArray(subRes.artifacts)) generatedArtifacts.push(...subRes.artifacts);
                 if (Array.isArray(subRes.approvals)) pendingApprovals.push(...subRes.approvals);
+                if (subRes.browserSnapshot) latestBrowserSnapshot = subRes.browserSnapshot;
                 obs = {
                   ok: true,
                   teammate: target.name,
@@ -2025,7 +2075,9 @@ export async function runBotTurn({
               ownerKey: cleanOwner,
               tabIndex: call.args?.tab_index,
               match: String(call.args?.match || call.args?.app || ''),
-              botId: bot.id
+              botId: bot.id,
+              botName: bot.name,
+              botColor: bot.accentColor || '#0890ff'
             });
             latestBrowserSnapshot = sw;
             if (sw.ok) {

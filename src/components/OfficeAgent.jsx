@@ -488,6 +488,8 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
   const vmTextInputRef = useRef(null);
   const urlBarFocusedRef = useRef(false);
   const lastWheelAtRef = useRef(0);
+  const [aiCursor, setAiCursor] = useState(null);
+  const aiCursorTimerRef = useRef(null);
 
   const apiHeaders = useMemo(() => ({
     'Content-Type': 'application/json',
@@ -698,6 +700,14 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
   const handleIncomingAgentActivity = useCallback((ev) => {
     try {
       const data = JSON.parse(ev.data || '{}');
+      if (data.kind === 'ai_cursor') {
+        setAiCursor(data);
+        setComputerOpen(true);
+        setComputerTab('browser');
+        if (aiCursorTimerRef.current) clearTimeout(aiCursorTimerRef.current);
+        aiCursorTimerRef.current = setTimeout(() => setAiCursor(null), 4500);
+        return;
+      }
       if (data.kind === 'bot_status' && data.botId) {
         setWorkingBotsMap((prev) => {
           const next = { ...prev };
@@ -711,11 +721,17 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
         return;
       }
       if (!data.message) return;
+      if (data.kind === 'browser') {
+        setComputerOpen(true);
+        setComputerTab('browser');
+      }
       if (data.kind === 'done') {
         setWorkingBotsMap({});
         setLiveScreenHud(data);
         if (hudClearTimerRef.current) clearTimeout(hudClearTimerRef.current);
         hudClearTimerRef.current = setTimeout(() => setLiveScreenHud(null), 4200);
+        if (aiCursorTimerRef.current) clearTimeout(aiCursorTimerRef.current);
+        aiCursorTimerRef.current = setTimeout(() => setAiCursor(null), 1800);
         return;
       }
       if (data.botId) {
@@ -802,6 +818,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
     es.addEventListener('frame', onFrame);
     es.addEventListener('meta', onMeta);
     es.addEventListener('audio', handleIncomingVmAudio);
+    es.addEventListener('ai_cursor', handleIncomingAgentActivity);
     es.addEventListener('agent_activity', handleIncomingAgentActivity);
     es.onerror = () => {
       setVmStreamStatus('reconnecting');
@@ -812,6 +829,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
       es.removeEventListener('frame', onFrame);
       es.removeEventListener('meta', onMeta);
       es.removeEventListener('audio', handleIncomingVmAudio);
+      es.removeEventListener('ai_cursor', handleIncomingAgentActivity);
       es.removeEventListener('agent_activity', handleIncomingAgentActivity);
       es.close();
     };
@@ -3013,38 +3031,38 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
           {/* SUBTAB 1: REAL-TIME LIVE CLOUD OS DESKTOP STREAM */}
           {computerTab === 'browser' && (
             <div className="gb-comp-body">
-              {/* Real Chromium Multi-Tab Strip (with per-bot colored ownership badges!) */}
+              {/* Real Chromium Multi-Tab Strip — clearly shows WHICH AI employee owns EVERY tab! */}
               <div className="gb-vm-tabs-bar">
-                {(vmTabs.length > 0 ? vmTabs : [{ index: 0, title: computerState?.title || 'Cloud OS Desktop', active: true }]).map((tb) => (
-                  <div
-                    key={tb.index}
-                    className={`gb-vm-tab-pill ${tb.active ? 'is-active' : ''}`}
-                    onClick={() => handleBrowserControlAction('switch_tab', { index: tb.index })}
-                    title={`${tb.botName ? `[${tb.botName}] ` : ''}${tb.url || tb.title}`}
-                  >
-                    {tb.botName && (
-                      <span
-                        className="gb-tab-bot-dot"
-                        style={{ background: tb.botColor || '#0890ff' }}
-                        title={`Dimiliki oleh ${tb.botName}`}
-                      />
-                    )}
-                    <span className="gb-vm-tab-label">
-                      {tb.botName ? `${tb.botName.split(' ')[0]} · ` : ''}{tb.title || 'Tab'}
-                    </span>
-                    <button
-                      type="button"
-                      className="gb-vm-tab-x"
-                      onClick={(ev) => {
-                        ev.stopPropagation();
-                        handleBrowserControlAction('close_tab', { index: tb.index });
-                      }}
-                      aria-label="Close tab"
+                {(vmTabs.length > 0 ? vmTabs : [{ index: 0, title: computerState?.title || 'Cloud OS Desktop', active: true, ownerType: 'user' }]).map((tb) => {
+                  const isOwnerWorking = Boolean(tb.botId && workingBotsMap[tb.botId]?.active);
+                  const ownerColor = tb.botColor || (tb.botName ? '#0890ff' : '#64748b');
+                  return (
+                    <div
+                      key={tb.index}
+                      className={`gb-vm-tab-pill ${tb.active ? 'is-active' : ''} ${tb.botName ? 'is-bot-owned' : ''} ${isOwnerWorking ? 'is-bot-working' : ''}`}
+                      style={{ '--tab-owner-color': ownerColor }}
+                      onClick={() => handleBrowserControlAction('switch_tab', { index: tb.index })}
+                      title={`${tb.botName ? `Tab milik ${tb.botName}` : 'Tab Anda'} — ${tb.url || tb.title}`}
                     >
-                      ×
-                    </button>
-                  </div>
-                ))}
+                      <span className="gb-vm-tab-owner-badge" style={{ background: ownerColor }}>
+                        {isOwnerWorking && <span className="gb-tab-live-dot" />}
+                        {tb.botName ? tb.botName.split(' ').slice(0, 2).join(' ') : 'Anda'}
+                      </span>
+                      <span className="gb-vm-tab-label">{tb.title || 'Tab'}</span>
+                      <button
+                        type="button"
+                        className="gb-vm-tab-x"
+                        onClick={(ev) => {
+                          ev.stopPropagation();
+                          handleBrowserControlAction('close_tab', { index: tb.index });
+                        }}
+                        aria-label="Close tab"
+                      >
+                        ×
+                      </button>
+                    </div>
+                  );
+                })}
                 <button
                   type="button"
                   className="gb-vm-tab-add"
@@ -3054,6 +3072,28 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
                   +
                 </button>
               </div>
+
+              {/* Active Tab Ownership Strip */}
+              {(() => {
+                const activeTabObj = vmTabs.find((tb) => tb.active);
+                if (!activeTabObj) return null;
+                const isBotTab = Boolean(activeTabObj.botName);
+                const isWorkingNow = Boolean(activeTabObj.botId && workingBotsMap[activeTabObj.botId]?.active);
+                return (
+                  <div
+                    className={`gb-vm-owner-strip ${isBotTab ? 'is-bot' : 'is-user'} ${isWorkingNow ? 'is-working' : ''}`}
+                    style={{ '--tab-owner-color': activeTabObj.botColor || '#0890ff' }}
+                  >
+                    <span className="gb-vm-owner-dot" />
+                    <span className="gb-vm-owner-text">
+                      {isBotTab
+                        ? `Tab milik ${activeTabObj.botName}${isWorkingNow ? ' · sedang mengendalikan layar' : ''}`
+                        : 'Tab milik Anda (Desktop / Browser)'}
+                    </span>
+                    <span className="gb-vm-owner-count">{vmTabs.length} tab</span>
+                  </div>
+                );
+              })()}
 
               {/* Real Browser Address Bar */}
               <form className="gb-browser-bar" onSubmit={handleBrowserNavigate}>
@@ -3123,6 +3163,27 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
                         className="gb-vm-click-ripple"
                         style={{ left: clickRipple.left, top: clickRipple.top }}
                       />
+                    )}
+                    {aiCursor && (
+                      <div
+                        className={`gb-vm-ai-cursor is-${aiCursor.action || 'move'}`}
+                        style={{
+                          left: `${Math.min(97, Math.max(2, (aiCursor.x / 1280) * 100))}%`,
+                          top: `${Math.min(95, Math.max(3, (aiCursor.y / 800) * 100))}%`,
+                          '--cursor-color': aiCursor.botColor || '#0890ff'
+                        }}
+                      >
+                        <svg className="gb-ai-cursor-svg" width="22" height="22" viewBox="0 0 24 24" fill="none">
+                          <path d="M4 3L19.5 11.5L12.2 13.6L9.4 20.5L4 3Z" fill="var(--cursor-color)" stroke="#ffffff" strokeWidth="1.8" strokeLinejoin="round" />
+                        </svg>
+                        {(aiCursor.action === 'click' || aiCursor.action === 'scroll') && (
+                          <span key={aiCursor.ts} className="gb-ai-cursor-ring" />
+                        )}
+                        <div className="gb-ai-cursor-tag">
+                          <strong>{aiCursor.botName || 'AI'}</strong>
+                          {aiCursor.label ? <span>{aiCursor.label}</span> : null}
+                        </div>
+                      </div>
                     )}
                   </div>
                 ) : (

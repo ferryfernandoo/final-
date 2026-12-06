@@ -962,14 +962,58 @@ async function getSessionTabs(sess) {
         url: formatDisplayUrl(rawUrl),
         title: title.slice(0, 48),
         active: p === sess.page,
-        botId: p.__dpnBotId || '',
-        botName: p.__dpnBotName || '',
-        botColor: p.__dpnBotColor || ''
+        botId: p.__dpnBotId || p.__dpnActiveBotId || '',
+        botName: p.__dpnBotName || p.__dpnActiveBotName || '',
+        botColor: p.__dpnBotColor || p.__dpnActiveBotColor || '',
+        ownerType: (p.__dpnBotId || p.__dpnActiveBotId) ? 'bot' : 'user'
       });
     }
     return out;
   } catch {
     return [];
+  }
+}
+
+/**
+ * Broadcasts live AI mouse cursor position & action over SSE so the user visibly watches
+ * each AI employee glide the cursor, click, type, and scroll on the Cloud Computer screen!
+ */
+function emitAiCursor(sess, { botId = '', botName = '', botColor = '#0890ff', x = 640, y = 400, action = 'move', label = '' } = {}) {
+  if (!sess) return;
+  const payload = {
+    kind: 'ai_cursor',
+    botId: botId || sess.page?.__dpnBotId || sess.page?.__dpnActiveBotId || '',
+    botName: botName || sess.page?.__dpnBotName || sess.page?.__dpnActiveBotName || 'AI Agent',
+    botColor: botColor || sess.page?.__dpnBotColor || sess.page?.__dpnActiveBotColor || '#0890ff',
+    x: Math.min(1275, Math.max(5, Math.round(Number(x) || 640))),
+    y: Math.min(795, Math.max(5, Math.round(Number(y) || 400))),
+    action,
+    label: String(label || '').slice(0, 72),
+    ts: Date.now()
+  };
+  broadcastToSubscribers(sess, 'ai_cursor', payload);
+  broadcastOfficeActivity(sess.ownerKey, payload);
+}
+
+async function broadcastTabsUpdate(sess) {
+  if (!sess || !isBrowserAlive(sess.browser)) return [];
+  try {
+    const tabs = await getSessionTabs(sess);
+    sess.cachedTabs = tabs;
+    const rawUrl = sess.page && !sess.page.isClosed() ? sess.page.url() : sess.url;
+    const displayUrl = formatDisplayUrl(rawUrl);
+    const title = (sess.page && !sess.page.isClosed() ? await sess.page.title().catch(() => '') : '') || sess.title || displayUrl;
+    sess.url = displayUrl;
+    sess.title = title;
+    broadcastToSubscribers(sess, 'meta', {
+      url: displayUrl,
+      title,
+      tabs,
+      ts: Date.now()
+    });
+    return tabs;
+  } catch {
+    return sess.cachedTabs || [];
   }
 }
 
@@ -998,6 +1042,7 @@ async function ensureBotTab(sess, { botId = '', botName = '', botColor = '', for
     if (sess.subscribers && sess.subscribers.size > 0) {
       await ensureScreencastRunning(sess);
     }
+    await broadcastTabsUpdate(sess);
     return newPage;
   };
 
@@ -1008,29 +1053,24 @@ async function ensureBotTab(sess, { botId = '', botName = '', botColor = '', for
   if (botId) {
     // If this bot explicitly switched into an existing user tab (e.g. logged-in Instagram), stay on THAT tab!
     if (sess.page && !sess.page.isClosed() && sess.page.__dpnActiveBotId === botId) {
+      if (botName) sess.page.__dpnActiveBotName = botName;
+      if (botColor) sess.page.__dpnActiveBotColor = botColor;
       return sess.page;
     }
     const owned = pages.find((p) => p.__dpnBotId === botId);
     if (owned) {
+      if (botName) owned.__dpnBotName = botName;
+      if (botColor) owned.__dpnBotColor = botColor;
       sess.page = owned;
       await owned.bringToFront().catch(() => { });
       if (sess.subscribers && sess.subscribers.size > 0) {
         await ensureScreencastRunning(sess);
       }
+      await broadcastTabsUpdate(sess);
       return owned;
     }
 
-    // If current page is an unowned Desktop Home tab, claim it cleanly for this bot
-    const cur = sess.page;
-    const curIsUnownedHome = cur && !cur.isClosed() && !cur.__dpnBotId && formatDisplayUrl(cur.url()) === 'desktop://home';
-    if (curIsUnownedHome) {
-      cur.__dpnBotId = botId;
-      cur.__dpnBotName = botName;
-      cur.__dpnBotColor = botColor;
-      return cur;
-    }
-
-    // Otherwise open a dedicated new tab for this AI employee so teammates keep their own tabs intact!
+    // Always open a dedicated new tab for this AI employee so User's Desktop Home tab AND every teammate's tab stay separate & clearly labeled!
     return createFreshTab();
   }
 
@@ -1217,7 +1257,7 @@ async function installPageAudioTap(sess, page) {
 
     function ensureTapGraph() {
       if (tapCtx && tapGain) {
-        if (tapCtx.state === 'suspended') tapCtx.resume().catch(() => {});
+        if (tapCtx.state === 'suspended') tapCtx.resume().catch(() => { });
         return { ctx: tapCtx, gain: tapGain };
       }
       const Ctx = window.AudioContext || window.webkitAudioContext;
@@ -1261,7 +1301,7 @@ async function installPageAudioTap(sess, page) {
       tapGain.connect(tapProc);
       tapProc.connect(silentSink);
       silentSink.connect(tapCtx.destination);
-      if (tapCtx.state === 'suspended') tapCtx.resume().catch(() => {});
+      if (tapCtx.state === 'suspended') tapCtx.resume().catch(() => { });
       return { ctx: tapCtx, gain: tapGain };
     }
 
@@ -1745,7 +1785,7 @@ export async function getLiveOpenTabs(ownerKey) {
  * Switches directly into an ALREADY-OPEN Chromium tab (by index OR by matching URL/title keyword like "instagram", "canva", "docs")
  * WITHOUT reloading or losing the user's logged-in session!
  */
-export async function persistentBrowserSwitchTab({ ownerKey, tabIndex = null, match = '', botId = '' }) {
+export async function persistentBrowserSwitchTab({ ownerKey, tabIndex = null, match = '', botId = '', botName = '', botColor = '' }) {
   const sess = await ensurePersistentSession(ownerKey);
   sess.busy = true;
   try {
@@ -1773,10 +1813,16 @@ export async function persistentBrowserSwitchTab({ ownerKey, tabIndex = null, ma
     }
 
     if (botId) targetPage.__dpnActiveBotId = botId;
+    if (botName) targetPage.__dpnActiveBotName = botName;
+    if (botColor) targetPage.__dpnActiveBotColor = botColor;
     sess.page = targetPage;
     await targetPage.bringToFront().catch(() => { });
     if (sess.subscribers && sess.subscribers.size > 0) {
       await ensureScreencastRunning(sess);
+    }
+    await broadcastTabsUpdate(sess);
+    if (botId || botName) {
+      emitAiCursor(sess, { botId, botName, botColor, x: 640, y: 360, action: 'move', label: `Masuk ke tab "${match || 'terbuka'}"` });
     }
     const snap = await capturePersistentSnapshot(sess);
     return {
@@ -1844,10 +1890,16 @@ export async function persistentBrowserNavigate({
         });
         if (existingTab) {
           if (botId) existingTab.__dpnActiveBotId = botId;
+          if (botName) existingTab.__dpnActiveBotName = botName;
+          if (botColor) existingTab.__dpnActiveBotColor = botColor;
           sess.page = existingTab;
           await existingTab.bringToFront().catch(() => { });
           if (sess.subscribers && sess.subscribers.size > 0) {
             await ensureScreencastRunning(sess);
+          }
+          await broadcastTabsUpdate(sess);
+          if (botId || botName) {
+            emitAiCursor(sess, { botId, botName: botName || triggeredBy, botColor, x: 640, y: 340, action: 'move', label: `Membuka ${targetHost}` });
           }
           if (!isRootOrAppShortcut && existingTab.url() !== finalTarget) {
             await existingTab.goto(finalTarget, { waitUntil: 'domcontentloaded', timeout: 20000 }).catch(() => { });
@@ -1862,8 +1914,16 @@ export async function persistentBrowserNavigate({
     if (botId || forceNewTab) {
       await ensureBotTab(sess, { botId, botName: botName || triggeredBy, botColor, forceNewTab });
     }
+    if (botId || botName) {
+      emitAiCursor(sess, { botId, botName: botName || triggeredBy, botColor, x: 640, y: 260, action: 'move', label: `Membuka ${formatDisplayUrl(finalTarget).slice(0, 42)}` });
+    }
     await sess.page.goto(finalTarget, { waitUntil: 'domcontentloaded', timeout: 20000 }).catch(() => { });
     await new Promise((r) => setTimeout(r, isDesktopHome ? 250 : 950));
+    if (!isDesktopHome && (botId || botName)) {
+      // Gently move cursor & scroll slightly so the user visibly sees the AI inspecting the page live
+      await sess.page.mouse.move(640, 340, { steps: 8 }).catch(() => { });
+      emitAiCursor(sess, { botId, botName: botName || triggeredBy, botColor, x: 640, y: 340, action: 'move', label: `Memeriksa tampilan halaman` });
+    }
     const snap = await capturePersistentSnapshot(sess);
     officeAgentDb.addAuditLog({
       id: `aud_${uuidv4().slice(0, 10)}`,
@@ -1925,8 +1985,15 @@ export async function persistentBrowserGoogleSearch({
   sess.busy = true;
   try {
     await ensureBotTab(sess, { botId, botName: botName || 'AI Employee', botColor, forceNewTab: openNewTab });
+    emitAiCursor(sess, { botId, botName: botName || 'AI Employee', botColor, x: 540, y: 180, action: 'type', label: `Google: "${cleanQuery.slice(0, 40)}"` });
     await sess.page.goto(searchUrl, { waitUntil: 'domcontentloaded', timeout: 20000 }).catch(() => { });
-    await new Promise((r) => setTimeout(r, 1100));
+    await new Promise((r) => setTimeout(r, 1000));
+
+    // Visibly scroll & glide AI cursor across the search results on screen!
+    await sess.page.mouse.move(420, 340, { steps: 10 }).catch(() => { });
+    emitAiCursor(sess, { botId, botName: botName || 'AI Employee', botColor, x: 420, y: 340, action: 'scroll', label: `Membaca hasil Google "${cleanQuery.slice(0, 32)}"` });
+    await sess.page.evaluate(() => window.scrollBy({ top: 260, behavior: 'smooth' })).catch(() => { });
+    await new Promise((r) => setTimeout(r, 500));
 
     const results = await sess.page.evaluate(() => {
       const out = [];
@@ -2104,6 +2171,18 @@ export async function persistentBrowserSemanticAction({
       };
     }
 
+    emitAiCursor(sess, {
+      botId,
+      botName: botName || 'AI Employee',
+      botColor,
+      x: matched.x,
+      y: matched.y,
+      action: mode === 'fill_input' ? 'type' : 'click',
+      label: mode === 'fill_input'
+        ? `Mengetik "${String(text).slice(0, 28)}"`
+        : `Mengklik "${matched.label || query}"`
+    });
+    await sess.page.mouse.move(matched.x, matched.y, { steps: 10 }).catch(() => { });
     await sess.page.mouse.click(matched.x, matched.y);
     await new Promise((r) => setTimeout(r, 220));
 
@@ -2202,6 +2281,8 @@ export async function persistentBrowserInteract({ ownerKey, url = '', action = '
     if (action === 'click') {
       const cx = Math.min(1275, Math.max(5, Math.round(Number(x) || 640)));
       const cy = Math.min(795, Math.max(5, Math.round(Number(y) || 400)));
+      emitAiCursor(sess, { botId, botName: botName || 'AI Employee', botColor, x: cx, y: cy, action: 'click', label: `Mengklik (${cx}, ${cy})` });
+      await sess.page.mouse.move(cx, cy, { steps: 10 }).catch(() => { });
       await sess.page.mouse.click(cx, cy);
       await new Promise((r) => setTimeout(r, 950));
       stepDetail = `Click (${cx}, ${cy}) on ${sess.page.url()}`;
@@ -2209,8 +2290,12 @@ export async function persistentBrowserInteract({ ownerKey, url = '', action = '
       if (x !== undefined && y !== undefined && x !== null && y !== null) {
         const cx = Math.min(1275, Math.max(5, Math.round(Number(x))));
         const cy = Math.min(795, Math.max(5, Math.round(Number(y))));
+        emitAiCursor(sess, { botId, botName: botName || 'AI Employee', botColor, x: cx, y: cy, action: 'type', label: `Mengetik "${String(text).slice(0, 30)}"` });
+        await sess.page.mouse.move(cx, cy, { steps: 8 }).catch(() => { });
         await sess.page.mouse.click(cx, cy);
         await new Promise((r) => setTimeout(r, 200));
+      } else {
+        emitAiCursor(sess, { botId, botName: botName || 'AI Employee', botColor, x: 640, y: 400, action: 'type', label: `Mengetik "${String(text).slice(0, 30)}"` });
       }
       if (text) {
         await sess.page.keyboard.type(String(text).slice(0, 600), { delay: 18 });
@@ -2222,13 +2307,15 @@ export async function persistentBrowserInteract({ ownerKey, url = '', action = '
       stepDetail = `Type "${String(text).slice(0, 40)}"`;
     } else if (action === 'key') {
       const k = String(key || 'Enter').trim();
+      emitAiCursor(sess, { botId, botName: botName || 'AI Employee', botColor, x: 640, y: 400, action: 'type', label: `Menekan tombol ${k}` });
       await sess.page.keyboard.press(k);
       await new Promise((r) => setTimeout(r, 600));
       stepDetail = `Press key ${k}`;
     } else if (action === 'scroll') {
       const dy = Math.min(2000, Math.max(-2000, Math.round(Number(deltaY) || 480)));
-      await sess.page.evaluate((d) => window.scrollBy(0, d), dy);
-      await new Promise((r) => setTimeout(r, 450));
+      emitAiCursor(sess, { botId, botName: botName || 'AI Employee', botColor, x: 640, y: dy > 0 ? 540 : 240, action: 'scroll', label: `Scroll layar ke ${dy > 0 ? 'bawah' : 'atas'}` });
+      await sess.page.evaluate((d) => window.scrollBy({ top: d, behavior: 'smooth' }), dy);
+      await new Promise((r) => setTimeout(r, 550));
       stepDetail = `Scroll ${dy}px`;
     } else if (action === 'back') {
       await sess.page.goBack({ waitUntil: 'domcontentloaded', timeout: 10000 }).catch(() => { });
