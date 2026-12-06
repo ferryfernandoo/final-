@@ -4026,6 +4026,32 @@ body.dark-mode .header-switch-agent-btn:hover,
   transform: translateY(-1.5px) !important;
 }
 
+/* Office Agent Sibling Button in Greeting Header */
+.header-switch-office-agent-btn .header-office-icon-tile {
+  background: linear-gradient(135deg, #4f46e5 0%, #06b6d4 100%) !important;
+  color: #ffffff !important;
+}
+
+.header-switch-office-agent-btn:hover {
+  border-color: rgba(79, 70, 229, 0.38) !important;
+  box-shadow: 0 6px 18px rgba(79, 70, 229, 0.14) !important;
+}
+
+body.dark-mode .header-switch-office-agent-btn .header-office-icon-tile {
+  background: linear-gradient(135deg, #6366f1 0%, #0891b2 100%) !important;
+  color: #ffffff !important;
+}
+
+@media (max-width: 600px) {
+  .header-switch-office-agent-btn {
+    padding: 0 9px 0 5px !important;
+    gap: 5px !important;
+  }
+  .header-switch-office-agent-btn .header-codex-label {
+    font-size: 12px !important;
+  }
+}
+
 
 
 

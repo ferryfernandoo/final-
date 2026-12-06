@@ -431,6 +431,190 @@ export function initializeDatabase() {
   seedCounterStmt.run('total_page_views', nowInit);
   seedCounterStmt.run('extra_tokens_generated', nowInit);
 
+  // ========================================================================
+  // 🏢 DEEPERNOVA OFFICE AGENT (GROKBOT-GRADE MULTI-BOT, ROUTINES, MCP & VAULT)
+  // ========================================================================
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS office_bots (
+      id TEXT PRIMARY KEY,
+      ownerKey TEXT NOT NULL,
+      name TEXT NOT NULL,
+      role TEXT NOT NULL,
+      avatar TEXT DEFAULT 'briefcase',
+      accentColor TEXT DEFAULT '#6366f1',
+      systemRules TEXT DEFAULT '',
+      workspaceScope TEXT NOT NULL,
+      model TEXT DEFAULT 'nemotron-3.5-lightning',
+      isCoordinator INTEGER DEFAULT 0,
+      status TEXT DEFAULT 'idle',
+      createdAt INTEGER NOT NULL,
+      updatedAt INTEGER NOT NULL
+    )
+  `);
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_office_bots_owner ON office_bots(ownerKey, isCoordinator DESC, createdAt ASC)`);
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS office_bot_memories (
+      id TEXT PRIMARY KEY,
+      botId TEXT NOT NULL,
+      ownerKey TEXT NOT NULL,
+      kind TEXT NOT NULL DEFAULT 'fact',
+      content TEXT NOT NULL,
+      source TEXT DEFAULT 'user',
+      pinned INTEGER DEFAULT 0,
+      createdAt INTEGER NOT NULL,
+      updatedAt INTEGER NOT NULL
+    )
+  `);
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_office_mem_bot ON office_bot_memories(botId, pinned DESC, createdAt DESC)`);
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS office_bot_messages (
+      id TEXT PRIMARY KEY,
+      botId TEXT NOT NULL,
+      ownerKey TEXT NOT NULL,
+      senderType TEXT NOT NULL,
+      senderName TEXT DEFAULT '',
+      content TEXT NOT NULL,
+      metadataJson TEXT DEFAULT '{}',
+      createdAt INTEGER NOT NULL
+    )
+  `);
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_office_msgs_bot ON office_bot_messages(botId, createdAt ASC)`);
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS office_bridge_messages (
+      id TEXT PRIMARY KEY,
+      ownerKey TEXT NOT NULL,
+      fromBotId TEXT NOT NULL,
+      toBotId TEXT NOT NULL,
+      taskSummary TEXT NOT NULL,
+      payloadJson TEXT DEFAULT '{}',
+      responseText TEXT DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'delivered',
+      createdAt INTEGER NOT NULL,
+      completedAt INTEGER
+    )
+  `);
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_office_bridge_owner ON office_bridge_messages(ownerKey, createdAt DESC)`);
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS office_routines (
+      id TEXT PRIMARY KEY,
+      botId TEXT NOT NULL,
+      ownerKey TEXT NOT NULL,
+      name TEXT NOT NULL,
+      prompt TEXT NOT NULL,
+      scheduleType TEXT NOT NULL DEFAULT 'interval',
+      scheduleExpr TEXT NOT NULL,
+      timezone TEXT NOT NULL DEFAULT 'Asia/Jakarta',
+      approvalRequired INTEGER NOT NULL DEFAULT 1,
+      allowedAppsJson TEXT DEFAULT '["canva","instagram","sandbox","web_search"]',
+      enabled INTEGER NOT NULL DEFAULT 1,
+      lastRunAt INTEGER,
+      nextRunAt INTEGER,
+      lastStatus TEXT DEFAULT 'never',
+      lastSummary TEXT DEFAULT '',
+      createdAt INTEGER NOT NULL,
+      updatedAt INTEGER NOT NULL
+    )
+  `);
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_office_routines_due ON office_routines(enabled, nextRunAt)`);
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS office_connections (
+      id TEXT PRIMARY KEY,
+      ownerKey TEXT NOT NULL,
+      provider TEXT NOT NULL,
+      label TEXT NOT NULL,
+      externalAccountId TEXT DEFAULT '',
+      authType TEXT NOT NULL DEFAULT 'token',
+      encryptedCreds TEXT DEFAULT '',
+      iv TEXT DEFAULT '',
+      authTag TEXT DEFAULT '',
+      scopes TEXT DEFAULT '',
+      expiresAt INTEGER,
+      metaJson TEXT DEFAULT '{}',
+      status TEXT NOT NULL DEFAULT 'connected',
+      createdAt INTEGER NOT NULL,
+      updatedAt INTEGER NOT NULL
+    )
+  `);
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_office_conns_owner ON office_connections(ownerKey, provider)`);
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS office_mcp_servers (
+      id TEXT PRIMARY KEY,
+      ownerKey TEXT NOT NULL,
+      name TEXT NOT NULL,
+      transport TEXT NOT NULL DEFAULT 'streamable_http',
+      endpoint TEXT NOT NULL,
+      authHeaderEnc TEXT DEFAULT '',
+      iv TEXT DEFAULT '',
+      authTag TEXT DEFAULT '',
+      toolsJson TEXT DEFAULT '[]',
+      enabled INTEGER NOT NULL DEFAULT 1,
+      lastSyncAt INTEGER,
+      lastError TEXT DEFAULT '',
+      createdAt INTEGER NOT NULL,
+      updatedAt INTEGER NOT NULL
+    )
+  `);
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_office_mcp_owner ON office_mcp_servers(ownerKey, enabled)`);
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS office_skills (
+      id TEXT PRIMARY KEY,
+      botId TEXT DEFAULT '',
+      ownerKey TEXT NOT NULL,
+      name TEXT NOT NULL,
+      triggerPhrase TEXT DEFAULT '',
+      stepsJson TEXT NOT NULL DEFAULT '[]',
+      compiledMarkdown TEXT NOT NULL DEFAULT '',
+      useCount INTEGER NOT NULL DEFAULT 0,
+      createdAt INTEGER NOT NULL,
+      updatedAt INTEGER NOT NULL
+    )
+  `);
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_office_skills_owner ON office_skills(ownerKey, createdAt DESC)`);
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS office_approvals (
+      id TEXT PRIMARY KEY,
+      ownerKey TEXT NOT NULL,
+      botId TEXT NOT NULL,
+      runId TEXT DEFAULT '',
+      provider TEXT NOT NULL,
+      actionName TEXT NOT NULL,
+      riskLevel TEXT NOT NULL DEFAULT 'high',
+      title TEXT NOT NULL,
+      payloadJson TEXT NOT NULL,
+      previewMetaJson TEXT DEFAULT '{}',
+      status TEXT NOT NULL DEFAULT 'pending',
+      decisionNote TEXT DEFAULT '',
+      executionResultJson TEXT DEFAULT '{}',
+      decidedAt INTEGER,
+      createdAt INTEGER NOT NULL
+    )
+  `);
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_office_approvals_owner ON office_approvals(ownerKey, status, createdAt DESC)`);
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS office_audit_logs (
+      id TEXT PRIMARY KEY,
+      ownerKey TEXT NOT NULL,
+      botId TEXT DEFAULT '',
+      sourceType TEXT NOT NULL,
+      provider TEXT NOT NULL DEFAULT 'system',
+      actionName TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'ok',
+      summary TEXT NOT NULL,
+      detailJson TEXT DEFAULT '{}',
+      createdAt INTEGER NOT NULL
+    )
+  `);
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_office_audit_owner ON office_audit_logs(ownerKey, createdAt DESC)`);
+
   console.log('✅ Database initialized');
 }
 
@@ -2048,6 +2232,379 @@ export const siteAnalyticsDb = {
       totalMessages,
       totalTokens
     };
+  }
+};
+
+// ============================================================================
+// 🏢 DEEPERNOVA OFFICE AGENT DATABASE OPERATIONS
+// ============================================================================
+export const officeAgentDb = {
+  // Bots
+  listBots: (ownerKey) => {
+    return db.prepare(`SELECT * FROM office_bots WHERE ownerKey = ? ORDER BY isCoordinator DESC, createdAt ASC`).all(ownerKey);
+  },
+  getBot: (id, ownerKey) => {
+    return ownerKey
+      ? db.prepare(`SELECT * FROM office_bots WHERE id = ? AND ownerKey = ?`).get(id, ownerKey)
+      : db.prepare(`SELECT * FROM office_bots WHERE id = ?`).get(id);
+  },
+  createBot: (bot) => {
+    const now = Date.now();
+    db.prepare(`
+      INSERT INTO office_bots (id, ownerKey, name, role, avatar, accentColor, systemRules, workspaceScope, model, isCoordinator, status, createdAt, updatedAt)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      bot.id,
+      bot.ownerKey,
+      bot.name,
+      bot.role,
+      bot.avatar || 'briefcase',
+      bot.accentColor || '#6366f1',
+      bot.systemRules || '',
+      bot.workspaceScope,
+      bot.model || 'nemotron-3.5-lightning',
+      bot.isCoordinator ? 1 : 0,
+      bot.status || 'idle',
+      bot.createdAt || now,
+      bot.updatedAt || now
+    );
+    return officeAgentDb.getBot(bot.id, bot.ownerKey);
+  },
+  updateBot: (id, ownerKey, patch = {}) => {
+    const allowed = new Set(['name', 'role', 'avatar', 'accentColor', 'systemRules', 'model', 'status']);
+    const keys = Object.keys(patch).filter((k) => allowed.has(k));
+    if (keys.length === 0) return officeAgentDb.getBot(id, ownerKey);
+    const sets = keys.map((k) => `${k} = ?`).join(', ');
+    const vals = keys.map((k) => patch[k]);
+    db.prepare(`UPDATE office_bots SET ${sets}, updatedAt = ? WHERE id = ? AND ownerKey = ?`).run(...vals, Date.now(), id, ownerKey);
+    return officeAgentDb.getBot(id, ownerKey);
+  },
+  deleteBot: (id, ownerKey) => {
+    db.prepare(`DELETE FROM office_bot_memories WHERE botId = ? AND ownerKey = ?`).run(id, ownerKey);
+    db.prepare(`DELETE FROM office_bot_messages WHERE botId = ? AND ownerKey = ?`).run(id, ownerKey);
+    db.prepare(`DELETE FROM office_routines WHERE botId = ? AND ownerKey = ?`).run(id, ownerKey);
+    return db.prepare(`DELETE FROM office_bots WHERE id = ? AND ownerKey = ?`).run(id, ownerKey);
+  },
+
+  // Per-Bot Isolated Memory
+  listMemories: (botId, ownerKey) => {
+    return db.prepare(`SELECT * FROM office_bot_memories WHERE botId = ? AND ownerKey = ? ORDER BY pinned DESC, createdAt DESC LIMIT 120`).all(botId, ownerKey);
+  },
+  addMemory: (mem) => {
+    const now = Date.now();
+    db.prepare(`
+      INSERT INTO office_bot_memories (id, botId, ownerKey, kind, content, source, pinned, createdAt, updatedAt)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(mem.id, mem.botId, mem.ownerKey, mem.kind || 'fact', mem.content, mem.source || 'user', mem.pinned ? 1 : 0, now, now);
+    return db.prepare(`SELECT * FROM office_bot_memories WHERE id = ?`).get(mem.id);
+  },
+  deleteMemory: (id, ownerKey) => {
+    return db.prepare(`DELETE FROM office_bot_memories WHERE id = ? AND ownerKey = ?`).run(id, ownerKey);
+  },
+
+  // Bot Messages (Command Threads)
+  listMessages: (botId, ownerKey, limit = 80) => {
+    return db.prepare(`SELECT * FROM office_bot_messages WHERE botId = ? AND ownerKey = ? ORDER BY createdAt ASC LIMIT ?`).all(botId, ownerKey, limit);
+  },
+  addMessage: (msg) => {
+    const now = Date.now();
+    db.prepare(`
+      INSERT INTO office_bot_messages (id, botId, ownerKey, senderType, senderName, content, metadataJson, createdAt)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      msg.id,
+      msg.botId,
+      msg.ownerKey,
+      msg.senderType || 'user',
+      msg.senderName || '',
+      msg.content || '',
+      typeof msg.metadataJson === 'string' ? msg.metadataJson : JSON.stringify(msg.metadata || {}),
+      msg.createdAt || now
+    );
+    return db.prepare(`SELECT * FROM office_bot_messages WHERE id = ?`).get(msg.id);
+  },
+  clearMessages: (botId, ownerKey) => {
+    return db.prepare(`DELETE FROM office_bot_messages WHERE botId = ? AND ownerKey = ?`).run(botId, ownerKey);
+  },
+
+  // Inter-Bot Bridge
+  addBridgeMessage: (b) => {
+    const now = Date.now();
+    db.prepare(`
+      INSERT INTO office_bridge_messages (id, ownerKey, fromBotId, toBotId, taskSummary, payloadJson, responseText, status, createdAt, completedAt)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      b.id,
+      b.ownerKey,
+      b.fromBotId,
+      b.toBotId,
+      b.taskSummary,
+      typeof b.payloadJson === 'string' ? b.payloadJson : JSON.stringify(b.payload || {}),
+      b.responseText || '',
+      b.status || 'delivered',
+      now,
+      b.completedAt || null
+    );
+    return db.prepare(`SELECT * FROM office_bridge_messages WHERE id = ?`).get(b.id);
+  },
+  completeBridgeMessage: (id, responseText, status = 'completed') => {
+    db.prepare(`UPDATE office_bridge_messages SET responseText = ?, status = ?, completedAt = ? WHERE id = ?`).run(responseText, status, Date.now(), id);
+  },
+  listBridgeMessages: (ownerKey, limit = 40) => {
+    return db.prepare(`SELECT * FROM office_bridge_messages WHERE ownerKey = ? ORDER BY createdAt DESC LIMIT ?`).all(ownerKey, limit);
+  },
+
+  // Routines (Scheduler & Cron)
+  listRoutines: (ownerKey) => {
+    return db.prepare(`SELECT * FROM office_routines WHERE ownerKey = ? ORDER BY createdAt DESC`).all(ownerKey);
+  },
+  listDueRoutines: (nowMs = Date.now()) => {
+    return db.prepare(`SELECT * FROM office_routines WHERE enabled = 1 AND nextRunAt IS NOT NULL AND nextRunAt <= ? ORDER BY nextRunAt ASC LIMIT 12`).all(nowMs);
+  },
+  getRoutine: (id, ownerKey) => {
+    return ownerKey
+      ? db.prepare(`SELECT * FROM office_routines WHERE id = ? AND ownerKey = ?`).get(id, ownerKey)
+      : db.prepare(`SELECT * FROM office_routines WHERE id = ?`).get(id);
+  },
+  createRoutine: (r) => {
+    const now = Date.now();
+    db.prepare(`
+      INSERT INTO office_routines (id, botId, ownerKey, name, prompt, scheduleType, scheduleExpr, timezone, approvalRequired, allowedAppsJson, enabled, lastRunAt, nextRunAt, lastStatus, lastSummary, createdAt, updatedAt)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      r.id,
+      r.botId,
+      r.ownerKey,
+      r.name,
+      r.prompt,
+      r.scheduleType || 'interval',
+      r.scheduleExpr || 'every:60m',
+      r.timezone || 'Asia/Jakarta',
+      r.approvalRequired !== undefined ? (r.approvalRequired ? 1 : 0) : 1,
+      typeof r.allowedAppsJson === 'string' ? r.allowedAppsJson : JSON.stringify(r.allowedApps || ['canva', 'instagram', 'sandbox', 'web_search']),
+      r.enabled !== undefined ? (r.enabled ? 1 : 0) : 1,
+      r.lastRunAt || null,
+      r.nextRunAt || null,
+      r.lastStatus || 'never',
+      r.lastSummary || '',
+      now,
+      now
+    );
+    return officeAgentDb.getRoutine(r.id, r.ownerKey);
+  },
+  updateRoutine: (id, ownerKey, patch = {}) => {
+    const allowed = new Set(['botId', 'name', 'prompt', 'scheduleType', 'scheduleExpr', 'timezone', 'approvalRequired', 'allowedAppsJson', 'enabled', 'lastRunAt', 'nextRunAt', 'lastStatus', 'lastSummary']);
+    const keys = Object.keys(patch).filter((k) => allowed.has(k));
+    if (keys.length === 0) return officeAgentDb.getRoutine(id, ownerKey);
+    const sets = keys.map((k) => `${k} = ?`).join(', ');
+    const vals = keys.map((k) => {
+      if (k === 'approvalRequired' || k === 'enabled') return patch[k] ? 1 : 0;
+      if (k === 'allowedAppsJson' && typeof patch[k] !== 'string') return JSON.stringify(patch[k]);
+      return patch[k];
+    });
+    if (ownerKey) {
+      db.prepare(`UPDATE office_routines SET ${sets}, updatedAt = ? WHERE id = ? AND ownerKey = ?`).run(...vals, Date.now(), id, ownerKey);
+      return officeAgentDb.getRoutine(id, ownerKey);
+    }
+    db.prepare(`UPDATE office_routines SET ${sets}, updatedAt = ? WHERE id = ?`).run(...vals, Date.now(), id);
+    return officeAgentDb.getRoutine(id);
+  },
+  deleteRoutine: (id, ownerKey) => {
+    return db.prepare(`DELETE FROM office_routines WHERE id = ? AND ownerKey = ?`).run(id, ownerKey);
+  },
+
+  // Encrypted Connector Vault
+  listConnections: (ownerKey) => {
+    return db.prepare(`SELECT id, ownerKey, provider, label, externalAccountId, authType, scopes, expiresAt, metaJson, status, createdAt, updatedAt FROM office_connections WHERE ownerKey = ? ORDER BY updatedAt DESC`).all(ownerKey);
+  },
+  getConnectionRaw: (id, ownerKey) => {
+    return ownerKey
+      ? db.prepare(`SELECT * FROM office_connections WHERE id = ? AND ownerKey = ?`).get(id, ownerKey)
+      : db.prepare(`SELECT * FROM office_connections WHERE id = ?`).get(id);
+  },
+  findConnectionByProviderRaw: (ownerKey, provider) => {
+    return db.prepare(`SELECT * FROM office_connections WHERE ownerKey = ? AND provider = ? AND status = 'connected' ORDER BY updatedAt DESC LIMIT 1`).get(ownerKey, provider);
+  },
+  upsertConnection: (c) => {
+    const now = Date.now();
+    db.prepare(`
+      INSERT INTO office_connections (id, ownerKey, provider, label, externalAccountId, authType, encryptedCreds, iv, authTag, scopes, expiresAt, metaJson, status, createdAt, updatedAt)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        label = excluded.label,
+        externalAccountId = excluded.externalAccountId,
+        authType = excluded.authType,
+        encryptedCreds = CASE WHEN excluded.encryptedCreds != '' THEN excluded.encryptedCreds ELSE office_connections.encryptedCreds END,
+        iv = CASE WHEN excluded.iv != '' THEN excluded.iv ELSE office_connections.iv END,
+        authTag = CASE WHEN excluded.authTag != '' THEN excluded.authTag ELSE office_connections.authTag END,
+        scopes = excluded.scopes,
+        expiresAt = excluded.expiresAt,
+        metaJson = excluded.metaJson,
+        status = excluded.status,
+        updatedAt = excluded.updatedAt
+    `).run(
+      c.id,
+      c.ownerKey,
+      c.provider,
+      c.label,
+      c.externalAccountId || '',
+      c.authType || 'token',
+      c.encryptedCreds || '',
+      c.iv || '',
+      c.authTag || '',
+      c.scopes || '',
+      c.expiresAt || null,
+      typeof c.metaJson === 'string' ? c.metaJson : JSON.stringify(c.meta || {}),
+      c.status || 'connected',
+      c.createdAt || now,
+      now
+    );
+    return db.prepare(`SELECT id, ownerKey, provider, label, externalAccountId, authType, scopes, expiresAt, metaJson, status, createdAt, updatedAt FROM office_connections WHERE id = ?`).get(c.id);
+  },
+  deleteConnection: (id, ownerKey) => {
+    return db.prepare(`DELETE FROM office_connections WHERE id = ? AND ownerKey = ?`).run(id, ownerKey);
+  },
+
+  // Custom MCP Servers
+  listMcpServers: (ownerKey) => {
+    return db.prepare(`SELECT id, ownerKey, name, transport, endpoint, toolsJson, enabled, lastSyncAt, lastError, createdAt, updatedAt FROM office_mcp_servers WHERE ownerKey = ? ORDER BY createdAt DESC`).all(ownerKey);
+  },
+  getMcpServerRaw: (id, ownerKey) => {
+    return ownerKey
+      ? db.prepare(`SELECT * FROM office_mcp_servers WHERE id = ? AND ownerKey = ?`).get(id, ownerKey)
+      : db.prepare(`SELECT * FROM office_mcp_servers WHERE id = ?`).get(id);
+  },
+  upsertMcpServer: (m) => {
+    const now = Date.now();
+    db.prepare(`
+      INSERT INTO office_mcp_servers (id, ownerKey, name, transport, endpoint, authHeaderEnc, iv, authTag, toolsJson, enabled, lastSyncAt, lastError, createdAt, updatedAt)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        name = excluded.name,
+        transport = excluded.transport,
+        endpoint = excluded.endpoint,
+        authHeaderEnc = CASE WHEN excluded.authHeaderEnc != '' THEN excluded.authHeaderEnc ELSE office_mcp_servers.authHeaderEnc END,
+        iv = CASE WHEN excluded.iv != '' THEN excluded.iv ELSE office_mcp_servers.iv END,
+        authTag = CASE WHEN excluded.authTag != '' THEN excluded.authTag ELSE office_mcp_servers.authTag END,
+        toolsJson = excluded.toolsJson,
+        enabled = excluded.enabled,
+        lastSyncAt = excluded.lastSyncAt,
+        lastError = excluded.lastError,
+        updatedAt = excluded.updatedAt
+    `).run(
+      m.id,
+      m.ownerKey,
+      m.name,
+      m.transport || 'streamable_http',
+      m.endpoint,
+      m.authHeaderEnc || '',
+      m.iv || '',
+      m.authTag || '',
+      typeof m.toolsJson === 'string' ? m.toolsJson : JSON.stringify(m.tools || []),
+      m.enabled !== undefined ? (m.enabled ? 1 : 0) : 1,
+      m.lastSyncAt || null,
+      m.lastError || '',
+      m.createdAt || now,
+      now
+    );
+    return db.prepare(`SELECT id, ownerKey, name, transport, endpoint, toolsJson, enabled, lastSyncAt, lastError, createdAt, updatedAt FROM office_mcp_servers WHERE id = ?`).get(m.id);
+  },
+  deleteMcpServer: (id, ownerKey) => {
+    return db.prepare(`DELETE FROM office_mcp_servers WHERE id = ? AND ownerKey = ?`).run(id, ownerKey);
+  },
+
+  // Show-a-Bot Skills
+  listSkills: (ownerKey) => {
+    return db.prepare(`SELECT * FROM office_skills WHERE ownerKey = ? ORDER BY createdAt DESC`).all(ownerKey);
+  },
+  createSkill: (s) => {
+    const now = Date.now();
+    db.prepare(`
+      INSERT INTO office_skills (id, botId, ownerKey, name, triggerPhrase, stepsJson, compiledMarkdown, useCount, createdAt, updatedAt)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      s.id,
+      s.botId || '',
+      s.ownerKey,
+      s.name,
+      s.triggerPhrase || '',
+      typeof s.stepsJson === 'string' ? s.stepsJson : JSON.stringify(s.steps || []),
+      s.compiledMarkdown || '',
+      s.useCount || 0,
+      now,
+      now
+    );
+    return db.prepare(`SELECT * FROM office_skills WHERE id = ?`).get(s.id);
+  },
+  incrementSkillUse: (id) => {
+    db.prepare(`UPDATE office_skills SET useCount = useCount + 1, updatedAt = ? WHERE id = ?`).run(Date.now(), id);
+  },
+  deleteSkill: (id, ownerKey) => {
+    return db.prepare(`DELETE FROM office_skills WHERE id = ? AND ownerKey = ?`).run(id, ownerKey);
+  },
+
+  // Human-in-the-Loop Approval Gates
+  listApprovals: (ownerKey, statusFilter = null) => {
+    if (statusFilter) {
+      return db.prepare(`SELECT * FROM office_approvals WHERE ownerKey = ? AND status = ? ORDER BY createdAt DESC LIMIT 80`).all(ownerKey, statusFilter);
+    }
+    return db.prepare(`SELECT * FROM office_approvals WHERE ownerKey = ? ORDER BY createdAt DESC LIMIT 80`).all(ownerKey);
+  },
+  getApproval: (id, ownerKey) => {
+    return ownerKey
+      ? db.prepare(`SELECT * FROM office_approvals WHERE id = ? AND ownerKey = ?`).get(id, ownerKey)
+      : db.prepare(`SELECT * FROM office_approvals WHERE id = ?`).get(id);
+  },
+  createApproval: (a) => {
+    const now = Date.now();
+    db.prepare(`
+      INSERT INTO office_approvals (id, ownerKey, botId, runId, provider, actionName, riskLevel, title, payloadJson, previewMetaJson, status, decisionNote, executionResultJson, createdAt)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', '', '{}', ?)
+    `).run(
+      a.id,
+      a.ownerKey,
+      a.botId,
+      a.runId || '',
+      a.provider,
+      a.actionName,
+      a.riskLevel || 'high',
+      a.title,
+      typeof a.payloadJson === 'string' ? a.payloadJson : JSON.stringify(a.payload || {}),
+      typeof a.previewMetaJson === 'string' ? a.previewMetaJson : JSON.stringify(a.previewMeta || {}),
+      now
+    );
+    return officeAgentDb.getApproval(a.id, a.ownerKey);
+  },
+  resolveApproval: (id, ownerKey, status, decisionNote = '', executionResult = {}) => {
+    db.prepare(`
+      UPDATE office_approvals
+      SET status = ?, decisionNote = ?, executionResultJson = ?, decidedAt = ?
+      WHERE id = ? AND ownerKey = ?
+    `).run(status, decisionNote, JSON.stringify(executionResult || {}), Date.now(), id, ownerKey);
+    return officeAgentDb.getApproval(id, ownerKey);
+  },
+
+  // Transparent Audit Ledger
+  addAuditLog: (log) => {
+    const now = Date.now();
+    db.prepare(`
+      INSERT INTO office_audit_logs (id, ownerKey, botId, sourceType, provider, actionName, status, summary, detailJson, createdAt)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      log.id,
+      log.ownerKey,
+      log.botId || '',
+      log.sourceType || 'chat',
+      log.provider || 'system',
+      log.actionName,
+      log.status || 'ok',
+      log.summary,
+      typeof log.detailJson === 'string' ? log.detailJson : JSON.stringify(log.detail || {}),
+      now
+    );
+  },
+  listAuditLogs: (ownerKey, limit = 120) => {
+    return db.prepare(`SELECT * FROM office_audit_logs WHERE ownerKey = ? ORDER BY createdAt DESC LIMIT ?`).all(ownerKey, limit);
   }
 };
 

@@ -35,6 +35,8 @@ import agentRoutes, {
   executeAutonomousAgentRun,
   buildEnrichedSandboxFiles
 } from './routes/agentRoutes.js';
+import officeAgentRoutes from './routes/officeAgentRoutes.js';
+import { startOfficeRoutineScheduler } from './services/officeAgentService.js';
 import roomWorkspaceService from './services/roomWorkspaceService.js';
 import sessionContextIndexService from './services/sessionContextIndexService.js';
 import {
@@ -742,6 +744,7 @@ app.use(cors({
     'Accept',
     'X-Requested-With',
     'x-device-id',
+    'x-office-owner',
     'Origin'
   ],
   exposedHeaders: ['Content-Disposition', 'Content-Length'],
@@ -1415,6 +1418,11 @@ app.post(['/auth/logout', '/api/auth/logout'], (req, res) => {
 // ⚡ DEEPERNOVA AUTONOMOUS AGENT & SANDBOX ROUTES (/api/agent)
 // ============================================================================
 app.use('/api/agent', agentRoutes);
+
+// ============================================================================
+// 🏢 DEEPERNOVA OFFICE AGENT ROUTES (GROKBOT TEAM, ROUTINES, VAULT & MCP)
+// ============================================================================
+app.use('/api/office-agent', officeAgentRoutes);
 
 // ============================================================================
 // DEEPERNOVA AI & SEARCH ENGINE API PROXY ROUTES (/v1 & /api/v1)
@@ -3549,10 +3557,10 @@ function prepareServerChatMessages(reqBody, rawMessages) {
       `${personalityLine} ${langLine}\n\n` +
       `PRINSIP:\n` +
       `1. LUWES & NYAMBUNG KONTEKS: Ikuti gaya user & rujuk konteks sebelumnya secara presisi tanpa basa-basi klise.\n` +
-      `2. NALURI AGENT & SEARCH KUAT (TANPA BATAS PER SESI): Semua flag boleh & WAJIB dipakai berulang kali di Turn 1, 2, 3+ tiap dibutuhkan. Pantang bilang "ga bisa" / menyerah / menulis "(simulasi search)" / "[Eksekusi Sub-Agent Selesai]" / menyuruh copy-paste manual ke Excel.\n` +
-      `3. FLAG OTONOM (Obrolan santai/teori -> jawab langsung. Aksi nyata -> tulis HANYA 1 baris flag lalu BERHENTI):\n` +
-      `   - [SUBAGENT_ORCHESTRATE: tugas] -> buat/edit/revisi/render file (.docx/.xlsx/.pptx/.pdf/.zip/mp4) atau web app, install paket (npm/pip), perbaikan kode user, hit/uji API & webhook, terminal, scraping, atau Deep Search.\n` +
-      `   - [SEARCH_REQUEST: kata kunci] -> cari fakta/berita/harga/data publik terkini di web (selalu panggil ulang saat user tanya info baru/terkini).\n` +
+      `2. INISIATIF PROAKTIF & FLAG TANPA BATAS: Jangan tunggu disuruh "cari" atau "nyalakan agent"! Kapan pun butuh fakta dunia nyata/terkini/verifikasi atau ragu -> LANGSUNG keluarkan [SEARCH_REQUEST: kata kunci]. Jika butuh riset mendalam/data kurang lengkap/aksi file/kode/web/API/terminal -> LANGSUNG keluarkan [SUBAGENT_ORCHESTRATE: tugas]. Semua flag WAJIB & BOLEH dipakai berulang tanpa batas di Turn 1, 2, 3+.\n` +
+      `3. DILARANG NARASI PALSU: Pantang menulis "(sedang mencari...)", "(mencari...)", "(mengecek...)", "(simulasi search)", "sebentar saya cari dulu", "[Eksekusi Sub-Agent Selesai]", atau bilang "ga bisa" tanpa flag asli. Untuk aksi nyata, tulis HANYA 1 baris flag lalu BERHENTI (obrolan santai/teori -> jawab langsung):\n` +
+      `   - [SUBAGENT_ORCHESTRATE: tugas] -> buat/edit/revisi/render file (.docx/.xlsx/.pptx/.pdf/.zip/mp4) atau web app, install paket (npm/pip), perbaikan kode user, hit/uji API & webhook, terminal, scraping, atau Deep Search mendalam.\n` +
+      `   - [SEARCH_REQUEST: kata kunci] -> cari fakta/berita/harga/jadwal/tokoh/data publik terkini di web.\n` +
       `   - [BROWSER_AGENT: URL] -> buka & baca isi halaman URL spesifik.\n` +
       `   - [READ_SKILL: deepernova-founder-story] -> sejarah DeeperNova/Ferry Fernando. | [READ_HELP: topik] -> panduan fitur.\n` +
       `   - [SEARCH_SESSION: kata kunci] -> cari chat lama di room ini. | [SEARCH_MEMORY: kata kunci] -> memori lintas sesi.\n` +
@@ -8441,6 +8449,7 @@ app.get([
   '/viewer', '/viewer/',
   '/universe', '/universe/',
   '/office', '/office/',
+  '/office-agent', '/office-agent/',
   '/cloud', '/cloud/',
   '/help', '/help/',
   '/api', '/api/',
@@ -8456,6 +8465,11 @@ app.get([
 const httpServer = app.listen(PORT, '0.0.0.0', () => {
   console.log(`🚀 File Generation Server running on http://localhost:${PORT}`);
   console.log(`📁 Temp directory: ${tempDir}`);
+  try {
+    startOfficeRoutineScheduler();
+  } catch (e) {
+    console.warn('[OfficeAgent] Scheduler startup warning:', e.message);
+  }
 
   // Check Python availability for file uploads
   try {

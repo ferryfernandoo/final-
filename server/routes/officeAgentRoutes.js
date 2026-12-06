@@ -1,0 +1,729 @@
+/**
+ * ============================================================================
+ * 🏢 DEEPERNOVA OFFICE AGENT API ROUTES (/api/office-agent)
+ * ============================================================================
+ */
+
+import express from 'express';
+import crypto from 'crypto';
+import fs from 'fs';
+import path from 'path';
+import fetch from 'node-fetch';
+import { v4 as uuidv4 } from 'uuid';
+import { officeAgentDb } from '../database.js';
+import agentSandboxService from '../services/agentSandboxService.js';
+import { verifySafeExternalUrlWithDns } from '../aiCyberSecurityShield.js';
+import officeAgentService, {
+  normalizeOwnerKey,
+  getOwnerWorkspaceSandboxId,
+  encryptVaultSecret,
+  decryptVaultSecret,
+  maskSecret,
+  ensureStarterOfficeWorkspace,
+  computeNextRunAt,
+  getPublicMediaFilePath,
+  syncMcpServerTools,
+  invokeMcpServerTool,
+  decideApproval,
+  runBotTurn,
+  executeRoutineNow
+} from '../services/officeAgentService.js';
+
+const router = express.Router();
+
+function resolveOwnerKey(req) {
+  if (req.isAuthenticated && req.isAuthenticated() && req.user?.id) {
+    return normalizeOwnerKey(req.user.id);
+  }
+  const raw =
+    req.user?.id ||
+    req.session?.userId ||
+    req.headers['x-office-owner'] ||
+    req.headers['x-device-id'] ||
+    req.query?.ownerKey ||
+    'guest_office';
+  return normalizeOwnerKey(raw);
+}
+
+function resolvePublicOrigin(req) {
+  const proto = (req.headers['x-forwarded-proto'] || req.protocol || 'https').toString().split(',')[0].trim();
+  const host = (req.headers['x-forwarded-host'] || req.headers.host || 'www.deepernova.com').toString().split(',')[0].trim();
+  if (host.includes('localhost') || host.includes('127.0.0.1')) {
+    return process.env.PUBLIC_ORIGIN || 'https://www.deepernova.com';
+  }
+  return `${proto}://${host}`;
+}
+
+function buildMaskedConnection(c) {
+  let meta = {};
+  try { meta = JSON.parse(c.metaJson || '{}'); } catch {}
+  return {
+    id: c.id,
+    ownerKey: c.ownerKey,
+    provider: c.provider,
+    label: c.label,
+    externalAccountId: c.externalAccountId,
+    authType: c.authType,
+    scopes: c.scopes,
+    expiresAt: c.expiresAt,
+    meta,
+    status: c.status,
+    createdAt: c.createdAt,
+    updatedAt: c.updatedAt
+  };
+}
+
+// ----------------------------------------------------------------------------
+// 1. BOOTSTRAP ENTIRE OFFICE AGENT STUDIO
+// ----------------------------------------------------------------------------
+router.get('/bootstrap', (req, res) => {
+  try {
+    const ownerKey = resolveOwnerKey(req);
+    const { bots, workspaceScope, seeded } = ensureStarterOfficeWorkspace(ownerKey);
+    const botId = req.query.botId || bots[0]?.id || '';
+
+    const connections = officeAgentDb.listConnections(ownerKey).map(buildMaskedConnection);
+    const mcpServers = officeAgentDb.listMcpServers(ownerKey).map((m) => {
+      let tools = [];
+      try { tools = JSON.parse(m.toolsJson || '[]'); } catch {}
+      return { ...m, tools };
+    });
+    const routines = officeAgentDb.listRoutines(ownerKey);
+    const skills = officeAgentDb.listSkills(ownerKey);
+    const approvals = officeAgentDb.listApprovals(ownerKey);
+    const bridgeMessages = officeAgentDb.listBridgeMessages(ownerKey, 30);
+    const auditLogs = officeAgentDb.listAuditLogs(ownerKey, 80);
+    const workspaceFiles = agentSandboxService.listFiles(workspaceScope);
+
+    const memoriesByBot = {};
+    const messagesByBot = {};
+    for (const b of bots) {
+      memoriesByBot[b.id] = officeAgentDb.listMemories(b.id, ownerKey);
+      messagesByBot[b.id] = officeAgentDb.listMessages(b.id, ownerKey, 80);
+    }
+
+    res.json({
+      success: true,
+      ownerKey,
+      workspaceScope,
+      seeded,
+      activeBotId: botId,
+      bots,
+      memoriesByBot,
+      messagesByBot,
+      bridgeMessages,
+      routines,
+      connections,
+      mcpServers,
+      skills,
+      approvals,
+      auditLogs,
+      workspaceFiles
+    });
+  } catch (err) {
+    console.error('[OfficeAgent API] Bootstrap error:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// ----------------------------------------------------------------------------
+// 2. BOTS & PER-BOT MEMORY
+// ----------------------------------------------------------------------------
+router.post('/bots', (req, res) => {
+  try {
+    const ownerKey = resolveOwnerKey(req);
+    const { name, role, avatar, accentColor, systemRules, model } = req.body || {};
+    if (!name || !String(name).trim()) {
+      return res.status(400).json({ success: false, error: 'Bot name is required' });
+    }
+    const workspaceScope = getOwnerWorkspaceSandboxId(ownerKey);
+    const bot = officeAgentDb.createBot({
+      id: `bot_${uuidv4().slice(0, 8)}`,
+      ownerKey,
+      name: String(name).trim().slice(0, 60),
+      role: String(role || 'Autonomous Office Specialist').trim().slice(0, 140),
+      avatar: avatar || 'bot',
+      accentColor: accentColor || '#10b981',
+      systemRules: String(systemRules || '').slice(0, 2000),
+      workspaceScope,
+      model: model || 'nemotron-3.5-lightning',
+      isCoordinator: 0
+    });
+    officeAgentDb.addAuditLog({
+      id: `aud_${uuidv4().slice(0, 10)}`,
+      ownerKey,
+      botId: bot.id,
+      sourceType: 'system',
+      provider: 'office_agent',
+      actionName: 'bot.created',
+      status: 'ok',
+      summary: `Created specialist bot "${bot.name}"`
+    });
+    res.json({ success: true, bot });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.patch('/bots/:id', (req, res) => {
+  try {
+    const ownerKey = resolveOwnerKey(req);
+    const bot = officeAgentDb.updateBot(req.params.id, ownerKey, req.body || {});
+    if (!bot) return res.status(404).json({ success: false, error: 'Bot not found' });
+    res.json({ success: true, bot });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.delete('/bots/:id', (req, res) => {
+  try {
+    const ownerKey = resolveOwnerKey(req);
+    const bot = officeAgentDb.getBot(req.params.id, ownerKey);
+    if (!bot) return res.status(404).json({ success: false, error: 'Bot not found' });
+    if (bot.isCoordinator) {
+      return res.status(400).json({ success: false, error: 'Chief of Staff coordinator cannot be deleted.' });
+    }
+    officeAgentDb.deleteBot(req.params.id, ownerKey);
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.post('/bots/:id/memories', (req, res) => {
+  try {
+    const ownerKey = resolveOwnerKey(req);
+    const { kind = 'fact', content = '', pinned = false } = req.body || {};
+    if (!String(content).trim()) {
+      return res.status(400).json({ success: false, error: 'Memory content is required' });
+    }
+    const mem = officeAgentDb.addMemory({
+      id: `mem_${uuidv4().slice(0, 10)}`,
+      botId: req.params.id,
+      ownerKey,
+      kind,
+      content: String(content).trim().slice(0, 800),
+      source: 'user',
+      pinned: pinned ? 1 : 0
+    });
+    res.json({ success: true, memory: mem });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.delete('/memories/:memId', (req, res) => {
+  try {
+    const ownerKey = resolveOwnerKey(req);
+    officeAgentDb.deleteMemory(req.params.memId, ownerKey);
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.delete('/bots/:id/messages', (req, res) => {
+  try {
+    const ownerKey = resolveOwnerKey(req);
+    officeAgentDb.clearMessages(req.params.id, ownerKey);
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// ----------------------------------------------------------------------------
+// 3. EXECUTE BOT TURN (CHAT / MULTI-BOT BRIDGE / TOOLS / APPROVAL STAGING)
+// ----------------------------------------------------------------------------
+router.post('/bots/:id/run', async (req, res) => {
+  try {
+    const ownerKey = resolveOwnerKey(req);
+    const { message, model } = req.body || {};
+    if (!String(message || '').trim()) {
+      return res.status(400).json({ success: false, error: 'Prompt message is required' });
+    }
+    const result = await runBotTurn({
+      ownerKey,
+      botId: req.params.id,
+      userMessage: String(message).trim(),
+      sourceType: 'chat',
+      modelOverride: model || '',
+      publicOrigin: resolvePublicOrigin(req)
+    });
+    const workspaceFiles = agentSandboxService.listFiles(getOwnerWorkspaceSandboxId(ownerKey));
+    const approvals = officeAgentDb.listApprovals(ownerKey);
+    const auditLogs = officeAgentDb.listAuditLogs(ownerKey, 80);
+    const bridgeMessages = officeAgentDb.listBridgeMessages(ownerKey, 30);
+    res.json({
+      success: true,
+      result,
+      workspaceFiles,
+      approvals,
+      auditLogs,
+      bridgeMessages
+    });
+  } catch (err) {
+    console.error('[OfficeAgent API] Run error:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// ----------------------------------------------------------------------------
+// 4. ROUTINES (PROACTIVE CRON / INTERVAL SCHEDULER)
+// ----------------------------------------------------------------------------
+router.post('/routines', (req, res) => {
+  try {
+    const ownerKey = resolveOwnerKey(req);
+    const { botId, name, prompt, scheduleType = 'interval', scheduleExpr = 'every:60m', timezone = 'Asia/Jakarta', approvalRequired = true, allowedApps, enabled = true } = req.body || {};
+    if (!name || !prompt || !botId) {
+      return res.status(400).json({ success: false, error: 'botId, name, and prompt are required' });
+    }
+    const routine = officeAgentDb.createRoutine({
+      id: `rtn_${uuidv4().slice(0, 8)}`,
+      botId,
+      ownerKey,
+      name: String(name).trim().slice(0, 100),
+      prompt: String(prompt).trim().slice(0, 2000),
+      scheduleType,
+      scheduleExpr,
+      timezone,
+      approvalRequired: approvalRequired ? 1 : 0,
+      allowedApps: Array.isArray(allowedApps) ? allowedApps : ['web_search', 'canva', 'instagram', 'sandbox'],
+      enabled: enabled ? 1 : 0,
+      nextRunAt: enabled ? computeNextRunAt(scheduleType, scheduleExpr) : null
+    });
+    officeAgentDb.addAuditLog({
+      id: `aud_${uuidv4().slice(0, 10)}`,
+      ownerKey,
+      botId,
+      sourceType: 'routine',
+      provider: 'scheduler',
+      actionName: 'routine.created',
+      status: 'ok',
+      summary: `Created routine "${routine.name}" (${routine.scheduleExpr})`
+    });
+    res.json({ success: true, routine });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.patch('/routines/:id', (req, res) => {
+  try {
+    const ownerKey = resolveOwnerKey(req);
+    const patch = { ...(req.body || {}) };
+    if (patch.enabled !== undefined || patch.scheduleType || patch.scheduleExpr) {
+      const existing = officeAgentDb.getRoutine(req.params.id, ownerKey);
+      if (existing) {
+        const nextType = patch.scheduleType || existing.scheduleType;
+        const nextExpr = patch.scheduleExpr || existing.scheduleExpr;
+        const isEnabled = patch.enabled !== undefined ? Boolean(patch.enabled) : Boolean(existing.enabled);
+        patch.nextRunAt = isEnabled ? computeNextRunAt(nextType, nextExpr) : null;
+      }
+    }
+    const routine = officeAgentDb.updateRoutine(req.params.id, ownerKey, patch);
+    if (!routine) return res.status(404).json({ success: false, error: 'Routine not found' });
+    res.json({ success: true, routine });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.delete('/routines/:id', (req, res) => {
+  try {
+    const ownerKey = resolveOwnerKey(req);
+    officeAgentDb.deleteRoutine(req.params.id, ownerKey);
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.post('/routines/:id/run', async (req, res) => {
+  try {
+    const ownerKey = resolveOwnerKey(req);
+    const out = await executeRoutineNow(req.params.id, ownerKey, resolvePublicOrigin(req));
+    const approvals = officeAgentDb.listApprovals(ownerKey);
+    const auditLogs = officeAgentDb.listAuditLogs(ownerKey, 80);
+    res.json({ success: true, ...out, approvals, auditLogs });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// ----------------------------------------------------------------------------
+// 5. AES-256-GCM ENCRYPTED CONNECTOR VAULT (CANVA, INSTAGRAM, OAUTH, API KEYS)
+// ----------------------------------------------------------------------------
+router.post('/connections', (req, res) => {
+  try {
+    const ownerKey = resolveOwnerKey(req);
+    const {
+      id,
+      provider,
+      label,
+      externalAccountId = '',
+      authType = 'token',
+      accessToken = '',
+      refreshToken = '',
+      igUserId = '',
+      scopes = '',
+      meta = {}
+    } = req.body || {};
+
+    if (!provider || !label) {
+      return res.status(400).json({ success: false, error: 'provider and label are required' });
+    }
+
+    const secretObj = {
+      accessToken: String(accessToken || '').trim(),
+      refreshToken: String(refreshToken || '').trim(),
+      igUserId: String(igUserId || externalAccountId || '').trim()
+    };
+    const enc = secretObj.accessToken || secretObj.refreshToken
+      ? encryptVaultSecret(secretObj)
+      : { encryptedCreds: '', iv: '', authTag: '' };
+
+    const maskedMeta = {
+      ...meta,
+      tokenPreview: secretObj.accessToken ? maskSecret(secretObj.accessToken) : (meta.tokenPreview || ''),
+      hasRefreshToken: Boolean(secretObj.refreshToken)
+    };
+
+    const conn = officeAgentDb.upsertConnection({
+      id: id || `conn_${provider}_${uuidv4().slice(0, 6)}`,
+      ownerKey,
+      provider: String(provider).trim().toLowerCase(),
+      label: String(label).trim().slice(0, 80),
+      externalAccountId: String(igUserId || externalAccountId || '').trim(),
+      authType,
+      encryptedCreds: enc.encryptedCreds,
+      iv: enc.iv,
+      authTag: enc.authTag,
+      scopes: String(scopes || '').slice(0, 300),
+      meta: maskedMeta,
+      status: 'connected'
+    });
+
+    officeAgentDb.addAuditLog({
+      id: `aud_${uuidv4().slice(0, 10)}`,
+      ownerKey,
+      sourceType: 'vault',
+      provider: conn.provider,
+      actionName: 'vault.connection_saved',
+      status: 'ok',
+      summary: `Saved encrypted ${conn.provider} connection "${conn.label}" (${maskedMeta.tokenPreview || 'AES-256-GCM'})`
+    });
+    res.json({ success: true, connection: buildMaskedConnection(conn) });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.delete('/connections/:id', (req, res) => {
+  try {
+    const ownerKey = resolveOwnerKey(req);
+    officeAgentDb.deleteConnection(req.params.id, ownerKey);
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.post('/connections/:id/test', async (req, res) => {
+  try {
+    const ownerKey = resolveOwnerKey(req);
+    const conn = officeAgentDb.getConnectionRaw(req.params.id, ownerKey);
+    if (!conn) return res.status(404).json({ success: false, error: 'Connection not found' });
+    const creds = decryptVaultSecret(conn.encryptedCreds, conn.iv, conn.authTag);
+    const token = creds?.accessToken || '';
+
+    if (conn.provider === 'canva') {
+      if (!token) return res.json({ success: false, error: 'Canva access token kosong.' });
+      const resp = await fetch('https://api.canva.com/rest/v1/users/me', {
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      const data = await resp.json().catch(() => ({}));
+      return res.json({ success: resp.ok, status: resp.status, data });
+    }
+    if (conn.provider === 'instagram') {
+      const igId = creds?.igUserId || conn.externalAccountId;
+      if (!token || !igId) return res.json({ success: false, error: 'IG User ID atau Access Token kosong.' });
+      const resp = await fetch(`https://graph.facebook.com/v21.0/${encodeURIComponent(igId)}?fields=username,followers_count,media_count&access_token=${encodeURIComponent(token)}`);
+      const data = await resp.json().catch(() => ({}));
+      return res.json({ success: resp.ok, status: resp.status, data });
+    }
+    return res.json({ success: Boolean(token), message: token ? 'AES-256-GCM decrypted token verified intact.' : 'Metadata-only connector.' });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// ----------------------------------------------------------------------------
+// 6. DYNAMIC CUSTOM MCP SERVERS (STREAMABLE HTTP + SAFE STDIO)
+// ----------------------------------------------------------------------------
+router.post('/mcp', async (req, res) => {
+  try {
+    const ownerKey = resolveOwnerKey(req);
+    const { id, name, transport = 'streamable_http', endpoint, authHeader = '', enabled = true } = req.body || {};
+    if (!name || !endpoint) {
+      return res.status(400).json({ success: false, error: 'MCP server name and endpoint/command are required' });
+    }
+    if (transport === 'streamable_http') {
+      const safe = await verifySafeExternalUrlWithDns(endpoint);
+      if (!safe.ok) {
+        return res.status(400).json({ success: false, error: `Blocked by SSRF shield: ${safe.reason}` });
+      }
+    }
+
+    const enc = authHeader ? encryptVaultSecret({ token: String(authHeader).trim() }) : { encryptedCreds: '', iv: '', authTag: '' };
+    const srv = officeAgentDb.upsertMcpServer({
+      id: id || `mcp_${uuidv4().slice(0, 8)}`,
+      ownerKey,
+      name: String(name).trim().slice(0, 80),
+      transport,
+      endpoint: String(endpoint).trim().slice(0, 500),
+      authHeaderEnc: enc.encryptedCreds,
+      iv: enc.iv,
+      authTag: enc.authTag,
+      toolsJson: '[]',
+      enabled: enabled ? 1 : 0
+    });
+
+    let syncError = null;
+    let tools = [];
+    try {
+      const synced = await syncMcpServerTools(srv.id, ownerKey);
+      tools = synced.tools || [];
+    } catch (err) {
+      syncError = err.message;
+    }
+
+    const fresh = officeAgentDb.getMcpServerRaw(srv.id, ownerKey);
+    let savedTools = [];
+    try { savedTools = JSON.parse(fresh?.toolsJson || '[]'); } catch {}
+    res.json({
+      success: true,
+      server: {
+        id: fresh.id,
+        ownerKey: fresh.ownerKey,
+        name: fresh.name,
+        transport: fresh.transport,
+        endpoint: fresh.endpoint,
+        tools: savedTools,
+        enabled: fresh.enabled,
+        lastSyncAt: fresh.lastSyncAt,
+        lastError: fresh.lastError
+      },
+      toolsDiscovered: tools.length,
+      syncError
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.post('/mcp/:id/sync', async (req, res) => {
+  try {
+    const ownerKey = resolveOwnerKey(req);
+    const out = await syncMcpServerTools(req.params.id, ownerKey);
+    res.json({ success: true, tools: out.tools, server: out.server });
+  } catch (err) {
+    res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+router.post('/mcp/:id/invoke', async (req, res) => {
+  try {
+    const ownerKey = resolveOwnerKey(req);
+    const srv = officeAgentDb.getMcpServerRaw(req.params.id, ownerKey);
+    if (!srv) return res.status(404).json({ success: false, error: 'MCP server not found' });
+    const result = await invokeMcpServerTool(srv, ownerKey, req.body?.toolName, req.body?.arguments || {});
+    res.json({ success: true, result });
+  } catch (err) {
+    res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+router.delete('/mcp/:id', (req, res) => {
+  try {
+    const ownerKey = resolveOwnerKey(req);
+    officeAgentDb.deleteMcpServer(req.params.id, ownerKey);
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// ----------------------------------------------------------------------------
+// 7. SHOW-A-BOT SKILLS COMPILER
+// ----------------------------------------------------------------------------
+router.post('/skills', (req, res) => {
+  try {
+    const ownerKey = resolveOwnerKey(req);
+    const { botId = '', name, triggerPhrase = '', steps = [] } = req.body || {};
+    if (!name || !Array.isArray(steps) || steps.length === 0) {
+      return res.status(400).json({ success: false, error: 'Skill name and steps[] are required' });
+    }
+    const cleanSteps = steps.map((s, idx) => ({
+      step: idx + 1,
+      actor: String(s.actor || 'Chief of Staff').trim(),
+      action: String(s.action || 'custom').trim(),
+      detail: String(s.detail || '').trim()
+    }));
+    const compiledMarkdown = `### Skill: ${String(name).trim()}\n` +
+      cleanSteps.map((s) => `${s.step}. **${s.actor}** -> \`${s.action}\`: ${s.detail}`).join('\n');
+
+    const skill = officeAgentDb.createSkill({
+      id: `skill_${uuidv4().slice(0, 8)}`,
+      botId,
+      ownerKey,
+      name: String(name).trim().slice(0, 100),
+      triggerPhrase: String(triggerPhrase).trim().slice(0, 120),
+      steps: cleanSteps,
+      compiledMarkdown
+    });
+    officeAgentDb.addAuditLog({
+      id: `aud_${uuidv4().slice(0, 10)}`,
+      ownerKey,
+      botId,
+      sourceType: 'system',
+      provider: 'show_a_bot',
+      actionName: 'skill.compiled',
+      status: 'ok',
+      summary: `Compiled Show-a-Bot Skill "${skill.name}" (${cleanSteps.length} steps)`
+    });
+    res.json({ success: true, skill });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.delete('/skills/:id', (req, res) => {
+  try {
+    const ownerKey = resolveOwnerKey(req);
+    officeAgentDb.deleteSkill(req.params.id, ownerKey);
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// ----------------------------------------------------------------------------
+// 8. HUMAN-IN-THE-LOOP APPROVAL GATES & TRANSPARENT AUDIT LEDGER
+// ----------------------------------------------------------------------------
+router.post('/approvals/:id/decide', async (req, res) => {
+  try {
+    const ownerKey = resolveOwnerKey(req);
+    const { decision = 'approve', editedPayload = null, note = '' } = req.body || {};
+    const out = await decideApproval({
+      ownerKey,
+      approvalId: req.params.id,
+      decision: decision === 'reject' ? 'reject' : 'approve',
+      editedPayload,
+      note,
+      publicOrigin: resolvePublicOrigin(req)
+    });
+    const approvals = officeAgentDb.listApprovals(ownerKey);
+    const auditLogs = officeAgentDb.listAuditLogs(ownerKey, 80);
+    res.json({ success: !out.error, ...out, approvals, auditLogs });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.get('/audit', (req, res) => {
+  try {
+    const ownerKey = resolveOwnerKey(req);
+    res.json({ success: true, auditLogs: officeAgentDb.listAuditLogs(ownerKey, 120) });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// ----------------------------------------------------------------------------
+// 9. SHARED SANDBOX WORKSPACE FILES & PUBLIC MEDIA STAGING FOR INSTAGRAM
+// ----------------------------------------------------------------------------
+router.get('/workspace/files', (req, res) => {
+  try {
+    const ownerKey = resolveOwnerKey(req);
+    const sandboxId = getOwnerWorkspaceSandboxId(ownerKey);
+    res.json({ success: true, workspaceScope: sandboxId, files: agentSandboxService.listFiles(sandboxId) });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.get('/workspace/file', (req, res) => {
+  try {
+    const ownerKey = resolveOwnerKey(req);
+    const sandboxId = getOwnerWorkspaceSandboxId(ownerKey);
+    const relPath = String(req.query.path || '');
+    const fullPath = agentSandboxService.safeResolvePath(sandboxId, relPath);
+    if (!fs.existsSync(fullPath)) {
+      return res.status(404).json({ success: false, error: 'File not found in workspace' });
+    }
+    if (req.query.download === '1') {
+      return res.download(fullPath, path.basename(fullPath));
+    }
+    res.sendFile(fullPath);
+  } catch (err) {
+    res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+// Public CORS-friendly staging endpoint for Instagram Graph API container ingestion
+router.get('/media/:mediaId', (req, res) => {
+  try {
+    const filePath = getPublicMediaFilePath(req.params.mediaId);
+    if (!filePath) return res.status(404).send('Not found');
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.sendFile(filePath);
+  } catch {
+    res.status(404).send('Not found');
+  }
+});
+
+// ----------------------------------------------------------------------------
+// 10. WEBHOOK RECEIVER (INSTAGRAM META HUB.CHALLENGE + HMAC-SHA256)
+// ----------------------------------------------------------------------------
+router.get('/webhooks/:provider', (req, res) => {
+  const mode = req.query['hub.mode'];
+  const token = req.query['hub.verify_token'];
+  const challenge = req.query['hub.challenge'];
+  const expected = process.env.OFFICE_WEBHOOK_VERIFY_TOKEN || process.env.META_VERIFY_TOKEN || 'deepernova_office_verify';
+  if (mode === 'subscribe' && token === expected && challenge) {
+    return res.status(200).send(String(challenge));
+  }
+  return res.status(403).json({ success: false, error: 'Webhook verification failed' });
+});
+
+router.post('/webhooks/:provider', (req, res) => {
+  try {
+    const provider = String(req.params.provider || 'custom').toLowerCase();
+    const signature = String(req.headers['x-hub-signature-256'] || '');
+    const appSecret = process.env.META_APP_SECRET || process.env.OFFICE_WEBHOOK_SECRET || '';
+    if (appSecret && signature.startsWith('sha256=')) {
+      const expectedSig = 'sha256=' + crypto.createHmac('sha256', appSecret).update(JSON.stringify(req.body || {})).digest('hex');
+      if (signature !== expectedSig) {
+        return res.status(401).json({ success: false, error: 'Invalid X-Hub-Signature-256' });
+      }
+    }
+    const ownerKey = normalizeOwnerKey(req.query.ownerKey || 'webhook_event');
+    officeAgentDb.addAuditLog({
+      id: `aud_${uuidv4().slice(0, 10)}`,
+      ownerKey,
+      sourceType: 'webhook',
+      provider,
+      actionName: 'webhook.received',
+      status: 'ok',
+      summary: `Verified inbound webhook from ${provider}`,
+      detail: { keys: Object.keys(req.body || {}) }
+    });
+    res.status(200).json({ received: true, provider });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+export default router;

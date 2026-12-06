@@ -254,6 +254,10 @@ const LandingPage = ({
                 <i className="fa-solid fa-terminal" />
                 <span>{t.hero.secondaryCta}</span>
               </button>
+              <button type="button" onClick={() => onNavigate?.('office-agent')} className="lp-btn lp-btn-outline lp-btn-lg">
+                <i className="fa-solid fa-briefcase" />
+                <span>{currentLang === 'en' ? 'Office Agent' : currentLang === 'zh' ? 'Office Agent 办公智能体' : 'Office Agent'}</span>
+              </button>
             </div>
 
             <div className="lp-metrics-strip">
@@ -551,6 +555,7 @@ const LandingPage = ({
           {(() => {
             const AI_ECOSYSTEM_LOGOS = [
               { id: 'deepernova', name: 'DeeperNova AI', tag: 'Core Platform', img: '/logo192.png' },
+              { id: 'office-agent', name: 'Office Agent', tag: 'Multi-Bot & MCP', img: '/logo192.png' },
               { id: 'codex', name: 'DeeperNova Codex', tag: 'Async Agent', img: '/logo192.png' },
               { id: 'dpnsearch', name: 'DPN Search', tag: 'Live Crawler', img: '/search/icons/icon-192.png' },
               { id: 'nvidia', name: 'NVIDIA', tag: 'AI Compute', img: '/logos/nvidia.svg' },

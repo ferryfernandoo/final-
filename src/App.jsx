@@ -5,6 +5,7 @@ import { CookieConsent } from './components/CookieConsent';
 // Route-level code splitting so initial boot downloads only the active view
 const ChatBot = lazy(() => import('./components/ChatBot'));
 const AgentChat = lazy(() => import('./components/AgentChat'));
+const OfficeAgent = lazy(() => import('./components/OfficeAgent'));
 const Login = lazy(() => import('./components/Login'));
 const LandingPage = lazy(() => import('./components/LandingPage'));
 const FileViewer = lazy(() => import('./components/FileViewer'));
@@ -232,6 +233,7 @@ function App() {
     if (typeof window !== 'undefined') {
       const path = (window.location.pathname || '').toLowerCase();
       const hash = (window.location.hash || '').toLowerCase();
+      if (path === '/office-agent' || hash === '#office-agent') return 'office-agent';
       if (path === '/agent' || hash === '#agent') return 'agent';
       if (path === '/help' || hash === '#help') return 'help';
       if (path === '/codedance' || hash === '#codedance') return 'agent';
@@ -278,13 +280,14 @@ function App() {
       return;
     }
 
-    if (targetView === 'agent' && !isAuthenticated && !isGuest) {
+    if ((targetView === 'agent' || targetView === 'office-agent') && !isAuthenticated && !isGuest) {
       handleGuestLogin();
     }
 
     setCurrentView(targetView);
     if (typeof window !== 'undefined' && window.history && window.history.pushState) {
       const routeMap = {
+        'office-agent': '/office-agent',
         agent: '/agent',
         help: '/help',
         viewer: '/viewer',
@@ -358,6 +361,10 @@ function App() {
           handleNavigate('universe');
           return true;
         }
+        if (currentView === 'office-agent') {
+          handleNavigate('chat');
+          return true;
+        }
         if (currentView === 'agent') {
           handleNavigate('chat');
           return true;
@@ -397,7 +404,11 @@ function App() {
     const handleUrlChange = () => {
       const path = (window.location.pathname || '').toLowerCase();
       const hash = (window.location.hash || '').toLowerCase();
-      if (path === '/agent' || hash === '#agent') {
+      if (path === '/office-agent' || hash === '#office-agent') {
+        if (!isAuthenticated && !isGuest) handleGuestLogin();
+        setCurrentView('office-agent');
+      }
+      else if (path === '/agent' || hash === '#agent') {
         if (!isAuthenticated && !isGuest) handleGuestLogin();
         setCurrentView('agent');
       }
@@ -423,7 +434,7 @@ function App() {
   // Synchronize active view class on document.body and document.documentElement for clean scroll behavior
   useEffect(() => {
     if (typeof document === 'undefined') return;
-    const allViews = ['view-landing', 'view-chat', 'view-agent', 'view-documents', 'view-help', 'view-dte', 'view-office', 'view-universe'];
+    const allViews = ['view-landing', 'view-chat', 'view-agent', 'view-office-agent', 'view-documents', 'view-help', 'view-dte', 'view-office', 'view-universe'];
     document.body.classList.remove(...allViews);
     document.documentElement.classList.remove(...allViews);
     
@@ -875,6 +886,25 @@ function App() {
               }}
             />
           </div>
+        </Suspense>
+      </ErrorBoundary>
+    );
+  }
+
+  // 1.75. Dedicated GrokBot-Style Office Agent Studio (/office-agent)
+  if (currentView === 'office-agent') {
+    return (
+      <ErrorBoundary onNavigate={handleNavigate}>
+        <Suspense fallback={<PageLoaderFallback />}>
+          <OfficeAgent
+            user={user}
+            userLanguage={userLanguage}
+            onLanguageChange={saveLanguage}
+            isAuthenticated={isAuthenticated}
+            isGuest={isGuest}
+            onLogout={handleLogout}
+            onNavigate={handleNavigate}
+          />
         </Suspense>
       </ErrorBoundary>
     );

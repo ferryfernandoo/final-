@@ -444,22 +444,17 @@ const ChatBot = ({ onLogout, onLoginRequest, user, isAuthenticated, isGuest, onN
         const parsed = JSON.parse(savedMapRaw);
         if (parsed && typeof parsed === 'object') return parsed;
       }
-      // Migrate legacy global flag if explicitly turned off previously; otherwise default ON (true)
-      const legacyFlag = localStorage.getItem('deepernova_reasoning_enabled');
-      if (legacyFlag === 'false') {
-        const defaultSavedModel = sanitizeSelectedModelId(localStorage.getItem('deepernova_selected_model') || 'qwen2.5-vl-72b');
-        return { [defaultSavedModel]: false };
-      }
+      // Default OFF (false) for all models unless explicitly enabled by user
       return {};
     } catch (e) {
       return {};
     }
   });
-  const isReasoningEnabled = reasoningByModel[selectedModel] !== false;
+  const isReasoningEnabled = reasoningByModel[selectedModel] === true;
   const toggleReasoning = useCallback((targetModelId) => {
     const modelId = targetModelId || selectedModel;
     setReasoningByModel(prev => {
-      const currentVal = prev[modelId] !== false;
+      const currentVal = prev[modelId] === true;
       const nextMap = { ...prev, [modelId]: !currentVal };
       try {
         localStorage.setItem('deepernova_reasoning_by_model', JSON.stringify(nextMap));
@@ -9902,6 +9897,26 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
 
           {messages.length === 0 && (
             <div className="header-right-actions">
+              <button
+                type="button"
+                className="header-switch-agent-btn header-switch-office-agent-btn"
+                onClick={() => onNavigate?.('office-agent')}
+                title={userLanguage === 'zh' ? '打开 DeeperNova Office Agent (多智能体团队、定时任务、Canva & Instagram、MCP)' : userLanguage === 'id' ? 'Buka Office Agent (Tim Multi-Bot, Routines, Canva & Instagram, MCP)' : 'Open Office Agent (Multi-Bot Team, Routines, Canva & IG, MCP)'}
+              >
+                <span className="header-codex-icon-tile header-office-icon-tile" aria-hidden="true">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                    <rect x="2" y="7" width="20" height="14" rx="2" ry="2"></rect>
+                    <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path>
+                  </svg>
+                </span>
+                <span className="header-codex-label">Office Agent</span>
+                <span className="header-codex-arrow" aria-hidden="true">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
+                    <line x1="7" y1="17" x2="17" y2="7"></line>
+                    <polyline points="7 7 17 7 17 17"></polyline>
+                  </svg>
+                </span>
+              </button>
               <button
                 type="button"
                 className="header-switch-agent-btn"
