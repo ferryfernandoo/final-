@@ -4551,29 +4551,82 @@
 @media (max-width: 768px) {
   .agent-header.codex-modern-header,
   .agent-header {
-    height: 54px;
-    padding: 0 12px;
+    height: auto;
+    min-height: calc(54px + env(safe-area-inset-top, 0px));
+    padding: max(8px, env(safe-area-inset-top, 8px)) 10px 8px 10px;
+    gap: 8px;
+    box-sizing: border-box;
+  }
+  .codex-modern-header .agent-header-left,
+  .agent-header-left {
+    flex: 1 1 auto;
+    min-width: 0;
+    gap: 7px;
+    overflow: hidden;
+  }
+  .codex-modern-header .agent-header-brand-clean,
+  .agent-header-brand-clean {
+    gap: 6px;
+    min-width: 0;
+    overflow: hidden;
+  }
+  .codex-brand-text-group {
+    gap: 5px;
+    min-width: 0;
+    overflow: hidden;
+  }
+  .agent-header-right {
+    flex-shrink: 0;
+    gap: 5px;
+  }
+  .codex-header-action-cluster {
+    gap: 5px;
+    flex-shrink: 0;
   }
   .codex-model-status-chip {
-    display: none;
+    display: none !important;
   }
   .codex-header-settings-btn span,
-  .codex-switch-chat-label {
-    display: none;
+  .codex-switch-chat-label,
+  .agent-header-workspace-label {
+    display: none !important;
   }
+  .codex-modern-header .agent-sidebar-toggle,
   .codex-modern-header .codex-header-settings-btn,
   .codex-modern-header .agent-header-switch-chat-btn,
-  .codex-modern-header .agent-header-workspace-btn {
-    padding: 0 10px;
+  .codex-modern-header .agent-header-workspace-btn,
+  .codex-modern-header .agent-more-menu-btn {
+    width: 34px;
+    min-width: 34px;
     height: 34px;
+    padding: 0;
+    justify-content: center;
+    gap: 0;
+  }
+  .codex-modern-header .agent-header-workspace-btn.has-files {
+    width: auto;
+    padding: 0 8px;
+    gap: 4px;
   }
   .codex-brand-mark {
-    width: 28px;
-    height: 28px;
-    border-radius: 8px;
+    width: 26px;
+    height: 26px;
+    border-radius: 7px;
   }
   .agent-header-brand-title {
-    font-size: 14px !important;
+    font-size: 13.5px !important;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+@media (max-width: 480px) {
+  .codex-modern-header .agent-header-brand-title {
+    display: none !important;
+  }
+  .codex-wordmark-pill {
+    font-size: 11.5px;
+    padding: 3px 8px;
   }
 }
 

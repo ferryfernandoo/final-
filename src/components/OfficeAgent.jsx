@@ -222,6 +222,7 @@ export default function OfficeAgent({ user, onNavigate }) {
   const [activeGroupId, setActiveGroupId] = useState('');
   const [rosterSearch, setRosterSearch] = useState('');
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+  const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
 
   // Right Split-Pane: Cloud Computer Preview & Pages
   const [computerOpen, setComputerOpen] = useState(true);
@@ -425,18 +426,24 @@ export default function OfficeAgent({ user, onNavigate }) {
     return () => clearInterval(t);
   }, [recordingTask]);
 
-  // Mobile back button handling
+  // Mobile / Android hardware back button handling (native stack order)
   useEffect(() => {
     return registerBackHandler(() => {
+      if (mobileMoreOpen) { setMobileMoreOpen(false); return true; }
       if (cmdPaletteOpen) { setCmdPaletteOpen(false); return true; }
       if (connectModalApp) { setConnectModalApp(null); return true; }
       if (hireModalOpen) { setHireModalOpen(false); return true; }
       if (groupModalOpen) { setGroupModalOpen(false); return true; }
+      if (computerOpen && typeof window !== 'undefined' && window.innerWidth <= 920) {
+        setComputerOpen(false);
+        return true;
+      }
       if (mobileDrawerOpen) { setMobileDrawerOpen(false); return true; }
+      if (section !== 'workspace') { setSection('workspace'); return true; }
       onNavigate?.('chat');
       return true;
     });
-  }, [cmdPaletteOpen, connectModalApp, hireModalOpen, groupModalOpen, mobileDrawerOpen, onNavigate]);
+  }, [mobileMoreOpen, cmdPaletteOpen, connectModalApp, hireModalOpen, groupModalOpen, computerOpen, mobileDrawerOpen, section, onNavigate]);
 
   // Derived active channel objects
   const primaryBot = useMemo(() => bots.find((b) => b.isCoordinator) || bots[0] || null, [bots]);
@@ -1334,8 +1341,10 @@ export default function OfficeAgent({ user, onNavigate }) {
           <div className="gb-drawer-title-row">
             <h2>Office Agent</h2>
             <div className="gb-drawer-links">
+              <button type="button" onClick={toggleTheme} title="Toggle Theme">{theme === 'dark' ? '☀' : '☾'}</button>
               <button type="button" onClick={() => onNavigate?.('chat')}>Chat</button>
               <button type="button" onClick={() => onNavigate?.('agent')}>Codex</button>
+              <button type="button" className="gb-drawer-close-mobile" onClick={() => setMobileDrawerOpen(false)} aria-label="Close">×</button>
             </div>
           </div>
           <div className="gb-search-row">
@@ -1538,6 +1547,53 @@ export default function OfficeAgent({ user, onNavigate }) {
                 <button type="button" className="gb-hdr-pill" onClick={handleClearCurrentThread}>
                   Clear
                 </button>
+              </div>
+
+              {/* Ultra-clean Android / Mobile right header controls (only 2 crisp buttons) */}
+              <div className="gb-mobile-header-actions">
+                <button
+                  type="button"
+                  className={`gb-mob-icon-btn ${computerOpen ? 'is-on' : ''}`}
+                  onClick={() => { setMobileMoreOpen(false); setComputerOpen((v) => !v); }}
+                  aria-label="Cloud Computer"
+                  title="Cloud Computer"
+                >
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                    <rect x="2" y="3" width="20" height="14" rx="2" />
+                    <line x1="8" y1="21" x2="16" y2="21" />
+                    <line x1="12" y1="17" x2="12" y2="21" />
+                  </svg>
+                  <span className="gb-vm-online-dot" />
+                </button>
+                <div className="gb-mob-more-wrap">
+                  <button
+                    type="button"
+                    className={`gb-mob-icon-btn ${mobileMoreOpen ? 'is-on' : ''}`}
+                    onClick={() => setMobileMoreOpen((v) => !v)}
+                    aria-label="More Options"
+                    title="More Options"
+                  >
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                      <circle cx="12" cy="5" r="1.5" fill="currentColor" />
+                      <circle cx="12" cy="12" r="1.5" fill="currentColor" />
+                      <circle cx="12" cy="19" r="1.5" fill="currentColor" />
+                    </svg>
+                    {pendingApprovals.length > 0 && <span className="gb-rail-dot">{pendingApprovals.length}</span>}
+                  </button>
+                  {mobileMoreOpen && (
+                    <div className="gb-mob-dropdown" onClick={() => setMobileMoreOpen(false)}>
+                      <button type="button" onClick={handleStartTeachTask}>● Teach a Task (Show-a-Bot)</button>
+                      <button type="button" onClick={() => setSection('skills')}>Skills &amp; Memory ({activeMemories.length})</button>
+                      <button type="button" onClick={() => setSection('activity')}>Approvals &amp; Audit {pendingApprovals.length > 0 ? `(${pendingApprovals.length})` : ''}</button>
+                      <button type="button" onClick={() => setCmdPaletteOpen(true)}>Quick Jump (⌘K)</button>
+                      <button type="button" onClick={toggleTheme}>Switch to {theme === 'dark' ? 'Light' : 'Dark'} Mode</button>
+                      <button type="button" onClick={handleClearCurrentThread}>Clear Conversation</button>
+                      <div className="gb-mob-divider" />
+                      <button type="button" onClick={() => onNavigate?.('chat')}>← Back to Chat</button>
+                      <button type="button" onClick={() => onNavigate?.('agent')}>Open Codex</button>
+                    </div>
+                  )}
+                </div>
               </div>
             </header>
 
@@ -2355,6 +2411,70 @@ export default function OfficeAgent({ user, onNavigate }) {
           </div>
         </div>
       )}
+
+      {/* ==================== 5. NATIVE ANDROID / MOBILE BOTTOM NAVIGATION BAR ==================== */}
+      <nav className="gb-mobile-bottom-nav" aria-label="Office Agent Mobile Navigation">
+        <button
+          type="button"
+          className={section === 'workspace' && !mobileDrawerOpen && !computerOpen ? 'is-active' : ''}
+          onClick={() => { setSection('workspace'); setMobileDrawerOpen(false); setComputerOpen(false); setMobileMoreOpen(false); }}
+        >
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+          </svg>
+          <span>Chat</span>
+        </button>
+        <button
+          type="button"
+          className={mobileDrawerOpen ? 'is-active' : ''}
+          onClick={() => { setMobileDrawerOpen((v) => !v); setComputerOpen(false); setMobileMoreOpen(false); }}
+        >
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+            <circle cx="9" cy="7" r="4" />
+            <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
+            <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+          </svg>
+          <span>Bots</span>
+        </button>
+        <button
+          type="button"
+          className={section === 'routines' && !mobileDrawerOpen && !computerOpen ? 'is-active' : ''}
+          onClick={() => { setSection('routines'); setMobileDrawerOpen(false); setComputerOpen(false); setMobileMoreOpen(false); }}
+        >
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <circle cx="12" cy="12" r="9" />
+            <polyline points="12 7 12 12 15.5 14" />
+          </svg>
+          <span>Routines</span>
+        </button>
+        <button
+          type="button"
+          className={section === 'connectors' && !mobileDrawerOpen && !computerOpen ? 'is-active' : ''}
+          onClick={() => { setSection('connectors'); setMobileDrawerOpen(false); setComputerOpen(false); setMobileMoreOpen(false); }}
+        >
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <rect x="3" y="3" width="7" height="7" rx="1.5" />
+            <rect x="14" y="3" width="7" height="7" rx="1.5" />
+            <rect x="3" y="14" width="7" height="7" rx="1.5" />
+            <rect x="14" y="14" width="7" height="7" rx="1.5" />
+          </svg>
+          <span>Apps</span>
+        </button>
+        <button
+          type="button"
+          className={computerOpen ? 'is-active' : ''}
+          onClick={() => { setComputerOpen((v) => !v); setMobileDrawerOpen(false); setMobileMoreOpen(false); }}
+        >
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <rect x="2" y="3" width="20" height="14" rx="2" />
+            <line x1="8" y1="21" x2="16" y2="21" />
+            <line x1="12" y1="17" x2="12" y2="21" />
+          </svg>
+          <span>VM</span>
+          {pendingApprovals.length > 0 && <span className="gb-mob-nav-badge">{pendingApprovals.length}</span>}
+        </button>
+      </nav>
     </div>
   );
 }

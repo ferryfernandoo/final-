@@ -4043,12 +4043,47 @@ body.dark-mode .header-switch-office-agent-btn .header-office-icon-tile {
 }
 
 @media (max-width: 600px) {
-  .header-switch-office-agent-btn {
-    padding: 0 9px 0 5px !important;
-    gap: 5px !important;
+  .chatbot-header.empty-hero-header {
+    gap: 8px !important;
   }
+  .chatbot-header.empty-hero-header .header-right-actions {
+    flex-wrap: nowrap !important;
+    gap: 6px !important;
+    min-width: 0 !important;
+    max-width: calc(100vw - 72px) !important;
+  }
+  .header-switch-agent-btn,
+  .header-switch-office-agent-btn {
+    height: 36px !important;
+    padding: 0 10px 0 5px !important;
+    gap: 6px !important;
+    border-radius: 11px !important;
+    white-space: nowrap !important;
+    flex-shrink: 0 !important;
+  }
+  .header-switch-agent-btn .header-codex-label,
   .header-switch-office-agent-btn .header-codex-label {
     font-size: 12px !important;
+  }
+  .header-switch-agent-btn .header-codex-arrow {
+    display: none !important;
+  }
+}
+
+@media (max-width: 380px) {
+  .header-switch-agent-btn,
+  .header-switch-office-agent-btn {
+    height: 34px !important;
+    padding: 0 8px 0 4px !important;
+    gap: 5px !important;
+  }
+  .header-switch-agent-btn .header-codex-icon-tile {
+    width: 22px !important;
+    height: 22px !important;
+  }
+  .header-switch-agent-btn .header-codex-label,
+  .header-switch-office-agent-btn .header-codex-label {
+    font-size: 11.5px !important;
   }
 }
 
