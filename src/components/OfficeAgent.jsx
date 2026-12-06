@@ -2523,7 +2523,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
           <div className="gb-comp-chrome">
             <div className="gb-comp-title">
               <span className="gb-green-pulse" />
-              <strong>Cloud Computer</strong>
+              <strong>Cloud VM</strong>
               <span className={`gb-live-pill is-${vmStreamStatus}`}>
                 {vmStreamStatus === 'live' ? 'LIVE' : vmStreamStatus === 'reconnecting' ? 'SYNC' : 'BOOT'}
               </span>
