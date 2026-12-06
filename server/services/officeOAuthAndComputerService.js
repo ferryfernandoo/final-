@@ -538,10 +538,17 @@ setInterval(async () => {
   }
 }, 3 * 60 * 1000).unref?.();
 
+function isBrowserAlive(browser) {
+  if (!browser) return false;
+  if (typeof browser.connected === 'boolean') return browser.connected;
+  if (typeof browser.isConnected === 'function') return browser.isConnected();
+  return true;
+}
+
 async function ensurePersistentSession(ownerKey) {
   const safeOwner = String(ownerKey || 'guest_office').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 48);
   const existing = persistentBrowsers.get(safeOwner);
-  if (existing && existing.browser && existing.browser.isConnected()) {
+  if (existing && isBrowserAlive(existing.browser)) {
     try {
       if (existing.page && !existing.page.isClosed()) {
         existing.updatedAt = Date.now();
@@ -642,7 +649,7 @@ export function getPersistentBrowserState(ownerKey) {
     mediaId: sess.mediaId,
     screenshotUrl: sess.screenshotUrl,
     updatedAt: sess.updatedAt,
-    status: sess.browser?.isConnected() ? 'online' : 'idle',
+    status: isBrowserAlive(sess.browser) ? 'online' : 'idle',
     persistentProfile: true
   };
 }
