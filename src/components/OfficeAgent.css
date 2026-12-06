@@ -190,11 +190,25 @@
 }
 
 @keyframes gbMochiSquish {
-  0% { transform: scale(1, 1); }
-  25% { transform: scale(1.18, 0.82); }
-  55% { transform: scale(0.92, 1.1); }
-  80% { transform: scale(1.04, 0.96); }
-  100% { transform: scale(1, 1); }
+  0% {
+    transform: scale(1, 1);
+  }
+
+  25% {
+    transform: scale(1.18, 0.82);
+  }
+
+  55% {
+    transform: scale(0.92, 1.1);
+  }
+
+  80% {
+    transform: scale(1.04, 0.96);
+  }
+
+  100% {
+    transform: scale(1, 1);
+  }
 }
 
 .gb-mascot-bubble {
@@ -217,8 +231,15 @@
 }
 
 @keyframes gbBubblePop {
-  0% { opacity: 0; transform: translate(-50%, 8px) scale(0.8); }
-  100% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 8px) scale(0.8);
+  }
+
+  100% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
 }
 
 .gb-mascot-burst {
@@ -235,13 +256,35 @@
   animation: gbBurstUp 0.85s ease-out forwards;
 }
 
-.gb-mascot-burst .p1 { top: 8%; left: 6%; }
-.gb-mascot-burst .p2 { top: 0%; right: 12%; color: #f59e0b; animation-delay: 0.06s; }
-.gb-mascot-burst .p3 { top: 22%; right: -4%; color: #ec4899; animation-delay: 0.12s; }
+.gb-mascot-burst .p1 {
+  top: 8%;
+  left: 6%;
+}
+
+.gb-mascot-burst .p2 {
+  top: 0%;
+  right: 12%;
+  color: #f59e0b;
+  animation-delay: 0.06s;
+}
+
+.gb-mascot-burst .p3 {
+  top: 22%;
+  right: -4%;
+  color: #ec4899;
+  animation-delay: 0.12s;
+}
 
 @keyframes gbBurstUp {
-  0% { opacity: 1; transform: translateY(4px) scale(0.6); }
-  100% { opacity: 0; transform: translateY(-20px) scale(1.25); }
+  0% {
+    opacity: 1;
+    transform: translateY(4px) scale(0.6);
+  }
+
+  100% {
+    opacity: 0;
+    transform: translateY(-20px) scale(1.25);
+  }
 }
 
 /* Flagship Mascot Welcome Hero Card */
@@ -1970,6 +2013,20 @@
   color: #059669;
 }
 
+.gb-takeover-controls .gb-vm-kbd-btn {
+  background: var(--accent-soft);
+  border-color: rgba(8, 144, 255, 0.4);
+  color: var(--accent);
+  font-size: 13px;
+  padding: 4px 8px;
+}
+
+.gb-takeover-controls .gb-vm-send-txt {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+
 /* BRIGHT LUMINOUS CLOUD COMPUTER VIEWPORT (NEVER PITCH BLACK!) */
 .gb-browser-viewport {
   flex: 1;
@@ -2877,11 +2934,15 @@
     z-index: 70;
   }
 
-  /* Full-screen Cloud Computer Sheet on Android */
+  /* Full-screen Cloud Computer Sheet on Android (100dvh adapts cleanly above Android soft keyboard!) */
   .gb-computer-pane,
   .gb-computer-pane.is-expanded {
     position: fixed;
-    inset: 0;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 100dvh;
+    max-height: 100dvh;
     width: 100vw;
     max-width: 100vw;
     z-index: 88;
@@ -2890,12 +2951,28 @@
     padding-bottom: env(safe-area-inset-bottom, 0px);
   }
 
+  .gb-browser-viewport {
+    min-height: 140px;
+  }
+
   .gb-comp-expand {
     display: none;
   }
 
+  .gb-takeover-controls {
+    flex-wrap: nowrap;
+    padding-bottom: 2px;
+  }
+
   .gb-takeover-controls input {
     font-size: 16px;
+    min-height: 38px;
+    padding: 6px 10px;
+  }
+
+  .gb-takeover-controls button {
+    min-height: 36px;
+    padding: 5px 8px;
   }
 
   .gb-comp-chrome {

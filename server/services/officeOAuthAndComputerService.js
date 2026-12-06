@@ -981,6 +981,10 @@ async function ensureBotTab(sess, { botId = '', botName = '', botColor = '', for
   }
 
   if (botId) {
+    // If this bot explicitly switched into an existing user tab (e.g. logged-in Instagram), stay on THAT tab!
+    if (sess.page && !sess.page.isClosed() && sess.page.__dpnActiveBotId === botId) {
+      return sess.page;
+    }
     const owned = pages.find((p) => p.__dpnBotId === botId);
     if (owned) {
       sess.page = owned;
@@ -1528,6 +1532,62 @@ export function getPersistentBrowserState(ownerKey) {
   };
 }
 
+export async function getLiveOpenTabs(ownerKey) {
+  const safeOwner = String(ownerKey || 'guest_office').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 48);
+  const sess = persistentBrowsers.get(safeOwner);
+  if (!sess || !isBrowserAlive(sess.browser)) return [];
+  const tabs = await getSessionTabs(sess);
+  sess.cachedTabs = tabs;
+  return tabs;
+}
+
+/**
+ * Switches directly into an ALREADY-OPEN Chromium tab (by index OR by matching URL/title keyword like "instagram", "canva", "docs")
+ * WITHOUT reloading or losing the user's logged-in session!
+ */
+export async function persistentBrowserSwitchTab({ ownerKey, tabIndex = null, match = '', botId = '' }) {
+  const sess = await ensurePersistentSession(ownerKey);
+  sess.busy = true;
+  try {
+    const pages = (await sess.browser.pages()).filter((p) => !p.isClosed());
+    let targetPage = null;
+
+    if (tabIndex !== null && tabIndex !== undefined && tabIndex !== '' && !Number.isNaN(Number(tabIndex))) {
+      targetPage = pages[Number(tabIndex)] || null;
+    }
+
+    if (!targetPage && match) {
+      const q = String(match).toLowerCase().trim();
+      for (const p of pages) {
+        const u = (p.url() || '').toLowerCase();
+        const t = (await p.title().catch(() => '')).toLowerCase();
+        if (u.includes(q) || t.includes(q)) {
+          targetPage = p;
+          break;
+        }
+      }
+    }
+
+    if (!targetPage) {
+      return { ok: false, error: `Tidak ditemukan tab terbuka yang cocok dengan "${match || tabIndex}".` };
+    }
+
+    if (botId) targetPage.__dpnActiveBotId = botId;
+    sess.page = targetPage;
+    await targetPage.bringToFront().catch(() => { });
+    if (sess.subscribers && sess.subscribers.size > 0) {
+      await ensureScreencastRunning(sess);
+    }
+    const snap = await capturePersistentSnapshot(sess);
+    return {
+      ...snap,
+      switchedToExistingTab: true
+    };
+  } finally {
+    sess.busy = false;
+  }
+}
+
 export async function persistentBrowserNavigate({
   ownerKey,
   url = '',
@@ -1566,6 +1626,39 @@ export async function persistentBrowserNavigate({
   const sess = await ensurePersistentSession(ownerKey);
   sess.busy = true;
   try {
+    // SMART EXISTING-TAB REUSE: If the user ALREADY opened & logged into this web app (e.g. instagram.com, canva.com, docs.google.com),
+    // switch straight into THAT open tab instead of opening a duplicate tab or reloading their logged-in session!
+    if (!isDesktopHome && !forceNewTab) {
+      try {
+        const targetParsed = new URL(finalTarget);
+        const targetHost = targetParsed.hostname.replace(/^www\./, '').toLowerCase();
+        const isRootOrAppShortcut = Boolean(appLower) || targetParsed.pathname === '/' || targetParsed.pathname === '/document/u/0/' || targetParsed.pathname === '/spreadsheets/u/0/';
+        const pages = (await sess.browser.pages()).filter((p) => !p.isClosed());
+        const existingTab = pages.find((p) => {
+          try {
+            const pHost = new URL(p.url()).hostname.replace(/^www\./, '').toLowerCase();
+            return pHost === targetHost || pHost.endsWith(`.${targetHost}`) || targetHost.endsWith(`.${pHost}`);
+          } catch {
+            return false;
+          }
+        });
+        if (existingTab) {
+          if (botId) existingTab.__dpnActiveBotId = botId;
+          sess.page = existingTab;
+          await existingTab.bringToFront().catch(() => { });
+          if (sess.subscribers && sess.subscribers.size > 0) {
+            await ensureScreencastRunning(sess);
+          }
+          if (!isRootOrAppShortcut && existingTab.url() !== finalTarget) {
+            await existingTab.goto(finalTarget, { waitUntil: 'domcontentloaded', timeout: 20000 }).catch(() => { });
+            await new Promise((r) => setTimeout(r, 850));
+          }
+          const snap = await capturePersistentSnapshot(sess);
+          return { ...snap, reusedExistingTab: true };
+        }
+      } catch { }
+    }
+
     if (botId || forceNewTab) {
       await ensureBotTab(sess, { botId, botName: botName || triggeredBy, botColor, forceNewTab });
     }
@@ -1968,7 +2061,9 @@ export default {
   completeGoogleWorkspaceOAuth,
   executeGoogleWorkspaceApi,
   getPersistentBrowserState,
+  getLiveOpenTabs,
   getCloudBrowserAppSessions,
+  persistentBrowserSwitchTab,
   persistentBrowserNavigate,
   persistentBrowserOpenTab,
   persistentBrowserGoogleSearch,

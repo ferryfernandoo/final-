@@ -36,7 +36,9 @@ import {
   completeGoogleWorkspaceOAuth,
   executeGoogleWorkspaceApi,
   getPersistentBrowserState,
+  getLiveOpenTabs,
   getCloudBrowserAppSessions as _getCloudBrowserAppSessions,
+  persistentBrowserSwitchTab,
   persistentBrowserNavigate,
   persistentBrowserOpenTab,
   persistentBrowserGoogleSearch,
@@ -1287,7 +1289,7 @@ export async function decideApproval({ ownerKey, approvalId, decision, editedPay
 // 7. TOKEN-EFFICIENT AGENTIC ORCHESTRATION & TOOL PARSER
 // ============================================================================
 
-function buildCompactBotSystemPrompt({ bot, ownerKey, teammates, connections, mcpServers, skills, workspaceFiles }) {
+function buildCompactBotSystemPrompt({ bot, ownerKey, teammates, connections, mcpServers, skills, workspaceFiles, openTabs = [] }) {
   const mems = officeAgentDb.listMemories(bot.id, ownerKey).slice(0, 10);
   const memLines = mems.length > 0
     ? mems.map((m) => `- [${m.kind.toUpperCase()}] ${m.content}`).join('\n')
@@ -1324,9 +1326,16 @@ function buildCompactBotSystemPrompt({ bot, ownerKey, teammates, connections, mc
     ? journeyLogs.map((j) => `- [${new Date(j.createdAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}] ${j.actorName}${j.targetName ? ` -> ${j.targetName}` : ''} (${j.category}): ${j.summary}`).join('\n')
     : '- (no office journey entries recorded yet)';
 
+  const openTabLines = openTabs.length > 0
+    ? openTabs.map((tb) => `- Tab #${tb.index}${tb.active ? ' [ACTIVE]' : ''}: "${tb.title}" (${tb.url})${tb.botName ? ` [owner: ${tb.botName}]` : ''}`).join('\n')
+    : '- (only Desktop Home open)';
+
   return `You are **${bot.name}** — ${bot.role} inside DeeperNova Office Agent.
-${bot.isCoordinator ? 'ROLE: YOU ARE THE LEADER AI (CHIEF OF STAFF). You command all AI employees, delegate tasks across the team, and track the complete Office Journey Chronicle below.' : 'ROLE: YOU ARE AN AUTONOMOUS AI EMPLOYEE. You have your OWN dedicated browser tabs, can search Google & browse ANY website on screen, can chase/request assets from teammates (request_from_teammate), and all your steps are automatically logged to the Leader AI Journey Chronicle.'}
+${bot.isCoordinator ? 'ROLE: YOU ARE THE LEADER AI (CHIEF OF STAFF). You command all AI employees, delegate tasks across the team, and track the complete Office Journey Chronicle below.' : 'ROLE: YOU ARE AN AUTONOMOUS AI EMPLOYEE. You have your OWN dedicated browser tabs, can jump into ANY already-open tab the user logged into (like Instagram, Canva, Google Docs), can search Google & browse ANY website on screen, can chase/request assets from teammates (request_from_teammate), and all your steps are automatically logged to the Leader AI Journey Chronicle.'}
 Custom Rules: ${bot.systemRules || 'Be crisp, executive, action-first.'}
+
+[OPEN CLOUD COMPUTER BROWSER TABS RIGHT NOW — USE computer_switch_tab TO ENTER ALREADY-LOGGED-IN TABS!]
+${openTabLines}
 
 [ISOLATED BOT MEMORY]
 ${memLines}
@@ -1356,7 +1365,8 @@ ${fileIndex}
 
 Available Tools:
 1. web_search: {"query":"..."} -> Fast background web search
-2. computer_open_tab: {"url":"https://...","app":"optional shortcut","search_query":"optional Google search"} -> Open YOUR OWN NEW Chromium browser tab (does NOT overwrite teammates' tabs! Works for ANY website on the internet!)
+2. computer_switch_tab: {"tab_index":1,"match":"instagram|canva|docs|gmail|..."} -> IMMEDIATELY jump into an ALREADY-OPEN browser tab (especially one the user already logged into!) WITHOUT reloading or losing their login!
+3. computer_open_tab: {"url":"https://...","app":"optional shortcut","search_query":"optional Google search"} -> Open YOUR OWN NEW Chromium browser tab (only when a tab for that site is NOT already open!)
 3. computer_google_search: {"query":"...","open_new_tab":true} -> Open REAL Google Search LIVE on your browser tab & extract clickable links so you can enter websites and explore freely!
 4. computer_open_app / browser_preview: {"app":"google|canva|figma|google_docs|google_sheets|gmail|google_drive|instagram|tiktok|youtube|x|linkedin|notion|pinterest|behance|github|shopee|tokopedia|wikipedia","url":"ANY https:// website URL"} -> Navigate your dedicated Cloud Computer tab to ANY website or app!
 5. computer_read_screen: {} -> Read live DOM, login-wall status (needsLogin), and interactive buttons/inputs on your browser tab
@@ -1476,6 +1486,8 @@ export async function runBotTurn({
       content: String(m.content || '').slice(0, 1400)
     }));
 
+  const openTabsNow = await getLiveOpenTabs(cleanOwner).catch(() => []);
+
   const systemPrompt = buildCompactBotSystemPrompt({
     bot,
     ownerKey: cleanOwner,
@@ -1483,7 +1495,8 @@ export async function runBotTurn({
     connections,
     mcpServers,
     skills,
-    workspaceFiles
+    workspaceFiles,
+    openTabs: openTabsNow
   });
 
   const conversation = [
@@ -1515,6 +1528,9 @@ function describeLiveToolActivity(bot, call) {
       targetBotName: target,
       message: `${bot.name} ${name === 'request_from_teammate' ? 'menagih' : 'memerintahkan'} → ${target}: "${task}"`
     };
+  }
+  if (name === 'computer_switch_tab') {
+    return { kind: 'browser', message: `${bot.name} masuk ke tab terbuka (${a.match || `Tab #${a.tab_index}`}) yang sudah login` };
   }
   if (name === 'computer_google_search') {
     return { kind: 'browser', message: `${bot.name} sedang searching Google di layar: "${String(a.query || '').slice(0, 70)}"` };
@@ -1598,7 +1614,15 @@ function buildFallbackAutonomousCalls({ bot, userMessage, teammates }) {
   ];
   for (const [re, appKey] of appMap) {
     if (re.test(low)) {
-      return [{ name: 'computer_open_tab', args: { app: appKey } }];
+      const domainHint = appKey.replace('google_', '').replace('x', 'x.com');
+      const existingOpen = openTabsNow.find((tb) => String(tb.url || '').toLowerCase().includes(domainHint) || String(tb.title || '').toLowerCase().includes(domainHint));
+      if (existingOpen) {
+        return [
+          { name: 'computer_switch_tab', args: { tab_index: existingOpen.index, match: domainHint } },
+          { name: 'computer_read_screen', args: {} }
+        ];
+      }
+      return [{ name: 'computer_open_app', args: { app: appKey } }];
     }
   }
 
@@ -1954,6 +1978,28 @@ function buildFallbackAutonomousCalls({ bot, userMessage, teammates }) {
               pinned: 0
             });
             obs = { ok: true, memoryId: savedMem.id };
+          } else if (call.name === 'computer_switch_tab') {
+            const sw = await persistentBrowserSwitchTab({
+              ownerKey: cleanOwner,
+              tabIndex: call.args?.tab_index,
+              match: String(call.args?.match || call.args?.app || ''),
+              botId: bot.id
+            });
+            latestBrowserSnapshot = sw;
+            if (sw.ok) {
+              officeAgentDb.addJourneyLog({
+                id: `jrn_${uuidv4().slice(0, 10)}`,
+                ownerKey: cleanOwner,
+                actorBotId: bot.id,
+                actorName: bot.name,
+                actorColor: bot.accentColor || '#0890ff',
+                category: 'browser_tab',
+                summary: `Masuk ke tab terbuka "${sw.title}" (${sw.url}) tanpa menutup sesi login user`
+              });
+            }
+            obs = sw.ok
+              ? { ok: true, url: sw.url, title: sw.title, switchedToExistingTab: true }
+              : { ok: false, error: sw.error };
           } else if (call.name === 'computer_open_tab') {
             const snap = await persistentBrowserOpenTab({
               ownerKey: cleanOwner,

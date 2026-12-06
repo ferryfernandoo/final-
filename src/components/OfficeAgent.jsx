@@ -478,6 +478,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
   const recognitionRef = useRef(null);
   const vmImgRef = useRef(null);
   const vmViewportRef = useRef(null);
+  const vmTextInputRef = useRef(null);
   const urlBarFocusedRef = useRef(false);
   const lastWheelAtRef = useRef(0);
 
@@ -986,7 +987,10 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
 
   const handleViewportClick = async (e) => {
     if (!takeoverActive || !liveFrameSrc) return;
-    vmViewportRef.current?.focus();
+    const isTouchMobile = typeof window !== 'undefined' && (window.innerWidth <= 920 || window.matchMedia?.('(pointer: coarse)')?.matches);
+    if (!isTouchMobile) {
+      vmViewportRef.current?.focus();
+    }
     const { x, y, pctX, pctY } = mapPointerToVmCoords(e);
     setClickRipple({ id: Date.now(), left: `${pctX}%`, top: `${pctY}%` });
     setTimeout(() => setClickRipple(null), 420);
@@ -998,6 +1002,23 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
     } else {
       await sendLiveVmInput({ action: 'click', x, y });
     }
+  };
+
+  const handleOpenMobileVmKeyboard = () => {
+    if (vmTextInputRef.current) {
+      vmTextInputRef.current.focus();
+      vmTextInputRef.current.click();
+    }
+  };
+
+  const handleSubmitVmText = async (pressEnter = false) => {
+    const val = takeoverTextInput;
+    if (!val) {
+      if (pressEnter) await handleBrowserControlAction('key', { key: 'Enter' });
+      return;
+    }
+    setTakeoverTextInput('');
+    await sendLiveVmInput({ action: 'type', text: val, pressEnter });
   };
 
   const handleViewportDoubleClick = async (e) => {
@@ -3004,22 +3025,46 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
                 )}
               </div>
 
-              {/* Compact Bottom Direct Keyboard / Mobile Input + Interactive Control Strip */}
-              <div className="gb-takeover-controls">
+              {/* Compact Bottom Direct Keyboard / Android Mobile Input + Interactive Control Strip */}
+              <form
+                className="gb-takeover-controls"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  handleSubmitVmText(true);
+                }}
+              >
+                <button
+                  type="button"
+                  className="gb-vm-kbd-btn"
+                  onClick={handleOpenMobileVmKeyboard}
+                  title="Buka Keyboard Android / Ketik ke Layar VM"
+                >
+                  ⌨
+                </button>
                 <input
+                  ref={vmTextInputRef}
                   type="text"
-                  placeholder="Ketik teks di layar VM (atau langsung ketik saat layar diklik)..."
+                  inputMode="text"
+                  enterKeyHint="send"
+                  autoComplete="off"
+                  autoCorrect="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  placeholder="Ketik teks untuk layar VM..."
                   value={takeoverTextInput}
                   onChange={(e) => setTakeoverTextInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && takeoverTextInput.trim()) {
-                      e.preventDefault();
-                      sendLiveVmInput({ action: 'type', text: takeoverTextInput.trim(), pressEnter: true });
-                      setTakeoverTextInput('');
-                    }
-                  }}
                 />
-                <button type="button" onClick={() => handleBrowserControlAction('key', { key: 'Enter' })} title="Enter">↵</button>
+                {takeoverTextInput.length > 0 && (
+                  <button
+                    type="button"
+                    className="gb-vm-send-txt"
+                    onClick={() => handleSubmitVmText(false)}
+                    title="Ketik teks ke kolom aktif tanpa Enter"
+                  >
+                    Ketik
+                  </button>
+                )}
+                <button type="submit" title="Kirim + Enter">↵</button>
                 <button type="button" onClick={() => handleBrowserControlAction('key', { key: 'Backspace' })} title="Backspace">⌫</button>
                 <button type="button" onClick={() => handleViewportScroll(-420)} title="Scroll Up">↑</button>
                 <button type="button" onClick={() => handleViewportScroll(420)} title="Scroll Down">↓</button>
@@ -3029,9 +3074,9 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
                   onClick={() => setTakeoverActive((v) => !v)}
                   title={takeoverActive ? 'Kontrol langsung aktif' : 'Mode pantau saja'}
                 >
-                  {takeoverActive ? 'Control ON' : 'View Only'}
+                  {takeoverActive ? 'ON' : 'View'}
                 </button>
-              </div>
+              </form>
             </div>
           )}
 
