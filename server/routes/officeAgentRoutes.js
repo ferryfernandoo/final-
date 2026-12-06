@@ -29,6 +29,7 @@ import officeAgentService, {
   runGroupTurn,
   getCloudBrowserState,
   getCloudBrowserAppSessions,
+  saveUserUploadedAsset,
   navigateCloudBrowser,
   readCloudBrowserDom,
   interactCloudBrowser,
@@ -130,6 +131,8 @@ router.get('/bootstrap', async (req, res) => {
     }
     const computerState = getCloudBrowserState(ownerKey);
     const browserSessions = await getCloudBrowserAppSessions(ownerKey);
+    const assets = officeAgentDb.listAssets(ownerKey, 50);
+    const journeyLogs = officeAgentDb.listJourneyLogs(ownerKey, 80);
 
     res.json({
       success: true,
@@ -144,6 +147,8 @@ router.get('/bootstrap', async (req, res) => {
       groupMessagesById,
       computerState,
       browserSessions,
+      assets,
+      journeyLogs,
       oauthMcpProviders: Object.keys(VERIFIED_OAUTH_MCP_REGISTRY),
       bridgeMessages,
       routines,
@@ -289,13 +294,17 @@ router.post('/bots/:id/run', async (req, res) => {
     const approvals = officeAgentDb.listApprovals(ownerKey);
     const auditLogs = officeAgentDb.listAuditLogs(ownerKey, 80);
     const bridgeMessages = officeAgentDb.listBridgeMessages(ownerKey, 30);
+    const assets = officeAgentDb.listAssets(ownerKey, 50);
+    const journeyLogs = officeAgentDb.listJourneyLogs(ownerKey, 80);
     res.json({
       success: true,
       result,
       workspaceFiles,
       approvals,
       auditLogs,
-      bridgeMessages
+      bridgeMessages,
+      assets,
+      journeyLogs
     });
   } catch (err) {
     console.error('[OfficeAgent API] Run error:', err);
@@ -1001,6 +1010,51 @@ router.get('/oauth/google/callback', async (req, res) => {
     return res.status(200).send(`<!DOCTYPE html><html><body style="font-family:sans-serif;padding:32px;text-align:center;"><h2>✅ Google Workspace Connected!</h2><script>if(window.opener){window.opener.postMessage({type:'dpn_office_oauth_done',ok:true,provider:'google_workspace',name:'Google Workspace'},'*');setTimeout(()=>window.close(),1000);}else{setTimeout(()=>location.href='/office-agent',1200);}</script></body></html>`);
   } catch (err) {
     return res.status(400).send(`<!DOCTYPE html><html><body style="font-family:sans-serif;padding:32px;text-align:center;"><h2>Google OAuth Error</h2><p>${err.message}</p></body></html>`);
+  }
+});
+
+router.post('/assets/upload', (req, res) => {
+  try {
+    const ownerKey = resolveOwnerKey(req);
+    const { title = '', filename = 'user-design.png', dataUrl = '', notes = '', custodianBotId = '' } = req.body || {};
+    if (!dataUrl) {
+      return res.status(400).json({ success: false, error: 'File dataUrl is required' });
+    }
+    const asset = saveUserUploadedAsset({
+      ownerKey,
+      title,
+      filename,
+      dataUrl,
+      notes,
+      custodianBotId
+    });
+    res.json({
+      success: true,
+      asset,
+      assets: officeAgentDb.listAssets(ownerKey, 50),
+      journeyLogs: officeAgentDb.listJourneyLogs(ownerKey, 80)
+    });
+  } catch (err) {
+    res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+router.delete('/assets/:id', (req, res) => {
+  try {
+    const ownerKey = resolveOwnerKey(req);
+    officeAgentDb.deleteAsset(req.params.id, ownerKey);
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.get('/journey', (req, res) => {
+  try {
+    const ownerKey = resolveOwnerKey(req);
+    res.json({ success: true, journeyLogs: officeAgentDb.listJourneyLogs(ownerKey, 80) });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
   }
 });
 

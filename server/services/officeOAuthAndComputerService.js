@@ -509,6 +509,7 @@ export async function executeGoogleWorkspaceApi({ ownerKey, action, params = {},
 
 export const CLOUD_APP_SHORTCUTS = {
   home: 'desktop://home',
+  google: 'https://www.google.com/',
   canva: 'https://www.canva.com/',
   figma: 'https://www.figma.com/',
   google_docs: 'https://docs.google.com/document/u/0/',
@@ -517,10 +518,19 @@ export const CLOUD_APP_SHORTCUTS = {
   google_drive: 'https://drive.google.com/',
   google_calendar: 'https://calendar.google.com/',
   instagram: 'https://www.instagram.com/',
-  notion: 'https://www.notion.so/',
+  tiktok: 'https://www.tiktok.com/',
   youtube: 'https://www.youtube.com/',
+  x: 'https://x.com/',
+  twitter: 'https://x.com/',
+  linkedin: 'https://www.linkedin.com/',
+  notion: 'https://www.notion.so/',
+  pinterest: 'https://www.pinterest.com/',
+  behance: 'https://www.behance.net/',
+  dribbble: 'https://dribbble.com/',
   github: 'https://github.com/',
-  google: 'https://www.google.com/'
+  shopee: 'https://shopee.co.id/',
+  tokopedia: 'https://www.tokopedia.com/',
+  wikipedia: 'https://id.wikipedia.org/'
 };
 
 const persistentBrowsers = new Map(); // ownerKey -> session state + live CDP screencast subscribers
@@ -876,13 +886,76 @@ async function getSessionTabs(sess) {
         index: i,
         url: formatDisplayUrl(rawUrl),
         title: title.slice(0, 48),
-        active: p === sess.page
+        active: p === sess.page,
+        botId: p.__dpnBotId || '',
+        botName: p.__dpnBotName || '',
+        botColor: p.__dpnBotColor || ''
       });
     }
     return out;
   } catch {
     return [];
   }
+}
+
+/**
+ * Ensures an AI employee operates on its OWN dedicated Chromium tab (never clobbering teammates' tabs!).
+ */
+async function ensureBotTab(sess, { botId = '', botName = '', botColor = '', forceNewTab = false } = {}) {
+  if (!sess || !isBrowserAlive(sess.browser)) return sess?.page;
+  const pages = (await sess.browser.pages()).filter((p) => !p.isClosed());
+
+  const createFreshTab = async () => {
+    // Keep max 12 tabs per workspace so memory stays crisp
+    if (pages.length >= 12) {
+      const oldestOther = pages.find((p) => p !== sess.page) || pages[0];
+      if (oldestOther) await oldestOther.close().catch(() => {});
+    }
+    const newPage = await sess.browser.newPage();
+    await newPage.setViewport({ width: 1280, height: 800, deviceScaleFactor: 1 });
+    await newPage.setUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36');
+    attachPageMetadataHooks(sess, newPage);
+    if (botId) newPage.__dpnBotId = botId;
+    if (botName) newPage.__dpnBotName = botName;
+    if (botColor) newPage.__dpnBotColor = botColor;
+    sess.page = newPage;
+    await newPage.bringToFront().catch(() => {});
+    if (sess.subscribers && sess.subscribers.size > 0) {
+      await ensureScreencastRunning(sess);
+    }
+    return newPage;
+  };
+
+  if (forceNewTab) {
+    return createFreshTab();
+  }
+
+  if (botId) {
+    const owned = pages.find((p) => p.__dpnBotId === botId);
+    if (owned) {
+      sess.page = owned;
+      await owned.bringToFront().catch(() => {});
+      if (sess.subscribers && sess.subscribers.size > 0) {
+        await ensureScreencastRunning(sess);
+      }
+      return owned;
+    }
+
+    // If current page is an unowned Desktop Home tab, claim it cleanly for this bot
+    const cur = sess.page;
+    const curIsUnownedHome = cur && !cur.isClosed() && !cur.__dpnBotId && formatDisplayUrl(cur.url()) === 'desktop://home';
+    if (curIsUnownedHome) {
+      cur.__dpnBotId = botId;
+      cur.__dpnBotName = botName;
+      cur.__dpnBotColor = botColor;
+      return cur;
+    }
+
+    // Otherwise open a dedicated new tab for this AI employee so teammates keep their own tabs intact!
+    return createFreshTab();
+  }
+
+  return sess.page;
 }
 
 function writeSseEvent(res, eventName, payloadObj) {
@@ -1282,6 +1355,18 @@ export async function sendCloudInput(ownerKey, payload = {}) {
       if (sess.subscribers.size > 0) await ensureScreencastRunning(sess);
       stepDetail = `Switch to Tab ${Number(index) + 1}`;
     }
+  } else if (action === 'focus_bot_tab') {
+    const targetBotId = String(payload.botId || '').trim();
+    if (targetBotId) {
+      const pages = (await sess.browser.pages()).filter((p) => !p.isClosed());
+      const owned = pages.find((p) => p.__dpnBotId === targetBotId);
+      if (owned) {
+        sess.page = owned;
+        await owned.bringToFront().catch(() => {});
+        if (sess.subscribers.size > 0) await ensureScreencastRunning(sess);
+        stepDetail = `Focused ${owned.__dpnBotName || targetBotId}'s tab`;
+      }
+    }
   } else if (action === 'close_tab') {
     const pages = (await sess.browser.pages()).filter((p) => !p.isClosed());
     const target = pages[Number(index)];
@@ -1393,7 +1478,16 @@ export function getPersistentBrowserState(ownerKey) {
   };
 }
 
-export async function persistentBrowserNavigate({ ownerKey, url = '', app = '', triggeredBy = 'User' }) {
+export async function persistentBrowserNavigate({
+  ownerKey,
+  url = '',
+  app = '',
+  triggeredBy = 'User',
+  botId = '',
+  botName = '',
+  botColor = '',
+  forceNewTab = false
+}) {
   let targetUrl = String(url || '').trim();
   const appLower = String(app || '').toLowerCase();
   if (!targetUrl && appLower && CLOUD_APP_SHORTCUTS[appLower]) {
@@ -1422,17 +1516,21 @@ export async function persistentBrowserNavigate({ ownerKey, url = '', app = '', 
   const sess = await ensurePersistentSession(ownerKey);
   sess.busy = true;
   try {
+    if (botId || forceNewTab) {
+      await ensureBotTab(sess, { botId, botName: botName || triggeredBy, botColor, forceNewTab });
+    }
     await sess.page.goto(finalTarget, { waitUntil: 'domcontentloaded', timeout: 20000 }).catch(() => {});
     await new Promise((r) => setTimeout(r, isDesktopHome ? 250 : 950));
     const snap = await capturePersistentSnapshot(sess);
     officeAgentDb.addAuditLog({
       id: `aud_${uuidv4().slice(0, 10)}`,
       ownerKey,
+      botId: botId || '',
       sourceType: 'chat',
       provider: 'cloud_browser',
-      actionName: 'browser.navigate',
+      actionName: forceNewTab ? 'browser.open_tab' : 'browser.navigate',
       status: 'ok',
-      summary: `${triggeredBy} opened ${snap.url} in Persistent Cloud Computer`
+      summary: `${triggeredBy} opened ${snap.url} in ${forceNewTab ? 'a new ' : ''}Cloud Computer tab`
     });
     return snap;
   } finally {
@@ -1440,10 +1538,87 @@ export async function persistentBrowserNavigate({ ownerKey, url = '', app = '', 
   }
 }
 
-export async function persistentBrowserReadDom({ ownerKey }) {
+export async function persistentBrowserOpenTab({
+  ownerKey,
+  url = '',
+  app = '',
+  searchQuery = '',
+  botId = '',
+  botName = '',
+  botColor = ''
+}) {
+  const targetUrl = searchQuery
+    ? `https://www.google.com/search?q=${encodeURIComponent(String(searchQuery).trim())}&hl=id`
+    : (url || (!app ? 'desktop://home' : ''));
+  return persistentBrowserNavigate({
+    ownerKey,
+    url: targetUrl,
+    app,
+    triggeredBy: botName || 'AI Employee',
+    botId,
+    botName,
+    botColor,
+    forceNewTab: true
+  });
+}
+
+/**
+ * Performs a real visual Google Search LIVE on the AI employee's own Cloud Computer tab
+ * and extracts clickable search result links so the bot can enter any website freely!
+ */
+export async function persistentBrowserGoogleSearch({
+  ownerKey,
+  query = '',
+  botId = '',
+  botName = '',
+  botColor = '',
+  openNewTab = false
+}) {
+  const cleanQuery = String(query || '').trim();
+  if (!cleanQuery) throw new Error('Search query is required');
+  const searchUrl = `https://www.google.com/search?q=${encodeURIComponent(cleanQuery)}&hl=id`;
+
   const sess = await ensurePersistentSession(ownerKey);
   sess.busy = true;
   try {
+    await ensureBotTab(sess, { botId, botName: botName || 'AI Employee', botColor, forceNewTab: openNewTab });
+    await sess.page.goto(searchUrl, { waitUntil: 'domcontentloaded', timeout: 20000 }).catch(() => {});
+    await new Promise((r) => setTimeout(r, 1100));
+
+    const results = await sess.page.evaluate(() => {
+      const out = [];
+      const seen = new Set();
+      const headings = document.querySelectorAll('a h3');
+      for (const h3 of headings) {
+        const a = h3.closest('a');
+        if (!a || !a.href) continue;
+        const href = a.href;
+        if (!href.startsWith('http') || href.includes('google.com/search') || seen.has(href)) continue;
+        seen.add(href);
+        const container = a.closest('div.g, div[data-hveid]') || a.parentElement?.parentElement;
+        const snippet = (container?.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 220);
+        out.push({ title: (h3.innerText || '').trim(), url: href, snippet });
+        if (out.length >= 8) break;
+      }
+      return out;
+    });
+
+    const snap = await capturePersistentSnapshot(sess);
+    return {
+      ...snap,
+      query: cleanQuery,
+      results
+    };
+  } finally {
+    sess.busy = false;
+  }
+}
+
+export async function persistentBrowserReadDom({ ownerKey, botId = '', botName = '', botColor = '' }) {
+  const sess = await ensurePersistentSession(ownerKey);
+  sess.busy = true;
+  try {
+    if (botId) await ensureBotTab(sess, { botId, botName, botColor, forceNewTab: false });
     const domInfo = await sess.page.evaluate(() => {
       const visibleText = (document.body?.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 2000);
       const urlLower = (location.href || '').toLowerCase();
@@ -1499,11 +1674,15 @@ export async function persistentBrowserSemanticAction({
   target = '',
   text = '',
   pressEnter = false,
-  clearFirst = true
+  clearFirst = true,
+  botId = '',
+  botName = '',
+  botColor = ''
 }) {
   const sess = await ensurePersistentSession(ownerKey);
   sess.busy = true;
   try {
+    if (botId) await ensureBotTab(sess, { botId, botName, botColor, forceNewTab: false });
     const query = String(target || '').trim();
     const matched = await sess.page.evaluate(({ modeName, q }) => {
       const qLow = q.toLowerCase();
@@ -1663,10 +1842,11 @@ export async function getCloudBrowserAppSessions(ownerKey) {
   }
 }
 
-export async function persistentBrowserInteract({ ownerKey, url = '', action = 'click', x = 640, y = 400, text = '', key = '', deltaY = 480, pressEnter = false }) {
+export async function persistentBrowserInteract({ ownerKey, url = '', action = 'click', x = 640, y = 400, text = '', key = '', deltaY = 480, pressEnter = false, botId = '', botName = '', botColor = '' }) {
   const sess = await ensurePersistentSession(ownerKey);
   sess.busy = true;
   try {
+    if (botId) await ensureBotTab(sess, { botId, botName, botColor, forceNewTab: false });
     if (url && sess.page.url() === 'about:blank') {
       const safe = await verifySafeExternalUrlWithDns(url);
       if (safe.ok) {
@@ -1740,6 +1920,8 @@ export default {
   getPersistentBrowserState,
   getCloudBrowserAppSessions,
   persistentBrowserNavigate,
+  persistentBrowserOpenTab,
+  persistentBrowserGoogleSearch,
   persistentBrowserReadDom,
   persistentBrowserSemanticAction,
   persistentBrowserInteract,

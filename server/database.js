@@ -2691,7 +2691,127 @@ export const officeAgentDb = {
   },
   clearGroupMessages: (groupId, ownerKey) => {
     return db.prepare(`DELETE FROM office_group_messages WHERE groupId = ? AND ownerKey = ?`).run(groupId, ownerKey);
+  },
+
+  // Shared Office Design & Content Asset Library (User-Uploaded + AI-Created Designs)
+  listAssets: (ownerKey, limit = 60) => {
+    ensureOfficeOfficeTables();
+    return db.prepare(`SELECT * FROM office_assets WHERE ownerKey = ? ORDER BY createdAt DESC LIMIT ?`).all(ownerKey, limit);
+  },
+  getAsset: (id, ownerKey) => {
+    ensureOfficeOfficeTables();
+    return ownerKey
+      ? db.prepare(`SELECT * FROM office_assets WHERE id = ? AND ownerKey = ?`).get(id, ownerKey)
+      : db.prepare(`SELECT * FROM office_assets WHERE id = ?`).get(id);
+  },
+  createAsset: (a) => {
+    ensureOfficeOfficeTables();
+    const now = Date.now();
+    db.prepare(`
+      INSERT INTO office_assets (id, ownerKey, title, kind, sourceType, createdByName, custodianBotId, mediaId, filePath, publicUrl, notes, tagsJson, status, deliveredToJson, createdAt, updatedAt)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      a.id,
+      a.ownerKey,
+      a.title || 'Untitled Design',
+      a.kind || 'design',
+      a.sourceType || 'user',
+      a.createdByName || 'User',
+      a.custodianBotId || '',
+      a.mediaId || '',
+      a.filePath || '',
+      a.publicUrl || '',
+      a.notes || '',
+      typeof a.tagsJson === 'string' ? a.tagsJson : JSON.stringify(a.tags || []),
+      a.status || 'ready',
+      typeof a.deliveredToJson === 'string' ? a.deliveredToJson : JSON.stringify(a.deliveredTo || []),
+      a.createdAt || now,
+      now
+    );
+    return officeAgentDb.getAsset(a.id, a.ownerKey);
+  },
+  markAssetDelivered: (id, ownerKey, deliveredRecord) => {
+    ensureOfficeOfficeTables();
+    const existing = officeAgentDb.getAsset(id, ownerKey);
+    if (!existing) return null;
+    let list = [];
+    try { list = JSON.parse(existing.deliveredToJson || '[]'); } catch {}
+    list.push({ ...deliveredRecord, deliveredAt: Date.now() });
+    db.prepare(`UPDATE office_assets SET deliveredToJson = ?, status = 'delivered', updatedAt = ? WHERE id = ? AND ownerKey = ?`)
+      .run(JSON.stringify(list), Date.now(), id, ownerKey);
+    return officeAgentDb.getAsset(id, ownerKey);
+  },
+  deleteAsset: (id, ownerKey) => {
+    ensureOfficeOfficeTables();
+    return db.prepare(`DELETE FROM office_assets WHERE id = ? AND ownerKey = ?`).run(id, ownerKey);
+  },
+
+  // Leader AI (Chief of Staff) Office Journey Chronicle
+  addJourneyLog: (j) => {
+    ensureOfficeOfficeTables();
+    const now = Date.now();
+    db.prepare(`
+      INSERT INTO office_journey_logs (id, ownerKey, actorBotId, actorName, actorColor, targetName, category, summary, detailJson, createdAt)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      j.id,
+      j.ownerKey,
+      j.actorBotId || '',
+      j.actorName || 'Chief of Staff',
+      j.actorColor || '#0890ff',
+      j.targetName || '',
+      j.category || 'activity',
+      j.summary || '',
+      typeof j.detailJson === 'string' ? j.detailJson : JSON.stringify(j.detail || {}),
+      j.createdAt || now
+    );
+    return db.prepare(`SELECT * FROM office_journey_logs WHERE id = ?`).get(j.id);
+  },
+  listJourneyLogs: (ownerKey, limit = 80) => {
+    ensureOfficeOfficeTables();
+    return db.prepare(`SELECT * FROM office_journey_logs WHERE ownerKey = ? ORDER BY createdAt DESC LIMIT ?`).all(ownerKey, limit);
   }
 };
+
+let _officeExtraTablesReady = false;
+function ensureOfficeOfficeTables() {
+  if (_officeExtraTablesReady) return;
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS office_assets (
+      id TEXT PRIMARY KEY,
+      ownerKey TEXT NOT NULL,
+      title TEXT NOT NULL,
+      kind TEXT DEFAULT 'design',
+      sourceType TEXT DEFAULT 'user',
+      createdByName TEXT DEFAULT 'User',
+      custodianBotId TEXT DEFAULT '',
+      mediaId TEXT DEFAULT '',
+      filePath TEXT DEFAULT '',
+      publicUrl TEXT DEFAULT '',
+      notes TEXT DEFAULT '',
+      tagsJson TEXT DEFAULT '[]',
+      status TEXT DEFAULT 'ready',
+      deliveredToJson TEXT DEFAULT '[]',
+      createdAt INTEGER NOT NULL,
+      updatedAt INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_office_assets_owner ON office_assets(ownerKey, createdAt DESC);
+
+    CREATE TABLE IF NOT EXISTS office_journey_logs (
+      id TEXT PRIMARY KEY,
+      ownerKey TEXT NOT NULL,
+      actorBotId TEXT DEFAULT '',
+      actorName TEXT NOT NULL,
+      actorColor TEXT DEFAULT '#0890ff',
+      targetName TEXT DEFAULT '',
+      category TEXT DEFAULT 'activity',
+      summary TEXT NOT NULL,
+      detailJson TEXT DEFAULT '{}',
+      createdAt INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_office_journey_owner ON office_journey_logs(ownerKey, createdAt DESC);
+  `);
+  _officeExtraTablesReady = true;
+}
 
 export default db;

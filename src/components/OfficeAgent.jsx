@@ -398,6 +398,10 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
   const [approvals, setApprovals] = useState([]);
   const [auditLogs, setAuditLogs] = useState([]);
   const [workspaceFiles, setWorkspaceFiles] = useState([]);
+  const [officeAssets, setOfficeAssets] = useState([]);
+  const [journeyLogs, setJourneyLogs] = useState([]);
+  const [uploadingAsset, setUploadingAsset] = useState(false);
+  const designUploadRef = useRef(null);
 
   // Composer + Voice + Running states
   const [promptInput, setPromptInput] = useState('');
@@ -527,6 +531,8 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
       setApprovals(data.approvals || []);
       setAuditLogs(data.auditLogs || []);
       setWorkspaceFiles(data.workspaceFiles || []);
+      if (Array.isArray(data.assets)) setOfficeAssets(data.assets);
+      if (Array.isArray(data.journeyLogs)) setJourneyLogs(data.journeyLogs);
 
       setActiveBotId((prev) => {
         const pick = preferredBotId || prev || data.activeBotId || data.bots?.[0]?.id || '';
@@ -1060,6 +1066,57 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
 
   const handleViewportScroll = async (deltaY) => {
     await sendLiveVmInput({ action: 'wheel', x: 640, y: 400, deltaX: 0, deltaY });
+  };
+
+  // Switch Cloud Computer focus to the active AI employee's own browser tab when clicking a bot!
+  useEffect(() => {
+    if (!computerOpen || computerTab !== 'browser' || channelType !== 'bot' || !activeBotId) return;
+    const hasOwnedTab = vmTabs.some((tb) => tb.botId === activeBotId && !tb.active);
+    if (hasOwnedTab) {
+      sendLiveVmInput({ action: 'focus_bot_tab', botId: activeBotId });
+    }
+  }, [activeBotId, channelType]);
+
+  // Upload user-created design into Shared Office Asset Vault (custody: Canva Creative Lead, logged by Leader AI!)
+  const handleUploadUserDesign = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (file.size > 9 * 1024 * 1024) {
+      notify('error', 'Ukuran file maksimal 9 MB.');
+      return;
+    }
+    setUploadingAsset(true);
+    try {
+      const dataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(new Error('Gagal membaca file'));
+        reader.readAsDataURL(file);
+      });
+      const resp = await fetch(`${API_BASE_URL}/api/office-agent/assets/upload`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: apiHeaders,
+        body: JSON.stringify({
+          title: file.name.replace(/\.[^.]+$/, ''),
+          filename: file.name,
+          dataUrl,
+          notes: `Desain buatan User (${file.name}) — disimpan untuk diserahkan ke tim Instagram / Canva saat ditagih.`
+        })
+      });
+      const data = await resp.json();
+      if (!resp.ok || !data.success) throw new Error(data.error || 'Upload desain gagal');
+      if (Array.isArray(data.assets)) setOfficeAssets(data.assets);
+      if (Array.isArray(data.journeyLogs)) setJourneyLogs(data.journeyLogs);
+      notify('ok', `Desain User "${data.asset.title}" disimpan ke Asset Vault (penjaga: Canva Creative Lead) & dicatat oleh Chief of Staff!`);
+      setComputerOpen(true);
+      setComputerTab('files');
+    } catch (err) {
+      notify('error', err.message);
+    } finally {
+      setUploadingAsset(false);
+    }
   };
 
   // Live Cloud VM Terminal
@@ -2212,6 +2269,22 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
                       <option key={m.id} value={m.id}>{m.label}</option>
                     ))}
                   </select>
+                  <input
+                    ref={designUploadRef}
+                    type="file"
+                    accept="image/*,.pdf,.html"
+                    style={{ display: 'none' }}
+                    onChange={handleUploadUserDesign}
+                  />
+                  <button
+                    type="button"
+                    className="gb-voice-btn"
+                    title="Upload desain buatan Anda ke Asset Vault (disimpan oleh AI Desain & bisa ditagih AI Instagram)"
+                    disabled={uploadingAsset}
+                    onClick={() => designUploadRef.current?.click()}
+                  >
+                    <span>{uploadingAsset ? 'Uploading...' : '+ Desain'}</span>
+                  </button>
                   <button
                     type="button"
                     className={`gb-voice-btn ${isListeningVoice ? 'is-live' : ''}`}
@@ -2635,6 +2708,33 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
               <button type="button" className="gb-mobile-burger" onClick={() => setMobileDrawerOpen(true)}>☰</button>
             </div>
 
+            <div className="gb-card gb-mb-14">
+              <div className="gb-card-top">
+                <div>
+                  <h3>Jurnal Perjalanan Kantor — Chief of Staff ({journeyLogs.length})</h3>
+                  <p className="gb-muted">Catatan real-time semua aktivitas anak buah AI: buka tab browser, searching Google, simpan desain user, tagih aset antar-AI, hingga serah terima.</p>
+                </div>
+                <span className="gb-badge gb-badge-green">LIVE CHRONICLE</span>
+              </div>
+              <div className="gb-audit-scroll gb-mt-sm">
+                {journeyLogs.length === 0 ? (
+                  <p className="gb-muted">Belum ada catatan perjalanan. Mulai suruh Chief of Staff atau chat anak buah AI langsung!</p>
+                ) : journeyLogs.map((j) => (
+                  <div key={j.id} className="gb-audit-item">
+                    <div className="gb-card-top">
+                      <div className="gb-flex-row">
+                        <span className="gb-tab-bot-dot" style={{ background: j.actorColor || '#0890ff' }} />
+                        <strong>{j.actorName}{j.targetName ? ` → ${j.targetName}` : ''}</strong>
+                        <span className="gb-badge">{j.category}</span>
+                      </div>
+                      <span className="gb-muted">{formatTime(j.createdAt)}</span>
+                    </div>
+                    <p>{j.summary}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+
             <div className="gb-two-col">
               <div className="gb-card">
                 <h3>Approval Queue &amp; History ({approvals.length})</h3>
@@ -2717,16 +2817,25 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
           {/* SUBTAB 1: REAL-TIME LIVE CLOUD OS DESKTOP STREAM */}
           {computerTab === 'browser' && (
             <div className="gb-comp-body">
-              {/* Real Chromium Multi-Tab Strip */}
+              {/* Real Chromium Multi-Tab Strip (with per-bot colored ownership badges!) */}
               <div className="gb-vm-tabs-bar">
                 {(vmTabs.length > 0 ? vmTabs : [{ index: 0, title: computerState?.title || 'Cloud OS Desktop', active: true }]).map((tb) => (
                   <div
                     key={tb.index}
                     className={`gb-vm-tab-pill ${tb.active ? 'is-active' : ''}`}
                     onClick={() => handleBrowserControlAction('switch_tab', { index: tb.index })}
-                    title={tb.url || tb.title}
+                    title={`${tb.botName ? `[${tb.botName}] ` : ''}${tb.url || tb.title}`}
                   >
-                    <span className="gb-vm-tab-label">{tb.title || 'Tab'}</span>
+                    {tb.botName && (
+                      <span
+                        className="gb-tab-bot-dot"
+                        style={{ background: tb.botColor || '#0890ff' }}
+                        title={`Dimiliki oleh ${tb.botName}`}
+                      />
+                    )}
+                    <span className="gb-vm-tab-label">
+                      {tb.botName ? `${tb.botName.split(' ')[0]} · ` : ''}{tb.title || 'Tab'}
+                    </span>
                     <button
                       type="button"
                       className="gb-vm-tab-x"
@@ -2767,16 +2876,21 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
                 <button type="submit" disabled={browserBusy}>{browserBusy ? '...' : 'Go'}</button>
               </form>
 
-              {/* 1-Click Persistent Real Web App Dock */}
+              {/* 1-Click Open-Web & App Dock (Not limited to just 6 apps!) */}
               <div className="gb-vm-app-dock">
                 {[
                   { id: 'home', label: 'Desktop' },
+                  { id: 'google', label: 'Google' },
                   { id: 'canva', label: 'Canva' },
                   { id: 'google_docs', label: 'Docs' },
                   { id: 'google_sheets', label: 'Sheets' },
                   { id: 'gmail', label: 'Gmail' },
-                  { id: 'google_drive', label: 'Drive' },
-                  { id: 'instagram', label: 'IG' }
+                  { id: 'instagram', label: 'IG' },
+                  { id: 'tiktok', label: 'TikTok' },
+                  { id: 'youtube', label: 'YT' },
+                  { id: 'x', label: 'X' },
+                  { id: 'pinterest', label: 'Pinterest' },
+                  { id: 'github', label: 'GitHub' }
                 ].map((shortcut) => (
                   <button
                     key={shortcut.id}
@@ -2919,9 +3033,62 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
             </div>
           )}
 
-          {/* SUBTAB 4: SHARED VM FILES */}
+          {/* SUBTAB 4: SHARED DESIGN VAULT (USER + AI DESIGNS) & VM FILES */}
           {computerTab === 'files' && (
             <div className="gb-comp-body gb-files-body">
+              <div className="gb-asset-upload-head">
+                <div>
+                  <strong>Shared Design Vault ({officeAssets.length})</strong>
+                  <div className="gb-muted">Desain buatan User &amp; AI disimpan di sini agar bisa ditagih tim IG</div>
+                </div>
+                <button
+                  type="button"
+                  className="gb-btn-blue"
+                  disabled={uploadingAsset}
+                  onClick={() => designUploadRef.current?.click()}
+                >
+                  {uploadingAsset ? '...' : '+ Upload Desain'}
+                </button>
+              </div>
+
+              {officeAssets.length > 0 && (
+                <div className="gb-asset-grid">
+                  {officeAssets.map((a) => {
+                    let delivered = [];
+                    try { delivered = JSON.parse(a.deliveredToJson || '[]'); } catch {}
+                    return (
+                      <div key={a.id} className="gb-asset-card">
+                        {a.publicUrl && a.kind === 'design' && (
+                          <img
+                            src={`${API_BASE_URL}${a.publicUrl}`}
+                            alt={a.title}
+                            onClick={() => {
+                              setActivePageArtifact({ path: a.title, kind: 'image', previewUrl: `${API_BASE_URL}${a.publicUrl}` });
+                              setComputerTab('pages');
+                            }}
+                          />
+                        )}
+                        <div className="gb-asset-meta">
+                          <div className="gb-card-top">
+                            <span className={`gb-badge ${a.sourceType === 'user' ? 'gb-badge-blue' : 'gb-badge-green'}`}>
+                              {a.sourceType === 'user' ? 'Desain User' : 'Desain AI'}
+                            </span>
+                            <span className="gb-mono gb-muted">{a.id}</span>
+                          </div>
+                          <strong>{a.title}</strong>
+                          {delivered.length > 0 && (
+                            <div className="gb-asset-delivered">
+                              ✓ Diserahkan ke {delivered[delivered.length - 1].toBotName}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              <div className="gb-files-subhead">Shared VM Files ({workspaceFiles.length})</div>
               {workspaceFiles.length === 0 ? (
                 <div className="gb-viewport-empty">
                   <strong>Shared VM Disk Empty</strong>

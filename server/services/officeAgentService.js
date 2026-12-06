@@ -38,6 +38,8 @@ import {
   getPersistentBrowserState,
   getCloudBrowserAppSessions as _getCloudBrowserAppSessions,
   persistentBrowserNavigate,
+  persistentBrowserOpenTab,
+  persistentBrowserGoogleSearch,
   persistentBrowserReadDom,
   persistentBrowserSemanticAction,
   persistentBrowserInteract,
@@ -896,7 +898,7 @@ export async function syncMcpServerTools(serverId, ownerKey) {
         decryptVaultSecret,
         encryptVaultSecret,
         maskSecret
-      }).catch(() => {});
+      }).catch(() => { });
     }
   }
   const freshSrv = officeAgentDb.getMcpServerRaw(serverId, ownerKey) || srv;
@@ -976,7 +978,7 @@ export async function invokeMcpServerTool(srv, ownerKey, toolName, args = {}) {
         decryptVaultSecret,
         encryptVaultSecret,
         maskSecret
-      }).catch(() => {});
+      }).catch(() => { });
     }
   }
   const freshSrv = officeAgentDb.getMcpServerRaw(srv.id, ownerKey) || srv;
@@ -1310,14 +1312,31 @@ function buildCompactBotSystemPrompt({ bot, ownerKey, teammates, connections, mc
   const skillIndex = skills.slice(0, 5).map((s) => `- ${s.name}${s.triggerPhrase ? ` (trigger: ${s.triggerPhrase})` : ''}`).join('\n') || '- none';
   const fileIndex = workspaceFiles.slice(0, 10).map((f) => `${f.path} (${f.size}B)`).join(', ') || 'empty';
 
+  const savedAssets = officeAgentDb.listAssets(ownerKey, 12);
+  const assetLines = savedAssets.length > 0
+    ? savedAssets.map((a) => `- [${a.sourceType === 'user' ? 'USER DESIGN' : 'AI DESIGN'}] id=${a.id} title="${a.title}" mediaId=${a.mediaId || 'none'} status=${a.status}${a.notes ? ` notes="${String(a.notes).slice(0, 80)}"` : ''}`).join('\n')
+    : '- (no designs saved yet — user can upload designs or Canva Creative Lead can save them)';
+
+  const journeyLogs = officeAgentDb.listJourneyLogs(ownerKey, bot.isCoordinator ? 18 : 8);
+  const journeyLines = journeyLogs.length > 0
+    ? journeyLogs.map((j) => `- [${new Date(j.createdAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}] ${j.actorName}${j.targetName ? ` -> ${j.targetName}` : ''} (${j.category}): ${j.summary}`).join('\n')
+    : '- (no office journey entries recorded yet)';
+
   return `You are **${bot.name}** — ${bot.role} inside DeeperNova Office Agent.
+${bot.isCoordinator ? 'ROLE: YOU ARE THE LEADER AI (CHIEF OF STAFF). You command all AI employees, delegate tasks across the team, and track the complete Office Journey Chronicle below.' : 'ROLE: YOU ARE AN AUTONOMOUS AI EMPLOYEE. You have your OWN dedicated browser tabs, can search Google & browse ANY website on screen, can chase/request assets from teammates (request_from_teammate), and all your steps are automatically logged to the Leader AI Journey Chronicle.'}
 Custom Rules: ${bot.systemRules || 'Be crisp, executive, action-first.'}
 
 [ISOLATED BOT MEMORY]
 ${memLines}
 
-[TEAMMATES (use delegate_to_bot for specialist handoffs)]
+[TEAMMATES (use delegate_to_bot or request_from_teammate to command or chase colleagues)]
 ${teamLines}
+
+[SHARED OFFICE DESIGN & ASSET VAULT (User-Uploaded & AI-Created Designs)]
+${assetLines}
+
+[OFFICE TEAM JOURNEY CHRONICLE — LIVE RECORD OF WHAT EVERY AI EMPLOYEE DID]
+${journeyLines}
 
 [CONNECTED APPS & CUSTOM MCP INDEX]
 Apps: ${connSummary}
@@ -1334,37 +1353,31 @@ ${fileIndex}
 <office_tool name="TOOL_NAME">{"param":"value"}</office_tool>
 
 Available Tools:
-1. web_search: {"query":"..."} -> Live DeeperNova + Google web search
-2. write_workspace_file: {"path":"reports/brief.md","content":"..."} -> Save doc/code/copy to shared Office workspace
-3. read_workspace_file: {"path":"..."} -> Read file in shared workspace
-4. render_visual_poster: {"filename":"ig-poster.png","width":1080,"height":1350,"html":"<div style='...'>...</div>"} -> Render studio visual PNG/JPG via headless Chromium
-5. inspect_mcp_tool: {"server_id":"...","tool_name":"..."} | call_mcp_tool: {"server_id":"...","tool_name":"...","arguments":{...}} -> Execute real tools on ANY connected Remote MCP (Canva, Figma, Notion, Linear, Atlassian/Jira, Vercel, Cloudflare, Sentry, Webflow, Intercom, PayPal, HuggingFace, or Custom MCP!)
-6. computer_open_app: {"app":"canva|google_docs|google_sheets|gmail|google_drive|instagram|notion|github","url":"optional https://..."} -> Open REAL web app in persistent logged-in Cloud Computer VM
-7. computer_read_screen: {} -> Read live DOM, login-wall status (needsLogin), and interactive buttons/inputs on Cloud Computer
-8. computer_click_element: {"target":"Blank document"} -> Semantic DOM click on visible button/link/menuitem by text, aria-label, or CSS selector!
-9. computer_fill_input: {"target":"Email or phone","text":"...","pressEnter":true} -> Semantic DOM input/editor typing (works on inputs, textareas, Notion, Gmail, Google Docs!)
-10. computer_click: {"x":640,"y":300} | computer_type: {"x":640,"y":300,"text":"...","pressEnter":true} | computer_press_key: {"key":"Enter|Tab|Escape"} -> Low-level Cloud Computer mouse/keyboard control
-11. computer_request_takeover: {"reason":"Please sign into your Google/Canva account on Cloud VM then tell me when ready"} -> Prompts user to log in once (cookies persist permanently!)
-12. google.create_doc: {"title":"...","content":"..."} | google.create_sheet: {"title":"...","rows":[[...]]} | google.list_drive_files: {} | google.list_gmail: {} -> Real Google Workspace REST API
-13. github.list_repos: {"limit":10} | github.list_issues: {"repo":"owner/repo"} | github.create_issue: {"repo":"owner/repo","title":"...","body":"..."} -> Real GitHub REST API
-14. slack.list_channels: {} | slack.read_channel: {"channel":"C..."} | slack.send_message: {"channel":"C...","text":"..."} (Approval Gate) -> Real Slack Web API / Webhook
-15. telegram.get_updates: {} | telegram.send_message: {"chat_id":"...","text":"..."} (Approval Gate) -> Real Telegram Bot API
-16. discord.send_message: {"channel_id":"...","content":"..."} (Approval Gate) -> Real Discord Bot / Webhook API
-17. notion.search: {"query":"..."} | notion.create_page: {"parent_page_id":"...","title":"...","content":"..."} -> Real Notion REST API
-18. canva.list_designs: {"limit":10} | canva.autofill_and_export: {"brand_template_id":"...","data":{...}} -> Real Canva REST API
-19. instagram.get_account: {} | instagram.publish_post: {"caption":"...","media_id":"...","image_url":"..."} (Approval Gate) -> Real Instagram Graph API
-20. whatsapp.send_message: {"to":"628...","text":"..."} (Approval Gate) -> Real WhatsApp Cloud API
-21. http.call_connected_api: {"url":"...","method":"GET|POST","body":{...}} -> Call user's Custom REST / Webhook API
-22. delegate_to_bot: {"target_bot":"Canva Creative Lead","task":"..."} | save_memory: {"kind":"rule|fact","content":"..."} | request_secure_form: {"provider":"...","label":"...","reason":"..."}
+1. web_search: {"query":"..."} -> Fast background web search
+2. computer_open_tab: {"url":"https://...","app":"optional shortcut","search_query":"optional Google search"} -> Open YOUR OWN NEW Chromium browser tab (does NOT overwrite teammates' tabs! Works for ANY website on the internet!)
+3. computer_google_search: {"query":"...","open_new_tab":true} -> Open REAL Google Search LIVE on your browser tab & extract clickable links so you can enter websites and explore freely!
+4. computer_open_app / browser_preview: {"app":"google|canva|figma|google_docs|google_sheets|gmail|google_drive|instagram|tiktok|youtube|x|linkedin|notion|pinterest|behance|github|shopee|tokopedia|wikipedia","url":"ANY https:// website URL"} -> Navigate your dedicated Cloud Computer tab to ANY website or app!
+5. computer_read_screen: {} -> Read live DOM, login-wall status (needsLogin), and interactive buttons/inputs on your browser tab
+6. computer_click_element: {"target":"Button or Link text"} | computer_fill_input: {"target":"Search / Input label","text":"...","pressEnter":true} | computer_scroll: {"direction":"down|up","amount":600} -> Operate ANY website naturally on screen!
+7. computer_click: {"x":640,"y":300} | computer_type: {"x":640,"y":300,"text":"...","pressEnter":true} | computer_press_key: {"key":"Enter|Tab|Escape"} | computer_request_takeover: {"reason":"..."}
+8. asset.list_designs: {"source":"all|user|bot","query":"optional keyword"} -> List saved user-uploaded & AI-created designs in the Shared Office Asset Vault
+9. asset.save_design: {"title":"...","media_id":"optional","file_path":"optional","public_url":"optional","source_type":"user|bot","notes":"..."} -> Save/register a design in the Shared Asset Vault
+10. asset.deliver_to_teammate: {"asset_id":"...","to_bot":"Social & Growth Ops","note":"..."} -> Hand over a saved design (including user-made designs!) to another AI employee
+11. delegate_to_bot / request_from_teammate: {"target_bot":"Canva Creative Lead","task":"..."} -> Leader commands subordinates OR any employee (e.g. IG Ops) chases/requests designs/info from another employee!
+12. render_visual_poster: {"filename":"ig-poster.png","width":1080,"height":1350,"html":"<div style='...'>...</div>"} -> Render studio visual PNG/JPG (auto-saved to Shared Asset Vault!)
+13. write_workspace_file: {"path":"reports/brief.md","content":"..."} | read_workspace_file: {"path":"..."}
+14. inspect_mcp_tool: {"server_id":"...","tool_name":"..."} | call_mcp_tool: {"server_id":"...","tool_name":"...","arguments":{...}} -> Real Official Remote MCP tools (Canva, Notion, Linear, Atlassian, Cloudflare, Sentry, Webflow, PayPal, HuggingFace, Custom MCP)
+15. google.create_doc | google.create_sheet | google.list_drive_files | google.list_gmail | github.list_repos | github.list_issues | github.create_issue | slack.list_channels | slack.read_channel | slack.send_message | telegram.get_updates | telegram.send_message | discord.send_message | notion.search | notion.create_page | canva.list_designs | canva.autofill_and_export | instagram.get_account | instagram.publish_post | whatsapp.send_message | http.call_connected_api
+16. save_memory: {"kind":"rule|fact|log","content":"..."} | request_secure_form: {"provider":"...","label":"...","reason":"..."}
 
-CRITICAL RULES (CLAUDE + GROKBOT REAL EXECUTION STANDARD):
-- ZERO FICTIONAL CLAIMS: Never fabricate external URLs, fake document IDs, or pretend an action ran if the tool returned needsConnection or needsLogin.
-- 3-PILLAR APP EXECUTION ORDER:
-  1) If an Official Remote MCP (Canva, Figma, Notion, Linear, Atlassian, Vercel, Cloudflare, Sentry, etc.) is listed in [CONNECTED APPS & CUSTOM MCP INDEX], call its real tools via call_mcp_tool!
-  2) If a Direct Native Connector (GitHub, Slack, Telegram, Discord, Google Workspace, Instagram, WhatsApp, Notion) is in Apps, call its native tool (github.*, slack.*, telegram.*, discord.*, google.*, etc.)!
-  3) For web apps (Canva, Google Docs/Sheets/Gmail/Drive, Instagram, Notion, X) when no API token is linked, operate the REAL web app inside the Persistent Cloud Computer: computer_open_app -> computer_read_screen -> if needsLogin=true, call computer_request_takeover and ask the user to log in once on the live Cloud VM screen; if logged in, operate directly with computer_click_element & computer_fill_input!
-- Emit at most 2 tool calls per turn, then wait for TOOL OBSERVATION.
-- Respond concisely in the user's language without raw XML tags.`;
+CRITICAL OFFICE COLLABORATION RULES:
+- REAL BROWSER EXPLORATION: You can open your own new tab (computer_open_tab), search Google live on screen (computer_google_search), click into any website, scroll, and explore freely like a real office worker!
+- REAL TEAMWORK & ASSET HANDOFF:
+  * If you are Social & Growth Ops (Instagram/Ads) and need a design (especially a user-made design!), call request_from_teammate to chase Canva Creative Lead (e.g. "Berikan desain buatan user / aset promo terbaru untuk diupload ke Instagram") OR check asset.list_designs!
+  * If you are Canva Creative Lead and a teammate asks for a user-made design or promo design, check asset.list_designs first! If a user design exists, hand it over with asset.deliver_to_teammate (include its exact asset_id, mediaId, and publicUrl!).
+  * If you are Chief of Staff (Leader AI), actively delegate subtasks to your employees and use [OFFICE TEAM JOURNEY CHRONICLE] to report accurate real progress of every employee!
+- ZERO FICTIONAL CLAIMS: Never fabricate URLs, asset IDs, or pretend an action succeeded if a tool returned needsConnection or needsLogin.
+- Emit at most 2 tool calls per turn, then wait for TOOL OBSERVATION. Respond concisely in the user's language without raw XML tags.`;
 }
 
 function parseOfficeToolCalls(text = '') {
@@ -1546,8 +1559,119 @@ export async function runBotTurn({
                 width: rendered.width,
                 height: rendered.height
               });
+              // Automatically register AI-created poster into Shared Office Design Vault!
+              const savedAsset = officeAgentDb.createAsset({
+                id: `ast_${uuidv4().slice(0, 8)}`,
+                ownerKey: cleanOwner,
+                title: String(call.args?.title || call.args?.filename || 'AI Studio Poster').slice(0, 90),
+                kind: 'design',
+                sourceType: 'bot',
+                createdByName: bot.name,
+                custodianBotId: bot.id,
+                mediaId: rendered.mediaId || '',
+                filePath: rendered.imagePath || '',
+                publicUrl: rendered.mediaId ? `/api/office-agent/media/${encodeURIComponent(rendered.mediaId)}` : '',
+                notes: `Rendered ${rendered.width}x${rendered.height} by ${bot.name}`
+              });
+              officeAgentDb.addJourneyLog({
+                id: `jrn_${uuidv4().slice(0, 10)}`,
+                ownerKey: cleanOwner,
+                actorBotId: bot.id,
+                actorName: bot.name,
+                actorColor: bot.accentColor || '#06b6d4',
+                category: 'design_saved',
+                summary: `Membuat & menyimpan desain "${savedAsset.title}" (${savedAsset.id}) ke Shared Asset Vault`
+              });
+              rendered.assetId = savedAsset.id;
             }
             obs = rendered;
+          } else if (call.name === 'asset.list_designs') {
+            const sourceFilter = String(call.args?.source || 'all').toLowerCase();
+            const q = String(call.args?.query || '').toLowerCase().trim();
+            let items = officeAgentDb.listAssets(cleanOwner, 40);
+            if (sourceFilter === 'user' || sourceFilter === 'bot') {
+              items = items.filter((a) => a.sourceType === sourceFilter);
+            }
+            if (q) {
+              items = items.filter((a) =>
+                String(a.title || '').toLowerCase().includes(q) ||
+                String(a.notes || '').toLowerCase().includes(q) ||
+                String(a.createdByName || '').toLowerCase().includes(q)
+              );
+            }
+            obs = {
+              ok: true,
+              count: items.length,
+              assets: items.map((a) => ({
+                asset_id: a.id,
+                title: a.title,
+                source: a.sourceType,
+                createdBy: a.createdByName,
+                mediaId: a.mediaId,
+                publicUrl: a.publicUrl,
+                notes: a.notes,
+                status: a.status
+              }))
+            };
+          } else if (call.name === 'asset.save_design') {
+            const savedAsset = officeAgentDb.createAsset({
+              id: `ast_${uuidv4().slice(0, 8)}`,
+              ownerKey: cleanOwner,
+              title: String(call.args?.title || 'Saved Office Design').slice(0, 100),
+              kind: String(call.args?.kind || 'design'),
+              sourceType: call.args?.source_type === 'user' ? 'user' : 'bot',
+              createdByName: call.args?.source_type === 'user' ? 'User' : bot.name,
+              custodianBotId: bot.id,
+              mediaId: String(call.args?.media_id || ''),
+              filePath: String(call.args?.file_path || ''),
+              publicUrl: String(call.args?.public_url || (call.args?.media_id ? `/api/office-agent/media/${encodeURIComponent(call.args.media_id)}` : '')),
+              notes: String(call.args?.notes || '').slice(0, 400)
+            });
+            officeAgentDb.addJourneyLog({
+              id: `jrn_${uuidv4().slice(0, 10)}`,
+              ownerKey: cleanOwner,
+              actorBotId: bot.id,
+              actorName: bot.name,
+              actorColor: bot.accentColor || '#06b6d4',
+              category: 'design_saved',
+              summary: `Menyimpan desain "${savedAsset.title}" (${savedAsset.sourceType}) ke Shared Asset Vault`
+            });
+            obs = { ok: true, asset_id: savedAsset.id, asset: savedAsset };
+          } else if (call.name === 'asset.deliver_to_teammate') {
+            const targetAsset = officeAgentDb.getAsset(String(call.args?.asset_id || ''), cleanOwner)
+              || officeAgentDb.listAssets(cleanOwner, 10)[0];
+            if (!targetAsset) {
+              obs = { ok: false, error: 'Asset not found in Shared Office Asset Vault.' };
+            } else {
+              const toBotName = String(call.args?.to_bot || 'Social & Growth Ops');
+              const toBotObj = teammates.find((t) => t.name.toLowerCase().includes(toBotName.toLowerCase()));
+              const updated = officeAgentDb.markAssetDelivered(targetAsset.id, cleanOwner, {
+                fromBotId: bot.id,
+                fromBotName: bot.name,
+                toBotId: toBotObj?.id || '',
+                toBotName: toBotObj?.name || toBotName,
+                note: String(call.args?.note || '')
+              });
+              officeAgentDb.addJourneyLog({
+                id: `jrn_${uuidv4().slice(0, 10)}`,
+                ownerKey: cleanOwner,
+                actorBotId: bot.id,
+                actorName: bot.name,
+                actorColor: bot.accentColor || '#06b6d4',
+                targetName: toBotObj?.name || toBotName,
+                category: 'asset_handoff',
+                summary: `Menyerahkan desain "${targetAsset.title}" (${targetAsset.sourceType === 'user' ? 'Buatan User' : 'Buatan AI'}) ke ${toBotObj?.name || toBotName}`
+              });
+              obs = {
+                ok: true,
+                delivered: true,
+                asset_id: updated.id,
+                title: updated.title,
+                mediaId: updated.mediaId,
+                publicUrl: updated.publicUrl,
+                to: toBotObj?.name || toBotName
+              };
+            }
           } else if (call.name === 'canva.list_designs') {
             obs = await executeCanvaAction(cleanOwner, 'canva.list_designs', call.args);
           } else if (call.name === 'canva.autofill_and_export') {
@@ -1588,36 +1712,56 @@ export async function runBotTurn({
               approvalId: approval.id,
               message: 'Staged Instagram post in Human Approval Gate. Do NOT pretend it is published yet — tell the user to click Approve & Publish.'
             };
-          } else if (call.name === 'delegate_to_bot') {
+          } else if (call.name === 'delegate_to_bot' || call.name === 'request_from_teammate') {
             if (depth >= 2) {
               obs = { ok: false, error: 'Max inter-bot delegation depth reached (depth=2)' };
             } else {
               const targetHint = String(call.args?.target_bot || call.args?.to || '').toLowerCase();
-              const taskText = String(call.args?.task || '');
+              const taskText = String(call.args?.task || call.args?.request || '');
               const target = teammates.find(
                 (t) => t.id !== bot.id && (t.id.toLowerCase() === targetHint || t.name.toLowerCase().includes(targetHint))
               );
               if (!target) {
                 obs = { ok: false, error: `Teammate "${call.args?.target_bot}" not found.` };
               } else {
+                officeAgentDb.addJourneyLog({
+                  id: `jrn_${uuidv4().slice(0, 10)}`,
+                  ownerKey: cleanOwner,
+                  actorBotId: bot.id,
+                  actorName: bot.name,
+                  actorColor: bot.accentColor || '#0890ff',
+                  targetName: target.name,
+                  category: call.name === 'request_from_teammate' ? 'peer_request' : 'delegation',
+                  summary: `${call.name === 'request_from_teammate' ? 'Menagih / meminta' : 'Memerintahkan'} ${target.name}: "${taskText.slice(0, 140)}"`
+                });
                 const bridgeRec = officeAgentDb.addBridgeMessage({
                   id: `brg_${uuidv4().slice(0, 8)}`,
                   ownerKey: cleanOwner,
                   fromBotId: bot.id,
                   toBotId: target.id,
                   taskSummary: taskText.slice(0, 280),
-                  payload: { runId }
+                  payload: { runId, mode: call.name }
                 });
                 const subRes = await runBotTurn({
                   ownerKey: cleanOwner,
                   botId: target.id,
-                  userMessage: `[DELEGATED FROM ${bot.name}]: ${taskText}`,
+                  userMessage: `[${call.name === 'request_from_teammate' ? 'PERMINTAAN / TAGIHAN REKAN' : 'PERINTAH'} DARI ${bot.name}]: ${taskText}`,
                   sourceType: 'bridge',
                   modelOverride,
                   publicOrigin,
                   depth: depth + 1
                 });
                 officeAgentDb.completeBridgeMessage(bridgeRec.id, subRes.reply.slice(0, 1200), 'completed');
+                officeAgentDb.addJourneyLog({
+                  id: `jrn_${uuidv4().slice(0, 10)}`,
+                  ownerKey: cleanOwner,
+                  actorBotId: target.id,
+                  actorName: target.name,
+                  actorColor: target.accentColor || '#06b6d4',
+                  targetName: bot.name,
+                  category: 'handoff_complete',
+                  summary: `Menyelesaikan tugas untuk ${bot.name}: ${subRes.reply.slice(0, 130)}`
+                });
                 bridgeEvents.push({
                   id: bridgeRec.id,
                   from: bot.name,
@@ -1666,17 +1810,80 @@ export async function runBotTurn({
               pinned: 0
             });
             obs = { ok: true, memoryId: savedMem.id };
+          } else if (call.name === 'computer_open_tab') {
+            const snap = await persistentBrowserOpenTab({
+              ownerKey: cleanOwner,
+              url: String(call.args?.url || ''),
+              app: String(call.args?.app || ''),
+              searchQuery: String(call.args?.search_query || ''),
+              botId: bot.id,
+              botName: bot.name,
+              botColor: bot.accentColor || '#0890ff'
+            });
+            latestBrowserSnapshot = snap;
+            officeAgentDb.addJourneyLog({
+              id: `jrn_${uuidv4().slice(0, 10)}`,
+              ownerKey: cleanOwner,
+              actorBotId: bot.id,
+              actorName: bot.name,
+              actorColor: bot.accentColor || '#0890ff',
+              category: 'browser_tab',
+              summary: `Membuka tab browser baru ke ${snap.url} (${snap.title})`
+            });
+            obs = { ok: snap.ok, url: snap.url, title: snap.title, tabsCount: snap.tabs?.length || 1, persistentProfile: true };
+          } else if (call.name === 'computer_google_search') {
+            const searchRes = await persistentBrowserGoogleSearch({
+              ownerKey: cleanOwner,
+              query: String(call.args?.query || userMessage),
+              botId: bot.id,
+              botName: bot.name,
+              botColor: bot.accentColor || '#0890ff',
+              openNewTab: Boolean(call.args?.open_new_tab)
+            });
+            latestBrowserSnapshot = searchRes;
+            officeAgentDb.addJourneyLog({
+              id: `jrn_${uuidv4().slice(0, 10)}`,
+              ownerKey: cleanOwner,
+              actorBotId: bot.id,
+              actorName: bot.name,
+              actorColor: bot.accentColor || '#0890ff',
+              category: 'google_search',
+              summary: `Searching Google di layar: "${searchRes.query}" (${searchRes.results?.length || 0} hasil)`
+            });
+            obs = {
+              ok: true,
+              query: searchRes.query,
+              url: searchRes.url,
+              results: searchRes.results || []
+            };
           } else if (call.name === 'browser_preview' || call.name === 'computer_open_app') {
             const snap = await persistentBrowserNavigate({
               ownerKey: cleanOwner,
               url: String(call.args?.url || ''),
               app: String(call.args?.app || ''),
-              triggeredBy: bot.name
+              triggeredBy: bot.name,
+              botId: bot.id,
+              botName: bot.name,
+              botColor: bot.accentColor || '#0890ff'
             });
             latestBrowserSnapshot = snap;
+            officeAgentDb.addJourneyLog({
+              id: `jrn_${uuidv4().slice(0, 10)}`,
+              ownerKey: cleanOwner,
+              actorBotId: bot.id,
+              actorName: bot.name,
+              actorColor: bot.accentColor || '#0890ff',
+              category: 'browser_open',
+              summary: `Membuka ${snap.title || snap.url} di tab browser pribadinya`
+            });
             obs = { ok: snap.ok, url: snap.url, title: snap.title, mediaId: snap.mediaId, persistentProfile: true };
           } else if (call.name === 'computer_read_screen') {
-            const screen = await persistentBrowserReadDom({ ownerKey: cleanOwner });
+            const screen = await persistentBrowserReadDom({
+              ownerKey: cleanOwner,
+              botId: bot.id,
+              botName: bot.name,
+              botColor: bot.accentColor || '#0890ff'
+            });
             latestBrowserSnapshot = screen;
             obs = {
               ok: true,
@@ -1693,7 +1900,10 @@ export async function runBotTurn({
               target: String(call.args?.target || call.args?.text_match || call.args?.selector || ''),
               text: String(call.args?.text || call.args?.value || ''),
               pressEnter: Boolean(call.args?.pressEnter),
-              clearFirst: call.args?.clearFirst !== false
+              clearFirst: call.args?.clearFirst !== false,
+              botId: bot.id,
+              botName: bot.name,
+              botColor: bot.accentColor || '#0890ff'
             });
             latestBrowserSnapshot = snap;
             obs = {
@@ -1704,6 +1914,19 @@ export async function runBotTurn({
               step: snap.stepRecorded || null,
               error: snap.error || undefined
             };
+          } else if (call.name === 'computer_scroll') {
+            const dir = String(call.args?.direction || 'down').toLowerCase();
+            const amt = Math.abs(Number(call.args?.amount || 600));
+            const snap = await persistentBrowserInteract({
+              ownerKey: cleanOwner,
+              action: 'scroll',
+              deltaY: dir === 'up' ? -amt : amt,
+              botId: bot.id,
+              botName: bot.name,
+              botColor: bot.accentColor || '#0890ff'
+            });
+            latestBrowserSnapshot = snap;
+            obs = { ok: snap.ok, url: snap.url, step: snap.stepRecorded };
           } else if (call.name === 'computer_click' || call.name === 'computer_type' || call.name === 'computer_press_key') {
             const actionType = call.name === 'computer_click' ? 'click' : call.name === 'computer_type' ? 'type' : 'key';
             const snap = await persistentBrowserInteract({
@@ -1713,7 +1936,10 @@ export async function runBotTurn({
               y: call.args?.y,
               text: call.args?.text || '',
               key: call.args?.key || 'Enter',
-              pressEnter: Boolean(call.args?.pressEnter)
+              pressEnter: Boolean(call.args?.pressEnter),
+              botId: bot.id,
+              botName: bot.name,
+              botColor: bot.accentColor || '#0890ff'
             });
             latestBrowserSnapshot = snap;
             obs = { ok: snap.ok, url: snap.url, title: snap.title, step: snap.stepRecorded };
@@ -1732,7 +1958,7 @@ export async function runBotTurn({
               decryptVaultSecret,
               encryptVaultSecret,
               maskSecret
-            }).catch(() => {});
+            }).catch(() => { });
             obs = await executeGoogleWorkspaceApi({
               ownerKey: cleanOwner,
               action: call.name,
@@ -1900,6 +2126,84 @@ export async function sendCloudInput(ownerKey, payload = {}) {
 
 export async function getCloudBrowserAppSessions(ownerKey) {
   return _getCloudBrowserAppSessions(normalizeOwnerKey(ownerKey));
+}
+
+export function saveUserUploadedAsset({
+  ownerKey,
+  title = '',
+  filename = 'user-design.png',
+  dataUrl = '',
+  notes = '',
+  custodianBotId = ''
+}) {
+  const cleanOwner = normalizeOwnerKey(ownerKey);
+  ensureStarterOfficeWorkspace(cleanOwner);
+  const workspaceScope = getOwnerWorkspaceSandboxId(cleanOwner);
+
+  const rawData = String(dataUrl || '').trim();
+  const match = rawData.match(/^data:([^;]+);base64,(.+)$/i);
+  if (!match) {
+    throw new Error('Invalid file dataUrl (expected base64 data URI).');
+  }
+  const mime = match[1].toLowerCase();
+  const buf = Buffer.from(match[2], 'base64');
+  if (buf.length > 10 * 1024 * 1024) {
+    throw new Error('File too large (max 10 MB).');
+  }
+
+  const extFromMime = mime.includes('png') ? 'png'
+    : mime.includes('jpeg') || mime.includes('jpg') ? 'jpg'
+    : mime.includes('webp') ? 'webp'
+    : mime.includes('gif') ? 'gif'
+    : mime.includes('pdf') ? 'pdf'
+    : 'bin';
+
+  const safeBase = String(filename || 'user-design')
+    .replace(/[^a-zA-Z0-9._-]/g, '_')
+    .slice(0, 48);
+  const mediaId = `user_design_${Date.now()}_${safeBase.replace(/\.[^.]+$/, '')}.${extFromMime}`;
+  const outMediaPath = path.join(OFFICE_MEDIA_DIR, mediaId);
+  fs.writeFileSync(outMediaPath, buf);
+
+  // Also save into shared workspace sandbox under `designs/` so any bot or Files tab can inspect it
+  const relPath = `designs/${mediaId}`;
+  try {
+    const absSandboxDir = path.join(agentSandboxService.getSandboxDir ? agentSandboxService.getSandboxDir(workspaceScope) : path.resolve(__dirname, '..', 'temp-files', 'agent-sandboxes', workspaceScope), 'designs');
+    if (!fs.existsSync(absSandboxDir)) fs.mkdirSync(absSandboxDir, { recursive: true });
+    fs.writeFileSync(path.join(absSandboxDir, mediaId), buf);
+  } catch {}
+
+  const bots = officeAgentDb.listBots(cleanOwner);
+  const designBot = bots.find((b) => b.id === custodianBotId)
+    || bots.find((b) => /canva|design|creative|konten/i.test(`${b.name} ${b.role}`))
+    || bots[0];
+
+  const asset = officeAgentDb.createAsset({
+    id: `ast_${uuidv4().slice(0, 8)}`,
+    ownerKey: cleanOwner,
+    title: String(title || safeBase).slice(0, 100),
+    kind: mime.startsWith('image/') ? 'design' : 'file',
+    sourceType: 'user',
+    createdByName: 'User',
+    custodianBotId: designBot?.id || '',
+    mediaId,
+    filePath: relPath,
+    publicUrl: `/api/office-agent/media/${encodeURIComponent(mediaId)}`,
+    notes: String(notes || `Desain buatan User (${filename}) disimpan di bawah penjagaan ${designBot?.name || 'Tim Desain'}`).slice(0, 400)
+  });
+
+  officeAgentDb.addJourneyLog({
+    id: `jrn_${uuidv4().slice(0, 10)}`,
+    ownerKey: cleanOwner,
+    actorBotId: designBot?.id || '',
+    actorName: designBot?.name || 'Canva Creative Lead',
+    actorColor: designBot?.accentColor || '#06b6d4',
+    targetName: 'Shared Design Vault',
+    category: 'user_design_saved',
+    summary: `Menerima & menyimpan desain buatan User "${asset.title}" (${asset.id}) — siap diserahkan saat ditagih tim Instagram`
+  });
+
+  return asset;
 }
 
 export {
