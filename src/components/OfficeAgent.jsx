@@ -733,16 +733,16 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
     } catch { }
   }, []);
 
-  // Background live agent activity stream when Cloud Computer browser pane is closed (e.g. Android mobile)
+  // Always keep lightweight live agent activity stream connected so sidebar animations & live timeline NEVER miss an event!
   useEffect(() => {
-    if (!ownerKey || (computerOpen && computerTab === 'browser')) return;
+    if (!ownerKey) return;
     const es = new EventSource(`${API_BASE_URL}/api/office-agent/activity/stream?ownerKey=${encodeURIComponent(ownerKey)}`, { withCredentials: true });
     es.addEventListener('agent_activity', handleIncomingAgentActivity);
     return () => {
       es.removeEventListener('agent_activity', handleIncomingAgentActivity);
       es.close();
     };
-  }, [ownerKey, computerOpen, computerTab, handleIncomingAgentActivity]);
+  }, [ownerKey, handleIncomingAgentActivity]);
 
   // Auto-connect Live CDP Screencast Stream (SSE) whenever Cloud Computer Browser is open
   useEffect(() => {
@@ -2978,7 +2978,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
           <div className="gb-comp-chrome">
             <div className="gb-comp-title">
               <span className="gb-green-pulse" />
-              <strong>Cloud VM</strong>
+              <strong>VM</strong>
               <span className={`gb-live-pill is-${vmStreamStatus}`}>
                 {vmStreamStatus === 'live' ? 'LIVE' : vmStreamStatus === 'reconnecting' ? 'SYNC' : 'BOOT'}
               </span>
