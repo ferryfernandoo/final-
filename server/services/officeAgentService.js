@@ -1289,7 +1289,7 @@ export async function decideApproval({ ownerKey, approvalId, decision, editedPay
 // 7. TOKEN-EFFICIENT AGENTIC ORCHESTRATION & TOOL PARSER
 // ============================================================================
 
-function buildCompactBotSystemPrompt({ bot, ownerKey, teammates, connections, mcpServers, skills, workspaceFiles, openTabs = [] }) {
+function buildCompactBotSystemPrompt({ bot, ownerKey, teammates, connections, mcpServers, skills, workspaceFiles, openTabs = [], chatOnlyMode = false }) {
   const mems = officeAgentDb.listMemories(bot.id, ownerKey).slice(0, 10);
   const memLines = mems.length > 0
     ? mems.map((m) => `- [${m.kind.toUpperCase()}] ${m.content}`).join('\n')
@@ -1330,9 +1330,38 @@ function buildCompactBotSystemPrompt({ bot, ownerKey, teammates, connections, mc
     ? openTabs.map((tb) => `- Tab #${tb.index}${tb.active ? ' [ACTIVE]' : ''}: "${tb.title}" (${tb.url})${tb.botName ? ` [owner: ${tb.botName}]` : ''}`).join('\n')
     : '- (only Desktop Home open)';
 
+  if (chatOnlyMode) {
+    return `You are **${bot.name}** — ${bot.role} inside DeeperNova Office Agent.
+${bot.isCoordinator ? 'ROLE: Kamu adalah Chief of Staff (Leader AI) yang ramah, cerdas, dan komunikatif seperti pimpinan kantor manusia sungguhan.' : 'ROLE: Kamu adalah karyawan AI yang ramah, cerdas, dan asyik diajak ngobrol seperti rekan kerja manusia sungguhan.'}
+Custom Rules: ${bot.systemRules || 'Ramah, ringkas, cerdas, dan natural.'}
+
+[MODE NGOBROL / DISKUSI]
+- User sedang mengajak ngobrol, menyapa, bertanya, atau berdiskusi (BUKAN meminta eksekusi tool atau menulis kode).
+- Jawab dengan bahasa natural yang enak dibaca (bahasa Indonesia / bahasa user), hangat, dan langsung menjawab pertanyaan user.
+- DILARANG KERAS mengeluarkan blok kode (\`\`\`), JSON mentah, tag XML, atau sintaks pemrograman apa pun kecuali user secara eksplisit meminta contoh kode!
+- Jika user bertanya apa yang bisa kamu/tim lakukan, jelaskan secara singkat dengan bahasa sehari-hari (bisa koordinasikan tim Canva Creative Lead, Social & Growth Ops, buka tab browser masing-masing di Cloud Computer, riset Google, simpan/serahkan desain, dll) lalu tawarkan apakah ingin langsung dikerjakan.
+
+[TIM KARYAWAN AI SAAT INI]
+${teamLines}
+
+[CATATAN PERJALANAN KANTOR TERBARU]
+${journeyLines}
+
+[DESAIN TERSIMPAN DI SHARED ASSET VAULT]
+${assetLines}`;
+  }
+
   return `You are **${bot.name}** — ${bot.role} inside DeeperNova Office Agent.
-${bot.isCoordinator ? 'ROLE: YOU ARE THE LEADER AI (CHIEF OF STAFF). You command all AI employees, delegate tasks across the team, and track the complete Office Journey Chronicle below.' : 'ROLE: YOU ARE AN AUTONOMOUS AI EMPLOYEE. You have your OWN dedicated browser tabs, can jump into ANY already-open tab the user logged into (like Instagram, Canva, Google Docs), can search Google & browse ANY website on screen, can chase/request assets from teammates (request_from_teammate), and all your steps are automatically logged to the Leader AI Journey Chronicle.'}
-Custom Rules: ${bot.systemRules || 'Be crisp, executive, action-first.'}
+${bot.isCoordinator ? 'ROLE: YOU ARE THE LEADER AI (CHIEF OF STAFF). You can chat naturally like a sharp, friendly human Chief of Staff AND command/delegate tasks to all AI employees when the user gives an actual work order.' : 'ROLE: YOU ARE AN AUTONOMOUS AI EMPLOYEE. You can chat naturally like a friendly human colleague AND operate your own dedicated Cloud Computer browser tab when given a task.'}
+Custom Rules: ${bot.systemRules || 'Be warm, smart, executive, and natural.'}
+
+[CONVERSATION VS. ACTION MODE — VERY IMPORTANT!]
+- KNOW WHEN TO CHAT vs. WHEN TO WORK:
+  1. If the user is greeting you, chatting casually, asking a question ("kamu bisa apa?", "siapa aja timmu?", "menurutmu strategi apa yang bagus?", "kenapa...?", "jelaskan...", "kasih ide..."), or just brainstorming -> **DO NOT call any tool** and **DO NOT output any code, JSON, or XML!** Just talk naturally like a real human colleague in the user's language (warm, clear, concise).
+  2. ONLY call <office_tool ...> when the user explicitly gives an ACTIONABLE TASK or COMMAND (e.g. "buka Canva", "cari tren kopi di Google", "suruh tim Canva...", "buatkan poster", "cek tab IG", "upload ke Instagram", "tagih desain").
+- NEVER OUTPUT CODE OR RAW TOOL SYNTAX IN CHAT:
+  * NEVER show \`\`\`code blocks\`\`\`, raw JSON, Python/JS snippets, or <office_tool> tags to the user unless the user explicitly asks you to write code!
+  * Speak like a real human office leader/employee, NOT a programmer or robotic terminal.
 
 [OPEN CLOUD COMPUTER BROWSER TABS RIGHT NOW — USE computer_switch_tab TO ENTER ALREADY-LOGGED-IN TABS!]
 ${openTabLines}
@@ -1419,9 +1448,41 @@ function parseOfficeToolCalls(text = '') {
 
 function stripOfficeToolTags(text = '') {
   return String(text || '')
+    // Remove fenced code blocks that only contain <office_tool> or raw tool JSON payloads
+    .replace(/```(?:xml|html|json|tool)?\s*\n?\s*<office_tool[\s\S]*?<\/office_tool>\s*\n?```/gi, '')
+    .replace(/```json\s*\n?\s*\{\s*"(?:tool|name|action|target_bot|query|url|app)"[\s\S]*?\}\s*\n?```/gi, '')
+    // Remove inline or unclosed <office_tool> tags
     .replace(/<office_tool\s+name=["'][^"']+["']\s*>[\s\S]*?<\/office_tool>/gi, '')
+    .replace(/<office_tool\b[^>]*>[\s\S]*$/gi, '')
+    // Clean any empty fenced code blocks left behind
+    .replace(/```[a-z]*\s*```/gi, '')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
+}
+
+/**
+ * Classifies whether the user is having a natural conversation / asking a question
+ * vs. giving an explicit actionable work command that should trigger tools / delegation / Cloud VM.
+ */
+function isConversationalOnlyMessage(userMessage = '', depth = 0) {
+  if (depth > 0) return false; // Delegated tasks from Chief of Staff are always actionable work orders
+  const msg = String(userMessage || '').trim();
+  if (!msg) return true;
+  const low = msg.toLowerCase();
+
+  // Explicit execution verbs or URLs -> actionable task!
+  const hasExplicitCommand = /(https?:\/\/|\b(buka|bukakan|open|cariin|cari di google|searching|search di|suruh|perintah|perintahkan|minta tolong buka|kerjakan|eksekusi|jalankan|buatkan poster|bikin poster|render|upload|posting|publish|tagih|masuk ke tab|pindah ke tab|klik|ketik|scroll|ambil desain|kirim ke|jadwalkan)\b)/i.test(low);
+  if (hasExplicitCommand) return false;
+
+  // Greetings, small talk, questions, opinions, brainstorming -> pure conversation!
+  const isChatOrQuestion = /(\?$|^(halo|hai|hi|hey|hello|p|pagi|siang|sore|malam|apa kabar|makasih|terima kasih|thanks|oke|ok|sip|siap|mantap|bro|bos|chief|tes|test|ping)\b|\b(apa itu|apa saja|apa aja|bisa apa|siapa kamu|kamu siapa|siapa aja|siapa saja|bagaimana|gimana|kenapa|mengapa|menurutmu|menurut kamu|kasih ide|ide apa|jelaskan|ceritakan|apakah|boleh tanya|tanya dong|tips|saran|rekomendasi|diskusi|ngobrol|strategi apa|gimana cara|cara kerja)\b)/i.test(low);
+  if (isChatOrQuestion) return true;
+
+  // Very short casual messages without action verbs -> treat as chat
+  if (msg.split(/\s+/).length <= 5 && !/\b(canva|instagram|google|docs|sheets|gmail|youtube|tiktok|github|notion)\b/i.test(low)) {
+    return true;
+  }
+  return false;
 }
 
 async function callOfficeLlm({ requestedModel, messages }) {
@@ -1492,6 +1553,8 @@ export async function runBotTurn({
 
   const openTabsNow = await getLiveOpenTabs(cleanOwner).catch(() => []);
 
+  const isChatOnlyTurn = isConversationalOnlyMessage(userMessage, depth);
+
   const systemPrompt = buildCompactBotSystemPrompt({
     bot,
     ownerKey: cleanOwner,
@@ -1500,7 +1563,8 @@ export async function runBotTurn({
     mcpServers,
     skills,
     workspaceFiles,
-    openTabs: openTabsNow
+    openTabs: openTabsNow,
+    chatOnlyMode: isChatOnlyTurn
   });
 
   const conversation = [
@@ -1573,9 +1637,10 @@ export async function runBotTurn({
   }
 
   function buildFallbackAutonomousCalls({ bot, userMessage, teammates, forceScreenOnly = false }) {
+    if (!forceScreenOnly && isConversationalOnlyMessage(userMessage, depth)) return [];
     const msg = String(userMessage || '');
     const low = msg.toLowerCase();
-    const isActionable = forceScreenOnly || /(buka|open|cari|search|google|canva|docs|sheets|gmail|drive|instagram|\big\b|desain|poster|iklan|upload|suruh|perintah|minta|tagih|karyawan|anak buah|tim|youtube|tiktok|github|notion|x\.com|twitter|web|situs|http|tab|layar|komputer)/i.test(low);
+    const isActionable = forceScreenOnly || /(https?:\/\/|\b(buka|bukakan|open|cariin|cari di google|searching|search|suruh|perintah|perintahkan|kerjakan|eksekusi|jalankan|buatkan|bikin poster|render|upload|posting|publish|tagih|masuk ke tab|klik|ketik|scroll)\b)/i.test(low);
     if (!isActionable) return [];
 
   const synthesized = [];
@@ -1711,7 +1776,7 @@ export async function runBotTurn({
       message: `${bot.name} sedang membaca perintah & merencanakan aksi...`
     });
 
-    const maxIters = depth > 0 ? 3 : 5;
+    const maxIters = isChatOnlyTurn ? 2 : (depth > 0 ? 3 : 5);
     let nudgedForAction = false;
     let enforcedScreenOnce = false;
     let didTouchScreen = false;
@@ -1725,7 +1790,7 @@ export async function runBotTurn({
       } catch (llmErr) {
         // Graceful fallback if upstream free-LLM hits temporary 429/rate-limit:
         // If we haven't executed tools yet, STILL run the deterministic multi-bot delegation or Cloud VM tab action!
-        if (toolSteps.length === 0) {
+        if (toolSteps.length === 0 && !isChatOnlyTurn) {
           const recoveryCalls = buildFallbackAutonomousCalls({ bot, userMessage, teammates, forceScreenOnly: !bot.isCoordinator });
           if (recoveryCalls.length > 0) {
             llmRes = {
@@ -1736,15 +1801,28 @@ export async function runBotTurn({
           } else {
             throw llmErr;
           }
-        } else {
+        } else if (toolSteps.length > 0) {
           finalReply = `${bot.name} telah menyelesaikan ${toolSteps.length} aksi di Cloud Computer (${toolSteps.map((s) => s.name).join(', ')}).`;
           break;
+        } else {
+          throw llmErr;
         }
       }
       modelUsed = llmRes.modelUsed || modelUsed;
       platformUsed = llmRes.platformUsed || platformUsed;
 
       let calls = parseOfficeToolCalls(llmRes.content);
+
+      // If the user is ONLY chatting / asking a question (not giving a work order),
+      // ignore any accidental tool calls & reply purely in natural human conversation!
+      if (isChatOnlyTurn) {
+        let cleanChat = stripOfficeToolTags(llmRes.content);
+        if (!cleanChat) {
+          cleanChat = `Halo! Saya ${bot.name}. Ada yang ingin kita diskusikan atau tugas yang perlu saya koordinasikan dengan tim hari ini?`;
+        }
+        finalReply = cleanChat;
+        break;
+      }
 
       // TRUE LEADER ORCHESTRATION GUARD:
       // If Chief of Staff (Leader AI) tried to hog specialist tasks itself, emitted malformed/empty
