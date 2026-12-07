@@ -270,6 +270,62 @@ function formatTimer(sec) {
   return `${m}:${s}`;
 }
 
+const PROVIDER_BRAND_SLUGS = {
+  canva: 'canva',
+  google_workspace: 'google',
+  instagram: 'instagram',
+  notion: 'notion',
+  github: 'github',
+  figma: 'figma',
+  slack: 'slack',
+  telegram: 'telegram',
+  discord: 'discord',
+  vercel: 'vercel',
+  linear: 'linear',
+  atlassian: 'atlassian',
+  webflow: 'webflow',
+  cloudflare: 'cloudflare',
+  sentry: 'sentry',
+  huggingface: 'huggingface',
+  paypal: 'paypal',
+  whatsapp_business: 'whatsapp',
+  custom_api: 'openapiinitiative'
+};
+
+/**
+ * Crisp UI icon loaded directly from jsDelivr Lucide CDN (inherits currentColor for Light & Dark modes)
+ */
+function CdnIcon({ name, size = 15, className = '', spin = false }) {
+  return (
+    <span
+      className={`gb-cdn-icon ${spin ? 'is-spin' : ''} ${className}`.trim()}
+      style={{
+        '--icon-size': `${size}px`,
+        '--icon-url': `url("https://cdn.jsdelivr.net/npm/lucide-static@0.469.0/icons/${name}.svg")`
+      }}
+      aria-hidden="true"
+    />
+  );
+}
+
+/**
+ * Official colorful brand logo loaded from Iconify Simple-Icons CDN
+ */
+function BrandLogoCdn({ slug, color = '#0890ff', size = 16, alt = '' }) {
+  const hex = String(color || '#0890ff').replace('#', '');
+  return (
+    <img
+      src={`https://api.iconify.design/simple-icons/${encodeURIComponent(slug)}.svg?color=%23${encodeURIComponent(hex)}`}
+      alt={alt}
+      width={size}
+      height={size}
+      className="gb-brand-cdn-img"
+      loading="lazy"
+      decoding="async"
+    />
+  );
+}
+
 /**
  * Expressive animated 3D-style character mascot avatar
  */
@@ -1904,11 +1960,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
             title="DeeperNova Office Agent"
             onClick={() => setSection('workspace')}
           >
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
-              <circle cx="12" cy="12" r="9.5" stroke="currentColor" strokeWidth="1.9" />
-              <path d="M8.5 15.5L15.5 8.5" stroke="#0890ff" strokeWidth="2.2" strokeLinecap="round" />
-              <circle cx="9.2" cy="9.2" r="1.4" fill="currentColor" />
-            </svg>
+            <CdnIcon name="sparkles" size={19} />
           </button>
 
           <div className="gb-rail-new-wrap">
@@ -1918,16 +1970,22 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
               title="New Bot, Group Chat, or Teach a Task"
               onClick={() => setNewMenuOpen((v) => !v)}
             >
-              +
+              <CdnIcon name="plus" size={17} />
             </button>
             {newMenuOpen && (
               <div className="gb-popover" onClick={() => setNewMenuOpen(false)}>
-                <button type="button" onClick={() => setHireModalOpen(true)}>New Specialist Bot</button>
+                <button type="button" onClick={() => setHireModalOpen(true)}>
+                  <CdnIcon name="bot" size={14} /> New Specialist Bot
+                </button>
                 <button type="button" onClick={() => {
                   setNewGroupForm({ name: '', description: '', memberBotIds: bots.slice(0, 3).map((b) => b.id) });
                   setGroupModalOpen(true);
-                }}>New Multi-Bot Group Chat</button>
-                <button type="button" onClick={handleStartTeachTask}>Teach a Task (Show-a-Bot)</button>
+                }}>
+                  <CdnIcon name="users" size={14} /> New Multi-Bot Group Chat
+                </button>
+                <button type="button" onClick={handleStartTeachTask}>
+                  <CdnIcon name="graduation-cap" size={14} /> Teach a Task (Show-a-Bot)
+                </button>
               </div>
             )}
           </div>
@@ -1939,9 +1997,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
               title="Bots & Group Chats"
               onClick={() => setSection('workspace')}
             >
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
-                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-              </svg>
+              <CdnIcon name="message-square" size={18} />
             </button>
             <button
               type="button"
@@ -1949,10 +2005,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
               title="Routines (Scheduled Workflows)"
               onClick={() => setSection('routines')}
             >
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
-                <circle cx="12" cy="12" r="9" />
-                <polyline points="12 7 12 12 15.5 14" />
-              </svg>
+              <CdnIcon name="clock" size={18} />
             </button>
             <button
               type="button"
@@ -1960,12 +2013,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
               title="Connectors & Custom MCP"
               onClick={() => setSection('connectors')}
             >
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
-                <rect x="3" y="3" width="7" height="7" rx="1.5" />
-                <rect x="14" y="3" width="7" height="7" rx="1.5" />
-                <rect x="3" y="14" width="7" height="7" rx="1.5" />
-                <rect x="14" y="14" width="7" height="7" rx="1.5" />
-              </svg>
+              <CdnIcon name="layout-grid" size={18} />
             </button>
             <button
               type="button"
@@ -1973,9 +2021,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
               title="Skills (Show-a-Bot) & Memory"
               onClick={() => setSection('skills')}
             >
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
-                <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
-              </svg>
+              <CdnIcon name="zap" size={18} />
             </button>
             <button
               type="button"
@@ -1983,9 +2029,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
               title="Approvals & Audit Activity"
               onClick={() => setSection('activity')}
             >
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
-                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-              </svg>
+              <CdnIcon name="shield-check" size={18} />
               {pendingApprovals.length > 0 && <span className="gb-rail-dot">{pendingApprovals.length}</span>}
             </button>
           </nav>
@@ -1998,26 +2042,17 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
             title="Toggle Live Cloud Computer Panel"
             onClick={() => setComputerOpen((v) => !v)}
           >
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
-              <rect x="2" y="3" width="20" height="14" rx="2" />
-              <line x1="8" y1="21" x2="16" y2="21" />
-              <line x1="12" y1="17" x2="12" y2="21" />
-            </svg>
+            <CdnIcon name="monitor" size={18} />
             <span className="gb-vm-online-dot" />
           </button>
           <button type="button" title="Command Palette (Ctrl+K)" onClick={() => setCmdPaletteOpen(true)}>
-            <span className="gb-kbd-icon">⌘K</span>
+            <CdnIcon name="command" size={17} />
           </button>
           <button type="button" className={settingsOpen ? 'is-active' : ''} title={t.settings} onClick={() => setSettingsOpen(true)}>
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
-              <circle cx="12" cy="12" r="3" />
-              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-            </svg>
+            <CdnIcon name="settings" size={17} />
           </button>
           <button type="button" title={t.moreBackChat} onClick={() => onNavigate?.('chat')}>
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
-              <polyline points="15 18 9 12 15 6" />
-            </svg>
+            <CdnIcon name="chevron-left" size={17} />
           </button>
         </div>
       </aside>
@@ -2028,10 +2063,14 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
           <div className="gb-drawer-title-row">
             <h2>{t.brand}</h2>
             <div className="gb-drawer-links">
-              <button type="button" onClick={() => { setMobileDrawerOpen(false); setSettingsOpen(true); }} title={t.settings}>⚙</button>
+              <button type="button" onClick={() => { setMobileDrawerOpen(false); setSettingsOpen(true); }} title={t.settings}>
+                <CdnIcon name="settings" size={14} />
+              </button>
               <button type="button" onClick={() => onNavigate?.('chat')}>{t.chatLink}</button>
               <button type="button" onClick={() => onNavigate?.('agent')}>{t.codexLink}</button>
-              <button type="button" className="gb-drawer-close-mobile" onClick={() => setMobileDrawerOpen(false)} aria-label={t.close}>×</button>
+              <button type="button" className="gb-drawer-close-mobile" onClick={() => setMobileDrawerOpen(false)} aria-label={t.close}>
+                <CdnIcon name="x" size={15} />
+              </button>
             </div>
           </div>
           <div className="gb-search-row">
@@ -2237,16 +2276,20 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
 
               <div className="gb-chat-header-actions">
                 <button type="button" className="gb-hdr-pill" onClick={handleStartTeachTask}>
-                  {t.teachTaskBadge}
+                  <CdnIcon name="graduation-cap" size={14} />
+                  <span>{String(t.teachTaskBadge || 'Ajari Tugas').replace(/^[•·\s]+/, '')}</span>
                 </button>
                 <button type="button" className="gb-hdr-pill" onClick={() => setSection('skills')}>
-                  {t.memory} ({activeMemories.length})
+                  <CdnIcon name="brain" size={14} />
+                  <span>{t.memory} ({activeMemories.length})</span>
                 </button>
                 <button type="button" className={`gb-hdr-pill ${computerOpen ? 'is-on' : ''}`} onClick={() => setComputerOpen((v) => !v)}>
-                  {t.computerView}
+                  <CdnIcon name="monitor" size={14} />
+                  <span>{t.computerView}</span>
                 </button>
                 <button type="button" className="gb-hdr-pill" onClick={handleClearCurrentThread}>
-                  {t.clear}
+                  <CdnIcon name="trash-2" size={14} />
+                  <span>{t.clear}</span>
                 </button>
               </div>
 
@@ -2489,7 +2532,8 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
                     disabled={uploadingAsset}
                     onClick={() => designUploadRef.current?.click()}
                   >
-                    <span>{uploadingAsset ? 'Uploading...' : '+ Desain'}</span>
+                    <CdnIcon name={uploadingAsset ? 'loader-2' : 'image-plus'} size={14} spin={uploadingAsset} />
+                    <span>{uploadingAsset ? 'Uploading...' : 'Desain'}</span>
                   </button>
                   <button
                     type="button"
@@ -2497,18 +2541,18 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
                     title={t.voice}
                     onClick={handleToggleVoice}
                   >
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1">
-                      <line x1="4" y1="10" x2="4" y2="14" />
-                      <line x1="8" y1="7" x2="8" y2="17" />
-                      <line x1="12" y1="4" x2="12" y2="20" />
-                      <line x1="16" y1="7" x2="16" y2="17" />
-                      <line x1="20" y1="10" x2="20" y2="14" />
-                    </svg>
+                    <CdnIcon name={isListeningVoice ? 'audio-lines' : 'mic'} size={14} />
                     <span>{isListeningVoice ? t.listening : t.voice}</span>
                   </button>
                 </div>
-                <button type="submit" className="gb-send-btn" disabled={isSending || !promptInput.trim()}>
-                  {isSending ? t.working : t.send}
+                <button
+                  type="submit"
+                  className="gb-send-btn"
+                  disabled={isSending || !promptInput.trim()}
+                  title={isSending ? t.working : 'Kirim pesan'}
+                >
+                  <CdnIcon name={isSending ? 'loader-2' : 'send'} size={15} spin={isSending} />
+                  <span>{isSending ? t.working : String(t.send || 'Kirim').replace(/[↑→\s]+$/g, '')}</span>
                 </button>
               </div>
             </form>
@@ -2714,7 +2758,11 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
                 return (
                   <div key={app.provider} className={`gb-app-card ${(linked || vmLoggedIn) ? 'is-connected' : ''}`}>
                     <div className="gb-app-head">
-                      <span className="gb-app-tile" style={{ background: app.color }}>{app.badge}</span>
+                      <span className="gb-app-tile is-brand-logo" style={{ '--brand-tint': app.color }}>
+                        {PROVIDER_BRAND_SLUGS[app.provider] ? (
+                          <BrandLogoCdn slug={PROVIDER_BRAND_SLUGS[app.provider]} color={app.color} size={20} alt={app.name} />
+                        ) : app.badge}
+                      </span>
                       <div>
                         <strong>{app.name}</strong>
                         <span className="gb-muted">{app.category}</span>
@@ -3014,7 +3062,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
                 onClick={handleToggleVmAudio}
                 title={vmAudioEnabled ? 'Suara Cloud VM Aktif (klik untuk mute)' : 'Suara Cloud VM Dimatikan (klik untuk aktifkan)'}
               >
-                {vmAudioEnabled ? '🔊' : '🔇'}
+                <CdnIcon name={vmAudioEnabled ? 'volume-2' : 'volume-x'} size={15} />
               </button>
               <button
                 type="button"
@@ -3022,9 +3070,11 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
                 onClick={() => setComputerExpanded((v) => !v)}
                 title={computerExpanded ? 'Restore size' : 'Expand Cloud Desktop'}
               >
-                {computerExpanded ? '⤡' : '⤢'}
+                <CdnIcon name={computerExpanded ? 'minimize-2' : 'maximize-2'} size={14} />
               </button>
-              <button type="button" className="gb-comp-close" onClick={() => setComputerOpen(false)}>×</button>
+              <button type="button" className="gb-comp-close" onClick={() => setComputerOpen(false)} title="Tutup Cloud VM">
+                <CdnIcon name="x" size={15} />
+              </button>
             </div>
           </div>
 
@@ -3097,36 +3147,46 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
 
               {/* Real Browser Address Bar */}
               <form className="gb-browser-bar" onSubmit={handleBrowserNavigate}>
-                <button type="button" className="gb-vm-nav-btn" onClick={() => handleBrowserControlAction('back')} title="Back">←</button>
-                <button type="button" className="gb-vm-nav-btn" onClick={() => handleBrowserControlAction('forward')} title="Forward">→</button>
-                <button type="button" className="gb-vm-nav-btn" onClick={() => handleBrowserControlAction('reload')} title="Reload">↻</button>
-                <button type="button" className="gb-vm-nav-btn" onClick={() => handleBrowserControlAction('home')} title="Desktop Home">⌂</button>
+                <button type="button" className="gb-vm-nav-btn" onClick={() => handleBrowserControlAction('back')} title="Back">
+                  <CdnIcon name="arrow-left" size={14} />
+                </button>
+                <button type="button" className="gb-vm-nav-btn" onClick={() => handleBrowserControlAction('forward')} title="Forward">
+                  <CdnIcon name="arrow-right" size={14} />
+                </button>
+                <button type="button" className="gb-vm-nav-btn" onClick={() => handleBrowserControlAction('reload')} title="Reload">
+                  <CdnIcon name="rotate-cw" size={13} />
+                </button>
+                <button type="button" className="gb-vm-nav-btn" onClick={() => handleBrowserControlAction('home')} title="Desktop Home">
+                  <CdnIcon name="home" size={14} />
+                </button>
                 <input
                   type="text"
                   value={browserUrlInput}
                   onFocus={() => { urlBarFocusedRef.current = true; }}
                   onBlur={() => { urlBarFocusedRef.current = false; }}
                   onChange={(e) => setBrowserUrlInput(e.target.value)}
-                  placeholder="https://... or search Google"
+                  placeholder="https://... atau cari di Google"
                 />
-                <button type="submit" disabled={browserBusy}>{browserBusy ? '...' : 'Go'}</button>
+                <button type="submit" className="gb-vm-go-btn" disabled={browserBusy} title="Buka URL">
+                  <CdnIcon name={browserBusy ? 'loader-2' : 'arrow-right'} size={14} spin={browserBusy} />
+                </button>
               </form>
 
-              {/* 1-Click Open-Web & App Dock (Not limited to just 6 apps!) */}
+              {/* 1-Click Open-Web & App Dock with Official CDN Brand Logos! */}
               <div className="gb-vm-app-dock">
                 {[
-                  { id: 'home', label: 'Desktop' },
-                  { id: 'google', label: 'Google' },
-                  { id: 'canva', label: 'Canva' },
-                  { id: 'google_docs', label: 'Docs' },
-                  { id: 'google_sheets', label: 'Sheets' },
-                  { id: 'gmail', label: 'Gmail' },
-                  { id: 'instagram', label: 'IG' },
-                  { id: 'tiktok', label: 'TikTok' },
-                  { id: 'youtube', label: 'YT' },
-                  { id: 'x', label: 'X' },
-                  { id: 'pinterest', label: 'Pinterest' },
-                  { id: 'github', label: 'GitHub' }
+                  { id: 'home', label: 'Desktop', icon: 'monitor' },
+                  { id: 'google', label: 'Google', slug: 'google', color: '#4285F4' },
+                  { id: 'canva', label: 'Canva', slug: 'canva', color: '#00C4CC' },
+                  { id: 'google_docs', label: 'Docs', slug: 'googledocs', color: '#4285F4' },
+                  { id: 'google_sheets', label: 'Sheets', slug: 'googlesheets', color: '#34A853' },
+                  { id: 'gmail', label: 'Gmail', slug: 'gmail', color: '#EA4335' },
+                  { id: 'instagram', label: 'IG', slug: 'instagram', color: '#E4405F' },
+                  { id: 'tiktok', label: 'TikTok', slug: 'tiktok', color: '#000000' },
+                  { id: 'youtube', label: 'YT', slug: 'youtube', color: '#FF0000' },
+                  { id: 'x', label: 'X', slug: 'x', color: '#0F172A' },
+                  { id: 'pinterest', label: 'Pinterest', slug: 'pinterest', color: '#BD081C' },
+                  { id: 'github', label: 'GitHub', slug: 'github', color: '#181717' }
                 ].map((shortcut) => (
                   <button
                     key={shortcut.id}
@@ -3134,7 +3194,12 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
                     disabled={browserBusy}
                     onClick={() => handleOpenCloudApp(shortcut.id, true)}
                   >
-                    {shortcut.label}
+                    {shortcut.slug ? (
+                      <BrandLogoCdn slug={shortcut.slug} color={shortcut.color} size={13} alt={shortcut.label} />
+                    ) : (
+                      <CdnIcon name={shortcut.icon} size={13} />
+                    )}
+                    <span>{shortcut.label}</span>
                   </button>
                 ))}
               </div>
@@ -3220,7 +3285,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
                   onClick={handleOpenMobileVmKeyboard}
                   title="Buka Keyboard Android / Ketik ke Layar VM"
                 >
-                  ⌨
+                  <CdnIcon name="keyboard" size={15} />
                 </button>
                 <input
                   ref={vmTextInputRef}
@@ -3245,17 +3310,25 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
                     Ketik
                   </button>
                 )}
-                <button type="submit" title="Kirim + Enter">↵</button>
-                <button type="button" onClick={() => handleBrowserControlAction('key', { key: 'Backspace' })} title="Backspace">⌫</button>
-                <button type="button" onClick={() => handleViewportScroll(-420)} title="Scroll Up">↑</button>
-                <button type="button" onClick={() => handleViewportScroll(420)} title="Scroll Down">↓</button>
+                <button type="submit" title="Kirim + Enter">
+                  <CdnIcon name="corner-down-left" size={14} />
+                </button>
+                <button type="button" onClick={() => handleBrowserControlAction('key', { key: 'Backspace' })} title="Backspace">
+                  <CdnIcon name="delete" size={14} />
+                </button>
+                <button type="button" onClick={() => handleViewportScroll(-420)} title="Scroll Up">
+                  <CdnIcon name="chevron-up" size={14} />
+                </button>
+                <button type="button" onClick={() => handleViewportScroll(420)} title="Scroll Down">
+                  <CdnIcon name="chevron-down" size={14} />
+                </button>
                 <button
                   type="button"
                   className={takeoverActive ? 'is-live-ctrl' : ''}
                   onClick={() => setTakeoverActive((v) => !v)}
                   title={takeoverActive ? 'Kontrol langsung aktif' : 'Mode pantau saja'}
                 >
-                  {takeoverActive ? 'ON' : 'View'}
+                  <CdnIcon name={takeoverActive ? 'mouse-pointer-click' : 'eye'} size={13} />
                 </button>
               </form>
             </div>

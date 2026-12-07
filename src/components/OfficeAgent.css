@@ -1672,6 +1672,95 @@
   color: var(--accent);
 }
 
+/* ---------- CDN LUCIDE ICONS & OFFICIAL BRAND LOGOS ---------- */
+.gb-cdn-icon {
+  display: inline-block;
+  width: var(--icon-size, 15px);
+  height: var(--icon-size, 15px);
+  background-color: currentColor;
+  -webkit-mask-image: var(--icon-url);
+  mask-image: var(--icon-url);
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  mask-position: center;
+  -webkit-mask-size: contain;
+  mask-size: contain;
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+
+.gb-cdn-icon.is-spin {
+  animation: gbSpin 0.9s linear infinite;
+}
+
+.gb-brand-cdn-img {
+  display: inline-block;
+  object-fit: contain;
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+
+.gb-app-tile.is-brand-logo {
+  background: color-mix(in srgb, var(--brand-tint, #0890ff) 14%, var(--bg-canvas));
+  border: 1px solid color-mix(in srgb, var(--brand-tint, #0890ff) 32%, var(--border));
+}
+
+.gb-hdr-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.gb-send-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 8px 16px;
+  border-radius: 12px;
+  font-weight: 700;
+  box-shadow: 0 4px 14px rgba(8, 144, 255, 0.28);
+  transition: transform 0.14s ease, box-shadow 0.16s ease, opacity 0.16s ease;
+}
+
+.gb-send-btn:not(:disabled):hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 18px rgba(8, 144, 255, 0.36);
+}
+
+.gb-vm-app-dock button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+}
+
+.gb-vm-go-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 34px;
+}
+
+.gb-takeover-controls button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.gb-popover button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.gb-drawer-links button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
 /* ---------- 4. RIGHT CLOUD COMPUTER SPLIT PANE ---------- */
 .gb-computer-pane {
   width: 416px;
