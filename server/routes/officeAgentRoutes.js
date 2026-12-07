@@ -58,6 +58,124 @@ import officeAgentService, {
 
 const router = express.Router();
 
+const GUEST_FREE_CREDITS = 30;
+const CREDIT_COSTS = {
+  botRun: 10,
+  groupRun: 10,
+  routineRun: 10,
+  terminal: 5,
+  navigate: 2
+};
+const GUEST_CREDITS_FILE = path.resolve(process.cwd(), 'server', 'data', 'office-agent', 'guest-credits.json');
+let guestCreditsCache = null;
+
+function loadGuestCreditsStore() {
+  if (guestCreditsCache) return guestCreditsCache;
+  try {
+    if (fs.existsSync(GUEST_CREDITS_FILE)) {
+      const parsed = JSON.parse(fs.readFileSync(GUEST_CREDITS_FILE, 'utf8'));
+      if (parsed && typeof parsed === 'object') {
+        guestCreditsCache = {
+          devices: parsed.devices && typeof parsed.devices === 'object' ? parsed.devices : {},
+          ips: parsed.ips && typeof parsed.ips === 'object' ? parsed.ips : {}
+        };
+        return guestCreditsCache;
+      }
+    }
+  } catch { }
+  guestCreditsCache = { devices: {}, ips: {} };
+  return guestCreditsCache;
+}
+
+function saveGuestCreditsStore() {
+  if (!guestCreditsCache) return;
+  try {
+    const dir = path.dirname(GUEST_CREDITS_FILE);
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(GUEST_CREDITS_FILE, JSON.stringify(guestCreditsCache, null, 2), 'utf8');
+  } catch (err) {
+    console.warn('[OfficeAgent Credits] Failed to save store:', err.message);
+  }
+}
+
+function isAuthenticatedOfficeUser(req) {
+  return Boolean(
+    (req.isAuthenticated && req.isAuthenticated() && req.user?.id) ||
+    (req.user?.id && !req.user?.guest) ||
+    req.session?.userId
+  );
+}
+
+function getClientIpKey(req) {
+  const rawIp = String(
+    req.headers['cf-connecting-ip'] ||
+    (req.headers['x-forwarded-for'] || '').toString().split(',')[0] ||
+    req.ip ||
+    req.socket?.remoteAddress ||
+    ''
+  ).trim();
+  if (!rawIp || rawIp === '127.0.0.1' || rawIp === '::1' || rawIp === '::ffff:127.0.0.1') {
+    return null; // Don't couple distinct local test/dev device IDs on loopback
+  }
+  return crypto.createHash('sha256').update(`dpn_office_ip_${rawIp}`).digest('hex').slice(0, 20);
+}
+
+function getOfficeCreditStatus(req, ownerKey) {
+  if (isAuthenticatedOfficeUser(req)) {
+    return {
+      isAuthenticated: true,
+      unlimited: true,
+      total: null,
+      used: 0,
+      remaining: null,
+      exhausted: false,
+      costPerMessage: CREDIT_COSTS.botRun
+    };
+  }
+  const store = loadGuestCreditsStore();
+  const deviceUsed = Number(store.devices[ownerKey]?.used || 0);
+  const ipKey = getClientIpKey(req);
+  const ipUsed = ipKey ? Number(store.ips[ipKey]?.used || 0) : 0;
+  const used = Math.min(GUEST_FREE_CREDITS, Math.max(deviceUsed, ipUsed));
+  const remaining = Math.max(0, GUEST_FREE_CREDITS - used);
+  return {
+    isAuthenticated: false,
+    unlimited: false,
+    total: GUEST_FREE_CREDITS,
+    used,
+    remaining,
+    exhausted: remaining <= 0,
+    costPerMessage: CREDIT_COSTS.botRun
+  };
+}
+
+function enforceAndConsumeGuestCredits(req, res, ownerKey, cost = CREDIT_COSTS.botRun, actionLabel = 'aksi ini') {
+  if (isAuthenticatedOfficeUser(req)) {
+    return { allowed: true, credits: getOfficeCreditStatus(req, ownerKey) };
+  }
+  const current = getOfficeCreditStatus(req, ownerKey);
+  if (current.remaining < cost || current.remaining <= 0) {
+    res.status(402).json({
+      success: false,
+      code: 'LOGIN_REQUIRED',
+      requireLogin: true,
+      credits: current,
+      error: `Kredit gratis Office Agent Anda sudah habis (${current.remaining}/${GUEST_FREE_CREDITS}). Silakan login terlebih dahulu untuk melanjutkan ${actionLabel}.`
+    });
+    return { allowed: false, credits: current };
+  }
+  const store = loadGuestCreditsStore();
+  const nextUsed = Math.min(GUEST_FREE_CREDITS, current.used + cost);
+  const now = new Date().toISOString();
+  store.devices[ownerKey] = { used: nextUsed, updatedAt: now };
+  const ipKey = getClientIpKey(req);
+  if (ipKey) {
+    store.ips[ipKey] = { used: nextUsed, updatedAt: now };
+  }
+  saveGuestCreditsStore();
+  return { allowed: true, credits: getOfficeCreditStatus(req, ownerKey) };
+}
+
 function resolveOwnerKey(req) {
   if (req.isAuthenticated && req.isAuthenticated() && req.user?.id) {
     return normalizeOwnerKey(req.user.id);
@@ -144,10 +262,12 @@ router.get('/bootstrap', async (req, res) => {
     const browserSessions = await getCloudBrowserAppSessions(ownerKey);
     const assets = officeAgentDb.listAssets(ownerKey, 50);
     const journeyLogs = officeAgentDb.listJourneyLogs(ownerKey, 80);
+    const credits = getOfficeCreditStatus(req, ownerKey);
 
     res.json({
       success: true,
       ownerKey,
+      credits,
       workspaceScope,
       seeded,
       activeBotId: botId,
@@ -293,6 +413,8 @@ router.post('/bots/:id/run', async (req, res) => {
     if (!String(message || '').trim()) {
       return res.status(400).json({ success: false, error: 'Prompt message is required' });
     }
+    const creditGate = enforceAndConsumeGuestCredits(req, res, ownerKey, CREDIT_COSTS.botRun, 'mengirim perintah ke Office Agent');
+    if (!creditGate.allowed) return;
     const result = await runBotTurn({
       ownerKey,
       botId: req.params.id,
@@ -309,6 +431,7 @@ router.post('/bots/:id/run', async (req, res) => {
     const journeyLogs = officeAgentDb.listJourneyLogs(ownerKey, 80);
     res.json({
       success: true,
+      credits: creditGate.credits,
       result,
       workspaceFiles,
       approvals,
@@ -397,10 +520,12 @@ router.delete('/routines/:id', (req, res) => {
 router.post('/routines/:id/run', async (req, res) => {
   try {
     const ownerKey = resolveOwnerKey(req);
+    const creditGate = enforceAndConsumeGuestCredits(req, res, ownerKey, CREDIT_COSTS.routineRun, 'menjalankan rutinitas otomatis');
+    if (!creditGate.allowed) return;
     const out = await executeRoutineNow(req.params.id, ownerKey, resolvePublicOrigin(req));
     const approvals = officeAgentDb.listApprovals(ownerKey);
     const auditLogs = officeAgentDb.listAuditLogs(ownerKey, 80);
-    res.json({ success: true, ...out, approvals, auditLogs });
+    res.json({ success: true, credits: creditGate.credits, ...out, approvals, auditLogs });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
@@ -832,6 +957,8 @@ router.post('/groups/:id/run', async (req, res) => {
     if (!String(message || '').trim()) {
       return res.status(400).json({ success: false, error: 'Prompt message is required' });
     }
+    const creditGate = enforceAndConsumeGuestCredits(req, res, ownerKey, CREDIT_COSTS.groupRun, 'menjalankan diskusi grup AI');
+    if (!creditGate.allowed) return;
     const result = await runGroupTurn({
       ownerKey,
       groupId: req.params.id,
@@ -839,7 +966,7 @@ router.post('/groups/:id/run', async (req, res) => {
       modelOverride: model || '',
       publicOrigin: resolvePublicOrigin(req)
     });
-    res.json({ success: true, result });
+    res.json({ success: true, credits: creditGate.credits, result });
   } catch (err) {
     console.error('[OfficeAgent API] Group run error:', err);
     res.status(500).json({ success: false, error: err.message });
@@ -899,13 +1026,20 @@ router.get('/computer/state', (req, res) => {
 router.post('/computer/browser/navigate', async (req, res) => {
   try {
     const ownerKey = resolveOwnerKey(req);
+    const isHomeNav = String(req.body?.app || '').toLowerCase() === 'home' && !req.body?.url;
+    let credits = getOfficeCreditStatus(req, ownerKey);
+    if (!isHomeNav) {
+      const creditGate = enforceAndConsumeGuestCredits(req, res, ownerKey, CREDIT_COSTS.navigate, 'membuka website di Cloud Computer');
+      if (!creditGate.allowed) return;
+      credits = creditGate.credits;
+    }
     const state = await navigateCloudBrowser({
       ownerKey,
       url: req.body?.url || '',
       app: req.body?.app || '',
       triggeredBy: 'User (Live Desktop)'
     });
-    res.json({ success: true, computerState: state });
+    res.json({ success: true, credits, computerState: state });
   } catch (err) {
     res.status(400).json({ success: false, error: err.message });
   }
@@ -1077,11 +1211,13 @@ router.get('/journey', (req, res) => {
 router.post('/computer/terminal', async (req, res) => {
   try {
     const ownerKey = resolveOwnerKey(req);
+    const creditGate = enforceAndConsumeGuestCredits(req, res, ownerKey, CREDIT_COSTS.terminal, 'menjalankan perintah terminal');
+    if (!creditGate.allowed) return;
     const result = await runWorkspaceTerminalCommand({
       ownerKey,
       command: req.body?.command || ''
     });
-    res.json({ success: true, ...result });
+    res.json({ success: true, credits: creditGate.credits, ...result });
   } catch (err) {
     res.status(400).json({ success: false, error: err.message });
   }

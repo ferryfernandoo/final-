@@ -367,7 +367,7 @@ const EXTERNAL_MCP_PRESETS = [
   { name: 'Sentry Official MCP', transport: 'streamable_http', endpoint: 'https://mcp.sentry.dev/mcp', provider: 'sentry' }
 ];
 
-export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNavigate }) {
+export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAuthenticated = false, isGuest = false, onLoginRequest, onNavigate }) {
   // Appearance: crisp Light Mode by default, Night Mode selectable in Settings
   const [theme, setTheme] = useState(() => {
     try {
@@ -459,6 +459,34 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
 
   // Core backend data
   const [ownerKey, setOwnerKey] = useState('');
+  const [creditStatus, setCreditStatus] = useState({
+    isAuthenticated: Boolean(isAuthenticated && !isGuest),
+    unlimited: Boolean(isAuthenticated && !isGuest),
+    total: 30,
+    used: 0,
+    remaining: 30,
+    exhausted: false,
+    costPerMessage: 10
+  });
+  const [loginGateModal, setLoginGateModal] = useState({ open: false, reason: '' });
+
+  const openLoginGate = useCallback((reason = '') => {
+    setLoginGateModal({
+      open: true,
+      reason: reason || 'Kredit gratis Office Agent Anda sudah habis. Silakan login untuk melanjutkan menggunakan AI & Cloud Computer.'
+    });
+  }, []);
+
+  const handleGoToLogin = useCallback(() => {
+    setLoginGateModal({ open: false, reason: '' });
+    if (typeof onLoginRequest === 'function') {
+      onLoginRequest();
+    } else if (typeof onNavigate === 'function') {
+      onNavigate('chat');
+    } else {
+      window.location.href = '/';
+    }
+  }, [onLoginRequest, onNavigate]);
   const [workspaceScope, setWorkspaceScope] = useState('');
   const [bots, setBots] = useState([]);
   const [groups, setGroups] = useState([]);
@@ -662,6 +690,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
       if (!resp.ok || !data.success) throw new Error(data.error || 'Failed to initialize Office Agent');
 
       setOwnerKey(data.ownerKey || '');
+      if (data.credits) setCreditStatus(data.credits);
       setWorkspaceScope(data.workspaceScope || '');
       setBots(data.bots || []);
       setGroups(data.groups || []);
@@ -1068,6 +1097,12 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
     const text = String(overrideText || promptInput).trim();
     if (!text) return;
 
+    // HARD CREDIT GATE: If guest free credits are exhausted, ALWAYS force Login on every send attempt!
+    if (!isSending && !creditStatus.isAuthenticated && !creditStatus.unlimited && (creditStatus.exhausted || (typeof creditStatus.remaining === 'number' && creditStatus.remaining < (creditStatus.costPerMessage || 10)))) {
+      openLoginGate(`Kredit gratis Office Agent Anda sudah habis (${creditStatus.remaining ?? 0}/${creditStatus.total || 30}). Silakan login untuk mengirim perintah dan melanjutkan pekerjaan.`);
+      return;
+    }
+
     // MANUS LIVE MID-TASK STEERING: If agent is ALREADY working, send instruction straight into its live steerQueue without killing the run!
     if (isSending) {
       if (isSteerSending) return;
@@ -1142,6 +1177,15 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
           body: JSON.stringify({ message: text, model: selectedModel })
         });
         const data = await resp.json();
+        if (data?.credits) setCreditStatus(data.credits);
+        if (resp.status === 402 || data?.requireLogin || data?.code === 'LOGIN_REQUIRED') {
+          setGroupMessagesById((prev) => ({
+            ...prev,
+            [activeGroup.id]: (prev[activeGroup.id] || []).filter((m) => !String(m.id || '').startsWith('tmp_'))
+          }));
+          openLoginGate(data?.error);
+          return;
+        }
         if (!resp.ok || !data.success) throw new Error(data.error || 'Group execution failed');
         if (data.result?.leadResult?.modelFallback) {
           applyModelFallbackNotice(data.result.leadResult.modelFallback);
@@ -1178,6 +1222,15 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
           body: JSON.stringify({ message: text, model: selectedModel })
         });
         const data = await resp.json();
+        if (data?.credits) setCreditStatus(data.credits);
+        if (resp.status === 402 || data?.requireLogin || data?.code === 'LOGIN_REQUIRED') {
+          setMessagesByBot((prev) => ({
+            ...prev,
+            [activeBot.id]: (prev[activeBot.id] || []).filter((m) => !String(m.id || '').startsWith('tmp_'))
+          }));
+          openLoginGate(data?.error);
+          return;
+        }
         if (!resp.ok || !data.success) throw new Error(data.error || 'Execution failed');
         if (data.result?.modelFallback) {
           applyModelFallbackNotice(data.result.modelFallback);
@@ -2427,8 +2480,52 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
           </div>
         </div>
 
-        {/* BOTTOM DURABLE MEMORY & VM STRIP */}
+        {/* BOTTOM DURABLE MEMORY, GUEST CREDITS & VM STRIP */}
         <div className="gb-drawer-footer">
+          {!creditStatus.isAuthenticated && !creditStatus.unlimited ? (
+            <div
+              className={`gb-credit-card ${creditStatus.exhausted ? 'is-exhausted' : (creditStatus.remaining <= 10 ? 'is-low' : '')}`}
+              onClick={() => openLoginGate('Login untuk membuka akses penuh Office Agent tanpa batas kredit tamu.')}
+            >
+              <div className="gb-credit-head">
+                <span className="gb-credit-title">
+                  <CdnIcon name="zap" size={13} />
+                  <strong>Kredit Gratis</strong>
+                </span>
+                <span className="gb-credit-val">{creditStatus.remaining ?? 0} / {creditStatus.total || 30}</span>
+              </div>
+              <div className="gb-credit-bar">
+                <div
+                  className="gb-credit-bar-fill"
+                  style={{ width: `${Math.max(0, Math.min(100, ((creditStatus.remaining ?? 0) / (creditStatus.total || 30)) * 100))}%` }}
+                />
+              </div>
+              <div className="gb-credit-foot">
+                <span>{creditStatus.exhausted ? 'Kredit habis — wajib login' : `${creditStatus.costPerMessage || 10} kredit / pesan`}</span>
+                <button
+                  type="button"
+                  className="gb-credit-login-btn"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleGoToLogin();
+                  }}
+                >
+                  Login
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="gb-credit-card is-verified">
+              <div className="gb-credit-head">
+                <span className="gb-credit-title">
+                  <CdnIcon name="shield-check" size={13} />
+                  <strong>Akun Terverifikasi</strong>
+                </span>
+                <span className="gb-credit-val">Aktif</span>
+              </div>
+            </div>
+          )}
+
           <div className="gb-vm-status-card" onClick={() => setComputerOpen((v) => !v)}>
             <div className="gb-vm-head">
               <span className="gb-green-pulse" />
@@ -2806,6 +2903,19 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
                     ))}
                   </div>
                 )}
+              </div>
+            )}
+
+            {/* Slim Credit Exhausted Notice directly above the Chat Input */}
+            {!creditStatus.isAuthenticated && !creditStatus.unlimited && creditStatus.exhausted && (
+              <div className="gb-credit-exhausted-pill" role="alert">
+                <CdnIcon name="lock" size={13} />
+                <span>
+                  Kredit gratis Office Agent habis (<strong>0/{creditStatus.total || 30}</strong>). Login dulu untuk lanjut kirim perintah.
+                </span>
+                <button type="button" className="gb-credit-exhausted-cta" onClick={handleGoToLogin}>
+                  Login Sekarang
+                </button>
               </div>
             )}
 
@@ -4308,6 +4418,47 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
           {pendingApprovals.length > 0 && <span className="gb-mob-nav-badge">{pendingApprovals.length}</span>}
         </button>
       </nav>
+
+      {/* ==================== MANDATORY LOGIN GATE MODAL (CREDITS EXHAUSTED) ==================== */}
+      {loginGateModal.open && (
+        <div className="gb-modal-overlay gb-login-gate-overlay" onClick={() => setLoginGateModal({ open: false, reason: '' })}>
+          <div className="gb-modal gb-login-gate-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="gb-login-gate-icon">
+              <CdnIcon name="lock" size={26} />
+            </div>
+            <h3>Login untuk Melanjutkan Office Agent</h3>
+            <p className="gb-login-gate-desc">
+              {loginGateModal.reason || 'Kredit gratis Office Agent Anda sudah habis. Masuk ke akun DeeperNova untuk terus menggunakan AI Agent & Cloud Computer.'}
+            </p>
+            <div className="gb-login-gate-meter">
+              <div className="gb-credit-head">
+                <span>Sisa Kredit Tamu</span>
+                <strong>{creditStatus.remaining ?? 0} / {creditStatus.total || 30}</strong>
+              </div>
+              <div className="gb-credit-bar">
+                <div
+                  className="gb-credit-bar-fill"
+                  style={{ width: `${Math.max(0, Math.min(100, ((creditStatus.remaining ?? 0) / (creditStatus.total || 30)) * 100))}%` }}
+                />
+              </div>
+            </div>
+            <ul className="gb-login-gate-perks">
+              <li><CdnIcon name="check" size={14} /> Cloud Computer persisten & sesi login akun tetap tersimpan</li>
+              <li><CdnIcon name="check" size={14} /> Semua karyawan AI & eksekusi otonom tanpa batas kredit tamu</li>
+              <li><CdnIcon name="check" size={14} /> Sinkronisasi file workspace, memori, dan rutinitas otomatis</li>
+            </ul>
+            <div className="gb-login-gate-actions">
+              <button type="button" className="gb-btn-blue gb-login-gate-primary" onClick={handleGoToLogin}>
+                <CdnIcon name="log-in" size={15} />
+                <span>Login / Daftar Sekarang</span>
+              </button>
+              <button type="button" className="gb-btn-ghost" onClick={() => setLoginGateModal({ open: false, reason: '' })}>
+                Nanti Saja
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

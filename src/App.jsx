@@ -892,7 +892,7 @@ function App() {
   }
 
   // 1.75. Dedicated GrokBot-Style Office Agent Studio (/office-agent)
-  if (currentView === 'office-agent') {
+  if (currentView === 'office-agent' && !showLoginView) {
     return (
       <ErrorBoundary onNavigate={handleNavigate}>
         <Suspense fallback={<PageLoaderFallback />}>
@@ -903,6 +903,10 @@ function App() {
             isAuthenticated={isAuthenticated}
             isGuest={isGuest}
             onLogout={handleLogout}
+            onLoginRequest={() => {
+              setPendingPostLoginRedirect('office-agent');
+              setShowLoginView(true);
+            }}
             onNavigate={handleNavigate}
           />
         </Suspense>
