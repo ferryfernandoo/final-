@@ -2155,6 +2155,25 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
               })}
             </div>
           )}
+
+          {/* GrokBot 1-Click Proactive Next-Action Suggestions */}
+          {!isUser && Array.isArray(meta.suggestedFollowUps) && meta.suggestedFollowUps.length > 0 && (
+            <div className="gb-grok-followups">
+              {meta.suggestedFollowUps.map((sug, sIdx) => (
+                <button
+                  key={sIdx}
+                  type="button"
+                  className="gb-grok-followup-chip"
+                  disabled={isSending}
+                  onClick={() => handleSendMessage(sug)}
+                >
+                  <CdnIcon name="sparkles" size={12} />
+                  <span>{sug}</span>
+                  <CdnIcon name="arrow-right" size={11} />
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       </div>
     );

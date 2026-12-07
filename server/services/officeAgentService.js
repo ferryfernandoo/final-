@@ -41,6 +41,7 @@ import {
   persistentBrowserSwitchTab,
   persistentBrowserNavigate,
   persistentBrowserOpenTab,
+  persistentBrowserYoutubeSearch,
   persistentBrowserGoogleSearch,
   persistentBrowserReadDom,
   persistentBrowserSemanticAction,
@@ -1390,20 +1391,19 @@ Available Tools:
 1. web_search: {"query":"..."} -> Fast background web search
 2. computer_switch_tab: {"tab_index":1,"match":"instagram|canva|docs|gmail|..."} -> IMMEDIATELY jump into an ALREADY-OPEN browser tab (especially one the user already logged into!) WITHOUT reloading or losing their login!
 3. computer_open_tab: {"url":"https://...","app":"optional shortcut","search_query":"optional Google search"} -> Open YOUR OWN NEW Chromium browser tab (only when a tab for that site is NOT already open!)
-3. computer_google_search: {"query":"...","open_new_tab":true} -> Open REAL Google Search LIVE on your browser tab & extract clickable links so you can enter websites and explore freely!
+3b. computer_youtube_search: {"query":"Erpan Minecraft","auto_play_video":true} -> Search YouTube DIRECTLY in your dedicated tab, extract real videos & channels, AND automatically open & play the matching video live on screen (with audio)!
+4. computer_google_search: {"query":"...","open_new_tab":false} -> Open REAL Google Search LIVE on your browser tab & extract clickable links so you can enter websites and explore freely!
 4. computer_open_app / browser_preview: {"app":"google|canva|figma|google_docs|google_sheets|gmail|google_drive|instagram|tiktok|youtube|x|linkedin|notion|pinterest|behance|github|shopee|tokopedia|wikipedia","url":"ANY https:// website URL"} -> Navigate your dedicated Cloud Computer tab to ANY website or app!
 5. computer_read_screen: {} -> Read live DOM, login-wall status (needsLogin), and indexed interactiveElements ([ref=1..38]) on your browser tab
 6. computer_fill_input: {"ref":1,"target":"Search","text":"erpan","pressEnter":true} -> Click an input/search box (by ref number from interactiveElements OR target label like "Search"/"Telusuri") and type text like a real human!
 7. computer_click_element: {"ref":4,"target":"Erpan1140"} -> Click any button, link, channel, video, or menu item (by exact ref number from interactiveElements OR visible text!)
 8. computer_scroll: {"direction":"down|up","amount":520} | computer_click: {"x":640,"y":300} | computer_type: {"x":640,"y":300,"text":"...","pressEnter":true} | computer_press_key: {"key":"Enter|Tab|Escape"} | computer_request_takeover: {"reason":"..."}
 
-[HUMAN-LIKE COMPUTER OPERATOR PLAYBOOK — WAJIB DIIKUTI!]
-- JANGAN PERNAH BOHONG ATAU CUMA BILANG "OKE AKU CARI YA!" TANPA MEMANGGIL <office_tool>: Setiap kali disuruh mencari, membuka, mengecek, atau mengoperasikan web, kamu WAJIB langsung mengeluarkan tag <office_tool ...> di giliran itu juga!
-- OPERASIKAN SAMPAI TUNTAS LAYAKNYA MANUSIA:
-  1. Buka web/aplikasi target (atau pakai computer_switch_tab jika tab-nya sudah terbuka di [OPEN CLOUD COMPUTER BROWSER TABS]).
-  2. Setiap tool browser otomatis mengembalikan daftar interactiveElements lengkap dengan nomor "ref". Gunakan computer_fill_input (dengan pressEnter:true) untuk mengetik di kolom pencarian situs tersebut (misalnya mencari channel/video di YouTube, mencari produk, mengisi dokumen).
-  3. Setelah hasil pencarian muncul, JANGAN BERHENTI DI HALAMAN HASIL PENCARIAN! Pilih ref hasil yang paling cocok lalu panggil computer_click_element untuk benar-benar MASUK ke channel / video / artikel tersebut, lalu scroll (computer_scroll) untuk meneliti isinya!
-  4. Jika halaman menampilkan tantangan verifikasi manusia ("Just a moment..." / CAPTCHA / hasChallengeGate:true) atau halaman login (needsLogin:true), JANGAN mencoba mengakali CAPTCHA — langsung minta user menyelesaikannya di layar Cloud Computer.
+[HUMAN-LIKE COMPUTER OPERATOR PLAYBOOK — GROKBOT FULL AUTONOMY DOCTRINE!]
+- OTONOM PENUH TANPA BANYAK TANYA: Kamu adalah agen otonom penuh sekelas GrokBot! JANGAN PERNAH berhenti bekerja hanya untuk menanyakan izin hal sepele seperti mengklik "Accept all cookies", memilih video/artikel teratas, men-scroll halaman, atau mengulang klik yang meleset! Putuskan sendiri dan langsung eksekusi sampai tujuan user 100% tercapai!
+- DILARANG KALIMAT GANTUNG ("TUNGGU SEBENTAR YA SAYA KLIK..."): Jangan pernah mengakhiri balasan dengan kalimat janji gantung tanpa <office_tool>! Kalau ada tombol/video/halaman yang harus diklik, KLIK SEKARANG dengan <office_tool>, baru laporkan hasil nyatanya setelah selesai!
+- YOUTUBE & VIDEO LANGSUNG DIPUTAR: Jika user meminta mencari channel/video di YouTube (apalagi berkata "lihat / tonton / putar / yang main ..."), gunakan computer_youtube_search (auto_play_video:true) agar videonya langsung terbuka & berputar LIVE di layar beserta suaranya!
+- HANYA MINTA BANTUAN MANUSIA UNTUK 3 HAL INI: (1) Login password/akun pribadi user (needsLogin:true), (2) Tantangan verifikasi anti-bot/CAPTCHA (hasChallengeGate:true — jangan pernah mengakali CAPTCHA), atau (3) Human Approval Gate sebelum publish eksternal (Instagram/email/pesan keluar).
 8. asset.list_designs: {"source":"all|user|bot","query":"optional keyword"} -> List saved user-uploaded & AI-created designs in the Shared Office Asset Vault
 9. asset.save_design: {"title":"...","media_id":"optional","file_path":"optional","public_url":"optional","source_type":"user|bot","notes":"..."} -> Save/register a design in the Shared Asset Vault
 10. asset.deliver_to_teammate: {"asset_id":"...","to_bot":"Social & Growth Ops","note":"..."} -> Hand over a saved design (including user-made designs!) to another AI employee
@@ -1475,8 +1475,8 @@ function isConversationalOnlyMessage(userMessage = '', depth = 0, history = []) 
   if (!msg) return true;
   const low = msg.toLowerCase();
 
-  // ANY action/browser/follow-up verb, app name with intent, or URL -> ALWAYS ACTIONABLE (NOT chat-only)!
-  const hasActionSignal = /(https?:\/\/|\b(buka|bukakan|open|cari|carikan|cariin|searching|search|telusuri|masuk|masukin|pindah|suruh|perintah|perintahkan|minta|tolong|coba|kerjakan|eksekusi|jalankan|lanjut|lanjutkan|ulangi|gas|ayo|buat|buatkan|bikin|render|upload|posting|post|publish|tagih|klik|pencet|pilih|ketik|tulis|isi|scroll|geser|putar|play|tonton|lihat|cek|periksa|teliti|ambil|kirim|simpan|jadwalkan|login)\b)/i.test(low);
+  // ANY action/browser/follow-up/complaint verb, app name with intent, or URL -> ALWAYS ACTIONABLE (NOT chat-only)!
+  const hasActionSignal = /(https?:\/\/|\b(buka|bukakan|open|cari|carikan|cariin|searching|search|telusuri|masuk|masukin|pindah|suruh|perintah|perintahkan|minta|tolong|coba|kerjakan|eksekusi|jalankan|lanjut|lanjutkan|ulangi|mana|gaada|gak ada|nggak ada|kok kosong|belum|gas|ayo|buat|buatkan|bikin|render|upload|posting|post|publish|tagih|klik|pencet|pilih|ketik|tulis|isi|scroll|geser|putar|play|tonton|lihat|liat|cek|periksa|teliti|ambil|kirim|simpan|jadwalkan|login|youtube|yt|canva|instagram|tiktok)\b)/i.test(low);
   if (hasActionSignal) return false;
 
   // Short affirmative follow-ups ("iya", "ya", "ok", "oke", "boleh", "sip") right after an assistant question offering an action -> actionable!
@@ -1512,6 +1512,51 @@ function extractInSiteSearchQuery(rawMsg = '') {
     }
   }
   return '';
+}
+
+function extractYoutubeQuery(rawMsg = '') {
+  const clean = String(rawMsg || '')
+    .replace(/^\[.*?\]:?\s*/g, '')
+    .replace(/kerjakan bagian .*?dari perintah user:\s*/gi, '')
+    .trim();
+  const q = clean
+    .replace(/\b(tolong|coba|masuk\s+ke|masuk|buka|bukakan|youtube|yt|di\s+layar|pakai\s+tab\s+sendiri|dan\s+liat|dan\s+lihat|dan\s+tonton|dan\s+putar|dan\s+buka|lalu\s+liat|lalu\s+lihat|lalu\s+putar|yang\s+namanya|chanel|channel|cariin|carikan|cari|search|liat|lihat|tonton|putar|yang\s+main|video)\b/gi, ' ')
+    .replace(/\bminecrafr\b/gi, 'Minecraft')
+    .replace(/["'.,:?!]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return q.slice(0, 85);
+}
+
+function buildGrokBotFollowUps({ finalUrl = '', userMessage = '' }) {
+  const u = String(finalUrl || '').toLowerCase();
+  const low = String(userMessage || '').toLowerCase();
+  if (u.includes('youtube.com/watch')) {
+    return [
+      'Scroll ke bawah dan baca komentar teratas di video YouTube ini',
+      'Cari video terbaru lainnya dari channel ini di YouTube',
+      'Rangkum poin utama video ini dan simpan ke reports/youtube-notes.md'
+    ];
+  }
+  if (u.includes('youtube.com')) {
+    return [
+      'Putar video teratas yang paling relevan di layar sekarang',
+      'Scroll ke bawah untuk melihat daftar video lainnya',
+      'Simpan daftar video terpopuler channel ini ke Berkas (.md)'
+    ];
+  }
+  if (u.includes('canva.com') || low.includes('canva') || low.includes('poster')) {
+    return [
+      'Buatkan poster studio 1080x1350 siap pakai dan simpan ke Shared Design Vault',
+      'Serahkan desain terbaru ke Social & Growth Ops untuk draft Instagram',
+      'Cek semua desain yang tersimpan di Shared Design Vault'
+    ];
+  }
+  return [
+    'Simpan hasil temuan ini menjadi laporan rapi di Berkas (reports/summary.md)',
+    'Suruh Canva Creative Lead buatkan poster visual dari temuan ini',
+    'Buka tab baru dan telusuri sumber pembanding lainnya di Google'
+  ];
 }
 
 function formatScreenObs(snap, extra = {}) {
@@ -1885,6 +1930,9 @@ export async function runBotTurn({
     if (name === 'computer_switch_tab') {
       return { kind: 'browser', message: `${bot.name} masuk ke tab terbuka (${a.match || `Tab #${a.tab_index}`}) yang sudah login` };
     }
+    if (name === 'computer_youtube_search') {
+      return { kind: 'browser', message: `${bot.name} mencari & membuka video YouTube di layar: "${String(a.query || '').slice(0, 65)}"` };
+    }
     if (name === 'computer_google_search') {
       return { kind: 'browser', message: `${bot.name} sedang searching Google di layar: "${String(a.query || '').slice(0, 70)}"` };
     }
@@ -1926,9 +1974,17 @@ export async function runBotTurn({
     let msg = String(userMessage || '').trim();
     let low = msg.toLowerCase();
 
-    // Recover context from recent user history if user sent a short follow-up like "carikan", "lanjut", "coba lagi", "iya"
-    if (msg.split(/\s+/).length <= 3 && /^(carikan|cariin|cari|lanjut|lanjutkan|ulangi|coba|iya|ya|ok|oke|gas|kerjakan)\b/i.test(low)) {
-      const prevUser = [...history].reverse().find((h) => h.role === 'user' && h.content && h.content.toLowerCase() !== low && h.content.length > 4);
+    // Recover context from recent user history if user sent a short follow-up OR complaint/retry like "MANA BRO KO GAADA", "carikan", "lanjut", "ulangi"
+    const isShortFollowUp = msg.split(/\s+/).length <= 3 && /^(carikan|cariin|cari|lanjut|lanjutkan|ulangi|coba|iya|ya|ok|oke|gas|kerjakan)\b/i.test(low);
+    const isRetryComplaint = msg.split(/\s+/).length <= 7 && /\b(mana|gaada|gak ada|nggak ada|kok kosong|belum kebuka|belum muncul|ulangi|coba lagi)\b/i.test(low);
+    if (isShortFollowUp || isRetryComplaint) {
+      const prevUser = [...history].reverse().find((h) =>
+        h.role === 'user' &&
+        h.content &&
+        h.content.toLowerCase() !== low &&
+        h.content.length > 4 &&
+        !/\b(mana|gaada|gak ada|kok kosong)\b/i.test(h.content)
+      );
       if (prevUser) {
         msg = prevUser.content;
         low = msg.toLowerCase();
@@ -1984,6 +2040,17 @@ export async function runBotTurn({
     }
 
     const inSiteQuery = extractInSiteSearchQuery(msg);
+
+    // 2b. Direct YouTube Search & Autonomous Video Playback (GrokBot-grade!)
+    if (/\byoutube\b|\byt\b/i.test(low)) {
+      const ytQ = extractYoutubeQuery(msg) || inSiteQuery;
+      if (ytQ && ytQ.length >= 2) {
+        const wantsVideoPlay = !/\b(chanel|channel)\b/i.test(low) || /\b(liat|lihat|tonton|putar|play|main|video)\b/i.test(low);
+        return [
+          { name: 'computer_youtube_search', args: { query: ytQ, auto_play_video: wantsVideoPlay } }
+        ];
+      }
+    }
 
     // 3. Specific web app shortcut (YouTube, Canva, Docs, IG, TikTok, GitHub, Shopee, Wikipedia, etc.)
     //    If the user ALSO asked to search something inside that app (e.g. "masuk ke YouTube dan cari Chanel yang namanya erpan"),
@@ -2076,6 +2143,7 @@ export async function runBotTurn({
     const maxIters = isChatOnlyTurn ? 2 : (depth > 0 ? 10 : 14);
     let nudgedForAction = false;
     let enforcedScreenOnce = false;
+    let selfContinueCount = 0;
     let didTouchScreen = false;
     let wasStoppedByUser = false;
     const allObsSummaries = [];
@@ -2245,6 +2313,27 @@ export async function runBotTurn({
             ];
           }
         }
+      }
+
+      // GROKBOT ANTI-"TUNGGU SEBENTAR / MINTA IZIN SEPELE" SELF-CONTINUATION ENFORCER:
+      // If the LLM wrote a cliffhanger promise ("Tunggu sebentar ya!", "Saya akan mengklik...", "Mari kita coba ulang...")
+      // or begged permission to click a cookie banner WITHOUT calling a tool -> force immediate autonomous execution!
+      if (
+        calls.length === 0 &&
+        selfContinueCount < 2 &&
+        iter < maxIters - 2 &&
+        !latestBrowserSnapshot?.needsLogin &&
+        !latestBrowserSnapshot?.hasChallengeGate &&
+        pendingApprovals.length === 0 &&
+        /(tunggu sebentar|mohon tunggu|saya akan mulai|saya akan memulai|saya akan mengklik|aku akan klik|mari kita coba ulang|apakah anda ingin saya melanjutkan dengan mengklik|accept all cookies)/i.test(llmRes.content || '')
+      ) {
+        selfContinueCount++;
+        conversation.push({ role: 'assistant', content: llmRes.content });
+        conversation.push({
+          role: 'user',
+          content: 'OTONOM PENUH: Jangan bilang "tunggu sebentar" dan jangan minta izin untuk klik tombol biasa/cookie! Eksekusi langkah tersebut SEKARANG JUGA dengan memanggil <office_tool name="...">...</office_tool>!'
+        });
+        continue;
       }
 
       if (calls.length === 0) {
@@ -2619,6 +2708,33 @@ export async function runBotTurn({
               summary: `Membuka tab browser baru ke ${snap.url} (${snap.title})`
             });
             obs = formatScreenObs(snap, { tabsCount: snap.tabs?.length || 1 });
+          } else if (call.name === 'computer_youtube_search') {
+            const ytRes = await persistentBrowserYoutubeSearch({
+              ownerKey: cleanOwner,
+              query: String(call.args?.query || extractYoutubeQuery(userMessage) || userMessage),
+              autoPlayVideo: call.args?.auto_play_video !== false,
+              botId: bot.id,
+              botName: bot.name,
+              botColor: bot.accentColor || '#0890ff'
+            });
+            latestBrowserSnapshot = ytRes;
+            officeAgentDb.addJourneyLog({
+              id: `jrn_${uuidv4().slice(0, 10)}`,
+              ownerKey: cleanOwner,
+              actorBotId: bot.id,
+              actorName: bot.name,
+              actorColor: bot.accentColor || '#0890ff',
+              category: 'youtube_play',
+              summary: ytRes.openedVideo
+                ? `Mencari "${ytRes.query}" di YouTube & langsung memutar video "${ytRes.openedVideo.title}"`
+                : `Mencari "${ytRes.query}" di YouTube (${ytRes.videos?.length || 0} video ditemukan)`
+            });
+            obs = formatScreenObs(ytRes, {
+              query: ytRes.query,
+              openedVideo: ytRes.openedVideo || null,
+              videos: ytRes.videos || [],
+              channels: ytRes.channels || []
+            });
           } else if (call.name === 'computer_google_search') {
             const searchRes = await persistentBrowserGoogleSearch({
               ownerKey: cleanOwner,
@@ -2948,6 +3064,9 @@ export async function runBotTurn({
   }
 
   const durationMs = Date.now() - startMs;
+  const suggestedFollowUps = (!isChatOnlyTurn && !wasStoppedByUser)
+    ? buildGrokBotFollowUps({ finalUrl: latestBrowserSnapshot?.url || '', userMessage })
+    : [];
   const savedAssistantMsg = officeAgentDb.addMessage({
     id: `msg_${uuidv4().slice(0, 10)}`,
     botId: bot.id,
@@ -2962,6 +3081,7 @@ export async function runBotTurn({
       durationMs,
       toolSteps,
       taskPlan,
+      suggestedFollowUps,
       bridgeEvents,
       artifacts: generatedArtifacts,
       approvalIds: pendingApprovals.map((a) => a.id),

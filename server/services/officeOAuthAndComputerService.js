@@ -1051,13 +1051,13 @@ async function ensureBotTab(sess, { botId = '', botName = '', botColor = '', for
   }
 
   if (botId) {
-    // If this bot explicitly switched into an existing user tab (e.g. logged-in Instagram), stay on THAT tab!
-    if (sess.page && !sess.page.isClosed() && sess.page.__dpnActiveBotId === botId) {
+    // Stay on current page if it is already owned or actively operated by this bot!
+    if (sess.page && !sess.page.isClosed() && (sess.page.__dpnBotId === botId || sess.page.__dpnActiveBotId === botId)) {
       if (botName) sess.page.__dpnActiveBotName = botName;
       if (botColor) sess.page.__dpnActiveBotColor = botColor;
       return sess.page;
     }
-    const owned = pages.find((p) => p.__dpnBotId === botId);
+    const owned = [...pages].reverse().find((p) => p.__dpnBotId === botId);
     if (owned) {
       if (botName) owned.__dpnBotName = botName;
       if (botColor) owned.__dpnBotColor = botColor;
@@ -1437,6 +1437,7 @@ async function ensurePersistentSession(ownerKey) {
     const browser = await puppeteer.launch({
       executablePath: exe,
       headless: true,
+      protocolTimeout: 60000,
       userDataDir: profileDir,
       args: [
         '--no-sandbox',
@@ -1477,12 +1478,21 @@ async function ensurePersistentSession(ownerKey) {
 
     attachPageMetadataHooks(sess, page);
 
-    // Auto-switch to new popup/blank tabs opened by target="_blank" links
+    // Auto-switch to new popup/blank tabs opened by target="_blank" links AND inherit bot ownership so ensureBotTab never yanks back to an empty tab!
     browser.on('targetcreated', async (target) => {
       if (target.type() !== 'page') return;
       try {
+        const openerPage = sess.page;
         const newPage = await target.page();
         if (!newPage) return;
+        if (openerPage && !openerPage.isClosed()) {
+          if (openerPage.__dpnBotId) newPage.__dpnBotId = openerPage.__dpnBotId;
+          if (openerPage.__dpnBotName) newPage.__dpnBotName = openerPage.__dpnBotName;
+          if (openerPage.__dpnBotColor) newPage.__dpnBotColor = openerPage.__dpnBotColor;
+          if (openerPage.__dpnActiveBotId) newPage.__dpnActiveBotId = openerPage.__dpnActiveBotId;
+          if (openerPage.__dpnActiveBotName) newPage.__dpnActiveBotName = openerPage.__dpnActiveBotName;
+          if (openerPage.__dpnActiveBotColor) newPage.__dpnActiveBotColor = openerPage.__dpnActiveBotColor;
+        }
         await newPage.setViewport({ width: 1280, height: 800, deviceScaleFactor: 1 }).catch(() => { });
         await newPage.setUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36').catch(() => { });
         attachPageMetadataHooks(sess, newPage);
@@ -1794,13 +1804,62 @@ async function extractLiveScreenDom(page) {
   }
 }
 
+async function settleSpaAndCookieConsent(page) {
+  if (!page || page.isClosed()) return;
+  try {
+    const u = (page.url() || '').toLowerCase();
+    // Wait up to 2.2s for heavy SPA frameworks (YouTube Polymer, Canva, IG) to hydrate real DOM text
+    if (u.includes('youtube.com') || u.includes('canva.com') || u.includes('instagram.com') || u.includes('tiktok.com')) {
+      await page.waitForFunction(
+        () => (document.body?.innerText || '').trim().length > 140,
+        { timeout: 2400 }
+      ).catch(() => { });
+    }
+    // Autonomously dismiss standard cookie-consent banners (NEVER touching login/CAPTCHA/security gates!)
+    await page.evaluate(() => {
+      const exactLabels = new Set([
+        'accept all cookies',
+        'accept all',
+        'accept cookies',
+        'allow all cookies',
+        'terima semua cookie',
+        'terima semua',
+        'izinkan semua cookie'
+      ]);
+      const btns = document.querySelectorAll('button, [role="button"]');
+      for (const b of btns) {
+        const txt = (b.innerText || b.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim().toLowerCase();
+        if (exactLabels.has(txt)) {
+          const r = b.getBoundingClientRect();
+          if (r.width > 10 && r.height > 10) {
+            b.click();
+            break;
+          }
+        }
+      }
+    }).catch(() => { });
+  } catch { }
+}
+
 async function capturePersistentSnapshot(sess) {
+  await settleSpaAndCookieConsent(sess.page);
   const finalUrl = formatDisplayUrl(sess.page.url());
   const title = (await sess.page.title().catch(() => '')) || finalUrl;
   const domInfo = await extractLiveScreenDom(sess.page);
   const mediaId = `vm_${Date.now()}_${sess.ownerKey.slice(0, 12)}.jpg`;
   const outPath = path.join(OFFICE_MEDIA_DIR, mediaId);
-  const buf = await sess.page.screenshot({ path: outPath, type: 'jpeg', quality: 80 });
+
+  // Non-blocking 5s screenshot race so ad-heavy sites NEVER stall an agent turn for 180s!
+  let buf = await Promise.race([
+    sess.page.screenshot({ path: outPath, type: 'jpeg', quality: 80 }).catch(() => null),
+    new Promise((resolve) => setTimeout(() => resolve(null), 5000))
+  ]);
+  if (!buf && sess.lastFrameBase64) {
+    try {
+      buf = Buffer.from(sess.lastFrameBase64, 'base64');
+      fs.writeFileSync(outPath, buf);
+    } catch { }
+  }
   const tabs = await getSessionTabs(sess);
 
   sess.url = finalUrl;
@@ -2061,6 +2120,104 @@ export async function persistentBrowserOpenTab({
  * Performs a real visual Google Search LIVE on the AI employee's own Cloud Computer tab
  * and extracts clickable search result links so the bot can enter any website freely!
  */
+export async function persistentBrowserYoutubeSearch({
+  ownerKey,
+  query = '',
+  autoPlayVideo = true,
+  botId = '',
+  botName = '',
+  botColor = ''
+}) {
+  const cleanQuery = String(query || '').trim();
+  if (!cleanQuery) throw new Error('YouTube search query is required');
+  const ytSearchUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(cleanQuery)}`;
+
+  const sess = await ensurePersistentSession(ownerKey);
+  sess.busy = true;
+  try {
+    await ensureBotTab(sess, { botId, botName: botName || 'AI Employee', botColor, forceNewTab: false });
+    emitAiCursor(sess, { botId, botName: botName || 'AI Employee', botColor, x: 580, y: 34, action: 'type', label: `YouTube: "${cleanQuery.slice(0, 36)}"` });
+    await sess.page.goto(ytSearchUrl, { waitUntil: 'domcontentloaded', timeout: 22000 }).catch(() => { });
+    await sess.page.waitForFunction(
+      () => document.querySelectorAll('ytd-video-renderer a#video-title, ytd-channel-renderer a#main-link, a[href*="/watch?v="]').length > 0,
+      { timeout: 4500 }
+    ).catch(() => { });
+    await settleSpaAndCookieConsent(sess.page);
+    await new Promise((r) => setTimeout(r, 700));
+
+    const items = await sess.page.evaluate(() => {
+      const videos = [];
+      const channels = [];
+      const seen = new Set();
+
+      document.querySelectorAll('ytd-channel-renderer').forEach((ch) => {
+        const a = ch.querySelector('a#main-link, a[href*="/@"], a[href*="/channel/"], a[href*="/c/"]');
+        const title = (ch.querySelector('#channel-title, yt-formatted-string#text')?.innerText || a?.innerText || '').replace(/\s+/g, ' ').trim();
+        if (a?.href && title && !seen.has(a.href)) {
+          seen.add(a.href);
+          const r = a.getBoundingClientRect();
+          channels.push({ title, url: a.href, x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) });
+        }
+      });
+
+      document.querySelectorAll('ytd-video-renderer, ytd-rich-item-renderer').forEach((vr) => {
+        const a = vr.querySelector('a#video-title, a#video-title-link, a[href*="/watch?v="]');
+        if (!a || !a.href || !a.href.includes('/watch?v=') || seen.has(a.href)) return;
+        const title = (a.getAttribute('title') || a.innerText || '').replace(/\s+/g, ' ').trim();
+        if (!title) return;
+        seen.add(a.href);
+        const channel = (vr.querySelector('#channel-name, ytd-channel-name')?.innerText || '').replace(/\s+/g, ' ').trim();
+        const meta = (vr.querySelector('#metadata-line')?.innerText || '').replace(/\s+/g, ' ').trim();
+        const r = a.getBoundingClientRect();
+        videos.push({
+          title,
+          channel,
+          meta,
+          url: a.href,
+          x: Math.min(1260, Math.max(40, Math.round(r.left + Math.min(r.width, 360) / 2))),
+          y: Math.min(780, Math.max(40, Math.round(r.top + Math.max(16, r.height / 2))))
+        });
+      });
+
+      return { videos: videos.slice(0, 8), channels: channels.slice(0, 4) };
+    });
+
+    let openedVideo = null;
+    if (autoPlayVideo && items.videos.length > 0) {
+      const picked = items.videos[0];
+      openedVideo = picked;
+      emitAiCursor(sess, {
+        botId,
+        botName: botName || 'AI Employee',
+        botColor,
+        x: picked.x || 480,
+        y: picked.y || 280,
+        action: 'click',
+        label: `Memutar "${picked.title.slice(0, 34)}"`
+      });
+      await sess.page.mouse.move(picked.x || 480, picked.y || 280, { steps: 12 }).catch(() => { });
+      await sess.page.goto(picked.url, { waitUntil: 'domcontentloaded', timeout: 22000 }).catch(() => { });
+      await new Promise((r) => setTimeout(r, 1800));
+      // Ensure HTML5 <video> starts playing smoothly so live video & VM audio stream immediately!
+      await sess.page.evaluate(() => {
+        const v = document.querySelector('video');
+        if (v && v.paused) v.play().catch(() => { });
+      }).catch(() => { });
+    }
+
+    const snap = await capturePersistentSnapshot(sess);
+    return {
+      ...snap,
+      query: cleanQuery,
+      videos: items.videos,
+      channels: items.channels,
+      openedVideo
+    };
+  } finally {
+    sess.busy = false;
+  }
+}
+
 export async function persistentBrowserGoogleSearch({
   ownerKey,
   query = '',
@@ -2465,6 +2622,7 @@ export default {
   persistentBrowserSwitchTab,
   persistentBrowserNavigate,
   persistentBrowserOpenTab,
+  persistentBrowserYoutubeSearch,
   persistentBrowserGoogleSearch,
   persistentBrowserReadDom,
   persistentBrowserSemanticAction,
