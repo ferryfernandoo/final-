@@ -762,28 +762,30 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
     }
   }, []);
 
-  // Auto-boot live Cloud Desktop frame immediately if SSE takes >2.4s so user NEVER has to click "Buka Desktop Sekarang"
+  // Auto-boot live Cloud Desktop frame immediately if SSE takes >1.4s so user NEVER has to click "Buka Desktop Sekarang"
   const autoBootedDesktopRef = useRef(false);
   useEffect(() => {
     if (!computerOpen || computerTab !== 'browser' || !ownerKey || liveFrameSrc || autoBootedDesktopRef.current) return;
     const tmr = setTimeout(() => {
       if (!liveFrameSrc && !autoBootedDesktopRef.current) {
         autoBootedDesktopRef.current = true;
-        fetch(`${API_BASE_URL}/api/office-agent/computer/navigate`, {
+        fetch(`${API_BASE_URL}/api/office-agent/computer/browser/navigate`, {
           method: 'POST',
           credentials: 'include',
           headers: apiHeaders,
-          body: JSON.stringify({ app: 'home', openInBrowser: true })
+          body: JSON.stringify({ app: 'home' })
         })
           .then((r) => r.json())
           .then((d) => {
-            if (d?.screenshotUrl) {
-              setComputerState((prev) => ({ ...prev, ...d, status: 'online' }));
+            if (d?.computerState) {
+              setComputerState((prev) => ({ ...prev, ...d.computerState, status: 'online' }));
+              if (Array.isArray(d.computerState.tabs)) setVmTabs(d.computerState.tabs);
+              if (d.computerState.url) setBrowserUrlInput(d.computerState.url);
             }
           })
           .catch(() => { });
       }
-    }, 2400);
+    }, 1400);
     return () => clearTimeout(tmr);
   }, [computerOpen, computerTab, ownerKey, liveFrameSrc, apiHeaders]);
 
