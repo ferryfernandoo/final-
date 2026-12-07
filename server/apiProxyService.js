@@ -323,6 +323,126 @@ export function getEffectiveFreeLlmKeys() {
   return getEffectiveFreeLlmTargets().map(t => t.apiKey);
 }
 
+function maskPoolKey(key = '') {
+  const s = String(key || '').trim();
+  if (!s || s.startsWith('__KEYLESS_')) return 'Keyless Pool';
+  if (s.length <= 8) return `${s.slice(0, 2)}••••`;
+  return `${s.slice(0, 5)}••••${s.slice(-4)}`;
+}
+
+export function getFreeLlmPoolDashboard() {
+  const targets = getEffectiveFreeLlmTargets();
+  const now = Date.now();
+  let localRaw = {};
+  try {
+    if (fs.existsSync(ACCOUNTS_LOCAL_FILE_PATH)) {
+      localRaw = JSON.parse(fs.readFileSync(ACCOUNTS_LOCAL_FILE_PATH, 'utf8') || '{}');
+    }
+  } catch { }
+
+  const localAccounts = [];
+  for (const [k, val] of Object.entries(localRaw)) {
+    if (['version', 'updatedAt', '_comment', 'description', 'accounts'].includes(k)) continue;
+    if (Array.isArray(val)) {
+      val.forEach((entry, idx) => {
+        const rawKey = typeof entry === 'string' ? entry : (entry?.apiKey || entry?.key || '');
+        if (!rawKey) return;
+        localAccounts.push({
+          platform: normalizePlatformAlias(k),
+          index: idx,
+          label: (typeof entry === 'object' && entry?.label) ? entry.label : `${k.toUpperCase()} Akun #${idx + 1}`,
+          keyPreview: maskPoolKey(rawKey)
+        });
+      });
+    }
+  }
+
+  return {
+    totalActive: targets.length,
+    keyedCount: targets.filter((t) => !t.keyless).length,
+    keylessCount: targets.filter((t) => t.keyless).length,
+    supportedProviders: [
+      { id: 'groq', name: 'Groq Free Tier (Super Cepat ~300ms)', placeholder: 'gsk_...' },
+      { id: 'gemini', name: 'Google AI Studio (Gemini)', placeholder: 'AIza...' },
+      { id: 'cerebras', name: 'Cerebras Cloud (Ultra Cepat)', placeholder: 'csk-...' },
+      { id: 'openrouter', name: 'OpenRouter (:free models)', placeholder: 'sk-or-...' },
+      { id: 'mistral', name: 'Mistral AI Free Tier', placeholder: '...' },
+      { id: 'nvidia', name: 'NVIDIA NIM Free Credits', placeholder: 'nvapi-...' },
+      { id: 'cohere', name: 'Cohere Free Tier', placeholder: '...' },
+      { id: 'llm7', name: 'LLM7 Keyed Account', placeholder: '...' },
+      { id: 'pollinations', name: 'Pollinations Keyed Account', placeholder: '...' },
+      { id: 'freellmapi', name: 'FreeLLM Gateway Key', placeholder: 'flm_...' },
+      { id: 'github', name: 'GitHub Models Token', placeholder: 'ghp_...' }
+    ],
+    localAccounts,
+    targets: targets.map((t) => {
+      const ck = targetCooldownKey(t);
+      const until = keyCooldownUntilMap.get(ck) || 0;
+      const cooldownSec = until > now ? Math.ceil((until - now) / 1000) : 0;
+      return {
+        id: t.id,
+        platform: t.platform,
+        label: t.label,
+        keyless: Boolean(t.keyless),
+        keyPreview: maskPoolKey(t.apiKey),
+        status: cooldownSec > 0 ? 'cooldown' : 'healthy',
+        cooldownSec
+      };
+    })
+  };
+}
+
+export function addFreeLlmAccountsToLocalPool({ platform = 'groq', keys = [], label = '' } = {}) {
+  const cleanPlatform = normalizePlatformAlias(platform);
+  const allowed = new Set(['groq', 'gemini', 'cerebras', 'openrouter', 'mistral', 'cohere', 'nvidia', 'llm7', 'pollinations', 'siliconflow', 'github', 'freellmapi']);
+  if (!allowed.has(cleanPlatform)) {
+    throw new Error(`Provider "${platform}" tidak didukung.`);
+  }
+  const keyList = Array.isArray(keys) ? keys.map(sanitizeApiKey).filter(Boolean) : splitEnvKeys(keys);
+  if (keyList.length === 0) {
+    throw new Error('Masukkan minimal 1 API key yang valid.');
+  }
+
+  let data = { version: 1, updatedAt: new Date().toISOString() };
+  try {
+    if (fs.existsSync(ACCOUNTS_LOCAL_FILE_PATH)) {
+      data = JSON.parse(fs.readFileSync(ACCOUNTS_LOCAL_FILE_PATH, 'utf8') || '{}');
+    }
+  } catch { }
+
+  const existing = Array.isArray(data[cleanPlatform]) ? data[cleanPlatform] : [];
+  const existingKeys = new Set(existing.map((e) => (typeof e === 'string' ? e : (e?.apiKey || e?.key || ''))));
+  let added = 0;
+  for (const k of keyList) {
+    if (existingKeys.has(k)) continue;
+    existingKeys.add(k);
+    existing.push(label ? { apiKey: k, label: `${label} #${existing.length + 1}` } : k);
+    added++;
+  }
+  data[cleanPlatform] = existing;
+  data.updatedAt = new Date().toISOString();
+  fs.writeFileSync(ACCOUNTS_LOCAL_FILE_PATH, JSON.stringify(data, null, 2), 'utf8');
+  lastAccountsMtimeSig = ''; // Force immediate hot-reload!
+  keyCooldownUntilMap.clear();
+  return { ok: true, added, dashboard: getFreeLlmPoolDashboard() };
+}
+
+export function removeFreeLlmAccountFromLocalPool({ platform = '', index = -1 } = {}) {
+  const cleanPlatform = normalizePlatformAlias(platform);
+  if (!fs.existsSync(ACCOUNTS_LOCAL_FILE_PATH)) {
+    return { ok: true, dashboard: getFreeLlmPoolDashboard() };
+  }
+  const data = JSON.parse(fs.readFileSync(ACCOUNTS_LOCAL_FILE_PATH, 'utf8') || '{}');
+  if (Array.isArray(data[cleanPlatform]) && index >= 0 && index < data[cleanPlatform].length) {
+    data[cleanPlatform].splice(index, 1);
+    data.updatedAt = new Date().toISOString();
+    fs.writeFileSync(ACCOUNTS_LOCAL_FILE_PATH, JSON.stringify(data, null, 2), 'utf8');
+    lastAccountsMtimeSig = '';
+    keyCooldownUntilMap.clear();
+  }
+  return { ok: true, dashboard: getFreeLlmPoolDashboard() };
+}
+
 function targetCooldownKey(target) {
   if (!target) return '';
   if (typeof target === 'string') return target;
@@ -935,9 +1055,10 @@ export async function dispatchFreeLlmRequest({
     }
   };
 
-  // PASS 1A: Speculative Hedged Race across top 2 fastest accounts when Target #1 > hedgeDelayMs
+  // PASS 1A: Speculative Hedged Race across top 2 fastest accounts (works for BOTH streaming & Office Agent!)
+  // If Account A hits 429/402 or takes >950ms, Account B automatically takes over in milliseconds!
   let pass1StartIdx = 0;
-  if (!timeoutMs && stream && effectiveOrderedTargets.length >= 2) {
+  if (effectiveOrderedTargets.length >= 2) {
     const primaryEntries = [];
     const nowRace = Date.now();
     for (let i = 0; i < effectiveOrderedTargets.length && primaryEntries.length < 2; i++) {

@@ -13,6 +13,11 @@ import { v4 as uuidv4 } from 'uuid';
 import { officeAgentDb } from '../database.js';
 import agentSandboxService from '../services/agentSandboxService.js';
 import { verifySafeExternalUrlWithDns } from '../aiCyberSecurityShield.js';
+import {
+  getFreeLlmPoolDashboard,
+  addFreeLlmAccountsToLocalPool,
+  removeFreeLlmAccountFromLocalPool
+} from '../apiProxyService.js';
 import officeAgentService, {
   normalizeOwnerKey,
   getOwnerWorkspaceSandboxId,
@@ -1072,6 +1077,37 @@ router.post('/computer/terminal', async (req, res) => {
       command: req.body?.command || ''
     });
     res.json({ success: true, ...result });
+  } catch (err) {
+    res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+// ----------------------------------------------------------------------------
+// 13. MULTI-ACCOUNT FREELLM POOL (HOT-RELOAD AUTO-FAILOVER A -> B -> C)
+// ----------------------------------------------------------------------------
+router.get('/llm-pool', (req, res) => {
+  try {
+    res.json({ success: true, pool: getFreeLlmPoolDashboard() });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.post('/llm-pool', (req, res) => {
+  try {
+    const { platform = 'groq', keys = '', label = '' } = req.body || {};
+    const out = addFreeLlmAccountsToLocalPool({ platform, keys, label });
+    res.json({ success: true, added: out.added, pool: out.dashboard });
+  } catch (err) {
+    res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+router.delete('/llm-pool', (req, res) => {
+  try {
+    const { platform = '', index = -1 } = req.body || {};
+    const out = removeFreeLlmAccountFromLocalPool({ platform, index: Number(index) });
+    res.json({ success: true, pool: out.dashboard });
   } catch (err) {
     res.status(400).json({ success: false, error: err.message });
   }

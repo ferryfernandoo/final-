@@ -546,6 +546,9 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
   const lastWheelAtRef = useRef(0);
   const [aiCursor, setAiCursor] = useState(null);
   const aiCursorTimerRef = useRef(null);
+  const [llmPool, setLlmPool] = useState(null);
+  const [poolForm, setPoolForm] = useState({ platform: 'groq', keys: '', label: '' });
+  const [poolBusy, setPoolBusy] = useState(false);
 
   const apiHeaders = useMemo(() => ({
     'Content-Type': 'application/json',
@@ -569,6 +572,57 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
   const toggleTheme = useCallback(() => {
     applyTheme(theme === 'dark' ? 'light' : 'dark');
   }, [theme, applyTheme]);
+
+  const loadLlmPool = useCallback(async () => {
+    try {
+      const resp = await fetch(`${API_BASE_URL}/api/office-agent/llm-pool`, { credentials: 'include', headers: apiHeaders });
+      const data = await resp.json().catch(() => ({}));
+      if (resp.ok && data.pool) setLlmPool(data.pool);
+    } catch { }
+  }, [apiHeaders]);
+
+  useEffect(() => {
+    if (settingsOpen) loadLlmPool();
+  }, [settingsOpen, loadLlmPool]);
+
+  const handleAddPoolAccounts = async (e) => {
+    e?.preventDefault();
+    if (!poolForm.keys.trim() || poolBusy) return;
+    setPoolBusy(true);
+    try {
+      const resp = await fetch(`${API_BASE_URL}/api/office-agent/llm-pool`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: apiHeaders,
+        body: JSON.stringify(poolForm)
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok || !data.success) throw new Error(data.error || 'Gagal menambah akun AI');
+      setLlmPool(data.pool);
+      setPoolForm((p) => ({ ...p, keys: '', label: '' }));
+      notify('ok', `${data.added} akun AI ditambahkan! Auto-failover langsung aktif.`);
+    } catch (err) {
+      notify('error', err.message);
+    } finally {
+      setPoolBusy(false);
+    }
+  };
+
+  const handleRemovePoolAccount = async (platform, index) => {
+    try {
+      const resp = await fetch(`${API_BASE_URL}/api/office-agent/llm-pool`, {
+        method: 'DELETE',
+        credentials: 'include',
+        headers: apiHeaders,
+        body: JSON.stringify({ platform, index })
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (resp.ok && data.pool) {
+        setLlmPool(data.pool);
+        notify('ok', 'Akun AI dihapus dari pool.');
+      }
+    } catch { }
+  };
 
   const loadBootstrap = useCallback(async (preferredBotId = '') => {
     try {
@@ -3721,6 +3775,74 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
               <div className="gb-subcard">
                 <strong>{mcpServers.length} MCP Servers · {mcpServers.reduce((acc, m) => acc + (m.tools?.length || 0), 0)} Tools ONLINE</strong>
                 <div className="gb-muted">Pre-configured DeeperNova MCP suite active &amp; synced.</div>
+              </div>
+
+              {/* MULTI-ACCOUNT FREELLM POOL (INSTANT A -> B -> C AUTO-FAILOVER) */}
+              <label>Multi-Akun FreeLLM Pool (Auto-Failover A → B → C)</label>
+              <div className="gb-subcard">
+                <div className="gb-card-top">
+                  <strong>{llmPool ? `${llmPool.totalActive} Pool Aktif (${llmPool.keyedCount} Akun Keyed · ${llmPool.keylessCount} Keyless)` : 'Memuat status pool...'}</strong>
+                  <span className="gb-badge gb-badge-green">Hedged Race ON</span>
+                </div>
+                <div className="gb-muted" style={{ marginBottom: 8 }}>
+                  Jika Akun A kena limit (429/402) atau lambat &gt;950ms, sistem otomatis pindah ke Akun B, C, dst. secara instan tanpa restart!
+                </div>
+                {llmPool?.targets?.length > 0 && (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginBottom: 10 }}>
+                    {llmPool.targets.map((tg) => (
+                      <span
+                        key={tg.id}
+                        className={`gb-badge ${tg.status === 'healthy' ? 'gb-badge-green' : 'gb-badge-amber'}`}
+                        title={`${tg.label} (${tg.keyPreview})`}
+                      >
+                        {tg.platform} · {tg.status === 'healthy' ? 'Siap' : `Cooldown ${tg.cooldownSec}s`}
+                      </span>
+                    ))}
+                  </div>
+                )}
+                {llmPool?.localAccounts?.length > 0 && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginBottom: 10 }}>
+                    {llmPool.localAccounts.map((acc) => (
+                      <div key={`${acc.platform}_${acc.index}`} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12 }}>
+                        <span><strong>{acc.label}</strong> ({acc.platform}) · <code>{acc.keyPreview}</code></span>
+                        <button type="button" className="gb-btn-subtle" onClick={() => handleRemovePoolAccount(acc.platform, acc.index)}>Hapus</button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <select
+                    value={poolForm.platform}
+                    onChange={(e) => setPoolForm((p) => ({ ...p, platform: e.target.value }))}
+                  >
+                    {(llmPool?.supportedProviders || [
+                      { id: 'groq', name: 'Groq Free Tier (Super Cepat ~300ms)' },
+                      { id: 'gemini', name: 'Google AI Studio (Gemini)' },
+                      { id: 'cerebras', name: 'Cerebras Cloud (Ultra Cepat)' },
+                      { id: 'openrouter', name: 'OpenRouter (:free models)' },
+                      { id: 'mistral', name: 'Mistral AI Free Tier' },
+                      { id: 'nvidia', name: 'NVIDIA NIM Free Credits' },
+                      { id: 'freellmapi', name: 'FreeLLM Gateway Key' }
+                    ]).map((pr) => (
+                      <option key={pr.id} value={pr.id}>{pr.name}</option>
+                    ))}
+                  </select>
+                  <textarea
+                    rows={2}
+                    placeholder="Tempel 1 atau banyak API key (pisahkan baris baru atau koma untuk Akun A, Akun B, Akun C...)"
+                    value={poolForm.keys}
+                    onChange={(e) => setPoolForm((p) => ({ ...p, keys: e.target.value }))}
+                  />
+                  <button
+                    type="button"
+                    className="gb-btn-blue"
+                    disabled={poolBusy || !poolForm.keys.trim()}
+                    onClick={handleAddPoolAccounts}
+                  >
+                    <CdnIcon name={poolBusy ? 'loader-2' : 'plus'} size={14} spin={poolBusy} />
+                    <span>{poolBusy ? 'Menyimpan...' : 'Tambah ke Pool Auto-Failover'}</span>
+                  </button>
+                </div>
               </div>
 
               <div className="gb-btn-row gb-end">
