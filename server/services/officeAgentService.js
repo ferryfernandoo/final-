@@ -1335,20 +1335,14 @@ function buildCompactBotSystemPrompt({ bot, ownerKey, teammates, connections, mc
 ${bot.isCoordinator ? 'ROLE: Kamu adalah Chief of Staff (Leader AI) yang ramah, cerdas, dan komunikatif seperti pimpinan kantor manusia sungguhan.' : 'ROLE: Kamu adalah karyawan AI yang ramah, cerdas, dan asyik diajak ngobrol seperti rekan kerja manusia sungguhan.'}
 Custom Rules: ${bot.systemRules || 'Ramah, ringkas, cerdas, dan natural.'}
 
-[MODE NGOBROL / DISKUSI]
-- User sedang mengajak ngobrol, menyapa, bertanya, atau berdiskusi (BUKAN meminta eksekusi tool atau menulis kode).
-- Jawab dengan bahasa natural yang enak dibaca (bahasa Indonesia / bahasa user), hangat, dan langsung menjawab pertanyaan user.
-- DILARANG KERAS mengeluarkan blok kode (\`\`\`), JSON mentah, tag XML, atau sintaks pemrograman apa pun kecuali user secara eksplisit meminta contoh kode!
-- Jika user bertanya apa yang bisa kamu/tim lakukan, jelaskan secara singkat dengan bahasa sehari-hari (bisa koordinasikan tim Canva Creative Lead, Social & Growth Ops, buka tab browser masing-masing di Cloud Computer, riset Google, simpan/serahkan desain, dll) lalu tawarkan apakah ingin langsung dikerjakan.
+- User sedang menyapa atau bertanya santai. Jawab dengan ramah, hangat, dan langsung nyambung dalam bahasa user.
+- DILARANG mengeluarkan blok kode (\`\`\`), JSON mentah, atau tag XML, dan JANGAN PERNAH berpura-pura sedang membuka tab/mencari sesuatu jika belum dipanggil dengan perintah kerja.
 
 [TIM KARYAWAN AI SAAT INI]
 ${teamLines}
 
 [CATATAN PERJALANAN KANTOR TERBARU]
-${journeyLines}
-
-[DESAIN TERSIMPAN DI SHARED ASSET VAULT]
-${assetLines}`;
+${journeyLines}`;
   }
 
   return `You are **${bot.name}** — ${bot.role} inside DeeperNova Office Agent.
@@ -1398,9 +1392,18 @@ Available Tools:
 3. computer_open_tab: {"url":"https://...","app":"optional shortcut","search_query":"optional Google search"} -> Open YOUR OWN NEW Chromium browser tab (only when a tab for that site is NOT already open!)
 3. computer_google_search: {"query":"...","open_new_tab":true} -> Open REAL Google Search LIVE on your browser tab & extract clickable links so you can enter websites and explore freely!
 4. computer_open_app / browser_preview: {"app":"google|canva|figma|google_docs|google_sheets|gmail|google_drive|instagram|tiktok|youtube|x|linkedin|notion|pinterest|behance|github|shopee|tokopedia|wikipedia","url":"ANY https:// website URL"} -> Navigate your dedicated Cloud Computer tab to ANY website or app!
-5. computer_read_screen: {} -> Read live DOM, login-wall status (needsLogin), and interactive buttons/inputs on your browser tab
-6. computer_click_element: {"target":"Button or Link text"} | computer_fill_input: {"target":"Search / Input label","text":"...","pressEnter":true} | computer_scroll: {"direction":"down|up","amount":600} -> Operate ANY website naturally on screen!
-7. computer_click: {"x":640,"y":300} | computer_type: {"x":640,"y":300,"text":"...","pressEnter":true} | computer_press_key: {"key":"Enter|Tab|Escape"} | computer_request_takeover: {"reason":"..."}
+5. computer_read_screen: {} -> Read live DOM, login-wall status (needsLogin), and indexed interactiveElements ([ref=1..38]) on your browser tab
+6. computer_fill_input: {"ref":1,"target":"Search","text":"erpan","pressEnter":true} -> Click an input/search box (by ref number from interactiveElements OR target label like "Search"/"Telusuri") and type text like a real human!
+7. computer_click_element: {"ref":4,"target":"Erpan1140"} -> Click any button, link, channel, video, or menu item (by exact ref number from interactiveElements OR visible text!)
+8. computer_scroll: {"direction":"down|up","amount":520} | computer_click: {"x":640,"y":300} | computer_type: {"x":640,"y":300,"text":"...","pressEnter":true} | computer_press_key: {"key":"Enter|Tab|Escape"} | computer_request_takeover: {"reason":"..."}
+
+[HUMAN-LIKE COMPUTER OPERATOR PLAYBOOK — WAJIB DIIKUTI!]
+- JANGAN PERNAH BOHONG ATAU CUMA BILANG "OKE AKU CARI YA!" TANPA MEMANGGIL <office_tool>: Setiap kali disuruh mencari, membuka, mengecek, atau mengoperasikan web, kamu WAJIB langsung mengeluarkan tag <office_tool ...> di giliran itu juga!
+- OPERASIKAN SAMPAI TUNTAS LAYAKNYA MANUSIA:
+  1. Buka web/aplikasi target (atau pakai computer_switch_tab jika tab-nya sudah terbuka di [OPEN CLOUD COMPUTER BROWSER TABS]).
+  2. Setiap tool browser otomatis mengembalikan daftar interactiveElements lengkap dengan nomor "ref". Gunakan computer_fill_input (dengan pressEnter:true) untuk mengetik di kolom pencarian situs tersebut (misalnya mencari channel/video di YouTube, mencari produk, mengisi dokumen).
+  3. Setelah hasil pencarian muncul, JANGAN BERHENTI DI HALAMAN HASIL PENCARIAN! Pilih ref hasil yang paling cocok lalu panggil computer_click_element untuk benar-benar MASUK ke channel / video / artikel tersebut, lalu scroll (computer_scroll) untuk meneliti isinya!
+  4. Jika halaman menampilkan tantangan verifikasi manusia ("Just a moment..." / CAPTCHA / hasChallengeGate:true) atau halaman login (needsLogin:true), JANGAN mencoba mengakali CAPTCHA — langsung minta user menyelesaikannya di layar Cloud Computer.
 8. asset.list_designs: {"source":"all|user|bot","query":"optional keyword"} -> List saved user-uploaded & AI-created designs in the Shared Office Asset Vault
 9. asset.save_design: {"title":"...","media_id":"optional","file_path":"optional","public_url":"optional","source_type":"user|bot","notes":"..."} -> Save/register a design in the Shared Asset Vault
 10. asset.deliver_to_teammate: {"asset_id":"...","to_bot":"Social & Growth Ops","note":"..."} -> Hand over a saved design (including user-made designs!) to another AI employee
@@ -1464,25 +1467,65 @@ function stripOfficeToolTags(text = '') {
  * Classifies whether the user is having a natural conversation / asking a question
  * vs. giving an explicit actionable work command that should trigger tools / delegation / Cloud VM.
  */
-function isConversationalOnlyMessage(userMessage = '', depth = 0) {
-  if (depth > 0) return false; // Delegated tasks from Chief of Staff are always actionable work orders
+function isConversationalOnlyMessage(userMessage = '', depth = 0, history = []) {
+  if (depth > 0) return false;
   const msg = String(userMessage || '').trim();
   if (!msg) return true;
   const low = msg.toLowerCase();
 
-  // Explicit execution verbs or URLs -> actionable task!
-  const hasExplicitCommand = /(https?:\/\/|\b(buka|bukakan|open|cariin|cari di google|searching|search di|suruh|perintah|perintahkan|minta tolong buka|kerjakan|eksekusi|jalankan|buatkan poster|bikin poster|render|upload|posting|publish|tagih|masuk ke tab|pindah ke tab|klik|ketik|scroll|ambil desain|kirim ke|jadwalkan)\b)/i.test(low);
-  if (hasExplicitCommand) return false;
+  // ANY action/browser/follow-up verb, app name with intent, or URL -> ALWAYS ACTIONABLE (NOT chat-only)!
+  const hasActionSignal = /(https?:\/\/|\b(buka|bukakan|open|cari|carikan|cariin|searching|search|telusuri|masuk|masukin|pindah|suruh|perintah|perintahkan|minta|tolong|coba|kerjakan|eksekusi|jalankan|lanjut|lanjutkan|ulangi|gas|ayo|buat|buatkan|bikin|render|upload|posting|post|publish|tagih|klik|pencet|pilih|ketik|tulis|isi|scroll|geser|putar|play|tonton|lihat|cek|periksa|teliti|ambil|kirim|simpan|jadwalkan|login)\b)/i.test(low);
+  if (hasActionSignal) return false;
 
-  // Greetings, small talk, questions, opinions, brainstorming -> pure conversation!
-  const isChatOrQuestion = /(\?$|^(halo|hai|hi|hey|hello|p|pagi|siang|sore|malam|apa kabar|makasih|terima kasih|thanks|oke|ok|sip|siap|mantap|bro|bos|chief|tes|test|ping)\b|\b(apa itu|apa saja|apa aja|bisa apa|siapa kamu|kamu siapa|siapa aja|siapa saja|bagaimana|gimana|kenapa|mengapa|menurutmu|menurut kamu|kasih ide|ide apa|jelaskan|ceritakan|apakah|boleh tanya|tanya dong|tips|saran|rekomendasi|diskusi|ngobrol|strategi apa|gimana cara|cara kerja)\b)/i.test(low);
-  if (isChatOrQuestion) return true;
-
-  // Very short casual messages without action verbs -> treat as chat
-  if (msg.split(/\s+/).length <= 5 && !/\b(canva|instagram|google|docs|sheets|gmail|youtube|tiktok|github|notion)\b/i.test(low)) {
-    return true;
+  // Short affirmative follow-ups ("iya", "ya", "ok", "oke", "boleh", "sip") right after an assistant question offering an action -> actionable!
+  if (/^(iya|ya|yap|ok|oke|boleh|gas|lanjut|sip|siap|betul|benar)[!.\s]*$/i.test(low) && Array.isArray(history) && history.length > 0) {
+    const prevAssistant = [...history].reverse().find((h) => h.role === 'assistant');
+    if (prevAssistant && /(mau aku|mau saya|apakah ingin|langsung dikerjakan|cari dulu|buka dulu)/i.test(prevAssistant.content || '')) {
+      return false;
+    }
   }
-  return false;
+
+  // Pure greetings, thanks, or conceptual questions without action verbs
+  const isPureChatOrQuestion = /^(halo|hai|hi|hey|hello|pagi|siang|sore|malam|apa kabar|makasih|terima kasih|thanks|siapa kamu|kamu siapa)\b/i.test(low)
+    || (/\?$/.test(low) && /\b(apa itu|apa saja|apa aja|bisa apa|siapa aja|siapa saja|kenapa|mengapa|menurutmu|menurut kamu|jelaskan|ceritakan|strategi apa|tips|saran)\b/i.test(low));
+
+  return isPureChatOrQuestion;
+}
+
+function extractInSiteSearchQuery(rawMsg = '') {
+  const clean = String(rawMsg || '')
+    .replace(/^\[.*?\]:?\s*/g, '')
+    .replace(/kerjakan bagian .*?dari perintah user:\s*/gi, '')
+    .trim();
+
+  // Pattern 1: "... cari channel/chanel/video/akun yang namanya X" or "... cari X di YouTube"
+  const m1 = clean.match(/\b(?:cari|carikan|cariin|telusuri|search)\s+(?:chanel|channel|akun|video|lagu|profil|produk|toko|artikel|informasi)?\s*(?:yang\s+namanya|bernama|dengan\s+nama)?\s*["']?([^"'\n,.?!]+?)["']?(?:\s+(?:di|pada|lewat|via)\s+(?:youtube|yt|google|tiktok|instagram|ig|shopee|tokopedia|github|wikipedia|pinterest|layar|tab).*)?$/i);
+  if (m1 && m1[1]) {
+    const q = m1[1]
+      .replace(/^(di\s+youtube|youtube|di\s+google|google|di\s+tiktok|tiktok)\s+/i, '')
+      .replace(/\s+(dan\s+teliti.*|sampai\s+lengkap.*|lalu\s+klik.*|terus\s+buka.*)$/i, '')
+      .trim();
+    if (q.length >= 2 && !/^(chanel|channel|video|itu|ini|dulu|sekarang|lagi)$/i.test(q)) {
+      return q.slice(0, 80);
+    }
+  }
+  return '';
+}
+
+function formatScreenObs(snap, extra = {}) {
+  if (!snap || snap.ok === false) {
+    return { ok: false, error: snap?.error || 'Browser action failed', ...extra };
+  }
+  return {
+    ok: true,
+    url: snap.url,
+    title: snap.title,
+    needsLogin: Boolean(snap.needsLogin),
+    hasChallengeGate: Boolean(snap.hasChallengeGate),
+    visibleText: String(snap.visibleText || '').slice(0, 750),
+    interactiveElements: (snap.interactive || []).slice(0, 26),
+    ...extra
+  };
 }
 
 const OFFICE_MODEL_FALLBACK_ORDER = [
@@ -1704,7 +1747,7 @@ export async function runBotTurn({
 
   const openTabsNow = await getLiveOpenTabs(cleanOwner).catch(() => []);
 
-  const isChatOnlyTurn = isConversationalOnlyMessage(userMessage, depth);
+  const isChatOnlyTurn = isConversationalOnlyMessage(userMessage, depth, history);
 
   const systemPrompt = buildCompactBotSystemPrompt({
     bot,
@@ -1803,10 +1846,20 @@ export async function runBotTurn({
   }
 
   function buildFallbackAutonomousCalls({ bot, userMessage, teammates, forceScreenOnly = false }) {
-    if (!forceScreenOnly && isConversationalOnlyMessage(userMessage, depth)) return [];
-    const msg = String(userMessage || '');
-    const low = msg.toLowerCase();
-    const isActionable = forceScreenOnly || /(https?:\/\/|\b(buka|bukakan|open|cariin|cari di google|searching|search|suruh|perintah|perintahkan|kerjakan|eksekusi|jalankan|buatkan|bikin poster|render|upload|posting|publish|tagih|masuk ke tab|klik|ketik|scroll)\b)/i.test(low);
+    if (!forceScreenOnly && isConversationalOnlyMessage(userMessage, depth, history)) return [];
+    let msg = String(userMessage || '').trim();
+    let low = msg.toLowerCase();
+
+    // Recover context from recent user history if user sent a short follow-up like "carikan", "lanjut", "coba lagi", "iya"
+    if (msg.split(/\s+/).length <= 3 && /^(carikan|cariin|cari|lanjut|lanjutkan|ulangi|coba|iya|ya|ok|oke|gas|kerjakan)\b/i.test(low)) {
+      const prevUser = [...history].reverse().find((h) => h.role === 'user' && h.content && h.content.toLowerCase() !== low && h.content.length > 4);
+      if (prevUser) {
+        msg = prevUser.content;
+        low = msg.toLowerCase();
+      }
+    }
+
+    const isActionable = forceScreenOnly || /(https?:\/\/|\b(buka|bukakan|open|cari|carikan|cariin|telusuri|searching|search|masuk|suruh|perintah|perintahkan|kerjakan|eksekusi|jalankan|buatkan|bikin|render|upload|posting|publish|tagih|klik|pilih|ketik|tulis|scroll|putar|play|tonton|lihat|cek|youtube|canva|instagram|google|tiktok|shopee|tokopedia|github|notion|wikipedia)\b)/i.test(low);
     if (!isActionable) return [];
 
     const synthesized = [];
@@ -1823,13 +1876,13 @@ export async function runBotTurn({
       if (canvaBot && /(canva|desain|poster|konten|banner|visual|gambar)/i.test(low)) {
         synthesized.push({
           name: 'delegate_to_bot',
-          args: { target_bot: canvaBot.name, task: `Kerjakan bagian desain/Canva dari perintah user: "${msg.slice(0, 260)}". Buka tab Canva milikmu sendiri (computer_open_app app="canva") lalu baca layar & scroll/interaksi langsung di layar Cloud Computer.` }
+          args: { target_bot: canvaBot.name, task: `Kerjakan bagian desain/Canva dari perintah user: "${msg.slice(0, 260)}". Buka tab Canva milikmu sendiri (computer_open_app app="canva") lalu baca layar & operasikan langsung di layar Cloud Computer.` }
         });
       }
-      if (igBot && /(instagram|\big\b|iklan|upload|post|caption|sosmed|tiktok|tren|riset)/i.test(low)) {
+      if (igBot && /(instagram|\big\b|iklan|upload|post|caption|sosmed|tiktok|tren\b|riset\b)/i.test(low) && !/\byoutube\b/i.test(low)) {
         synthesized.push({
           name: 'delegate_to_bot',
-          args: { target_bot: igBot.name, task: `Kerjakan bagian Instagram/sosmed/riset dari perintah user: "${msg.slice(0, 260)}". Buka tab browser milikmu sendiri untuk searching Google / masuk ke tab Instagram yang sudah login, lalu scroll & interaksi langsung di layar Cloud Computer.` }
+          args: { target_bot: igBot.name, task: `Kerjakan bagian Instagram/sosmed/riset dari perintah user: "${msg.slice(0, 260)}". Buka tab browser milikmu sendiri, cari & klik masuk ke halaman hasil untuk meneliti isinya di layar Cloud Computer.` }
         });
       }
       for (const nb of namedOthers.slice(0, 2)) {
@@ -1845,79 +1898,77 @@ export async function runBotTurn({
       if (synthesized.length > 0) return synthesized;
     }
 
-    // 2. Direct URL or app shortcut on Cloud VM screen (each bot gets its own labeled tab + interactive screen control!)
+    // 2. Direct URL on Cloud VM screen
     const urlMatch = msg.match(/https?:\/\/[^\s"'<>]+/i);
     if (urlMatch) {
       return [
         { name: 'computer_open_tab', args: { url: urlMatch[0] } },
-        { name: 'computer_read_screen', args: {} },
         { name: 'computer_scroll', args: { direction: 'down', amount: 360 } }
       ];
     }
 
-    // Prefer explicit Google search if the prompt specifically asks to search/riset tren on Google
-    const isCanvaSpecialist = /canva|design|creative/i.test(`${bot.name} ${bot.role}`);
-    const wantsGoogleSearch = /(cari|search|google|riset|tren)/i.test(low) && !(isCanvaSpecialist && /\bcanva\b/i.test(low));
-    if (wantsGoogleSearch) {
-      const cleanQ = msg
-        .replace(/^\[.*?\]:?\s*/g, '')
-        .replace(/kerjakan bagian .*?dari perintah user:\s*/gi, '')
-        .replace(/(tolong|coba|suruh|perintah|karyawan|anak buah|tim ig|social & growth ops|canva creative lead|di layar|di google|pakai tab sendiri|masing-masing)/gi, ' ')
-        .replace(/["'.,:]+/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim()
-        .slice(0, 85);
-      const finalQ = cleanQ.length >= 3 ? cleanQ : 'tren kopi kekinian indonesia';
-      return [
-        { name: 'computer_google_search', args: { query: finalQ, open_new_tab: false } },
-        { name: 'computer_read_screen', args: {} }
-      ];
-    }
+    const inSiteQuery = extractInSiteSearchQuery(msg);
 
+    // 3. Specific web app shortcut (YouTube, Canva, Docs, IG, TikTok, GitHub, Shopee, Wikipedia, etc.)
+    //    If the user ALSO asked to search something inside that app (e.g. "masuk ke YouTube dan cari Chanel yang namanya erpan"),
+    //    open/switch to that app AND type the search query + press Enter right inside that app!
     const appMap = [
+      [/\byoutube\b|\byt\b/i, 'youtube'],
       [/\bcanva\b/i, 'canva'],
       [/google\s*docs|gdocs/i, 'google_docs'],
       [/google\s*sheets|gsheets/i, 'google_sheets'],
       [/\bgmail\b/i, 'gmail'],
       [/google\s*drive/i, 'google_drive'],
       [/\binstagram\b|\big\b/i, 'instagram'],
-      [/\byoutube\b/i, 'youtube'],
       [/\btiktok\b/i, 'tiktok'],
       [/\bgithub\b/i, 'github'],
       [/\bnotion\b/i, 'notion'],
-      [/\bpinterest\b/i, 'pinterest']
+      [/\bpinterest\b/i, 'pinterest'],
+      [/\bshopee\b/i, 'shopee'],
+      [/\btokopedia\b/i, 'tokopedia'],
+      [/\bwikipedia\b/i, 'wikipedia']
     ];
     for (const [re, appKey] of appMap) {
       if (re.test(low)) {
-        const domainHint = appKey.replace('google_', '').replace('x', 'x.com');
+        const domainHint = appKey.replace('google_', '');
         const existingOpen = openTabsNow.find((tb) => String(tb.url || '').toLowerCase().includes(domainHint) || String(tb.title || '').toLowerCase().includes(domainHint));
+        const steps = [];
         if (existingOpen) {
-          return [
-            { name: 'computer_switch_tab', args: { tab_index: existingOpen.index, match: domainHint } },
-            { name: 'computer_read_screen', args: {} },
-            { name: 'computer_scroll', args: { direction: 'down', amount: 340 } }
-          ];
+          steps.push({ name: 'computer_switch_tab', args: { tab_index: existingOpen.index, match: domainHint } });
+        } else {
+          steps.push({ name: 'computer_open_app', args: { app: appKey } });
         }
-        return [
-          { name: 'computer_open_app', args: { app: appKey } },
-          { name: 'computer_read_screen', args: {} },
-          { name: 'computer_scroll', args: { direction: 'down', amount: 340 } }
-        ];
+        if (inSiteQuery) {
+          steps.push({ name: 'computer_fill_input', args: { target: 'Search', text: inSiteQuery, pressEnter: true } });
+        } else {
+          steps.push({ name: 'computer_scroll', args: { direction: 'down', amount: 340 } });
+        }
+        return steps;
       }
     }
 
-    // 3. Google search live on screen
-    if (forceScreenOnly || /(cari|search|google|riset|cek|lihat)/i.test(low)) {
-      const cleanQ = msg
+    // 4. Follow-up on-page search when an app tab (like YouTube) is ALREADY active (e.g. user says "cari erpan" while YouTube is open!)
+    const activeOpenTab = openTabsNow.find((tb) => tb.active) || openTabsNow[openTabsNow.length - 1];
+    const activeTabUrlLow = String(activeOpenTab?.url || '').toLowerCase();
+    if (inSiteQuery && activeTabUrlLow && !activeTabUrlLow.includes('desktop://home') && !activeTabUrlLow.includes('google.com')) {
+      return [
+        { name: 'computer_fill_input', args: { target: 'Search', text: inSiteQuery, pressEnter: true } }
+      ];
+    }
+
+    // 5. Google search live on screen
+    if (forceScreenOnly || /(cari|carikan|cariin|search|google|riset|tren|cek|lihat)/i.test(low)) {
+      const cleanQ = inSiteQuery || msg
         .replace(/^\[.*?\]:?\s*/g, '')
-        .replace(/^(tolong|coba|buka|google|cariin|cari|search|di layar|di google)\s+/gi, '')
-        .replace(/^[:\s"']+|[:\s"']+$/g, '')
+        .replace(/kerjakan bagian .*?dari perintah user:\s*/gi, '')
+        .replace(/(tolong|coba|suruh|perintah|karyawan|anak buah|tim ig|social & growth ops|canva creative lead|di layar|di google|pakai tab sendiri|masing-masing|buka|carikan|cariin|cari|search)/gi, ' ')
+        .replace(/["'.,:]+/g, ' ')
+        .replace(/\s+/g, ' ')
         .trim()
         .slice(0, 85);
-      const finalQ = cleanQ.length >= 3 ? cleanQ : `${bot.name} ${bot.role}`.slice(0, 60);
+      const finalQ = cleanQ.length >= 2 ? cleanQ : `${bot.name} ${bot.role}`.slice(0, 60);
       return [
-        { name: 'computer_google_search', args: { query: finalQ, open_new_tab: false } },
-        { name: 'computer_read_screen', args: {} }
+        { name: 'computer_google_search', args: { query: finalQ, open_new_tab: false } }
       ];
     }
     return [];
@@ -2046,14 +2097,46 @@ export async function runBotTurn({
         }
       }
 
-      // REAL SCREEN-WORK ENFORCER FOR SPECIALIST EMPLOYEES:
-      // If a specialist bot (or delegated subordinate) replied with text or only used headless web_search
-      // WITHOUT actually opening its own Cloud Computer tab & interacting with the screen, deterministically run it!
-      if (calls.length === 0 && !bot.isCoordinator && !didTouchScreen && !enforcedScreenOnce) {
-        const screenCalls = buildFallbackAutonomousCalls({ bot, userMessage, teammates, forceScreenOnly: true });
+      // REAL SCREEN-WORK ENFORCER (FOR ALL BOTS, INCLUDING CHIEF OF STAFF WHEN NOT DELEGATING!):
+      // Never allow an AI to reply "Oke aku cari ya!" with 0 real Cloud Computer actions!
+      const hasDelegated = toolSteps.some((s) => s.name === 'delegate_to_bot' || s.name === 'request_from_teammate');
+      if (calls.length === 0 && !didTouchScreen && !hasDelegated && !enforcedScreenOnce) {
+        const screenCalls = buildFallbackAutonomousCalls({ bot, userMessage, teammates, forceScreenOnly: !bot.isCoordinator });
         if (screenCalls.length > 0) {
           enforcedScreenOnce = true;
           calls = screenCalls;
+        }
+      }
+
+      // MULTI-STEP HUMAN EXPLORATION ENFORCER:
+      // If the AI just searched on YouTube / Google / web (sitting on a search-results page)
+      // and tried to stop BEFORE clicking into the actual target channel / video / article ->
+      // force it to click into the top matching result and inspect it like a real human!
+      if (calls.length === 0 && didTouchScreen && !latestBrowserSnapshot?.hasChallengeGate && !latestBrowserSnapshot?.needsLogin) {
+        const curUrlLow = String(latestBrowserSnapshot?.url || '').toLowerCase();
+        const onSearchResultsPage =
+          curUrlLow.includes('youtube.com/results') ||
+          curUrlLow.includes('google.com/search') ||
+          curUrlLow.includes('wikipedia.org/w/index.php?search=');
+        const alreadyClickedResult = toolSteps.some((s) => s.name === 'computer_click_element' || s.name === 'computer_click');
+        if (onSearchResultsPage && !alreadyClickedResult && Array.isArray(latestBrowserSnapshot?.interactive)) {
+          const targetKw = (extractInSiteSearchQuery(userMessage) || '').toLowerCase();
+          const candidates = latestBrowserSnapshot.interactive.filter((el) =>
+            (el.tag === 'a' || el.type === 'button') &&
+            el.label &&
+            el.label.length >= 3 &&
+            !/^(beranda|home|shorts|subscription|login|sign in|masuk|filter|gambar|berita|video|semua)$/i.test(el.label.trim()) &&
+            el.y > 110
+          );
+          const bestMatch = (targetKw
+            ? candidates.find((el) => el.label.toLowerCase().includes(targetKw.split(/\s+/)[0]))
+            : null) || candidates[0];
+          if (bestMatch) {
+            calls = [
+              { name: 'computer_click_element', args: { ref: bestMatch.ref, target: bestMatch.label.slice(0, 50) } },
+              { name: 'computer_scroll', args: { direction: 'down', amount: 360 } }
+            ];
+          }
         }
       }
 
@@ -2393,7 +2476,7 @@ export async function runBotTurn({
               });
             }
             obs = sw.ok
-              ? { ok: true, url: sw.url, title: sw.title, switchedToExistingTab: true }
+              ? formatScreenObs(sw, { switchedToExistingTab: true })
               : { ok: false, error: sw.error };
           } else if (call.name === 'computer_open_tab') {
             const snap = await persistentBrowserOpenTab({
@@ -2415,7 +2498,7 @@ export async function runBotTurn({
               category: 'browser_tab',
               summary: `Membuka tab browser baru ke ${snap.url} (${snap.title})`
             });
-            obs = { ok: snap.ok, url: snap.url, title: snap.title, tabsCount: snap.tabs?.length || 1, persistentProfile: true };
+            obs = formatScreenObs(snap, { tabsCount: snap.tabs?.length || 1 });
           } else if (call.name === 'computer_google_search') {
             const searchRes = await persistentBrowserGoogleSearch({
               ownerKey: cleanOwner,
@@ -2435,12 +2518,10 @@ export async function runBotTurn({
               category: 'google_search',
               summary: `Searching Google di layar: "${searchRes.query}" (${searchRes.results?.length || 0} hasil)`
             });
-            obs = {
-              ok: true,
+            obs = formatScreenObs(searchRes, {
               query: searchRes.query,
-              url: searchRes.url,
               results: searchRes.results || []
-            };
+            });
           } else if (call.name === 'browser_preview' || call.name === 'computer_open_app') {
             const snap = await persistentBrowserNavigate({
               ownerKey: cleanOwner,
@@ -2461,7 +2542,7 @@ export async function runBotTurn({
               category: 'browser_open',
               summary: `Membuka ${snap.title || snap.url} di tab browser pribadinya`
             });
-            obs = { ok: snap.ok, url: snap.url, title: snap.title, mediaId: snap.mediaId, persistentProfile: true };
+            obs = formatScreenObs(snap, { mediaId: snap.mediaId });
           } else if (call.name === 'computer_read_screen') {
             const screen = await persistentBrowserReadDom({
               ownerKey: cleanOwner,
@@ -2470,18 +2551,12 @@ export async function runBotTurn({
               botColor: bot.accentColor || '#0890ff'
             });
             latestBrowserSnapshot = screen;
-            obs = {
-              ok: true,
-              url: screen.url,
-              title: screen.title,
-              needsLogin: Boolean(screen.needsLogin),
-              visibleText: (screen.visibleText || '').slice(0, 900),
-              interactiveElements: (screen.interactive || []).slice(0, 28)
-            };
+            obs = formatScreenObs(screen);
           } else if (call.name === 'computer_click_element' || call.name === 'computer_fill_input') {
             const snap = await persistentBrowserSemanticAction({
               ownerKey: cleanOwner,
               mode: call.name === 'computer_fill_input' ? 'fill_input' : 'click_element',
+              ref: call.args?.ref,
               target: String(call.args?.target || call.args?.text_match || call.args?.selector || ''),
               text: String(call.args?.text || call.args?.value || ''),
               pressEnter: Boolean(call.args?.pressEnter),
@@ -2491,14 +2566,12 @@ export async function runBotTurn({
               botColor: bot.accentColor || '#0890ff'
             });
             latestBrowserSnapshot = snap;
-            obs = {
+            obs = formatScreenObs(snap, {
               ok: snap.ok,
-              url: snap.url,
-              title: snap.title,
               matchedElement: snap.matchedElement || null,
               step: snap.stepRecorded || null,
               error: snap.error || undefined
-            };
+            });
           } else if (call.name === 'computer_scroll') {
             const dir = String(call.args?.direction || 'down').toLowerCase();
             const amt = Math.abs(Number(call.args?.amount || 600));
@@ -2511,7 +2584,7 @@ export async function runBotTurn({
               botColor: bot.accentColor || '#0890ff'
             });
             latestBrowserSnapshot = snap;
-            obs = { ok: snap.ok, url: snap.url, step: snap.stepRecorded };
+            obs = formatScreenObs(snap, { step: snap.stepRecorded });
           } else if (call.name === 'computer_click' || call.name === 'computer_type' || call.name === 'computer_press_key') {
             const actionType = call.name === 'computer_click' ? 'click' : call.name === 'computer_type' ? 'type' : 'key';
             const snap = await persistentBrowserInteract({

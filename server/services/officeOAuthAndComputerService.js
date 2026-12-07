@@ -1704,9 +1704,97 @@ export async function sendCloudInput(ownerKey, payload = {}) {
   };
 }
 
+async function extractLiveScreenDom(page) {
+  if (!page || page.isClosed()) {
+    return { visibleText: '', needsLogin: false, hasChallengeGate: false, interactive: [] };
+  }
+  try {
+    return await page.evaluate(() => {
+      const visibleText = (document.body?.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 2200);
+      const titleText = (document.title || '').toLowerCase();
+      const urlLower = (location.href || '').toLowerCase();
+      const lowBody = visibleText.slice(0, 600).toLowerCase();
+
+      const hasChallengeGate =
+        titleText.includes('just a moment') ||
+        lowBody.includes('verify you are human') ||
+        (lowBody.includes('rayid:') && lowBody.includes('help centre'));
+
+      const hasPasswordField = Boolean(document.querySelector('input[type="password"]'));
+      const needsLogin = hasPasswordField
+        || urlLower.includes('accounts.google.com/v3/signin')
+        || urlLower.includes('accounts.google.com/servicelogin')
+        || urlLower.includes('canva.com/login')
+        || urlLower.includes('instagram.com/accounts/login')
+        || urlLower.includes('github.com/login')
+        || urlLower.includes('notion.so/login');
+
+      // Clear stale refs before indexing visible elements
+      document.querySelectorAll('[data-dpn-ref]').forEach((n) => n.removeAttribute('data-dpn-ref'));
+
+      const interactive = [];
+      let nextRef = 1;
+
+      // Prioritize visible inputs/searchbars FIRST so ref=1..5 are always the main search/input boxes!
+      const inputEls = Array.from(document.querySelectorAll(
+        'input:not([type="hidden"]), textarea, [contenteditable="true"], [role="searchbox"], [role="textbox"], [role="combobox"]'
+      ));
+      const actionEls = Array.from(document.querySelectorAll(
+        'a[href], button, [role="button"], [role="menuitem"], [role="tab"], [role="option"], select'
+      ));
+
+      const seen = new Set();
+      for (const el of [...inputEls, ...actionEls]) {
+        if (seen.has(el)) continue;
+        seen.add(el);
+        const style = window.getComputedStyle(el);
+        if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) === 0) continue;
+        const rect = el.getBoundingClientRect();
+        if (rect.width < 8 || rect.height < 8 || rect.bottom < 2 || rect.top > 795 || rect.right < 2 || rect.left > 1275) continue;
+
+        const tag = el.tagName.toLowerCase();
+        const nameAttr = el.getAttribute('name') || '';
+        const placeholder = el.getAttribute('placeholder') || '';
+        const aria = el.getAttribute('aria-label') || '';
+        const titleAttr = el.getAttribute('title') || '';
+        const rawText = (el.innerText || el.value || '').replace(/\s+/g, ' ').trim();
+        let label = (aria || placeholder || rawText || titleAttr || nameAttr || '').replace(/\s+/g, ' ').trim().slice(0, 85);
+
+        const isEditable = tag === 'input' || tag === 'textarea' || el.isContentEditable ||
+          ['searchbox', 'textbox', 'combobox'].includes(el.getAttribute('role') || '');
+        if (!label && !isEditable) continue;
+        if (isEditable && nameAttr && !label.toLowerCase().includes(nameAttr.toLowerCase())) {
+          label = label ? `${label} (name=${nameAttr})` : `input (name=${nameAttr})`;
+        }
+
+        const refId = nextRef++;
+        el.setAttribute('data-dpn-ref', String(refId));
+        const item = {
+          ref: refId,
+          tag,
+          type: el.getAttribute('type') || el.getAttribute('role') || (el.isContentEditable ? 'editor' : ''),
+          label: label || tag,
+          x: Math.round(rect.left + rect.width / 2),
+          y: Math.round(rect.top + rect.height / 2)
+        };
+        if (tag === 'a' && el.href && el.href.startsWith('http')) {
+          item.href = el.href.slice(0, 120);
+        }
+        interactive.push(item);
+        if (interactive.length >= 38) break;
+      }
+
+      return { visibleText, needsLogin, hasChallengeGate, interactive };
+    });
+  } catch {
+    return { visibleText: '', needsLogin: false, hasChallengeGate: false, interactive: [] };
+  }
+}
+
 async function capturePersistentSnapshot(sess) {
   const finalUrl = formatDisplayUrl(sess.page.url());
   const title = (await sess.page.title().catch(() => '')) || finalUrl;
+  const domInfo = await extractLiveScreenDom(sess.page);
   const mediaId = `vm_${Date.now()}_${sess.ownerKey.slice(0, 12)}.jpg`;
   const outPath = path.join(OFFICE_MEDIA_DIR, mediaId);
   const buf = await sess.page.screenshot({ path: outPath, type: 'jpeg', quality: 80 });
@@ -1741,7 +1829,8 @@ async function capturePersistentSnapshot(sess) {
     screenshotUrl: sess.screenshotUrl,
     updatedAt: sess.updatedAt,
     status: 'online',
-    persistentProfile: true
+    persistentProfile: true,
+    ...domInfo
   };
 }
 
@@ -2029,45 +2118,7 @@ export async function persistentBrowserReadDom({ ownerKey, botId = '', botName =
   sess.busy = true;
   try {
     if (botId) await ensureBotTab(sess, { botId, botName, botColor, forceNewTab: false });
-    const domInfo = await sess.page.evaluate(() => {
-      const visibleText = (document.body?.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 2000);
-      const urlLower = (location.href || '').toLowerCase();
-      const hasPasswordField = Boolean(document.querySelector('input[type="password"]'));
-      const needsLogin = hasPasswordField
-        || urlLower.includes('accounts.google.com/v3/signin')
-        || urlLower.includes('accounts.google.com/servicelogin')
-        || urlLower.includes('canva.com/login')
-        || urlLower.includes('instagram.com/accounts/login')
-        || urlLower.includes('github.com/login')
-        || urlLower.includes('notion.so/login');
-
-      const interactive = [];
-      const els = document.querySelectorAll('a, button, input, textarea, [role="button"], [role="menuitem"], [role="tab"], [contenteditable="true"], select');
-      for (const el of els) {
-        const rect = el.getBoundingClientRect();
-        if (rect.width < 6 || rect.height < 6 || rect.bottom < 0 || rect.top > 820) continue;
-        const label = (
-          el.getAttribute('aria-label') ||
-          el.getAttribute('placeholder') ||
-          el.innerText ||
-          el.value ||
-          el.getAttribute('title') ||
-          ''
-        ).replace(/\s+/g, ' ').trim().slice(0, 75);
-        if (!label && el.tagName !== 'INPUT' && el.tagName !== 'TEXTAREA' && !el.isContentEditable) continue;
-        interactive.push({
-          tag: el.tagName.toLowerCase(),
-          type: el.getAttribute('type') || el.getAttribute('role') || (el.isContentEditable ? 'contenteditable' : ''),
-          label: label || el.tagName.toLowerCase(),
-          x: Math.round(rect.left + rect.width / 2),
-          y: Math.round(rect.top + rect.height / 2)
-        });
-        if (interactive.length >= 40) break;
-      }
-      return { visibleText, needsLogin, interactive };
-    });
-    const snap = await capturePersistentSnapshot(sess);
-    return { ...snap, ...domInfo };
+    return await capturePersistentSnapshot(sess);
   } finally {
     sess.busy = false;
   }
@@ -2075,12 +2126,12 @@ export async function persistentBrowserReadDom({ ownerKey, botId = '', botName =
 
 /**
  * Semantic DOM Web App Operator (How GrokBot / Manus / Claude Computer-Use operates real Web Apps!)
- * Finds visible buttons/links/inputs/editors by text, aria-label, placeholder, or CSS selector
- * so bots never miss elements due to rough (x, y) estimation.
+ * Supports pinpoint [data-dpn-ref="N"] element refs PLUS semantic text / aria-label / placeholder / multilingual search-box matching.
  */
 export async function persistentBrowserSemanticAction({
   ownerKey,
   mode = 'click_element', // 'click_element' | 'fill_input'
+  ref = null,
   target = '',
   text = '',
   pressEnter = false,
@@ -2094,7 +2145,9 @@ export async function persistentBrowserSemanticAction({
   try {
     if (botId) await ensureBotTab(sess, { botId, botName, botColor, forceNewTab: false });
     const query = String(target || '').trim();
-    const matched = await sess.page.evaluate(({ modeName, q }) => {
+    const refNum = ref !== null && ref !== undefined && ref !== '' && !Number.isNaN(Number(ref)) ? Number(ref) : null;
+
+    const matched = await sess.page.evaluate(({ modeName, q, rNum }) => {
       const qLow = q.toLowerCase();
       const selectorPool = modeName === 'fill_input'
         ? 'input:not([type="hidden"]), textarea, [contenteditable="true"], .kix-appview-editor, [role="textbox"], [role="combobox"], [role="searchbox"]'
@@ -2103,8 +2156,44 @@ export async function persistentBrowserSemanticAction({
       let best = null;
       let bestScore = 0;
 
-      // 1. Direct CSS selector match if valid
-      if (q && (/^[#.\[]/.test(q) || q.includes('['))) {
+      // 0. Exact indexed element ref match ([data-dpn-ref="N"])
+      if (rNum !== null) {
+        const byRef = document.querySelector(`[data-dpn-ref="${rNum}"]`);
+        if (byRef) {
+          const r = byRef.getBoundingClientRect();
+          if (r.width > 4 && r.height > 4) best = byRef;
+        }
+      }
+
+      // 1. Smart multilingual search-bar resolver when filling search on YouTube, Google, IG, TikTok, Shopee, GitHub, etc.
+      if (!best && modeName === 'fill_input' && (!qLow || /(search|cari|telusuri|pencarian|query|find)/i.test(qLow))) {
+        const searchSelectors = [
+          'input[name="search_query"]',
+          'input#search',
+          'input[name="q"]',
+          'input[type="search"]',
+          '[role="searchbox"]',
+          'input[placeholder*="Search" i]',
+          'input[placeholder*="Telusuri" i]',
+          'input[placeholder*="Cari" i]',
+          'input[aria-label*="Search" i]',
+          'input[aria-label*="Telusuri" i]',
+          'input[aria-label*="Cari" i]'
+        ];
+        for (const sel of searchSelectors) {
+          const el = document.querySelector(sel);
+          if (el) {
+            const r = el.getBoundingClientRect();
+            if (r.width > 12 && r.height > 10) {
+              best = el;
+              break;
+            }
+          }
+        }
+      }
+
+      // 2. Direct CSS selector match if valid
+      if (!best && q && (/^[#.\[]/.test(q) || q.includes('['))) {
         try {
           const direct = document.querySelector(q);
           if (direct) {
@@ -2114,7 +2203,7 @@ export async function persistentBrowserSemanticAction({
         } catch { }
       }
 
-      // 2. Semantic text / aria-label / placeholder / title match
+      // 3. Semantic text / aria-label / placeholder / title match
       if (!best) {
         const candidates = Array.from(document.querySelectorAll(selectorPool));
         for (const el of candidates) {
@@ -2130,7 +2219,6 @@ export async function persistentBrowserSemanticAction({
           ].map((s) => s.replace(/\s+/g, ' ').trim().toLowerCase()).filter(Boolean);
 
           if (!qLow && modeName === 'fill_input') {
-            // Default to first prominent visible input/editor
             best = el;
             break;
           }
@@ -2138,9 +2226,9 @@ export async function persistentBrowserSemanticAction({
           for (const t of texts) {
             let sc = 0;
             if (t === qLow) sc = 100;
-            else if (t.startsWith(qLow)) sc = 80;
-            else if (t.includes(qLow)) sc = 60;
-            else if (qLow.includes(t) && t.length >= 4) sc = 40;
+            else if (t.startsWith(qLow)) sc = 82;
+            else if (t.includes(qLow)) sc = 65;
+            else if (qLow.includes(t) && t.length >= 4) sc = 42;
             if (sc > bestScore) {
               bestScore = sc;
               best = el;
@@ -2155,19 +2243,19 @@ export async function persistentBrowserSemanticAction({
       return {
         found: true,
         tag: best.tagName.toLowerCase(),
-        label: (best.getAttribute('aria-label') || best.getAttribute('placeholder') || best.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 60),
+        label: (best.getAttribute('aria-label') || best.getAttribute('placeholder') || best.innerText || best.getAttribute('name') || '').replace(/\s+/g, ' ').trim().slice(0, 60),
         x: Math.min(1275, Math.max(5, Math.round(rect.left + rect.width / 2))),
         y: Math.min(795, Math.max(5, Math.round(rect.top + rect.height / 2))),
         isInput: best.tagName === 'INPUT' || best.tagName === 'TEXTAREA'
       };
-    }, { modeName: mode, q: query });
+    }, { modeName: mode, q: query, rNum: refNum });
 
     if (!matched.found) {
       const snap = await capturePersistentSnapshot(sess);
       return {
         ok: false,
         ...snap,
-        error: `Element matching "${query}" not found on current screen (${sess.url}). Call computer_read_screen to inspect visible buttons/inputs.`
+        error: `Element matching "${refNum !== null ? `ref=${refNum} / ` : ''}${query}" not found on current screen (${sess.url}). Pick a valid ref or label from interactiveElements.`
       };
     }
 
@@ -2180,11 +2268,11 @@ export async function persistentBrowserSemanticAction({
       action: mode === 'fill_input' ? 'type' : 'click',
       label: mode === 'fill_input'
         ? `Mengetik "${String(text).slice(0, 28)}"`
-        : `Mengklik "${matched.label || query}"`
+        : `Mengklik "${matched.label || query || `ref#${refNum}`}"`
     });
-    await sess.page.mouse.move(matched.x, matched.y, { steps: 10 }).catch(() => { });
+    await sess.page.mouse.move(matched.x, matched.y, { steps: 12 }).catch(() => { });
     await sess.page.mouse.click(matched.x, matched.y);
-    await new Promise((r) => setTimeout(r, 220));
+    await new Promise((r) => setTimeout(r, 240));
 
     if (mode === 'fill_input') {
       if (clearFirst && matched.isInput) {
@@ -2194,14 +2282,16 @@ export async function persistentBrowserSemanticAction({
         await sess.page.keyboard.press('Backspace');
       }
       if (text) {
-        await sess.page.keyboard.type(String(text).slice(0, 1500), { delay: 14 });
+        await sess.page.keyboard.type(String(text).slice(0, 1500), { delay: 18 });
       }
       if (pressEnter) {
+        await new Promise((r) => setTimeout(r, 120));
         await sess.page.keyboard.press('Enter');
       }
-      await new Promise((r) => setTimeout(r, 900));
+      // Wait for SPA search results / navigation (YouTube, Google, IG, etc.) to render cleanly!
+      await new Promise((r) => setTimeout(r, pressEnter ? 1650 : 850));
     } else {
-      await new Promise((r) => setTimeout(r, 950));
+      await new Promise((r) => setTimeout(r, 1350));
     }
 
     const snap = await capturePersistentSnapshot(sess);
