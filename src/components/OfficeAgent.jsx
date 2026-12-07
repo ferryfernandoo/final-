@@ -551,6 +551,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
   const [poolBusy, setPoolBusy] = useState(false);
   const [modelFallbackNotice, setModelFallbackNotice] = useState(null);
   const modelFallbackTimerRef = useRef(null);
+  const sendAbortRef = useRef(null);
 
   const apiHeaders = useMemo(() => ({
     'Content-Type': 'application/json',
@@ -849,13 +850,13 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
         setComputerOpen(true);
         setComputerTab('browser');
       }
-      if (data.kind === 'done') {
+      if (data.kind === 'done' || data.kind === 'stopped') {
         setWorkingBotsMap({});
         setLiveScreenHud(data);
         if (hudClearTimerRef.current) clearTimeout(hudClearTimerRef.current);
         hudClearTimerRef.current = setTimeout(() => setLiveScreenHud(null), 4200);
         if (aiCursorTimerRef.current) clearTimeout(aiCursorTimerRef.current);
-        aiCursorTimerRef.current = setTimeout(() => setAiCursor(null), 1800);
+        aiCursorTimerRef.current = setTimeout(() => setAiCursor(null), data.kind === 'stopped' ? 400 : 1800);
         return;
       }
       if (data.botId) {
@@ -1050,6 +1051,12 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
       ]);
     }
 
+    if (sendAbortRef.current) {
+      try { sendAbortRef.current.abort(); } catch { }
+    }
+    const controller = new AbortController();
+    sendAbortRef.current = controller;
+
     try {
       if (channelType === 'group' && activeGroup) {
         setGroupMessagesById((prev) => ({
@@ -1066,6 +1073,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
           method: 'POST',
           credentials: 'include',
           headers: apiHeaders,
+          signal: controller.signal,
           body: JSON.stringify({ message: text, model: selectedModel })
         });
         const data = await resp.json();
@@ -1101,6 +1109,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
           method: 'POST',
           credentials: 'include',
           headers: apiHeaders,
+          signal: controller.signal,
           body: JSON.stringify({ message: text, model: selectedModel })
         });
         const data = await resp.json();
@@ -1124,11 +1133,32 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
         await loadBootstrap(activeBot.id);
       }
     } catch (err) {
-      notify('error', err.message);
+      if (err?.name !== 'AbortError') {
+        notify('error', err.message);
+      }
       await loadBootstrap(activeBotId);
     } finally {
+      if (sendAbortRef.current === controller) sendAbortRef.current = null;
       setIsSending(false);
     }
+  };
+
+  const handleStopAgent = async () => {
+    try { sendAbortRef.current?.abort(); } catch { }
+    sendAbortRef.current = null;
+    setIsSending(false);
+    setWorkingBotsMap({});
+    setAiCursor(null);
+    setLiveScreenHud({ kind: 'stopped', message: 'Agent dihentikan oleh Anda.' });
+    notify('info', 'Agent dihentikan.');
+    try {
+      await fetch(`${API_BASE_URL}/api/office-agent/runs/stop`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: apiHeaders
+      });
+    } catch { }
+    await loadBootstrap(activeBotId);
   };
 
   // Voice Input Waveform (Web Speech API)
@@ -2641,15 +2671,27 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
                     <span>{isListeningVoice ? t.listening : t.voice}</span>
                   </button>
                 </div>
-                <button
-                  type="submit"
-                  className="gb-send-btn"
-                  disabled={isSending || !promptInput.trim()}
-                  title={isSending ? t.working : 'Kirim pesan'}
-                >
-                  <CdnIcon name={isSending ? 'loader-2' : 'send'} size={15} spin={isSending} />
-                  <span>{isSending ? t.working : String(t.send || 'Kirim').replace(/[↑→\s]+$/g, '')}</span>
-                </button>
+                {isSending ? (
+                  <button
+                    type="button"
+                    className="gb-send-btn is-stop"
+                    onClick={handleStopAgent}
+                    title="Hentikan Agent Sekarang"
+                  >
+                    <CdnIcon name="square" size={14} />
+                    <span>Stop</span>
+                  </button>
+                ) : (
+                  <button
+                    type="submit"
+                    className="gb-send-btn"
+                    disabled={!promptInput.trim()}
+                    title="Kirim pesan"
+                  >
+                    <CdnIcon name="send" size={15} />
+                    <span>{String(t.send || 'Kirim').replace(/[↑→\s]+$/g, '')}</span>
+                  </button>
+                )}
               </div>
             </form>
           </div>

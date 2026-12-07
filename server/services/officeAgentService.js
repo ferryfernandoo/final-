@@ -1517,7 +1517,62 @@ function resolveUiModelId(rawModel = '', fallbackId = 'nemotron-3.5-lightning') 
   return fallbackId;
 }
 
-async function callOfficeLlm({ requestedModel, messages, chatOnly = false, onFallback = null }) {
+const activeOwnerRuns = new Map(); // ownerKey -> Set<{ runId, abortController, aborted }>
+
+export function stopActiveOfficeRuns(ownerKey) {
+  const cleanOwner = normalizeOwnerKey(ownerKey);
+  const set = activeOwnerRuns.get(cleanOwner);
+  let stoppedCount = 0;
+  if (set && set.size > 0) {
+    for (const ctrl of Array.from(set)) {
+      ctrl.aborted = true;
+      stoppedCount++;
+      try { ctrl.abortController.abort(); } catch { }
+    }
+    set.clear();
+  }
+  // Reset all bots for this owner back to idle and notify UI immediately
+  try {
+    const bots = officeAgentDb.listBots(cleanOwner);
+    for (const b of bots) {
+      if (b.status !== 'idle') {
+        officeAgentDb.updateBot(b.id, cleanOwner, { status: 'idle' });
+      }
+      broadcastOfficeActivity(cleanOwner, {
+        kind: 'bot_status',
+        botId: b.id,
+        botName: b.name,
+        botColor: b.accentColor || '#0890ff',
+        status: 'idle',
+        depth: 0
+      });
+    }
+  } catch { }
+  broadcastOfficeActivity(cleanOwner, {
+    kind: 'stopped',
+    message: 'Agent dihentikan oleh Anda.'
+  });
+  return { ok: true, stoppedCount };
+}
+
+function registerOwnerRun(ownerKey, runId) {
+  const cleanOwner = normalizeOwnerKey(ownerKey);
+  if (!activeOwnerRuns.has(cleanOwner)) activeOwnerRuns.set(cleanOwner, new Set());
+  const ctrl = { runId, abortController: new AbortController(), aborted: false };
+  activeOwnerRuns.get(cleanOwner).add(ctrl);
+  return {
+    ctrl,
+    unregister: () => {
+      const s = activeOwnerRuns.get(cleanOwner);
+      if (s) {
+        s.delete(ctrl);
+        if (s.size === 0) activeOwnerRuns.delete(cleanOwner);
+      }
+    }
+  };
+}
+
+async function callOfficeLlm({ requestedModel, messages, chatOnly = false, onFallback = null, signal = null }) {
   const fastMaxTokens = chatOnly ? 700 : 1200;
   const primaryModel = requestedModel || 'nemotron-3.5-lightning';
   const candidateModels = [
@@ -1529,6 +1584,11 @@ async function callOfficeLlm({ requestedModel, messages, chatOnly = false, onFal
   let primaryReason = '';
 
   for (let i = 0; i < candidateModels.length; i++) {
+    if (signal?.aborted) {
+      const err = new Error('Agent dihentikan oleh user.');
+      err.isUserAbort = true;
+      throw err;
+    }
     const candidate = candidateModels[i];
     const isFallbackAttempt = i > 0;
     const result = await dispatchFreeLlmRequest({
@@ -1538,8 +1598,15 @@ async function callOfficeLlm({ requestedModel, messages, chatOnly = false, onFal
       max_tokens: fastMaxTokens,
       enableReasoning: false,
       timeoutMs: isFallbackAttempt ? 4000 : 4800,
+      signal,
       stream: false
     }).catch((err) => ({ response: null, lastError: err }));
+
+    if (signal?.aborted || result?.clientAborted) {
+      const err = new Error('Agent dihentikan oleh user.');
+      err.isUserAbort = true;
+      throw err;
+    }
 
     if (!result?.response) {
       lastErr = result?.lastError || new Error(`Model ${candidate} failed`);
@@ -1614,6 +1681,7 @@ export async function runBotTurn({
 
   const runId = `run_${uuidv4().slice(0, 8)}`;
   const startMs = Date.now();
+  const { ctrl: runControl, unregister: unregisterRun } = registerOwnerRun(cleanOwner, runId);
   officeAgentDb.updateBot(bot.id, cleanOwner, { status: 'working' });
 
   if (sourceType === 'chat' && depth === 0) {
@@ -1874,20 +1942,32 @@ export async function runBotTurn({
       message: `${bot.name} sedang membaca perintah & merencanakan aksi...`
     });
 
-    const maxIters = isChatOnlyTurn ? 2 : (depth > 0 ? 3 : 5);
+    const maxIters = isChatOnlyTurn ? 2 : (depth > 0 ? 10 : 14);
     let nudgedForAction = false;
     let enforcedScreenOnce = false;
     let didTouchScreen = false;
+    let wasStoppedByUser = false;
     for (let iter = 0; iter < maxIters; iter++) {
+      if (runControl.aborted || runControl.abortController.signal.aborted) {
+        wasStoppedByUser = true;
+        finalReply = finalReply || `⏹️ ${bot.name} dihentikan oleh Anda setelah ${toolSteps.length} langkah.`;
+        break;
+      }
       let llmRes;
       try {
         llmRes = await callOfficeLlm({
           requestedModel: activeRequestedModel,
           messages: conversation,
           chatOnly: isChatOnlyTurn,
-          onFallback: handleModelFallback
+          onFallback: handleModelFallback,
+          signal: runControl.abortController.signal
         });
       } catch (llmErr) {
+        if (llmErr?.isUserAbort || runControl.aborted) {
+          wasStoppedByUser = true;
+          finalReply = finalReply || `⏹️ ${bot.name} dihentikan oleh Anda setelah ${toolSteps.length} langkah.`;
+          break;
+        }
         // Graceful fallback if upstream free-LLM hits temporary 429/rate-limit:
         // If we haven't executed tools yet, STILL run the deterministic multi-bot delegation or Cloud VM tab action!
         if (toolSteps.length === 0 && !isChatOnlyTurn) {
@@ -1986,6 +2066,10 @@ export async function runBotTurn({
       const obsChunks = [];
 
       for (const call of calls.slice(0, 3)) {
+        if (runControl.aborted || runControl.abortController.signal.aborted) {
+          wasStoppedByUser = true;
+          break;
+        }
         if (call.name.startsWith('computer_') || call.name === 'browser_preview') {
           didTouchScreen = true;
         }
@@ -2525,9 +2609,19 @@ export async function runBotTurn({
         obsChunks.push(`[TOOL OBSERVATION for ${call.name}]:\n${JSON.stringify(obs).slice(0, 3200)}`);
       }
 
+      if (wasStoppedByUser || runControl.aborted) {
+        finalReply = finalReply || `⏹️ ${bot.name} dihentikan oleh Anda setelah ${toolSteps.length} langkah.`;
+        break;
+      }
+
+      const browserStepsDone = toolSteps.filter((s) => s.name.startsWith('computer_') || s.name === 'browser_preview').length;
+      const continuationHint = didTouchScreen && browserStepsDone < 5 && iter < maxIters - 2
+        ? 'Kamu sedang mengoperasikan layar Cloud Computer layaknya manusia (langkah ' + (iter + 1) + '/' + maxIters + '). JANGAN cepat berhenti! Periksa isi layar di atas: jika kamu perlu klik tautan/tombol relevan (computer_click_element), scroll ke bawah untuk membaca lebih dalam (computer_scroll), atau mengetik input (computer_fill_input), lanjutkan terus sampai benar-benar meneliti isinya & tuntas! Hanya berhenti (jawab tanpa <office_tool>) jika tujuan user SUDAH BENAR-BENAR OK/selesai atau perlu login user.'
+        : 'Lanjutkan langkah tool berikutnya jika tugas belum benar-benar tuntas, ATAU jika kamu sudah yakin semua hasil sudah OK dan lengkap, berikan jawaban akhir yang rapi tanpa tag <office_tool>.';
+
       conversation.push({
         role: 'user',
-        content: `${obsChunks.join('\n\n')}\n\nProceed with the next tool step OR deliver your clean final response without any <office_tool> tags.`
+        content: `${obsChunks.join('\n\n')}\n\n${continuationHint}`
       });
 
       if (iter === maxIters - 1) {
@@ -2535,12 +2629,14 @@ export async function runBotTurn({
           requestedModel: activeRequestedModel,
           messages: [...conversation, { role: 'user', content: 'Provide a concise final executive summary now (no XML tags).' }],
           chatOnly: true,
-          onFallback: handleModelFallback
-        });
+          onFallback: handleModelFallback,
+          signal: runControl.abortController.signal
+        }).catch(() => ({ content: `${bot.name} menyelesaikan ${toolSteps.length} langkah di Cloud Computer.` }));
         finalReply = stripOfficeToolTags(synth.content);
       }
     }
   } finally {
+    unregisterRun();
     officeAgentDb.updateBot(bot.id, cleanOwner, { status: 'idle' });
     broadcastOfficeActivity(cleanOwner, {
       kind: 'bot_status',

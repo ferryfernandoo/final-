@@ -1729,6 +1729,18 @@
   box-shadow: 0 6px 18px rgba(8, 144, 255, 0.36);
 }
 
+.gb-send-btn.is-stop {
+  background: #ef4444;
+  color: #ffffff;
+  border-color: #dc2626;
+  box-shadow: 0 4px 14px rgba(239, 68, 68, 0.35);
+}
+
+.gb-send-btn.is-stop:hover {
+  background: #dc2626;
+  box-shadow: 0 6px 18px rgba(220, 38, 38, 0.45);
+}
+
 .gb-vm-app-dock button {
   display: inline-flex;
   align-items: center;

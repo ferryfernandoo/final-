@@ -32,6 +32,7 @@ import officeAgentService, {
   decideApproval,
   runBotTurn,
   runGroupTurn,
+  stopActiveOfficeRuns,
   getCloudBrowserState,
   getCloudBrowserAppSessions,
   saveUserUploadedAsset,
@@ -1079,6 +1080,16 @@ router.post('/computer/terminal', async (req, res) => {
     res.json({ success: true, ...result });
   } catch (err) {
     res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+router.post('/runs/stop', (req, res) => {
+  try {
+    const ownerKey = resolveOwnerKey(req);
+    const out = stopActiveOfficeRuns(ownerKey);
+    res.json({ success: true, ...out });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
   }
 });
 
