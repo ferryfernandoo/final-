@@ -1716,10 +1716,31 @@ export async function runBotTurn({
     let enforcedScreenOnce = false;
     let didTouchScreen = false;
     for (let iter = 0; iter < maxIters; iter++) {
-      const llmRes = await callOfficeLlm({
-        requestedModel: modelOverride || bot.model || 'nemotron-3.5-lightning',
-        messages: conversation
-      });
+      let llmRes;
+      try {
+        llmRes = await callOfficeLlm({
+          requestedModel: modelOverride || bot.model || 'nemotron-3.5-lightning',
+          messages: conversation
+        });
+      } catch (llmErr) {
+        // Graceful fallback if upstream free-LLM hits temporary 429/rate-limit:
+        // If we haven't executed tools yet, STILL run the deterministic multi-bot delegation or Cloud VM tab action!
+        if (toolSteps.length === 0) {
+          const recoveryCalls = buildFallbackAutonomousCalls({ bot, userMessage, teammates, forceScreenOnly: !bot.isCoordinator });
+          if (recoveryCalls.length > 0) {
+            llmRes = {
+              content: recoveryCalls.map((c) => `<office_tool name="${c.name}">${JSON.stringify(c.args || {})}</office_tool>`).join('\n'),
+              modelUsed: `${modelUsed} (auto-recovery)`,
+              platformUsed: 'autonomous-fallback'
+            };
+          } else {
+            throw llmErr;
+          }
+        } else {
+          finalReply = `${bot.name} telah menyelesaikan ${toolSteps.length} aksi di Cloud Computer (${toolSteps.map((s) => s.name).join(', ')}).`;
+          break;
+        }
+      }
       modelUsed = llmRes.modelUsed || modelUsed;
       platformUsed = llmRes.platformUsed || platformUsed;
 
