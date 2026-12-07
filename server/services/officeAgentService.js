@@ -1485,43 +1485,95 @@ function isConversationalOnlyMessage(userMessage = '', depth = 0) {
   return false;
 }
 
-async function callOfficeLlm({ requestedModel, messages, chatOnly = false }) {
+const OFFICE_MODEL_FALLBACK_ORDER = [
+  'nemotron-3.5-lightning',
+  'llm7-turbo',
+  'llama-3.3-70b',
+  'mistral-small-3.2-24b',
+  'qwen3.8-27b',
+  'free-router',
+  'gpt-oss-120b'
+];
+
+const OFFICE_MODEL_LABELS = {
+  'nemotron-3.5-lightning': 'Nemotron 3.5 Lightning',
+  'llama-3.3-70b': 'Llama 3.3 70B Turbo',
+  'gpt-oss-120b': 'GPT-OSS 120B',
+  'mistral-small-3.2-24b': 'Mistral Small 3.2 24B',
+  'llm7-turbo': 'Turbo Peak Flash',
+  'qwen3.8-27b': 'Qwen 3.8 27B',
+  'free-router': 'FreeRouter Auto'
+};
+
+async function callOfficeLlm({ requestedModel, messages, chatOnly = false, onFallback = null }) {
   const fastMaxTokens = chatOnly ? 700 : 1200;
   const primaryModel = requestedModel || 'nemotron-3.5-lightning';
-  let result = await dispatchFreeLlmRequest({
-    requestedModel: primaryModel,
-    messages,
-    temperature: chatOnly ? 0.55 : 0.35,
-    max_tokens: fastMaxTokens,
-    enableReasoning: false,
-    timeoutMs: 4800,
-    stream: false
-  });
-  // Emergency fast-failover to Turbo Peak Pool (llm7/kilo ~500-800ms) if primary stalls or hits 429!
-  if (!result?.response) {
-    result = await dispatchFreeLlmRequest({
-      requestedModel: 'llm7-turbo',
+  const candidateModels = [
+    primaryModel,
+    ...OFFICE_MODEL_FALLBACK_ORDER.filter((m) => m !== primaryModel)
+  ].slice(0, 5);
+
+  let lastErr = null;
+  let primaryReason = '';
+
+  for (let i = 0; i < candidateModels.length; i++) {
+    const candidate = candidateModels[i];
+    const isFallbackAttempt = i > 0;
+    const result = await dispatchFreeLlmRequest({
+      requestedModel: candidate,
       messages,
       temperature: chatOnly ? 0.55 : 0.35,
       max_tokens: fastMaxTokens,
       enableReasoning: false,
-      timeoutMs: 4200,
+      timeoutMs: isFallbackAttempt ? 4000 : 4800,
       stream: false
-    });
+    }).catch((err) => ({ response: null, lastError: err }));
+
+    if (!result?.response) {
+      lastErr = result?.lastError || new Error(`Model ${candidate} failed`);
+      if (i === 0) primaryReason = String(lastErr.message || 'timeout / limit').slice(0, 120);
+      continue;
+    }
+
+    const raw = await result.response.text().catch(() => '');
+    let content = '';
+    try {
+      const parsed = JSON.parse(raw);
+      content = parsed?.choices?.[0]?.message?.content || parsed?.choices?.[0]?.text || '';
+    } catch {
+      content = raw;
+    }
+    if (!String(content || '').trim()) {
+      lastErr = new Error(`Model ${candidate} returned empty response`);
+      if (i === 0) primaryReason = 'jawaban kosong';
+      continue;
+    }
+
+    let fallbackInfo = null;
+    if (isFallbackAttempt) {
+      const fromLabel = OFFICE_MODEL_LABELS[primaryModel] || primaryModel;
+      const toLabel = OFFICE_MODEL_LABELS[candidate] || candidate;
+      fallbackInfo = {
+        fromModel: primaryModel,
+        fromLabel,
+        toModel: candidate,
+        toLabel,
+        reason: primaryReason || 'sedang limit / bermasalah',
+        message: `Model ${fromLabel} bermasalah — otomatis beralih ke ${toLabel} yang sehat`
+      };
+      try { onFallback?.(fallbackInfo); } catch { }
+    }
+
+    return {
+      content,
+      modelUsed: result.modelUsed || candidate,
+      selectedModelId: candidate,
+      platformUsed: result.platformUsed || 'freellm',
+      fallbackInfo
+    };
   }
-  const { response, modelUsed, platformUsed, lastError } = result || {};
-  if (!response) {
-    throw lastError || new Error('All AI providers failed or are rate-limited');
-  }
-  const raw = await response.text();
-  let content = '';
-  try {
-    const parsed = JSON.parse(raw);
-    content = parsed?.choices?.[0]?.message?.content || parsed?.choices?.[0]?.text || '';
-  } catch {
-    content = raw;
-  }
-  return { content, modelUsed, platformUsed };
+
+  throw lastErr || new Error('All AI models failed or are rate-limited');
 }
 
 export async function runBotTurn({
@@ -1601,6 +1653,21 @@ export async function runBotTurn({
   let finalReply = '';
   let modelUsed = bot.model || 'nemotron-3.5-lightning';
   let platformUsed = 'freellm';
+  let modelFallback = null;
+  let activeRequestedModel = modelOverride || bot.model || 'nemotron-3.5-lightning';
+
+  const handleModelFallback = (fb) => {
+    if (!fb) return;
+    modelFallback = fb;
+    activeRequestedModel = fb.toModel;
+    broadcastOfficeActivity(cleanOwner, {
+      kind: 'model_fallback',
+      botId: bot.id,
+      botName: bot.name,
+      botColor: bot.accentColor || '#0890ff',
+      ...fb
+    });
+  };
 
   function describeLiveToolActivity(bot, call) {
     const name = call.name;
@@ -1660,72 +1727,72 @@ export async function runBotTurn({
     const isActionable = forceScreenOnly || /(https?:\/\/|\b(buka|bukakan|open|cariin|cari di google|searching|search|suruh|perintah|perintahkan|kerjakan|eksekusi|jalankan|buatkan|bikin poster|render|upload|posting|publish|tagih|masuk ke tab|klik|ketik|scroll)\b)/i.test(low);
     if (!isActionable) return [];
 
-  const synthesized = [];
-  // 1. If Leader AI is asked to command/involve Canva, Instagram, or ANY hired employee -> delegate visibly!
-  if (bot.isCoordinator && !forceScreenOnly) {
-    const canvaBot = teammates.find((t) => t.id !== bot.id && /canva|design|creative/i.test(`${t.name} ${t.role}`));
-    const igBot = teammates.find((t) => t.id !== bot.id && /social|ig|instagram|growth/i.test(`${t.name} ${t.role}`));
-    const namedOthers = teammates.filter((t) =>
-      t.id !== bot.id &&
-      t.id !== canvaBot?.id &&
-      t.id !== igBot?.id &&
-      low.includes(String(t.name || '').toLowerCase())
-    );
-    if (canvaBot && /(canva|desain|poster|konten|banner|visual|gambar)/i.test(low)) {
-      synthesized.push({
-        name: 'delegate_to_bot',
-        args: { target_bot: canvaBot.name, task: `Kerjakan bagian desain/Canva dari perintah user: "${msg.slice(0, 260)}". Buka tab Canva milikmu sendiri (computer_open_app app="canva") lalu baca layar & scroll/interaksi langsung di layar Cloud Computer.` }
-      });
+    const synthesized = [];
+    // 1. If Leader AI is asked to command/involve Canva, Instagram, or ANY hired employee -> delegate visibly!
+    if (bot.isCoordinator && !forceScreenOnly) {
+      const canvaBot = teammates.find((t) => t.id !== bot.id && /canva|design|creative/i.test(`${t.name} ${t.role}`));
+      const igBot = teammates.find((t) => t.id !== bot.id && /social|ig|instagram|growth/i.test(`${t.name} ${t.role}`));
+      const namedOthers = teammates.filter((t) =>
+        t.id !== bot.id &&
+        t.id !== canvaBot?.id &&
+        t.id !== igBot?.id &&
+        low.includes(String(t.name || '').toLowerCase())
+      );
+      if (canvaBot && /(canva|desain|poster|konten|banner|visual|gambar)/i.test(low)) {
+        synthesized.push({
+          name: 'delegate_to_bot',
+          args: { target_bot: canvaBot.name, task: `Kerjakan bagian desain/Canva dari perintah user: "${msg.slice(0, 260)}". Buka tab Canva milikmu sendiri (computer_open_app app="canva") lalu baca layar & scroll/interaksi langsung di layar Cloud Computer.` }
+        });
+      }
+      if (igBot && /(instagram|\big\b|iklan|upload|post|caption|sosmed|tiktok|tren|riset)/i.test(low)) {
+        synthesized.push({
+          name: 'delegate_to_bot',
+          args: { target_bot: igBot.name, task: `Kerjakan bagian Instagram/sosmed/riset dari perintah user: "${msg.slice(0, 260)}". Buka tab browser milikmu sendiri untuk searching Google / masuk ke tab Instagram yang sudah login, lalu scroll & interaksi langsung di layar Cloud Computer.` }
+        });
+      }
+      for (const nb of namedOthers.slice(0, 2)) {
+        synthesized.push({
+          name: 'delegate_to_bot',
+          args: { target_bot: nb.name, task: `Kerjakan tugas dari perintah user di tab browser milikmu sendiri: "${msg.slice(0, 240)}"` }
+        });
+      }
+      if (synthesized.length === 0 && /(suruh|perintah|koordinasi|anak buah|karyawan|semua tim)/i.test(low)) {
+        if (canvaBot) synthesized.push({ name: 'delegate_to_bot', args: { target_bot: canvaBot.name, task: `Bantu eksekusi bagian kreatif/desain di tab Canva milikmu sendiri dari: "${msg.slice(0, 220)}"` } });
+        if (igBot) synthesized.push({ name: 'delegate_to_bot', args: { target_bot: igBot.name, task: `Bantu eksekusi bagian riset/sosmed di tab browser milikmu sendiri dari: "${msg.slice(0, 220)}"` } });
+      }
+      if (synthesized.length > 0) return synthesized;
     }
-    if (igBot && /(instagram|\big\b|iklan|upload|post|caption|sosmed|tiktok|tren|riset)/i.test(low)) {
-      synthesized.push({
-        name: 'delegate_to_bot',
-        args: { target_bot: igBot.name, task: `Kerjakan bagian Instagram/sosmed/riset dari perintah user: "${msg.slice(0, 260)}". Buka tab browser milikmu sendiri untuk searching Google / masuk ke tab Instagram yang sudah login, lalu scroll & interaksi langsung di layar Cloud Computer.` }
-      });
-    }
-    for (const nb of namedOthers.slice(0, 2)) {
-      synthesized.push({
-        name: 'delegate_to_bot',
-        args: { target_bot: nb.name, task: `Kerjakan tugas dari perintah user di tab browser milikmu sendiri: "${msg.slice(0, 240)}"` }
-      });
-    }
-    if (synthesized.length === 0 && /(suruh|perintah|koordinasi|anak buah|karyawan|semua tim)/i.test(low)) {
-      if (canvaBot) synthesized.push({ name: 'delegate_to_bot', args: { target_bot: canvaBot.name, task: `Bantu eksekusi bagian kreatif/desain di tab Canva milikmu sendiri dari: "${msg.slice(0, 220)}"` } });
-      if (igBot) synthesized.push({ name: 'delegate_to_bot', args: { target_bot: igBot.name, task: `Bantu eksekusi bagian riset/sosmed di tab browser milikmu sendiri dari: "${msg.slice(0, 220)}"` } });
-    }
-    if (synthesized.length > 0) return synthesized;
-  }
 
-  // 2. Direct URL or app shortcut on Cloud VM screen (each bot gets its own labeled tab + interactive screen control!)
-  const urlMatch = msg.match(/https?:\/\/[^\s"'<>]+/i);
-  if (urlMatch) {
-    return [
-      { name: 'computer_open_tab', args: { url: urlMatch[0] } },
-      { name: 'computer_read_screen', args: {} },
-      { name: 'computer_scroll', args: { direction: 'down', amount: 360 } }
-    ];
-  }
+    // 2. Direct URL or app shortcut on Cloud VM screen (each bot gets its own labeled tab + interactive screen control!)
+    const urlMatch = msg.match(/https?:\/\/[^\s"'<>]+/i);
+    if (urlMatch) {
+      return [
+        { name: 'computer_open_tab', args: { url: urlMatch[0] } },
+        { name: 'computer_read_screen', args: {} },
+        { name: 'computer_scroll', args: { direction: 'down', amount: 360 } }
+      ];
+    }
 
-  // Prefer explicit Google search if the prompt specifically asks to search/riset tren on Google
-  const isCanvaSpecialist = /canva|design|creative/i.test(`${bot.name} ${bot.role}`);
-  const wantsGoogleSearch = /(cari|search|google|riset|tren)/i.test(low) && !(isCanvaSpecialist && /\bcanva\b/i.test(low));
-  if (wantsGoogleSearch) {
-    const cleanQ = msg
-      .replace(/^\[.*?\]:?\s*/g, '')
-      .replace(/kerjakan bagian .*?dari perintah user:\s*/gi, '')
-      .replace(/(tolong|coba|suruh|perintah|karyawan|anak buah|tim ig|social & growth ops|canva creative lead|di layar|di google|pakai tab sendiri|masing-masing)/gi, ' ')
-      .replace(/["'.,:]+/g, ' ')
-      .replace(/\s+/g, ' ')
-      .trim()
-      .slice(0, 85);
-    const finalQ = cleanQ.length >= 3 ? cleanQ : 'tren kopi kekinian indonesia';
-    return [
-      { name: 'computer_google_search', args: { query: finalQ, open_new_tab: false } },
-      { name: 'computer_read_screen', args: {} }
-    ];
-  }
+    // Prefer explicit Google search if the prompt specifically asks to search/riset tren on Google
+    const isCanvaSpecialist = /canva|design|creative/i.test(`${bot.name} ${bot.role}`);
+    const wantsGoogleSearch = /(cari|search|google|riset|tren)/i.test(low) && !(isCanvaSpecialist && /\bcanva\b/i.test(low));
+    if (wantsGoogleSearch) {
+      const cleanQ = msg
+        .replace(/^\[.*?\]:?\s*/g, '')
+        .replace(/kerjakan bagian .*?dari perintah user:\s*/gi, '')
+        .replace(/(tolong|coba|suruh|perintah|karyawan|anak buah|tim ig|social & growth ops|canva creative lead|di layar|di google|pakai tab sendiri|masing-masing)/gi, ' ')
+        .replace(/["'.,:]+/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 85);
+      const finalQ = cleanQ.length >= 3 ? cleanQ : 'tren kopi kekinian indonesia';
+      return [
+        { name: 'computer_google_search', args: { query: finalQ, open_new_tab: false } },
+        { name: 'computer_read_screen', args: {} }
+      ];
+    }
 
-  const appMap = [
+    const appMap = [
       [/\bcanva\b/i, 'canva'],
       [/google\s*docs|gdocs/i, 'google_docs'],
       [/google\s*sheets|gsheets/i, 'google_sheets'],
@@ -1801,9 +1868,10 @@ export async function runBotTurn({
       let llmRes;
       try {
         llmRes = await callOfficeLlm({
-          requestedModel: modelOverride || bot.model || 'nemotron-3.5-lightning',
+          requestedModel: activeRequestedModel,
           messages: conversation,
-          chatOnly: isChatOnlyTurn
+          chatOnly: isChatOnlyTurn,
+          onFallback: handleModelFallback
         });
       } catch (llmErr) {
         // Graceful fallback if upstream free-LLM hits temporary 429/rate-limit:
@@ -2450,8 +2518,10 @@ export async function runBotTurn({
 
       if (iter === maxIters - 1) {
         const synth = await callOfficeLlm({
-          requestedModel: modelOverride || bot.model || 'nemotron-3.5-lightning',
-          messages: [...conversation, { role: 'user', content: 'Provide a concise final executive summary now (no XML tags).' }]
+          requestedModel: activeRequestedModel,
+          messages: [...conversation, { role: 'user', content: 'Provide a concise final executive summary now (no XML tags).' }],
+          chatOnly: true,
+          onFallback: handleModelFallback
         });
         finalReply = stripOfficeToolTags(synth.content);
       }
@@ -2507,6 +2577,7 @@ export async function runBotTurn({
     message: savedAssistantMsg,
     modelUsed,
     platformUsed,
+    modelFallback,
     durationMs,
     toolSteps,
     bridgeEvents,

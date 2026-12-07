@@ -1767,6 +1767,66 @@
   }
 }
 
+/* Slim Auto-Fallback Pill directly above the Chat Composer */
+.gb-fallback-pill {
+  margin: 0 20px 6px;
+  padding: 6px 11px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: #b45309;
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.34);
+  animation: gbFallbackSlideIn 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.gb-root.theme-dark .gb-fallback-pill {
+  color: #fcd34d;
+  background: rgba(245, 158, 11, 0.16);
+  border-color: rgba(245, 158, 11, 0.38);
+}
+
+.gb-fallback-pill-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gb-fallback-pill-x {
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0.75;
+  flex-shrink: 0;
+}
+
+.gb-fallback-pill-x:hover {
+  opacity: 1;
+  background: rgba(245, 158, 11, 0.18);
+}
+
+.gb-composer-left select.is-fallback-switched {
+  border-color: #10b981 !important;
+  box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.22);
+}
+
+@keyframes gbFallbackSlideIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
 /* ---------- 4. RIGHT CLOUD COMPUTER SPLIT PANE ---------- */
 .gb-computer-pane {
   width: 416px;

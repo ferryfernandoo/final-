@@ -549,6 +549,8 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
   const [llmPool, setLlmPool] = useState(null);
   const [poolForm, setPoolForm] = useState({ platform: 'groq', keys: '', label: '' });
   const [poolBusy, setPoolBusy] = useState(false);
+  const [modelFallbackNotice, setModelFallbackNotice] = useState(null);
+  const modelFallbackTimerRef = useRef(null);
 
   const apiHeaders = useMemo(() => ({
     'Content-Type': 'application/json',
@@ -807,9 +809,21 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
     } catch { }
   }, [unlockVmAudioContext]);
 
+  const applyModelFallbackNotice = useCallback((fb) => {
+    if (!fb || !fb.toModel) return;
+    setSelectedModel(fb.toModel);
+    setModelFallbackNotice(fb);
+    if (modelFallbackTimerRef.current) clearTimeout(modelFallbackTimerRef.current);
+    modelFallbackTimerRef.current = setTimeout(() => setModelFallbackNotice(null), 10000);
+  }, []);
+
   const handleIncomingAgentActivity = useCallback((ev) => {
     try {
       const data = JSON.parse(ev.data || '{}');
+      if (data.kind === 'model_fallback' && data.toModel) {
+        applyModelFallbackNotice(data);
+        return;
+      }
       if (data.kind === 'ai_cursor') {
         setAiCursor(data);
         setComputerOpen(true);
@@ -857,7 +871,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
         return [...prev.slice(-14), data];
       });
     } catch { }
-  }, []);
+  }, [applyModelFallbackNotice]);
 
   // Always keep lightweight live agent activity stream connected so sidebar animations & live timeline NEVER miss an event!
   useEffect(() => {
@@ -1056,6 +1070,9 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
         });
         const data = await resp.json();
         if (!resp.ok || !data.success) throw new Error(data.error || 'Group execution failed');
+        if (data.result?.leadResult?.modelFallback) {
+          applyModelFallbackNotice(data.result.leadResult.modelFallback);
+        }
         const snap = data.result?.leadResult?.browserSnapshot;
         if (snap?.screenshotUrl) {
           setComputerState(snap);
@@ -1088,6 +1105,9 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
         });
         const data = await resp.json();
         if (!resp.ok || !data.success) throw new Error(data.error || 'Execution failed');
+        if (data.result?.modelFallback) {
+          applyModelFallbackNotice(data.result.modelFallback);
+        }
         if (data.result?.browserSnapshot?.screenshotUrl || data.result?.browserSnapshot?.requestTakeover) {
           setComputerState(data.result.browserSnapshot);
           setComputerOpen(true);
@@ -2543,6 +2563,24 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
               <div ref={threadEndRef} />
             </div>
 
+            {/* Slim Auto-Fallback Notification Popup directly above the Chat Input */}
+            {modelFallbackNotice && (
+              <div className="gb-fallback-pill" role="status" aria-live="polite">
+                <CdnIcon name="refresh-cw" size={13} />
+                <span className="gb-fallback-pill-text">
+                  Model <strong>{modelFallbackNotice.fromLabel || modelFallbackNotice.fromModel}</strong> bermasalah — fallback ke <strong>{modelFallbackNotice.toLabel || modelFallbackNotice.toModel}</strong> (sehat)
+                </span>
+                <button
+                  type="button"
+                  className="gb-fallback-pill-x"
+                  onClick={() => setModelFallbackNotice(null)}
+                  aria-label="Tutup notifikasi fallback"
+                >
+                  <CdnIcon name="x" size={12} />
+                </button>
+              </div>
+            )}
+
             {/* Grok Bot Minimalist Floating Composer */}
             <form
               className="gb-composer"
@@ -2567,7 +2605,11 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
               />
               <div className="gb-composer-bar">
                 <div className="gb-composer-left">
-                  <select value={selectedModel} onChange={(e) => setSelectedModel(e.target.value)}>
+                  <select
+                    className={modelFallbackNotice ? 'is-fallback-switched' : ''}
+                    value={selectedModel}
+                    onChange={(e) => setSelectedModel(e.target.value)}
+                  >
                     {OFFICE_MODELS.map((m) => (
                       <option key={m.id} value={m.id}>{m.label}</option>
                     ))}
