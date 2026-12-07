@@ -2867,9 +2867,9 @@ export async function runBotTurn({
       }
 
       const browserStepsDone = toolSteps.filter((s) => s.name.startsWith('computer_') || s.name === 'browser_preview').length;
-      const continuationHint = didTouchScreen && browserStepsDone < 5 && iter < maxIters - 2
-        ? 'Kamu sedang mengoperasikan layar Cloud Computer layaknya manusia (langkah ' + (iter + 1) + '/' + maxIters + '). JANGAN cepat berhenti! Periksa isi layar di atas: jika kamu perlu klik tautan/tombol relevan (computer_click_element), scroll ke bawah untuk membaca lebih dalam (computer_scroll), atau mengetik input (computer_fill_input), lanjutkan terus sampai benar-benar meneliti isinya & tuntas! Hanya berhenti (jawab tanpa <office_tool>) jika tujuan user SUDAH BENAR-BENAR OK/selesai atau perlu login user.'
-        : 'Lanjutkan langkah tool berikutnya jika tugas belum benar-benar tuntas, ATAU jika kamu sudah yakin semua hasil sudah OK dan lengkap, berikan jawaban akhir yang rapi tanpa tag <office_tool>.';
+      const continuationHint = didTouchScreen && browserStepsDone < 3 && iter < maxIters - 2
+        ? 'Kamu sedang mengoperasikan layar Cloud Computer layaknya manusia (langkah ' + (iter + 1) + '/' + maxIters + '). Periksa isi layar di atas: jika kamu masih di halaman pencarian atau perlu masuk/scroll untuk membaca detail, lanjutkan dengan computer_click_element / computer_scroll / computer_fill_input!'
+        : 'Jika informasi dari halaman yang sudah kamu buka & teliti di layar SUDAH CUKUP menjawab permintaan user secara lengkap, LANGSUNG berikan laporan akhir yang detail dan rapi sekarang tanpa tag <office_tool>. Jika masih ada bagian yang belum terjawab, lanjutkan 1 langkah tool lagi.';
 
       const todoContextTail = taskPlan.length > 0
         ? `\n\n[ACTIVE TODO.MD CHECKLIST — KEEP FOCUS ON REMAINING ITEMS]:\n${formatTodoMarkdown(userMessage, taskPlan)}`

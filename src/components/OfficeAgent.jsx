@@ -569,7 +569,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
   const modelFallbackTimerRef = useRef(null);
   const sendAbortRef = useRef(null);
   const [liveTaskPlan, setLiveTaskPlan] = useState([]);
-  const [planExpanded, setPlanExpanded] = useState(true);
+  const [planExpanded, setPlanExpanded] = useState(false);
   const [stepHistory, setStepHistory] = useState([]);
   const [replayStepIndex, setReplayStepIndex] = useState(null); // null = LIVE stream, 0..N-1 = Manus Replay Scrubber!
   const [isSteerSending, setIsSteerSending] = useState(false);
@@ -2038,7 +2038,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
               </div>
               {meta.taskPlan.map((ps) => (
                 <div key={ps.id || ps.title} className={`gb-manus-plan-item is-${ps.status}`}>
-                  <CdnIcon name={ps.status === 'done' ? 'check-circle-2' : ps.status === 'in_progress' ? 'loader-2' : 'circle'} size={12} spin={ps.status === 'in_progress'} />
+                  <CdnIcon name={ps.status === 'done' ? 'check' : ps.status === 'in_progress' ? 'loader-2' : 'circle'} size={12} spin={ps.status === 'in_progress'} />
                   <span>{ps.title}</span>
                 </div>
               ))}
@@ -2759,7 +2759,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
                   onClick={() => setPlanExpanded((v) => !v)}
                 >
                   <CdnIcon
-                    name={isSending ? 'loader-2' : 'check-circle-2'}
+                    name={isSending ? 'loader-2' : 'check'}
                     size={14}
                     spin={isSending}
                   />
@@ -2776,7 +2776,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
                     {liveTaskPlan.map((ps) => (
                       <div key={ps.id || ps.title} className={`gb-manus-plan-item is-${ps.status}`}>
                         <CdnIcon
-                          name={ps.status === 'done' ? 'check-circle-2' : ps.status === 'in_progress' ? 'loader-2' : 'circle'}
+                          name={ps.status === 'done' ? 'check' : ps.status === 'in_progress' ? 'loader-2' : 'circle'}
                           size={13}
                           spin={ps.status === 'in_progress'}
                         />
