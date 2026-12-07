@@ -1869,6 +1869,7 @@ export async function runBotTurn({
   const secureForms = [];
   let latestBrowserSnapshot = null;
   let finalReply = '';
+  let wasStoppedByUser = false;
   let modelUsed = bot.model || 'nemotron-3.5-lightning';
   let platformUsed = 'freellm';
   let modelFallback = null;
@@ -2145,7 +2146,6 @@ export async function runBotTurn({
     let enforcedScreenOnce = false;
     let selfContinueCount = 0;
     let didTouchScreen = false;
-    let wasStoppedByUser = false;
     const allObsSummaries = [];
     for (let iter = 0; iter < maxIters; iter++) {
       if (runControl.aborted || runControl.abortController.signal.aborted) {
