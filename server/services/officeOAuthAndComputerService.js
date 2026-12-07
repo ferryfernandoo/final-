@@ -2156,12 +2156,19 @@ export async function persistentBrowserSemanticAction({
       let best = null;
       let bestScore = 0;
 
-      // 0. Exact indexed element ref match ([data-dpn-ref="N"])
+      // 0. Exact indexed element ref match ([data-dpn-ref="N"]) — verify against target text if provided so stale refs after page navigation never misclick!
       if (rNum !== null) {
         const byRef = document.querySelector(`[data-dpn-ref="${rNum}"]`);
         if (byRef) {
           const r = byRef.getBoundingClientRect();
-          if (r.width > 4 && r.height > 4) best = byRef;
+          if (r.width > 4 && r.height > 4) {
+            const refText = (byRef.getAttribute('aria-label') || byRef.getAttribute('placeholder') || byRef.innerText || byRef.getAttribute('name') || '').toLowerCase();
+            const qWords = qLow.split(/\s+/).filter((w) => w.length >= 4 && !/^(search|cari|telusuri|button|link|youtube|https)$/i.test(w));
+            const matchesTargetHint = qWords.length === 0 || qWords.some((w) => refText.includes(w));
+            if (matchesTargetHint) {
+              best = byRef;
+            }
+          }
         }
       }
 
