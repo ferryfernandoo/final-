@@ -762,32 +762,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
     }
   }, []);
 
-  // Auto-boot live Cloud Desktop frame immediately if SSE takes >1.4s so user NEVER has to click "Buka Desktop Sekarang"
-  const autoBootedDesktopRef = useRef(false);
-  useEffect(() => {
-    if (!computerOpen || computerTab !== 'browser' || !ownerKey || liveFrameSrc || autoBootedDesktopRef.current) return;
-    const tmr = setTimeout(() => {
-      if (!liveFrameSrc && !autoBootedDesktopRef.current) {
-        autoBootedDesktopRef.current = true;
-        fetch(`${API_BASE_URL}/api/office-agent/computer/browser/navigate`, {
-          method: 'POST',
-          credentials: 'include',
-          headers: apiHeaders,
-          body: JSON.stringify({ app: 'home' })
-        })
-          .then((r) => r.json())
-          .then((d) => {
-            if (d?.computerState) {
-              setComputerState((prev) => ({ ...prev, ...d.computerState, status: 'online' }));
-              if (Array.isArray(d.computerState.tabs)) setVmTabs(d.computerState.tabs);
-              if (d.computerState.url) setBrowserUrlInput(d.computerState.url);
-            }
-          })
-          .catch(() => { });
-      }
-    }, 1400);
-    return () => clearTimeout(tmr);
-  }, [computerOpen, computerTab, ownerKey, liveFrameSrc, apiHeaders]);
+  // Auto-open Cloud Computer on desktop/tablet/laptop (>= 768px) — backend prewarms Chromium in /bootstrap & streams live frames via /computer/stream automatically.
 
   const unlockVmAudioContext = useCallback(() => {
     try {
@@ -3551,7 +3526,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
                   <CdnIcon name="rotate-cw" size={13} />
                 </button>
                 <button type="button" className="gb-vm-nav-btn" onClick={() => handleBrowserControlAction('home')} title="Desktop Home">
-                  <CdnIcon name="home" size={14} />
+                  <CdnIcon name="house" size={14} />
                 </button>
                 <input
                   type="text"
@@ -3662,13 +3637,17 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
                     );
                   }
                   return (
-                    <div className="gb-viewport-booting">
-                      <div className="gb-boot-orb" />
-                      <strong>Menyalakan Cloud Computer Live...</strong>
-                      <p>Menghubungkan Chromium persisten (1280×800 HD) dengan streaming layar real-time.</p>
-                      <button type="button" className="gb-btn-blue" onClick={() => handleOpenCloudApp('home', true)}>
-                        Buka Desktop Sekarang
-                      </button>
+                    <div className="gb-vm-screen-stage gb-vm-instant-preview">
+                      <iframe
+                        src={`${API_BASE_URL}/api/office-agent/desktop-home`}
+                        title="DeeperNova Cloud OS Desktop"
+                        className="gb-vm-desktop-iframe"
+                        style={{ width: '100%', height: '100%', border: 'none', background: '#f8fafc', pointerEvents: 'none' }}
+                      />
+                      <div className="gb-vm-agent-hud is-browser" style={{ bottom: 12, left: 12, right: 'auto' }}>
+                        <span className="gb-hud-pulse" style={{ background: '#0890ff' }} />
+                        <span>Menyambungkan Cloud Computer Live...</span>
+                      </div>
                     </div>
                   );
                 })()}
