@@ -1735,16 +1735,19 @@ async function extractLiveScreenDom(page) {
       const interactive = [];
       let nextRef = 1;
 
-      // Prioritize visible inputs/searchbars FIRST so ref=1..5 are always the main search/input boxes!
+      // Prioritize visible inputs/searchbars FIRST, then primary organic result headings/cards, then general buttons/links!
       const inputEls = Array.from(document.querySelectorAll(
         'input:not([type="hidden"]), textarea, [contenteditable="true"], [role="searchbox"], [role="textbox"], [role="combobox"]'
       ));
+      const primaryResultLinks = Array.from(document.querySelectorAll(
+        'a h3, ytd-channel-renderer a#main-link, ytd-video-renderer a#video-title, article a[href]'
+      )).map((n) => (n.tagName === 'A' ? n : n.closest('a'))).filter(Boolean);
       const actionEls = Array.from(document.querySelectorAll(
         'a[href], button, [role="button"], [role="menuitem"], [role="tab"], [role="option"], select'
       ));
 
       const seen = new Set();
-      for (const el of [...inputEls, ...actionEls]) {
+      for (const el of [...inputEls, ...primaryResultLinks, ...actionEls]) {
         if (seen.has(el)) continue;
         seen.add(el);
         const style = window.getComputedStyle(el);
@@ -2247,13 +2250,16 @@ export async function persistentBrowserSemanticAction({
       if (!best) return { found: false };
       best.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
       const rect = best.getBoundingClientRect();
+      const anchorEl = best.tagName === 'A' ? best : best.closest?.('a');
+      const resolvedHref = anchorEl?.href && /^https?:\/\//i.test(anchorEl.href) ? anchorEl.href : '';
       return {
         found: true,
         tag: best.tagName.toLowerCase(),
         label: (best.getAttribute('aria-label') || best.getAttribute('placeholder') || best.innerText || best.getAttribute('name') || '').replace(/\s+/g, ' ').trim().slice(0, 60),
         x: Math.min(1275, Math.max(5, Math.round(rect.left + rect.width / 2))),
         y: Math.min(795, Math.max(5, Math.round(rect.top + rect.height / 2))),
-        isInput: best.tagName === 'INPUT' || best.tagName === 'TEXTAREA'
+        isInput: best.tagName === 'INPUT' || best.tagName === 'TEXTAREA',
+        href: resolvedHref
       };
     }, { modeName: mode, q: query, rNum: refNum });
 
@@ -2277,6 +2283,7 @@ export async function persistentBrowserSemanticAction({
         ? `Mengetik "${String(text).slice(0, 28)}"`
         : `Mengklik "${matched.label || query || `ref#${refNum}`}"`
     });
+    const urlBeforeClick = sess.page.url();
     await sess.page.mouse.move(matched.x, matched.y, { steps: 12 }).catch(() => { });
     await sess.page.mouse.click(matched.x, matched.y);
     await new Promise((r) => setTimeout(r, 240));
@@ -2298,7 +2305,15 @@ export async function persistentBrowserSemanticAction({
       // Wait for SPA search results / navigation (YouTube, Google, IG, etc.) to render cleanly!
       await new Promise((r) => setTimeout(r, pressEnter ? 1650 : 850));
     } else {
-      await new Promise((r) => setTimeout(r, 1350));
+      await new Promise((r) => setTimeout(r, 1150));
+      // Guarantee real link navigation if target="_blank", cookie banner, or JS handler blocked coordinate navigation!
+      if (matched.href && sess.page.url() === urlBeforeClick && matched.href !== urlBeforeClick && !matched.href.includes('google.com/search')) {
+        const safe = await verifySafeExternalUrlWithDns(matched.href).catch(() => ({ ok: false }));
+        if (safe.ok) {
+          await sess.page.goto(safe.safeUrl, { waitUntil: 'domcontentloaded', timeout: 18000 }).catch(() => { });
+          await new Promise((r) => setTimeout(r, 900));
+        }
+      }
     }
 
     const snap = await capturePersistentSnapshot(sess);

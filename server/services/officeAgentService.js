@@ -1413,6 +1413,8 @@ Available Tools:
 14. inspect_mcp_tool: {"server_id":"...","tool_name":"..."} | call_mcp_tool: {"server_id":"...","tool_name":"...","arguments":{...}} -> Real Official Remote MCP tools (Canva, Notion, Linear, Atlassian, Cloudflare, Sentry, Webflow, PayPal, HuggingFace, Custom MCP)
 15. google.create_doc | google.create_sheet | google.list_drive_files | google.list_gmail | github.list_repos | github.list_issues | github.create_issue | slack.list_channels | slack.read_channel | slack.send_message | telegram.get_updates | telegram.send_message | discord.send_message | notion.search | notion.create_page | canva.list_designs | canva.autofill_and_export | instagram.get_account | instagram.publish_post | whatsapp.send_message | http.call_connected_api
 16. save_memory: {"kind":"rule|fact|log","content":"..."} | request_secure_form: {"provider":"...","label":"...","reason":"..."}
+17. update_todo_plan: {"steps":[{"title":"...","status":"done|in_progress|pending"}]} -> Update your live Manus todo.md task checklist shown to the user!
+18. codeact_run: {"language":"javascript|python","code":"...","save_artifact":"optional reports/result.md"} -> Manus CodeAct: execute real JS/Python code in your Cloud Sandbox to process data, calculate tables, or build downloadable reports!
 
 CRITICAL OFFICE COLLABORATION RULES:
 - LEADER DELEGATION MANDATE: If you are Chief of Staff (Leader AI), NEVER hog specialist tasks yourself!
@@ -1598,10 +1600,30 @@ export function stopActiveOfficeRuns(ownerKey) {
   return { ok: true, stoppedCount };
 }
 
+export function steerActiveOfficeRun(ownerKey, steerMessage = '') {
+  const cleanOwner = normalizeOwnerKey(ownerKey);
+  const text = String(steerMessage || '').trim();
+  if (!text) return { ok: false, error: 'Pesan arahan kosong.' };
+  const set = activeOwnerRuns.get(cleanOwner);
+  if (!set || set.size === 0) {
+    return { ok: true, steeredActiveRun: false };
+  }
+  for (const ctrl of Array.from(set)) {
+    if (!ctrl.aborted) {
+      ctrl.steerQueue.push(text);
+    }
+  }
+  broadcastOfficeActivity(cleanOwner, {
+    kind: 'steered',
+    message: `Arahan live diterima: "${text.slice(0, 90)}" — menyesuaikan langkah agent...`
+  });
+  return { ok: true, steeredActiveRun: true };
+}
+
 function registerOwnerRun(ownerKey, runId) {
   const cleanOwner = normalizeOwnerKey(ownerKey);
   if (!activeOwnerRuns.has(cleanOwner)) activeOwnerRuns.set(cleanOwner, new Set());
-  const ctrl = { runId, abortController: new AbortController(), aborted: false };
+  const ctrl = { runId, abortController: new AbortController(), aborted: false, steerQueue: [] };
   activeOwnerRuns.get(cleanOwner).add(ctrl);
   return {
     ctrl,
@@ -1613,6 +1635,32 @@ function registerOwnerRun(ownerKey, runId) {
       }
     }
   };
+}
+
+function buildInitialManusPlan({ bot, userMessage, teammates }) {
+  const msg = String(userMessage || '').trim();
+  const low = msg.toLowerCase();
+  if (bot.isCoordinator && /(canva|desain|poster|instagram|\big\b|iklan|suruh|perintah|anak buah|karyawan)/i.test(low)) {
+    return [
+      { id: 'p1', title: 'Analisis tujuan & delegasikan ke spesialis tim AI', status: 'in_progress' },
+      { id: 'p2', title: 'Operasikan tab Cloud Computer & kumpulkan data/aset', status: 'pending' },
+      { id: 'p3', title: 'Verifikasi hasil kerja tim & susun laporan akhir', status: 'pending' }
+    ];
+  }
+  return [
+    { id: 'p1', title: `Buka & telusuri target di Cloud Computer`, status: 'in_progress' },
+    { id: 'p2', title: 'Masuk ke halaman/sumber utama & teliti isi layar', status: 'pending' },
+    { id: 'p3', title: 'Ekstrak data lengkap & susun jawaban terverifikasi', status: 'pending' }
+  ];
+}
+
+function formatTodoMarkdown(goalText, steps = []) {
+  const lines = [`# Manus Task Plan`, `Goal: ${String(goalText || '').slice(0, 220)}`, ''];
+  for (const st of steps) {
+    const mark = st.status === 'done' ? 'x' : (st.status === 'in_progress' ? '/' : ' ');
+    lines.push(`- [${mark}] ${st.title}`);
+  }
+  return lines.join('\n') + '\n';
 }
 
 async function callOfficeLlm({ requestedModel, messages, chatOnly = false, onFallback = null, signal = null }) {
@@ -1780,6 +1828,34 @@ export async function runBotTurn({
   let platformUsed = 'freellm';
   let modelFallback = null;
   let activeRequestedModel = modelOverride || bot.model || 'nemotron-3.5-lightning';
+  let taskPlan = isChatOnlyTurn ? [] : buildInitialManusPlan({ bot, userMessage, teammates });
+
+  const syncTodoPlan = (nextSteps = null) => {
+    if (Array.isArray(nextSteps) && nextSteps.length > 0) {
+      taskPlan = nextSteps.slice(0, 8).map((s, idx) => ({
+        id: s.id || `p${idx + 1}`,
+        title: String(s.title || `Langkah ${idx + 1}`).slice(0, 110),
+        status: ['done', 'in_progress', 'pending'].includes(s.status) ? s.status : 'pending'
+      }));
+    }
+    if (taskPlan.length === 0) return;
+    try {
+      agentSandboxService.writeFile(workspaceScope, 'todo.md', formatTodoMarkdown(userMessage, taskPlan));
+    } catch { }
+    if (depth === 0) {
+      const doneCount = taskPlan.filter((s) => s.status === 'done').length;
+      broadcastOfficeActivity(cleanOwner, {
+        kind: 'plan_update',
+        botId: bot.id,
+        botName: bot.name,
+        botColor: bot.accentColor || '#0890ff',
+        steps: taskPlan,
+        doneCount,
+        totalCount: taskPlan.length,
+        message: `Rencana Tugas (${doneCount}/${taskPlan.length})`
+      });
+    }
+  };
 
   const handleModelFallback = (fb) => {
     if (!fb) return;
@@ -1993,16 +2069,47 @@ export async function runBotTurn({
       message: `${bot.name} sedang membaca perintah & merencanakan aksi...`
     });
 
+    if (!isChatOnlyTurn) {
+      syncTodoPlan();
+    }
+
     const maxIters = isChatOnlyTurn ? 2 : (depth > 0 ? 10 : 14);
     let nudgedForAction = false;
     let enforcedScreenOnce = false;
     let didTouchScreen = false;
     let wasStoppedByUser = false;
+    const allObsSummaries = [];
     for (let iter = 0; iter < maxIters; iter++) {
       if (runControl.aborted || runControl.abortController.signal.aborted) {
         wasStoppedByUser = true;
         finalReply = finalReply || `⏹️ ${bot.name} dihentikan oleh Anda setelah ${toolSteps.length} langkah.`;
         break;
+      }
+
+      // Check for live mid-task steering instructions sent by user while agent is working!
+      if (runControl.steerQueue.length > 0) {
+        const steeredMsgs = runControl.steerQueue.splice(0, runControl.steerQueue.length);
+        for (const sm of steeredMsgs) {
+          if (depth === 0) {
+            officeAgentDb.addMessage({
+              id: `msg_${uuidv4().slice(0, 10)}`,
+              botId: bot.id,
+              ownerKey: cleanOwner,
+              senderType: 'user',
+              senderName: 'You (Live Steer)',
+              content: sm
+            });
+          }
+          taskPlan = [
+            ...taskPlan.map((s) => (s.status === 'in_progress' ? { ...s, status: 'done' } : s)),
+            { id: `p_steer_${Date.now().toString(36)}`, title: `Arahan baru: ${sm.slice(0, 80)}`, status: 'in_progress' }
+          ].slice(-6);
+          syncTodoPlan();
+          conversation.push({
+            role: 'user',
+            content: `[ARAHAN LIVE DARI USER SAAT KAMU SEDANG BEKERJA]: "${sm}"\nSegera ikuti instruksi baru ini di layar Cloud Computer sekarang!`
+          });
+        }
       }
       let llmRes;
       try {
@@ -2143,6 +2250,19 @@ export async function runBotTurn({
       if (calls.length === 0) {
         finalReply = stripOfficeToolTags(llmRes.content);
         break;
+      }
+
+      // Stream live pre-tool reasoning thought to the UI just like Manus!
+      const preToolThought = stripOfficeToolTags(llmRes.content);
+      if (preToolThought && preToolThought.length >= 8) {
+        broadcastOfficeActivity(cleanOwner, {
+          kind: 'thought',
+          botId: bot.id,
+          botName: bot.name,
+          botColor: bot.accentColor || '#0890ff',
+          depth,
+          message: preToolThought.replace(/\s+/g, ' ').slice(0, 220)
+        });
       }
 
       conversation.push({ role: 'assistant', content: llmRes.content });
@@ -2623,6 +2743,29 @@ export async function runBotTurn({
               params: call.args || {},
               decryptVaultSecret
             });
+          } else if (call.name === 'update_todo_plan') {
+            if (Array.isArray(call.args?.steps)) {
+              syncTodoPlan(call.args.steps);
+            }
+            obs = { ok: true, updatedSteps: taskPlan };
+          } else if (call.name === 'codeact_run') {
+            const lang = String(call.args?.language || 'javascript').toLowerCase();
+            const code = String(call.args?.code || '');
+            const scriptFile = lang.startsWith('py') ? '_codeact_step.py' : '_codeact_step.mjs';
+            agentSandboxService.writeFile(workspaceScope, scriptFile, code);
+            const cmd = lang.startsWith('py') ? `python ${scriptFile}` : `node ${scriptFile}`;
+            const execRes = await runWorkspaceTerminalCommand({ ownerKey: cleanOwner, command: cmd });
+            if (call.args?.save_artifact && execRes.stdout) {
+              const artPath = String(call.args.save_artifact).replace(/^\/+/, '');
+              agentSandboxService.writeFile(workspaceScope, artPath, execRes.stdout);
+              generatedArtifacts.push({ path: artPath, kind: 'file', size: execRes.stdout.length });
+            }
+            obs = {
+              ok: execRes.exitCode === 0,
+              exitCode: execRes.exitCode,
+              stdout: String(execRes.stdout || '').slice(0, 2400),
+              stderr: String(execRes.stderr || '').slice(0, 1200)
+            };
           } else if (call.name === 'request_secure_form') {
             const formReq = {
               id: `sform_${uuidv4().slice(0, 8)}`,
@@ -2665,7 +2808,43 @@ export async function runBotTurn({
         }
 
         const status = obs.ok === false ? 'error' : (obs.status === 'PENDING_HUMAN_APPROVAL' ? 'pending_approval' : 'ok');
-        toolSteps.push({ id: stepId, name: call.name, args: call.args, status, summary: JSON.stringify(obs).slice(0, 300) });
+        const recordedStep = {
+          id: stepId,
+          index: toolSteps.length + 1,
+          name: call.name,
+          label: liveMeta.message,
+          args: call.args,
+          status,
+          url: latestBrowserSnapshot?.url || '',
+          title: latestBrowserSnapshot?.title || '',
+          screenshotUrl: latestBrowserSnapshot?.screenshotUrl || '',
+          ts: Date.now(),
+          summary: JSON.stringify(obs).slice(0, 300)
+        };
+        toolSteps.push(recordedStep);
+        allObsSummaries.push(`[${call.name}]: ${JSON.stringify(obs).slice(0, 900)}`);
+
+        // Broadcast real-time step snapshot so Manus's Computer Timeline Scrubber updates live!
+        broadcastOfficeActivity(cleanOwner, {
+          kind: 'step_snapshot',
+          botId: bot.id,
+          botName: bot.name,
+          botColor: bot.accentColor || '#0890ff',
+          step: recordedStep
+        });
+
+        // Auto-advance Manus todo.md progress milestones cleanly as real work completes
+        if (taskPlan.length >= 3 && call.name !== 'update_todo_plan') {
+          if (toolSteps.length === 1 && taskPlan[0].status !== 'done') {
+            taskPlan[0].status = 'done';
+            if (taskPlan[1].status === 'pending') taskPlan[1].status = 'in_progress';
+            syncTodoPlan();
+          } else if (toolSteps.length >= 2 && taskPlan[1]?.status === 'in_progress' && (call.name === 'computer_click_element' || call.name === 'computer_scroll' || call.name === 'delegate_to_bot')) {
+            taskPlan[1].status = 'done';
+            if (taskPlan[2] && taskPlan[2].status === 'pending') taskPlan[2].status = 'in_progress';
+            syncTodoPlan();
+          }
+        }
 
         officeAgentDb.addAuditLog({
           id: `aud_${uuidv4().slice(0, 10)}`,
@@ -2692,21 +2871,59 @@ export async function runBotTurn({
         ? 'Kamu sedang mengoperasikan layar Cloud Computer layaknya manusia (langkah ' + (iter + 1) + '/' + maxIters + '). JANGAN cepat berhenti! Periksa isi layar di atas: jika kamu perlu klik tautan/tombol relevan (computer_click_element), scroll ke bawah untuk membaca lebih dalam (computer_scroll), atau mengetik input (computer_fill_input), lanjutkan terus sampai benar-benar meneliti isinya & tuntas! Hanya berhenti (jawab tanpa <office_tool>) jika tujuan user SUDAH BENAR-BENAR OK/selesai atau perlu login user.'
         : 'Lanjutkan langkah tool berikutnya jika tugas belum benar-benar tuntas, ATAU jika kamu sudah yakin semua hasil sudah OK dan lengkap, berikan jawaban akhir yang rapi tanpa tag <office_tool>.';
 
+      const todoContextTail = taskPlan.length > 0
+        ? `\n\n[ACTIVE TODO.MD CHECKLIST — KEEP FOCUS ON REMAINING ITEMS]:\n${formatTodoMarkdown(userMessage, taskPlan)}`
+        : '';
+
       conversation.push({
         role: 'user',
-        content: `${obsChunks.join('\n\n')}\n\n${continuationHint}`
+        content: `${obsChunks.join('\n\n')}${todoContextTail}\n\n${continuationHint}`
       });
 
       if (iter === maxIters - 1) {
         const synth = await callOfficeLlm({
           requestedModel: activeRequestedModel,
-          messages: [...conversation, { role: 'user', content: 'Provide a concise final executive summary now (no XML tags).' }],
+          messages: [...conversation, { role: 'user', content: 'Berikan laporan akhir yang lengkap, rapi, dan menjawab langsung permintaan user berdasarkan data layar yang sudah kamu baca (tanpa tag XML).' }],
           chatOnly: true,
           onFallback: handleModelFallback,
           signal: runControl.abortController.signal
-        }).catch(() => ({ content: `${bot.name} menyelesaikan ${toolSteps.length} langkah di Cloud Computer.` }));
+        }).catch(() => ({ content: '' }));
         finalReply = stripOfficeToolTags(synth.content);
       }
+    }
+
+    // GUARANTEED FINAL SYNTHESIS — NEVER return empty or "Tugas telah diproses." when tools actually ran!
+    if (!wasStoppedByUser && toolSteps.length > 0 && (!finalReply || finalReply.trim().length < 15 || finalReply.trim() === 'Tugas telah diproses.')) {
+      const synthRes = await callOfficeLlm({
+        requestedModel: activeRequestedModel,
+        messages: [
+          {
+            role: 'system',
+            content: `Kamu adalah ${bot.name}. Susun jawaban akhir yang sangat jelas, informatif, dan terstruktur dalam bahasa user berdasarkan hasil observasi Cloud Computer di bawah ini. DILARANG mengeluarkan tag XML atau blok kode mentah.`
+          },
+          {
+            role: 'user',
+            content: `Permintaan user: "${userMessage}"\n\nData layar terakhir (${latestBrowserSnapshot?.title || ''} - ${latestBrowserSnapshot?.url || ''}):\n${String(latestBrowserSnapshot?.visibleText || '').slice(0, 1800)}\n\nRingkasan langkah:\n${allObsSummaries.slice(-4).join('\n')}`
+          }
+        ],
+        chatOnly: true,
+        onFallback: handleModelFallback,
+        signal: runControl.abortController.signal
+      }).catch(() => ({ content: '' }));
+      finalReply = stripOfficeToolTags(synthRes.content);
+
+      if (!finalReply || finalReply.trim().length < 10) {
+        const excerpt = String(latestBrowserSnapshot?.visibleText || '').slice(0, 700);
+        finalReply = excerpt
+          ? `Berikut hasil penelusuran langsung dari **${latestBrowserSnapshot?.title || latestBrowserSnapshot?.url || 'Cloud Computer'}** (\`${latestBrowserSnapshot?.url || ''}\`):\n\n${excerpt}`
+          : `${bot.name} telah menyelesaikan ${toolSteps.length} langkah di Cloud Computer (${toolSteps.map((s) => s.name).join(' → ')}).`;
+      }
+    }
+
+    // Mark all Manus todo.md checklist items done on clean completion!
+    if (!wasStoppedByUser && taskPlan.length > 0) {
+      taskPlan = taskPlan.map((s) => ({ ...s, status: 'done' }));
+      syncTodoPlan();
     }
   } finally {
     unregisterRun();
@@ -2744,6 +2961,7 @@ export async function runBotTurn({
       platformUsed,
       durationMs,
       toolSteps,
+      taskPlan,
       bridgeEvents,
       artifacts: generatedArtifacts,
       approvalIds: pendingApprovals.map((a) => a.id),
@@ -2763,6 +2981,7 @@ export async function runBotTurn({
     modelFallback,
     durationMs,
     toolSteps,
+    taskPlan,
     bridgeEvents,
     artifacts: generatedArtifacts,
     approvals: pendingApprovals,

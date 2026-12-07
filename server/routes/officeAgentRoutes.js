@@ -33,6 +33,7 @@ import officeAgentService, {
   runBotTurn,
   runGroupTurn,
   stopActiveOfficeRuns,
+  steerActiveOfficeRun,
   getCloudBrowserState,
   getCloudBrowserAppSessions,
   saveUserUploadedAsset,
@@ -1090,6 +1091,16 @@ router.post('/runs/stop', (req, res) => {
     res.json({ success: true, ...out });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.post('/runs/steer', (req, res) => {
+  try {
+    const ownerKey = resolveOwnerKey(req);
+    const out = steerActiveOfficeRun(ownerKey, req.body?.message || '');
+    res.json({ success: true, ...out });
+  } catch (err) {
+    res.status(400).json({ success: false, error: err.message });
   }
 });
 

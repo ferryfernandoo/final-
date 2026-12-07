@@ -292,6 +292,22 @@ const PROVIDER_BRAND_SLUGS = {
   custom_api: 'openapiinitiative'
 };
 
+function getManusToolIcon(toolName = '') {
+  const n = String(toolName || '').toLowerCase();
+  if (n.includes('search')) return 'search';
+  if (n.includes('open_tab') || n.includes('open_app') || n.includes('browser_preview')) return 'globe';
+  if (n.includes('switch_tab')) return 'layers';
+  if (n.includes('click')) return 'mouse-pointer-click';
+  if (n.includes('fill_input') || n.includes('type') || n.includes('press_key')) return 'keyboard';
+  if (n.includes('read_screen') || n.includes('scroll')) return 'eye';
+  if (n.includes('codeact')) return 'terminal';
+  if (n.includes('delegate') || n.includes('teammate')) return 'users';
+  if (n.includes('poster') || n.includes('asset') || n.includes('canva')) return 'sparkles';
+  if (n.includes('todo')) return 'check-square';
+  if (n.includes('write_') || n.includes('read_workspace')) return 'file-text';
+  return 'zap';
+}
+
 /**
  * Crisp UI icon loaded directly from jsDelivr Lucide CDN (inherits currentColor for Light & Dark modes)
  */
@@ -552,6 +568,11 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
   const [modelFallbackNotice, setModelFallbackNotice] = useState(null);
   const modelFallbackTimerRef = useRef(null);
   const sendAbortRef = useRef(null);
+  const [liveTaskPlan, setLiveTaskPlan] = useState([]);
+  const [planExpanded, setPlanExpanded] = useState(true);
+  const [stepHistory, setStepHistory] = useState([]);
+  const [replayStepIndex, setReplayStepIndex] = useState(null); // null = LIVE stream, 0..N-1 = Manus Replay Scrubber!
+  const [isSteerSending, setIsSteerSending] = useState(false);
 
   const apiHeaders = useMemo(() => ({
     'Content-Type': 'application/json',
@@ -825,6 +846,17 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
         applyModelFallbackNotice(data);
         return;
       }
+      if (data.kind === 'plan_update' && Array.isArray(data.steps)) {
+        setLiveTaskPlan(data.steps);
+        return;
+      }
+      if (data.kind === 'step_snapshot' && data.step) {
+        setStepHistory((prev) => {
+          if (prev.some((s) => s.id === data.step.id)) return prev;
+          return [...prev.slice(-29), data.step];
+        });
+        return;
+      }
       if (data.kind === 'ai_cursor') {
         setAiCursor(data);
         setComputerOpen(true);
@@ -1032,9 +1064,40 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
   // --------------------------------------------------------------------------
   const handleSendMessage = async (overrideText = '') => {
     const text = String(overrideText || promptInput).trim();
-    if (!text || isSending) return;
+    if (!text) return;
+
+    // MANUS LIVE MID-TASK STEERING: If agent is ALREADY working, send instruction straight into its live steerQueue without killing the run!
+    if (isSending) {
+      if (isSteerSending) return;
+      setIsSteerSending(true);
+      if (!overrideText) setPromptInput('');
+      setLiveAgentFeed((prev) => [...prev.slice(-14), {
+        id: `steer_${Date.now()}`,
+        kind: 'steered',
+        botColor: '#0890ff',
+        message: `🧭 Arahan baru dikirim: "${text}"`
+      }]);
+      try {
+        const resp = await fetch(`${API_BASE_URL}/api/office-agent/runs/steer`, {
+          method: 'POST',
+          credentials: 'include',
+          headers: apiHeaders,
+          body: JSON.stringify({ message: text })
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (resp.ok && data.steeredActiveRun) {
+          notify('ok', 'Arahan baru dikirim langsung ke agent yang sedang bekerja!');
+        }
+      } catch { } finally {
+        setIsSteerSending(false);
+      }
+      return;
+    }
+
     if (!overrideText) setPromptInput('');
     setIsSending(true);
+    setReplayStepIndex(null);
+    setLiveTaskPlan([]);
     setLiveAgentFeed([{
       id: `init_${Date.now()}`,
       kind: 'thinking',
@@ -1116,6 +1179,19 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
         if (!resp.ok || !data.success) throw new Error(data.error || 'Execution failed');
         if (data.result?.modelFallback) {
           applyModelFallbackNotice(data.result.modelFallback);
+        }
+        if (Array.isArray(data.result?.taskPlan) && data.result.taskPlan.length > 0) {
+          setLiveTaskPlan(data.result.taskPlan);
+        }
+        if (Array.isArray(data.result?.toolSteps) && data.result.toolSteps.length > 0) {
+          setStepHistory((prev) => {
+            const existingIds = new Set(prev.map((x) => x.id));
+            const merged = [...prev];
+            for (const st of data.result.toolSteps) {
+              if (!existingIds.has(st.id)) merged.push(st);
+            }
+            return merged.slice(-30);
+          });
         }
         if (data.result?.browserSnapshot?.screenshotUrl || data.result?.browserSnapshot?.requestTakeover) {
           setComputerState(data.result.browserSnapshot);
@@ -1953,14 +2029,54 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
             </div>
           )}
 
-          {/* Compact collapsible-style tool trace strip */}
+          {/* Manus Completed Task Checklist (`todo.md`) */}
+          {Array.isArray(meta.taskPlan) && meta.taskPlan.length > 0 && (
+            <div className="gb-manus-msg-plan">
+              <div className="gb-manus-msg-plan-head">
+                <CdnIcon name="check-square" size={13} />
+                <span>Rencana Tugas (`todo.md`) — {meta.taskPlan.filter((s) => s.status === 'done').length}/{meta.taskPlan.length} selesai</span>
+              </div>
+              {meta.taskPlan.map((ps) => (
+                <div key={ps.id || ps.title} className={`gb-manus-plan-item is-${ps.status}`}>
+                  <CdnIcon name={ps.status === 'done' ? 'check-circle-2' : ps.status === 'in_progress' ? 'loader-2' : 'circle'} size={12} spin={ps.status === 'in_progress'} />
+                  <span>{ps.title}</span>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Manus Interactive Clickable Action Pills -> Click any pill to jump Manus's Computer to that step's snapshot! */}
           {Array.isArray(meta.toolSteps) && meta.toolSteps.length > 0 && (
             <div className="gb-tool-row">
-              {meta.toolSteps.map((st) => (
-                <span key={st.id} className={`gb-tool-pill is-${st.status}`}>
-                  <span className="gb-tool-dot" />
-                  {st.name}
-                </span>
+              {meta.toolSteps.map((st, sIdx) => (
+                <button
+                  key={st.id || sIdx}
+                  type="button"
+                  className={`gb-manus-action-pill is-${st.status}`}
+                  title={st.url ? `${st.label || st.name} (${st.url}) — Klik untuk lihat layar langkah ini` : (st.label || st.name)}
+                  onClick={() => {
+                    setComputerOpen(true);
+                    setComputerTab('browser');
+                    if (st.screenshotUrl) {
+                      setStepHistory((prev) => {
+                        const foundIdx = prev.findIndex((p) => p.id === st.id);
+                        if (foundIdx >= 0) {
+                          setReplayStepIndex(foundIdx);
+                          return prev;
+                        }
+                        const next = [...prev, st].slice(-30);
+                        setReplayStepIndex(next.length - 1);
+                        return next;
+                      });
+                    } else {
+                      setReplayStepIndex(null);
+                    }
+                  }}
+                >
+                  <CdnIcon name={getManusToolIcon(st.name)} size={12} />
+                  <span className="gb-manus-pill-txt">{st.label || st.name}</span>
+                  {st.screenshotUrl && <CdnIcon name="arrow-up-right" size={11} />}
+                </button>
               ))}
             </div>
           )}
@@ -2583,7 +2699,11 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
                   <div className="gb-live-agent-steps">
                     {liveAgentFeed.map((ev, idx) => (
                       <div key={ev.id || idx} className={`gb-live-step is-${ev.kind || 'tool'} ${idx === liveAgentFeed.length - 1 ? 'is-current' : ''}`}>
-                        <span className="gb-tab-bot-dot" style={{ background: ev.botColor || '#0890ff' }} />
+                        {ev.kind === 'thought' ? (
+                          <CdnIcon name="sparkles" size={13} />
+                        ) : (
+                          <CdnIcon name={getManusToolIcon(ev.tool || ev.kind)} size={13} />
+                        )}
                         <span>{ev.message}</span>
                       </div>
                     ))}
@@ -2592,6 +2712,81 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
               )}
               <div ref={threadEndRef} />
             </div>
+
+            {/* Manus Floating Mini-Computer PiP Dock (shown when right Computer pane is closed!) */}
+            {!computerOpen && (liveFrameSrc || computerState?.screenshotUrl || isSending) && (
+              <button
+                type="button"
+                className="gb-manus-pip-dock"
+                onClick={() => {
+                  setComputerOpen(true);
+                  setComputerTab('browser');
+                }}
+                title="Klik untuk membuka Manus's Computer layar penuh"
+              >
+                <div className="gb-manus-pip-thumb">
+                  {(liveFrameSrc || computerState?.screenshotUrl) ? (
+                    <img
+                      src={liveFrameSrc || `${API_BASE_URL}${computerState.screenshotUrl}`}
+                      alt="Live Computer Mini Preview"
+                    />
+                  ) : (
+                    <CdnIcon name="monitor" size={18} />
+                  )}
+                </div>
+                <div className="gb-manus-pip-meta">
+                  <div className="gb-manus-pip-top">
+                    <span className={`gb-green-pulse ${isSending ? 'is-active' : ''}`} />
+                    <strong>Manus&apos;s Computer</strong>
+                    {liveTaskPlan.length > 0 && (
+                      <span className="gb-manus-pip-step">
+                        {liveTaskPlan.filter((s) => s.status === 'done').length}/{liveTaskPlan.length}
+                      </span>
+                    )}
+                  </div>
+                  <span>{liveScreenHud?.message || computerState?.title || 'Layar Cloud VM Aktif — klik untuk buka'}</span>
+                </div>
+                <CdnIcon name="maximize-2" size={14} />
+              </button>
+            )}
+
+            {/* Manus Live `todo.md` Task Progress Dock above Composer */}
+            {liveTaskPlan.length > 0 && (isSending || liveTaskPlan.some((s) => s.status !== 'done')) && (
+              <div className="gb-manus-plan-dock">
+                <button
+                  type="button"
+                  className="gb-manus-plan-bar"
+                  onClick={() => setPlanExpanded((v) => !v)}
+                >
+                  <CdnIcon
+                    name={isSending ? 'loader-2' : 'check-circle-2'}
+                    size={14}
+                    spin={isSending}
+                  />
+                  <span className="gb-manus-plan-cur">
+                    {(liveTaskPlan.find((s) => s.status === 'in_progress') || liveTaskPlan[liveTaskPlan.length - 1])?.title}
+                  </span>
+                  <span className="gb-manus-plan-count">
+                    {liveTaskPlan.filter((s) => s.status === 'done').length} / {liveTaskPlan.length}
+                  </span>
+                  <CdnIcon name={planExpanded ? 'chevron-down' : 'chevron-up'} size={13} />
+                </button>
+                {planExpanded && (
+                  <div className="gb-manus-plan-list">
+                    {liveTaskPlan.map((ps) => (
+                      <div key={ps.id || ps.title} className={`gb-manus-plan-item is-${ps.status}`}>
+                        <CdnIcon
+                          name={ps.status === 'done' ? 'check-circle-2' : ps.status === 'in_progress' ? 'loader-2' : 'circle'}
+                          size={13}
+                          spin={ps.status === 'in_progress'}
+                        />
+                        <span>{ps.title}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* Slim Auto-Fallback Notification Popup directly above the Chat Input */}
             {modelFallbackNotice && (
@@ -2621,9 +2816,11 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
             >
               <textarea
                 rows={2}
-                placeholder={channelType === 'group' && activeGroup
-                  ? t.composerGroupPlaceholder(activeGroup.name)
-                  : t.composerBotPlaceholder(activeBot?.name)}
+                placeholder={isSending
+                  ? 'Ketik arahan tambahan secara live untuk membelokkan langkah AI (tanpa menghentikan)...'
+                  : (channelType === 'group' && activeGroup
+                    ? t.composerGroupPlaceholder(activeGroup.name)
+                    : t.composerBotPlaceholder(activeBot?.name))}
                 value={promptInput}
                 onChange={(e) => setPromptInput(e.target.value)}
                 onKeyDown={(e) => {
@@ -2672,15 +2869,28 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
                   </button>
                 </div>
                 {isSending ? (
-                  <button
-                    type="button"
-                    className="gb-send-btn is-stop"
-                    onClick={handleStopAgent}
-                    title="Hentikan Agent Sekarang"
-                  >
-                    <CdnIcon name="square" size={14} />
-                    <span>Stop</span>
-                  </button>
+                  <div className="gb-manus-send-cluster">
+                    {promptInput.trim().length > 0 && (
+                      <button
+                        type="submit"
+                        className="gb-send-btn is-steer"
+                        disabled={isSteerSending}
+                        title="Kirim arahan baru secara live saat agent bekerja"
+                      >
+                        <CdnIcon name="compass" size={14} />
+                        <span>Arahkan</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="gb-send-btn is-stop"
+                      onClick={handleStopAgent}
+                      title="Hentikan Agent Sekarang"
+                    >
+                      <CdnIcon name="square" size={14} />
+                      <span>Stop</span>
+                    </button>
+                  </div>
                 ) : (
                   <button
                     type="submit"
@@ -3342,71 +3552,144 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
                 ))}
               </div>
 
-              {/* Live Streaming Interactive Cloud Desktop Viewport (ZERO BLACK BOX!) */}
+              {/* Live Streaming Interactive Cloud Desktop Viewport + Historical Step Replay! */}
               <div
                 ref={vmViewportRef}
                 tabIndex={0}
                 onKeyDown={handleViewportKeyDown}
                 className={`gb-browser-viewport ${takeoverActive ? 'is-interactive' : ''} ${liveFrameSrc ? 'is-streaming' : ''}`}
               >
-                {liveFrameSrc ? (
-                  <div className="gb-vm-screen-stage">
-                    <img
-                      ref={vmImgRef}
-                      src={liveFrameSrc}
-                      alt={computerState.title || 'Live Cloud Computer Desktop'}
-                      draggable={false}
-                      onClick={handleViewportClick}
-                      onDoubleClick={handleViewportDoubleClick}
-                      onWheel={handleViewportWheel}
-                    />
-                    {clickRipple && (
-                      <span
-                        key={clickRipple.id}
-                        className="gb-vm-click-ripple"
-                        style={{ left: clickRipple.left, top: clickRipple.top }}
-                      />
-                    )}
-                    {aiCursor && (
-                      <div
-                        className={`gb-vm-ai-cursor is-${aiCursor.action || 'move'}`}
-                        style={{
-                          left: `${Math.min(97, Math.max(2, (aiCursor.x / 1280) * 100))}%`,
-                          top: `${Math.min(95, Math.max(3, (aiCursor.y / 800) * 100))}%`,
-                          '--cursor-color': aiCursor.botColor || '#0890ff'
-                        }}
-                      >
-                        <svg className="gb-ai-cursor-svg" width="22" height="22" viewBox="0 0 24 24" fill="none">
-                          <path d="M4 3L19.5 11.5L12.2 13.6L9.4 20.5L4 3Z" fill="var(--cursor-color)" stroke="#ffffff" strokeWidth="1.8" strokeLinejoin="round" />
-                        </svg>
-                        {(aiCursor.action === 'click' || aiCursor.action === 'scroll') && (
-                          <span key={aiCursor.ts} className="gb-ai-cursor-ring" />
+                {(() => {
+                  const replayStep = replayStepIndex !== null ? stepHistory[replayStepIndex] : null;
+                  const activeImgSrc = replayStep?.screenshotUrl
+                    ? `${API_BASE_URL}${replayStep.screenshotUrl}`
+                    : liveFrameSrc;
+
+                  if (activeImgSrc) {
+                    return (
+                      <div className="gb-vm-screen-stage">
+                        <img
+                          ref={vmImgRef}
+                          src={activeImgSrc}
+                          alt={replayStep?.title || computerState.title || 'Live Cloud Computer Desktop'}
+                          draggable={false}
+                          onClick={replayStep ? () => setReplayStepIndex(null) : handleViewportClick}
+                          onDoubleClick={replayStep ? undefined : handleViewportDoubleClick}
+                          onWheel={replayStep ? undefined : handleViewportWheel}
+                        />
+                        {replayStep && (
+                          <div className="gb-manus-replay-banner">
+                            <CdnIcon name="history" size={13} />
+                            <span>Replay Langkah #{replayStepIndex + 1}: {replayStep.label || replayStep.name}</span>
+                            <button type="button" onClick={() => setReplayStepIndex(null)}>● Kembali LIVE</button>
+                          </div>
                         )}
-                        <div className="gb-ai-cursor-tag">
-                          <strong>{aiCursor.botName || 'AI'}</strong>
-                          {aiCursor.label ? <span>{aiCursor.label}</span> : null}
-                        </div>
+                        {!replayStep && clickRipple && (
+                          <span
+                            key={clickRipple.id}
+                            className="gb-vm-click-ripple"
+                            style={{ left: clickRipple.left, top: clickRipple.top }}
+                          />
+                        )}
+                        {!replayStep && aiCursor && (
+                          <div
+                            className={`gb-vm-ai-cursor is-${aiCursor.action || 'move'}`}
+                            style={{
+                              left: `${Math.min(97, Math.max(2, (aiCursor.x / 1280) * 100))}%`,
+                              top: `${Math.min(95, Math.max(3, (aiCursor.y / 800) * 100))}%`,
+                              '--cursor-color': aiCursor.botColor || '#0890ff'
+                            }}
+                          >
+                            <svg className="gb-ai-cursor-svg" width="22" height="22" viewBox="0 0 24 24" fill="none">
+                              <path d="M4 3L19.5 11.5L12.2 13.6L9.4 20.5L4 3Z" fill="var(--cursor-color)" stroke="#ffffff" strokeWidth="1.8" strokeLinejoin="round" />
+                            </svg>
+                            {(aiCursor.action === 'click' || aiCursor.action === 'scroll') && (
+                              <span key={aiCursor.ts} className="gb-ai-cursor-ring" />
+                            )}
+                            <div className="gb-ai-cursor-tag">
+                              <strong>{aiCursor.botName || 'AI'}</strong>
+                              {aiCursor.label ? <span>{aiCursor.label}</span> : null}
+                            </div>
+                          </div>
+                        )}
                       </div>
-                    )}
-                  </div>
-                ) : (
-                  <div className="gb-viewport-booting">
-                    <div className="gb-boot-orb" />
-                    <strong>Menyalakan Cloud Computer Live...</strong>
-                    <p>Menghubungkan Chromium persisten (1280×800 HD) dengan streaming layar real-time.</p>
-                    <button type="button" className="gb-btn-blue" onClick={() => handleOpenCloudApp('home', true)}>
-                      Buka Desktop Sekarang
-                    </button>
-                  </div>
-                )}
+                    );
+                  }
+                  return (
+                    <div className="gb-viewport-booting">
+                      <div className="gb-boot-orb" />
+                      <strong>Menyalakan Cloud Computer Live...</strong>
+                      <p>Menghubungkan Chromium persisten (1280×800 HD) dengan streaming layar real-time.</p>
+                      <button type="button" className="gb-btn-blue" onClick={() => handleOpenCloudApp('home', true)}>
+                        Buka Desktop Sekarang
+                      </button>
+                    </div>
+                  );
+                })()}
 
                 {/* Real-Time Agent Screen HUD Pill — shows WHO is controlling the screen & WHAT they are doing! */}
-                {liveScreenHud?.message && (
+                {liveScreenHud?.message && replayStepIndex === null && (
                   <div className={`gb-vm-agent-hud is-${liveScreenHud.kind || 'browser'}`}>
                     <span className="gb-hud-pulse" style={{ background: liveScreenHud.botColor || '#0890ff' }} />
                     <span>{liveScreenHud.message}</span>
                   </div>
                 )}
+              </div>
+
+              {/* Manus Timeline Replay Scrubber + 1-Click User Takeover Bar */}
+              <div className="gb-manus-scrubber">
+                <button
+                  type="button"
+                  className="gb-scrubber-btn"
+                  disabled={stepHistory.length === 0 || replayStepIndex === 0}
+                  onClick={() => setReplayStepIndex((prev) => (prev === null ? Math.max(0, stepHistory.length - 1) : Math.max(0, prev - 1)))}
+                  title="Mundur 1 langkah"
+                >
+                  <CdnIcon name="skip-back" size={12} />
+                </button>
+                <button
+                  type="button"
+                  className="gb-scrubber-btn"
+                  disabled={replayStepIndex === null}
+                  onClick={() => setReplayStepIndex((prev) => (prev === null || prev >= stepHistory.length - 1 ? null : prev + 1))}
+                  title="Maju 1 langkah"
+                >
+                  <CdnIcon name="skip-forward" size={12} />
+                </button>
+                <input
+                  type="range"
+                  className="gb-scrubber-slider"
+                  min={0}
+                  max={Math.max(1, stepHistory.length)}
+                  value={replayStepIndex === null ? Math.max(1, stepHistory.length) : replayStepIndex}
+                  disabled={stepHistory.length === 0}
+                  onChange={(e) => {
+                    const v = Number(e.target.value);
+                    if (v >= stepHistory.length) setReplayStepIndex(null);
+                    else setReplayStepIndex(v);
+                  }}
+                />
+                <button
+                  type="button"
+                  className={`gb-scrubber-live ${replayStepIndex === null ? 'is-live' : ''}`}
+                  onClick={() => setReplayStepIndex(null)}
+                  title="Lompat ke layar LIVE real-time"
+                >
+                  <span className="gb-scrubber-dot" />
+                  <span>{replayStepIndex === null ? 'LIVE' : `${replayStepIndex + 1}/${stepHistory.length}`}</span>
+                </button>
+                <button
+                  type="button"
+                  className={`gb-manus-takeover-pill ${takeoverActive ? 'is-on' : ''}`}
+                  onClick={() => {
+                    setReplayStepIndex(null);
+                    setTakeoverActive((v) => !v);
+                  }}
+                  title="Ambil alih kendali mouse & keyboard langsung di layar"
+                >
+                  <CdnIcon name={takeoverActive ? 'hand' : 'mouse-pointer'} size={12} />
+                  <span>{takeoverActive ? 'Kendali Anda' : 'Pantau'}</span>
+                </button>
               </div>
 
               {/* Compact Bottom Direct Keyboard / Android Mobile Input + Interactive Control Strip */}

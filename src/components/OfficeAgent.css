@@ -1779,6 +1779,359 @@
   }
 }
 
+/* ==================== MANUS INTERACTIVE WORKSPACE UI ==================== */
+.gb-manus-send-cluster {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.gb-send-btn.is-steer {
+  background: #0890ff;
+  color: #ffffff;
+}
+
+/* Manus Live `todo.md` Task Progress Dock above Composer */
+.gb-manus-plan-dock {
+  margin: 0 20px 8px;
+  border-radius: 12px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  overflow: hidden;
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.05);
+}
+
+.gb-manus-plan-bar {
+  width: 100%;
+  padding: 8px 12px;
+  background: transparent;
+  border: none;
+  color: var(--text-main);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+}
+
+.gb-manus-plan-cur {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gb-manus-plan-count {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(8, 144, 255, 0.12);
+  color: #0890ff;
+}
+
+.gb-manus-plan-list {
+  padding: 4px 12px 10px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.gb-manus-msg-plan {
+  margin-bottom: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--bg-canvas);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.gb-manus-msg-plan-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-muted);
+  margin-bottom: 2px;
+}
+
+.gb-manus-plan-item {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.gb-manus-plan-item.is-done {
+  color: #10b981;
+}
+
+.gb-manus-plan-item.is-done span {
+  color: var(--text-main);
+}
+
+.gb-manus-plan-item.is-in_progress {
+  color: #0890ff;
+  font-weight: 600;
+}
+
+/* Manus Clickable Interactive Action Pills in Chat */
+.gb-manus-action-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-canvas);
+  color: var(--text-main);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, transform 0.12s ease;
+}
+
+.gb-manus-action-pill:hover {
+  border-color: #0890ff;
+  background: rgba(8, 144, 255, 0.08);
+  transform: translateY(-1px);
+}
+
+.gb-manus-action-pill.is-error {
+  border-color: rgba(239, 68, 68, 0.4);
+  color: #ef4444;
+}
+
+.gb-manus-pill-txt {
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gb-live-step.is-thought {
+  font-style: italic;
+  color: var(--text-main);
+  background: rgba(8, 144, 255, 0.06);
+  padding: 5px 8px;
+  border-radius: 8px;
+}
+
+.gb-live-step.is-steered {
+  color: #0284c7;
+  font-weight: 600;
+}
+
+/* Manus Minimized Floating Mini-Computer PiP Dock */
+.gb-manus-pip-dock {
+  margin: 0 20px 8px;
+  padding: 6px 10px 6px 6px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  color: var(--text-main);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  text-align: left;
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.08);
+  transition: border-color 0.16s ease, transform 0.14s ease;
+}
+
+.gb-manus-pip-dock:hover {
+  border-color: #0890ff;
+  transform: translateY(-1px);
+}
+
+.gb-manus-pip-thumb {
+  width: 68px;
+  height: 44px;
+  border-radius: 7px;
+  overflow: hidden;
+  background: var(--bg-canvas);
+  border: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.gb-manus-pip-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.gb-manus-pip-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.gb-manus-pip-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.gb-manus-pip-step {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.15);
+  color: #059669;
+}
+
+.gb-manus-pip-meta > span {
+  font-size: 11px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Manus's Computer Timeline Replay Scrubber + Takeover Bar */
+.gb-manus-scrubber {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 8px;
+  border-radius: 9px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+}
+
+.gb-scrubber-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg-canvas);
+  color: var(--text-main);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.gb-scrubber-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.gb-scrubber-slider {
+  flex: 1;
+  min-width: 60px;
+  accent-color: #0890ff;
+  cursor: pointer;
+  height: 4px;
+}
+
+.gb-scrubber-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-canvas);
+  color: var(--text-muted);
+  font-size: 10px;
+  font-weight: 800;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.gb-scrubber-live.is-live {
+  background: rgba(16, 185, 129, 0.14);
+  border-color: rgba(16, 185, 129, 0.36);
+  color: #059669;
+}
+
+.gb-scrubber-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.gb-scrubber-live.is-live .gb-scrubber-dot {
+  animation: gbPulse 1s ease-in-out infinite;
+}
+
+.gb-manus-takeover-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-canvas);
+  color: var(--text-muted);
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.gb-manus-takeover-pill.is-on {
+  background: rgba(8, 144, 255, 0.14);
+  border-color: rgba(8, 144, 255, 0.4);
+  color: #0890ff;
+}
+
+.gb-manus-replay-banner {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  right: 8px;
+  z-index: 14;
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.86);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  backdrop-filter: blur(8px);
+}
+
+.gb-manus-replay-banner span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gb-manus-replay-banner button {
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: none;
+  background: #10b981;
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
 /* Slim Auto-Fallback Pill directly above the Chat Composer */
 .gb-fallback-pill {
   margin: 0 20px 6px;
