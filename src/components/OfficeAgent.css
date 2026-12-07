@@ -1761,6 +1761,12 @@
   justify-content: center;
 }
 
+@media (min-width: 961px) {
+  .gb-drawer-links .gb-drawer-close-mobile {
+    display: none;
+  }
+}
+
 /* ---------- 4. RIGHT CLOUD COMPUTER SPLIT PANE ---------- */
 .gb-computer-pane {
   width: 416px;

@@ -2277,7 +2277,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
               <div className="gb-chat-header-actions">
                 <button type="button" className="gb-hdr-pill" onClick={handleStartTeachTask}>
                   <CdnIcon name="graduation-cap" size={14} />
-                  <span>{String(t.teachTaskBadge || 'Ajari Tugas').replace(/^[•·\s]+/, '')}</span>
+                  <span>{String(t.teachTaskBadge || 'Ajari Tugas').replace(/^[•●·\s]+/, '')}</span>
                 </button>
                 <button type="button" className="gb-hdr-pill" onClick={() => setSection('skills')}>
                   <CdnIcon name="brain" size={14} />
