@@ -1505,6 +1505,18 @@ const OFFICE_MODEL_LABELS = {
   'free-router': 'FreeRouter Auto'
 };
 
+function resolveUiModelId(rawModel = '', fallbackId = 'nemotron-3.5-lightning') {
+  const m = String(rawModel || '').toLowerCase();
+  if (!m) return fallbackId;
+  if (m.includes('nemotron')) return 'nemotron-3.5-lightning';
+  if (m.includes('llama-3.3') || m.includes('llama-3_3')) return 'llama-3.3-70b';
+  if (m.includes('gpt-oss-120b')) return 'gpt-oss-120b';
+  if (m.includes('mistral-small')) return 'mistral-small-3.2-24b';
+  if (m.includes('qwen')) return 'qwen3.8-27b';
+  if (m === 'fast' || m.includes('llm7') || m.includes('openai-fast')) return 'llm7-turbo';
+  return fallbackId;
+}
+
 async function callOfficeLlm({ requestedModel, messages, chatOnly = false, onFallback = null }) {
   const fastMaxTokens = chatOnly ? 700 : 1200;
   const primaryModel = requestedModel || 'nemotron-3.5-lightning';
@@ -1549,14 +1561,16 @@ async function callOfficeLlm({ requestedModel, messages, chatOnly = false, onFal
       continue;
     }
 
+    const resolvedUiId = resolveUiModelId(result.modelUsed, candidate);
+    const didSwitchModel = isFallbackAttempt || (primaryModel !== 'free-router' && resolvedUiId !== primaryModel);
     let fallbackInfo = null;
-    if (isFallbackAttempt) {
+    if (didSwitchModel) {
       const fromLabel = OFFICE_MODEL_LABELS[primaryModel] || primaryModel;
-      const toLabel = OFFICE_MODEL_LABELS[candidate] || candidate;
+      const toLabel = OFFICE_MODEL_LABELS[resolvedUiId] || resolvedUiId;
       fallbackInfo = {
         fromModel: primaryModel,
         fromLabel,
-        toModel: candidate,
+        toModel: resolvedUiId,
         toLabel,
         reason: primaryReason || 'sedang limit / bermasalah',
         message: `Model ${fromLabel} bermasalah — otomatis beralih ke ${toLabel} yang sehat`
@@ -1567,7 +1581,7 @@ async function callOfficeLlm({ requestedModel, messages, chatOnly = false, onFal
     return {
       content,
       modelUsed: result.modelUsed || candidate,
-      selectedModelId: candidate,
+      selectedModelId: resolvedUiId,
       platformUsed: result.platformUsed || 'freellm',
       fallbackInfo
     };
