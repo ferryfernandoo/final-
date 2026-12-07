@@ -2208,7 +2208,12 @@ export async function runBotTurn({
             throw llmErr;
           }
         } else if (toolSteps.length > 0) {
-          finalReply = `${bot.name} telah menyelesaikan ${toolSteps.length} aksi di Cloud Computer (${toolSteps.map((s) => s.name).join(', ')}).`;
+          const snapTitle = latestBrowserSnapshot?.title || latestBrowserSnapshot?.url || 'Cloud Computer';
+          const snapUrl = latestBrowserSnapshot?.url ? ` (\`${latestBrowserSnapshot.url}\`)` : '';
+          const excerpt = String(latestBrowserSnapshot?.visibleText || '').slice(0, 420);
+          finalReply = excerpt
+            ? `✅ **${bot.name}** sudah membuka **${snapTitle}**${snapUrl} di layar Cloud Computer:\n\n${excerpt}`
+            : `✅ **${bot.name}** sudah membuka **${snapTitle}**${snapUrl} di layar Cloud Computer (${toolSteps.length} langkah selesai).`;
           break;
         } else {
           throw llmErr;

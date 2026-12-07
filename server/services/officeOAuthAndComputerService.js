@@ -2179,6 +2179,24 @@ export async function persistentBrowserYoutubeSearch({
         });
       });
 
+      if (videos.length === 0) {
+        document.querySelectorAll('a[href*="/watch?v="]').forEach((a) => {
+          if (!a.href || seen.has(a.href)) return;
+          const title = (a.getAttribute('title') || a.getAttribute('aria-label') || a.innerText || '').replace(/\s+/g, ' ').trim();
+          if (title.length < 4) return;
+          seen.add(a.href);
+          const r = a.getBoundingClientRect();
+          videos.push({
+            title: title.slice(0, 120),
+            channel: '',
+            meta: '',
+            url: a.href,
+            x: Math.min(1260, Math.max(40, Math.round(r.left + Math.min(r.width || 240, 360) / 2))),
+            y: Math.min(780, Math.max(40, Math.round(r.top + Math.max(16, (r.height || 30) / 2))))
+          });
+        });
+      }
+
       return { videos: videos.slice(0, 8), channels: channels.slice(0, 4) };
     });
 
