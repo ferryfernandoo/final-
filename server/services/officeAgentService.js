@@ -1485,14 +1485,31 @@ function isConversationalOnlyMessage(userMessage = '', depth = 0) {
   return false;
 }
 
-async function callOfficeLlm({ requestedModel, messages }) {
-  const { response, modelUsed, platformUsed, lastError } = await dispatchFreeLlmRequest({
-    requestedModel: requestedModel || 'nemotron-3.5-lightning',
+async function callOfficeLlm({ requestedModel, messages, chatOnly = false }) {
+  const fastMaxTokens = chatOnly ? 700 : 1200;
+  const primaryModel = requestedModel || 'nemotron-3.5-lightning';
+  let result = await dispatchFreeLlmRequest({
+    requestedModel: primaryModel,
     messages,
-    temperature: 0.45,
-    max_tokens: 2400,
+    temperature: chatOnly ? 0.55 : 0.35,
+    max_tokens: fastMaxTokens,
+    enableReasoning: false,
+    timeoutMs: 4800,
     stream: false
   });
+  // Emergency fast-failover to Turbo Peak Pool (llm7/kilo ~500-800ms) if primary stalls or hits 429!
+  if (!result?.response) {
+    result = await dispatchFreeLlmRequest({
+      requestedModel: 'llm7-turbo',
+      messages,
+      temperature: chatOnly ? 0.55 : 0.35,
+      max_tokens: fastMaxTokens,
+      enableReasoning: false,
+      timeoutMs: 4200,
+      stream: false
+    });
+  }
+  const { response, modelUsed, platformUsed, lastError } = result || {};
   if (!response) {
     throw lastError || new Error('All AI providers failed or are rate-limited');
   }
@@ -1544,11 +1561,11 @@ export async function runBotTurn({
     });
   }
 
-  const history = officeAgentDb.listMessages(bot.id, cleanOwner, 20)
-    .slice(-8)
+  const history = officeAgentDb.listMessages(bot.id, cleanOwner, 12)
+    .slice(-6)
     .map((m) => ({
       role: m.senderType === 'user' ? 'user' : 'assistant',
-      content: String(m.content || '').slice(0, 1400)
+      content: String(m.content || '').slice(0, 900)
     }));
 
   const openTabsNow = await getLiveOpenTabs(cleanOwner).catch(() => []);
@@ -1785,7 +1802,8 @@ export async function runBotTurn({
       try {
         llmRes = await callOfficeLlm({
           requestedModel: modelOverride || bot.model || 'nemotron-3.5-lightning',
-          messages: conversation
+          messages: conversation,
+          chatOnly: isChatOnlyTurn
         });
       } catch (llmErr) {
         // Graceful fallback if upstream free-LLM hits temporary 429/rate-limit:
