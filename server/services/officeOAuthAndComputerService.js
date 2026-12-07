@@ -1524,6 +1524,10 @@ async function ensurePersistentSession(ownerKey) {
   }
 }
 
+export function prewarmCloudDesktop(ownerKey) {
+  ensurePersistentSession(ownerKey).catch(() => { });
+}
+
 export async function subscribeCloudScreencast(ownerKey, req, res) {
   res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
   res.setHeader('Cache-Control', 'no-cache, no-transform');
@@ -1780,15 +1784,28 @@ async function extractLiveScreenDom(page) {
           label = label ? `${label} (name=${nameAttr})` : `input (name=${nameAttr})`;
         }
 
+        const cx = Math.min(1274, Math.max(4, Math.round(rect.left + rect.width / 2)));
+        const cy = Math.min(794, Math.max(4, Math.round(rect.top + rect.height / 2)));
+
+        // Surgical hit-test: skip elements occluded by sticky headers/overlays/modals!
+        const hitEl = document.elementFromPoint(cx, cy);
+        if (hitEl && hitEl !== el && !el.contains(hitEl) && !hitEl.contains(el)) {
+          continue;
+        }
+
+        const inModal = Boolean(el.closest('[role="dialog"], dialog, [aria-modal="true"]'));
+        const zone = inModal ? 'modal' : (cy < 88 ? 'header' : (cx < 225 ? 'sidebar' : 'main'));
+
         const refId = nextRef++;
         el.setAttribute('data-dpn-ref', String(refId));
         const item = {
           ref: refId,
           tag,
+          zone,
           type: el.getAttribute('type') || el.getAttribute('role') || (el.isContentEditable ? 'editor' : ''),
           label: label || tag,
-          x: Math.round(rect.left + rect.width / 2),
-          y: Math.round(rect.top + rect.height / 2)
+          x: cx,
+          y: cy
         };
         if (tag === 'a' && el.href && el.href.startsWith('http')) {
           item.href = el.href.slice(0, 120);
@@ -2408,12 +2425,21 @@ export async function persistentBrowserSemanticAction({
             break;
           }
 
+          const cx = Math.min(1274, Math.max(4, Math.round(r.left + r.width / 2)));
+          const cy = Math.min(794, Math.max(4, Math.round(r.top + r.height / 2)));
+          const hitEl = document.elementFromPoint(cx, cy);
+          if (hitEl && hitEl !== el && !el.contains(hitEl) && !hitEl.contains(el)) continue;
+
+          const inModal = Boolean(el.closest('[role="dialog"], dialog, [aria-modal="true"]'));
+          const zoneBonus = (inModal || (cy >= 88 && cx >= 225)) ? 18 : 0;
+
           for (const t of texts) {
             let sc = 0;
             if (t === qLow) sc = 100;
             else if (t.startsWith(qLow)) sc = 82;
             else if (t.includes(qLow)) sc = 65;
             else if (qLow.includes(t) && t.length >= 4) sc = 42;
+            if (sc > 0) sc += zoneBonus;
             if (sc > bestScore) {
               bestScore = sc;
               best = el;
@@ -2425,6 +2451,16 @@ export async function persistentBrowserSemanticAction({
       if (!best) return { found: false };
       best.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
       const rect = best.getBoundingClientRect();
+      // Briefly highlight locked element on screen so human observer & precision check confirm exact target!
+      try {
+        const prevOutline = best.style.outline;
+        const prevOffset = best.style.outlineOffset;
+        best.style.outline = '2.5px solid #0890ff';
+        best.style.outlineOffset = '2px';
+        setTimeout(() => {
+          try { best.style.outline = prevOutline; best.style.outlineOffset = prevOffset; } catch { }
+        }, 420);
+      } catch { }
       const anchorEl = best.tagName === 'A' ? best : best.closest?.('a');
       const resolvedHref = anchorEl?.href && /^https?:\/\//i.test(anchorEl.href) ? anchorEl.href : '';
       return {
@@ -2492,9 +2528,12 @@ export async function persistentBrowserSemanticAction({
     }
 
     const snap = await capturePersistentSnapshot(sess);
+    const urlAfterClick = sess.page.url();
     return {
       ...snap,
       matchedElement: matched,
+      pageChanged: urlAfterClick !== urlBeforeClick,
+      urlBefore: formatDisplayUrl(urlBeforeClick),
       stepRecorded: {
         action: `browser.${mode}`,
         detail: mode === 'fill_input'
@@ -2646,6 +2685,7 @@ export default {
   persistentBrowserSemanticAction,
   persistentBrowserInteract,
   subscribeCloudScreencast,
+  prewarmCloudDesktop,
   sendCloudInput,
   broadcastOfficeActivity,
   subscribeOfficeActivityStream

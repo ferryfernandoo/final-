@@ -42,6 +42,7 @@ import officeAgentService, {
   interactCloudBrowser,
   renderCloudDesktopHomeHtml,
   subscribeCloudScreencast,
+  prewarmCloudDesktop,
   subscribeOfficeActivityStream,
   sendCloudInput,
   runWorkspaceTerminalCommand,
@@ -138,6 +139,8 @@ router.get('/bootstrap', async (req, res) => {
       groupMessagesById[g.id] = officeAgentDb.listGroupMessages(g.id, ownerKey, 80);
     }
     const computerState = getCloudBrowserState(ownerKey);
+    // Pre-warm the persistent Cloud Computer desktop in the background so it renders LIVE immediately with zero clicks!
+    prewarmCloudDesktop(ownerKey);
     const browserSessions = await getCloudBrowserAppSessions(ownerKey);
     const assets = officeAgentDb.listAssets(ownerKey, 50);
     const journeyLogs = officeAgentDb.listJourneyLogs(ownerKey, 80);

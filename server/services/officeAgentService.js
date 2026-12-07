@@ -47,6 +47,7 @@ import {
   persistentBrowserSemanticAction,
   persistentBrowserInteract,
   subscribeCloudScreencast as _subscribeCloudScreencast,
+  prewarmCloudDesktop,
   sendCloudInput as _sendCloudInput,
   broadcastOfficeActivity,
   subscribeOfficeActivityStream as _subscribeOfficeActivityStream
@@ -1347,7 +1348,7 @@ ${journeyLines}`;
   }
 
   return `You are **${bot.name}** — ${bot.role} inside DeeperNova Office Agent.
-${bot.isCoordinator ? 'ROLE: YOU ARE THE LEADER AI (CHIEF OF STAFF). You can chat naturally like a sharp, friendly human Chief of Staff AND command/delegate tasks to all AI employees when the user gives an actual work order.' : 'ROLE: YOU ARE AN AUTONOMOUS AI EMPLOYEE. You can chat naturally like a friendly human colleague AND operate your own dedicated Cloud Computer browser tab when given a task.'}
+${bot.isCoordinator ? 'ROLE: YOU ARE THE LEADER AI (CHIEF OF STAFF). You can chat naturally like a sharp, friendly human Chief of Staff AND command/delegate tasks to all AI employees OR operate the Cloud Computer directly with surgical precision.' : `ROLE: YOU ARE AN AUTONOMOUS AI EMPLOYEE (${bot.role}) WHO IS ALSO A FULL-STACK COMPUTER EXPERT. Even though your specialty is ${bot.role}, you are 100% skilled at operating ALL apps and websites on the Cloud Computer (Google, YouTube, Canva, Google Docs/Sheets/Gmail, Instagram, TikTok, Shopee, GitHub, CodeAct, research, etc.) — NEVER refuse a computer task by saying it is outside your specialty!`}
 Custom Rules: ${bot.systemRules || 'Be warm, smart, executive, and natural.'}
 
 [CONVERSATION VS. ACTION MODE — VERY IMPORTANT!]
@@ -1403,6 +1404,8 @@ Available Tools:
 - OTONOM PENUH TANPA BANYAK TANYA: Kamu adalah agen otonom penuh sekelas GrokBot! JANGAN PERNAH berhenti bekerja hanya untuk menanyakan izin hal sepele seperti mengklik "Accept all cookies", memilih video/artikel teratas, men-scroll halaman, atau mengulang klik yang meleset! Putuskan sendiri dan langsung eksekusi sampai tujuan user 100% tercapai!
 - DILARANG KALIMAT GANTUNG ("TUNGGU SEBENTAR YA SAYA KLIK..."): Jangan pernah mengakhiri balasan dengan kalimat janji gantung tanpa <office_tool>! Kalau ada tombol/video/halaman yang harus diklik, KLIK SEKARANG dengan <office_tool>, baru laporkan hasil nyatanya setelah selesai!
 - YOUTUBE & VIDEO LANGSUNG DIPUTAR: Jika user meminta mencari channel/video di YouTube (apalagi berkata "lihat / tonton / putar / yang main ..."), gunakan computer_youtube_search (auto_play_video:true) agar videonya langsung terbuka & berputar LIVE di layar beserta suaranya!
+- PRESISI KLIK LAYAKNYA MANUSIA (ANTI SALAH KLIK!): Setiap elemen di interactiveElements dilengkapi label "zone" ("main", "modal", "header", "sidebar") dan nomor "ref". Selalu periksa "zone" sebelum mengklik: pilih elemen di zone "main" / "modal" (bukan "sidebar" atau "header") kecuali user memang menyuruh klik menu navigasi! Setelah mengklik, periksa pageChanged dan url — jika belum pindah ke halaman yang diinginkan, teliti layar ulang, perbaiki todo.md dengan update_todo_plan, dan pilih elemen yang tepat!
+- TELITI LAYAR SEBELUM BERHENTI & RANCANG ULANG TODO JIKA BELUM SELESAI: Sebelum menyelesaikan tugas, cek sungguh-sungguh apakah isi layar (url, title, visibleText) sudah BENAR-BENAR menjawab/menyelesaikan tujuan user! Jika belum tuntas atau ada langkah yang gagal, panggil update_todo_plan untuk menambahkan langkah lanjutan dan terus kerjakan sampai tuntas!
 - HANYA MINTA BANTUAN MANUSIA UNTUK 3 HAL INI: (1) Login password/akun pribadi user (needsLogin:true), (2) Tantangan verifikasi anti-bot/CAPTCHA (hasChallengeGate:true — jangan pernah mengakali CAPTCHA), atau (3) Human Approval Gate sebelum publish eksternal (Instagram/email/pesan keluar).
 8. asset.list_designs: {"source":"all|user|bot","query":"optional keyword"} -> List saved user-uploaded & AI-created designs in the Shared Office Asset Vault
 9. asset.save_design: {"title":"...","media_id":"optional","file_path":"optional","public_url":"optional","source_type":"user|bot","notes":"..."} -> Save/register a design in the Shared Asset Vault
@@ -2145,6 +2148,7 @@ export async function runBotTurn({
     let nudgedForAction = false;
     let enforcedScreenOnce = false;
     let selfContinueCount = 0;
+    let replanCount = 0;
     let didTouchScreen = false;
     const allObsSummaries = [];
     for (let iter = 0; iter < maxIters; iter++) {
@@ -2339,6 +2343,51 @@ export async function runBotTurn({
           content: 'OTONOM PENUH: Jangan bilang "tunggu sebentar" dan jangan minta izin untuk klik tombol biasa/cookie! Eksekusi langkah tersebut SEKARANG JUGA dengan memanggil <office_tool name="...">...</office_tool>!'
         });
         continue;
+      }
+
+      // HUMAN-LIKE SCREEN SELF-VERIFIER & DYNAMIC TODO.MD RE-PLANNER:
+      // Before allowing the AI to finish a screen task, verify the screen actually succeeded!
+      // If the last step failed or screen is still stuck on desktop://home -> dynamically re-plan todo.md and continue!
+      if (
+        calls.length === 0 &&
+        didTouchScreen &&
+        replanCount < 2 &&
+        iter < maxIters - 2 &&
+        !latestBrowserSnapshot?.needsLogin &&
+        !latestBrowserSnapshot?.hasChallengeGate &&
+        pendingApprovals.length === 0
+      ) {
+        const lastStep = toolSteps[toolSteps.length - 1];
+        const stuckOnDesktop = String(latestBrowserSnapshot?.url || '').toLowerCase() === 'desktop://home';
+        const lastStepFailed = lastStep?.status === 'error';
+        if (lastStepFailed || stuckOnDesktop) {
+          replanCount++;
+          taskPlan = [
+            ...taskPlan.map((s) => (s.status === 'in_progress' ? { ...s, status: 'done' } : s)),
+            {
+              id: `p_replan_${replanCount}`,
+              title: lastStepFailed
+                ? `Koreksi langkah gagal (${lastStep.name}) & pilih target presisi di layar`
+                : 'Verifikasi layar & masuk ke halaman tujuan yang benar',
+              status: 'in_progress'
+            }
+          ].slice(-6);
+          syncTodoPlan();
+          broadcastOfficeActivity(cleanOwner, {
+            kind: 'thought',
+            botId: bot.id,
+            botName: bot.name,
+            botColor: bot.accentColor || '#0890ff',
+            depth,
+            message: 'Meneliti layar... tujuan belum 100% tuntas, merancang ulang langkah todo.md & mencoba aksi yang lebih presisi!'
+          });
+          conversation.push({ role: 'assistant', content: llmRes.content });
+          conversation.push({
+            role: 'user',
+            content: `VERIFIKASI LAYAR GAGAL (${lastStepFailed ? `error: ${lastStep.summary}` : 'layar masih di desktop://home'}). Rencana todo.md sudah diperbarui! Teliti ulang interactiveElements (utamakan zone="main"), pilih ref/URL yang benar-benar tepat, dan eksekusi SEKARANG dengan <office_tool> sampai tujuan user benar-benar tampil di layar!`
+          });
+          continue;
+        }
       }
 
       if (calls.length === 0) {
@@ -3249,6 +3298,7 @@ export {
   getOAuthStateStatus,
   testRealProviderConnection,
   renderCloudDesktopHomeHtml,
+  prewarmCloudDesktop,
   startUniversalMcpOAuth,
   completeUniversalMcpOAuthCallback,
   startGoogleWorkspaceOAuth,

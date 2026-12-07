@@ -755,12 +755,37 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
     return () => { cancelled = true; clearInterval(iv); };
   }, [pendingOAuthStateId, activeBotId, loadBootstrap, notify]);
 
-  // Responsive initial state for right Computer pane
+  // Keep Cloud Computer OPEN BY DEFAULT on all laptops, tablets & desktops (>= 768px)! Only collapse on narrow phones.
   useEffect(() => {
-    if (typeof window !== 'undefined' && window.innerWidth < 1180) {
+    if (typeof window !== 'undefined' && window.innerWidth < 768) {
       setComputerOpen(false);
     }
   }, []);
+
+  // Auto-boot live Cloud Desktop frame immediately if SSE takes >2.4s so user NEVER has to click "Buka Desktop Sekarang"
+  const autoBootedDesktopRef = useRef(false);
+  useEffect(() => {
+    if (!computerOpen || computerTab !== 'browser' || !ownerKey || liveFrameSrc || autoBootedDesktopRef.current) return;
+    const tmr = setTimeout(() => {
+      if (!liveFrameSrc && !autoBootedDesktopRef.current) {
+        autoBootedDesktopRef.current = true;
+        fetch(`${API_BASE_URL}/api/office-agent/computer/navigate`, {
+          method: 'POST',
+          credentials: 'include',
+          headers: apiHeaders,
+          body: JSON.stringify({ app: 'home', openInBrowser: true })
+        })
+          .then((r) => r.json())
+          .then((d) => {
+            if (d?.screenshotUrl) {
+              setComputerState((prev) => ({ ...prev, ...d, status: 'online' }));
+            }
+          })
+          .catch(() => { });
+      }
+    }, 2400);
+    return () => clearTimeout(tmr);
+  }, [computerOpen, computerTab, ownerKey, liveFrameSrc, apiHeaders]);
 
   const unlockVmAudioContext = useCallback(() => {
     try {
@@ -3582,7 +3607,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, onNa
                   const replayStep = replayStepIndex !== null ? stepHistory[replayStepIndex] : null;
                   const activeImgSrc = replayStep?.screenshotUrl
                     ? `${API_BASE_URL}${replayStep.screenshotUrl}`
-                    : liveFrameSrc;
+                    : (liveFrameSrc || (computerState?.screenshotUrl ? `${API_BASE_URL}${computerState.screenshotUrl}` : ''));
 
                   if (activeImgSrc) {
                     return (
