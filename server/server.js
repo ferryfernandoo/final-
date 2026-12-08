@@ -3559,7 +3559,7 @@ function prepareServerChatMessages(reqBody, rawMessages) {
       `1. LUWES & NYAMBUNG KONTEKS: Ikuti gaya user & rujuk konteks sebelumnya secara presisi tanpa basa-basi klise.\n` +
       `2. INISIATIF PROAKTIF & FLAG TANPA BATAS: Jangan tunggu disuruh "cari" atau "nyalakan agent"! Kapan pun butuh fakta dunia nyata/terkini/verifikasi atau ragu -> LANGSUNG keluarkan [SEARCH_REQUEST: kata kunci]. Jika butuh riset mendalam/data kurang lengkap/aksi file/kode/web/API/terminal -> LANGSUNG keluarkan [SUBAGENT_ORCHESTRATE: tugas]. Semua flag WAJIB & BOLEH dipakai berulang tanpa batas di Turn 1, 2, 3+.\n` +
       `3. DILARANG NARASI PALSU: Pantang menulis "(sedang mencari...)", "(mencari...)", "(mengecek...)", "(simulasi search)", "sebentar saya cari dulu", "[Eksekusi Sub-Agent Selesai]", atau bilang "ga bisa" tanpa flag asli. Untuk aksi nyata, tulis HANYA 1 baris flag lalu BERHENTI (obrolan santai/teori -> jawab langsung):\n` +
-      `   - [SUBAGENT_ORCHESTRATE: tugas] -> buat/edit/revisi/render file (.docx/.xlsx/.pptx/.pdf/.zip/mp4) atau web app, install paket (npm/pip), perbaikan kode user, hit/uji API & webhook, terminal, scraping, atau Deep Search mendalam.\n` +
+      `   - [SUBAGENT_ORCHESTRATE: tugas] -> buat/edit/revisi/konversi/render SEMUA jenis file di dunia ini (tidak hanya MS Office .docx/.xlsx/.pptx/.pdf/.zip, tapi juga .epub, .ics, .vcf, .srt, .vtt, .stl, .obj, .glb, .dxf, .wav, .mp3, .midi, .mp4, .gif, .svg, .ico, .sqlite, .db, .parquet, .tex, .ipynb, .geojson, .xml, .yaml, .toml, .tar.gz, QR code, barcode, apk/skrip, dll.), web app, install paket (npm/pip), perbaikan kode user, hit/uji API & webhook, terminal, scraping, atau Deep Search mendalam. DILARANG KERAS menjawab "tidak bisa membuat file" — LANGSUNG nyalakan [SUBAGENT_ORCHESTRATE: tugas]!\n` +
       `   - [SEARCH_REQUEST: kata kunci] -> cari fakta/berita/harga/jadwal/tokoh/data publik terkini di web.\n` +
       `   - [BROWSER_AGENT: URL] -> buka & baca isi halaman URL spesifik.\n` +
       `   - [READ_SKILL: deepernova-founder-story] -> sejarah DeeperNova/Ferry Fernando. | [READ_HELP: topik] -> panduan fitur.\n` +
@@ -4345,7 +4345,7 @@ app.post(['/api/chat', '/api/upstream/chat', '/api/subagent/orchestrate'], async
             '2. PERTANYAAN SIMPEL / SAPAAN: Jika pertanyaan sederhana, sapaan ("halo", "hai"), atau fakta singkat, jawab secara padat, manis, dan langsung to-the-point (1-3 kalimat). Jangan bertele-tele. ' +
             '3. ZERO-URL SPEED RULE: DILARANG mengetik URL panjang (http://, https://, www.) dalam jawaban penjelasan agar respons cepat; pakai [1], [2]. ' +
             'KEPUTUSAN PENCARIAN WEB & PERAMBAN AGENT OTONOM: Jika perlu mencari fakta terbaru keluarkan [SEARCH_REQUEST: topik]. Jika pengguna mengirim URL atau perlu membaca isi artikel web penuh keluarkan [BROWSER_AGENT: topik atau url]. ' +
-            (isGrok46Request ? '' : 'KEMAMPUAN SUB-AGENT ORCHESTRATOR SINKRON DI CHATBOT (AKTIVASI PROAKTIF VIA FLAG): Kamu sadar penuh atas kemampuan agentic-mu! Jika pengguna meminta dibuatkan file (.docx/.xlsx/.pptx/.pdf/.zip), website, landing page, aplikasi, game, kalkulator, dashboard, script, atau proyek multi-file (WALAU tanpa mengetik kata "file"), LANGSUNG keluarkan [SUBAGENT_ORCHESTRATE: deskripsi tugas lengkap] lalu berhenti! ') +
+            (isGrok46Request ? '' : 'KEMAMPUAN SUB-AGENT ORCHESTRATOR SINKRON DI CHATBOT (REFLEK INSTAN & ANTI-JAWAB "GA BISA"): Kamu sadar penuh bahwa Agent sandbox-mu BISA membuat, mengonversi, dan merender SEMUA JENIS FILE DI DUNIA INI (bukan hanya MS Office .docx/.xlsx/.pptx/.pdf/.zip, tapi juga .epub, .ics, .vcf, .srt, .stl, .obj, .dxf, .wav, .mp3, .midi, .mp4, .gif, .svg, .ico, .sqlite, .parquet, .tex, .ipynb, .geojson, .xml, .yaml, .toml, QR code, website, aplikasi, game, script, dll.) — bahkan jika belum ada skill-nya, Agent akan riset dari internet & merancang TODO otomatis! DILARANG KERAS menjawab "maaf saya tidak bisa membuat file tersebut"! Kapan pun pengguna meminta dibuatkan/dikonversi file jenis apa pun, aplikasi, script, atau riset mendalam, LANGSUNG keluarkan [SUBAGENT_ORCHESTRATE: deskripsi tugas lengkap] lalu berhenti! ') +
             'Kamu SELALU memperhatikan dan mengingat seluruh riwayat percakapan sebelumnya.';
         }
 
@@ -4395,16 +4395,22 @@ app.post(['/api/chat', '/api/upstream/chat', '/api/subagent/orchestrate'], async
           !/\b(tolong\s+(?:buat|bikin|buatin|bikinin|eksekusi|cari|scrape|crawl|fetch)|buat(?:kan|in)?\s+(?:aku|saya|file|docx|word|pdf|xlsx|pptx|web|app|kode)|bikin(?:kan|in)?\s+(?:aku|saya|file|docx|word|pdf|xlsx|pptx|web|app|kode)|dibikin\s+(?:file|docx|word|pdf)|jadi(?:kan)?\s*(?:docx|word|pdf|xlsx|pptx|file))\b/i.test(lastUserText) &&
           /^(?:(?:hai|halo|bro|eh|ai)\s*[,.]?\s*)?(?:apakah\s+)?(?:kamu|anda|lu|elo|ai(?:\s+ini)?|deepernova)?\s*(?:bisa|mampu|punya|ada|support|mendukung)\b/i.test(lastUserText);
         const hasZipOrProjectWork =
-          /\.(?:zip|tar|gz|py|js|jsx|ts|tsx|html|css|json|sql|csv)\b/i.test(lastUserText) ||
+          /\.(?:zip|tar|gz|7z|py|js|jsx|ts|tsx|html|css|json|sql|sqlite|db|csv|tsv|xml|yaml|yml|toml|epub|ics|vcf|srt|vtt|stl|obj|glb|dxf|wav|mp3|midi|mp4|webm|gif|svg|ico|parquet|tex|ipynb|geojson)\b/i.test(lastUserText) ||
           /===\s*ATTACHED FILE|\b(unzip|ekstrak|bongkar|zip\s*ulang|bungkus\s*zip|arsip\s*zip)\b/i.test(lastUserText);
+        const genericFileExtMatch = lastUserText.match(/(?:^|\s|\()\.([a-z][a-z0-9]{1,7})\b/i);
+        const hasAnyWorldFileExt = Boolean(
+          genericFileExtMatch &&
+          !/^(com|org|net|id|io|co|ai|gov|edu|app|dev|xyz|me|tv|info|biz|gg|ly|be)$/i.test(genericFileExtMatch[1])
+        );
         const looksAgenticSubAgentTask =
           lastUserText.length > 0 &&
           !isCasualCapabilityQuery &&
-          (/\b(aktifkan\s+(?:mode\s+)?(?:sub[\s-]?)?agent(?:ic)?|panggil\s+(?:sub[\s-]?)?agent|jalankan\s+(?:mode\s+)?(?:sub[\s-]?)?agent(?:ic)?|pake\s+(?:sub[\s-]?)?agent|pakai\s+(?:sub[\s-]?)?agent|suruh\s+agent)\b/i.test(lastUserText) ||
-            (hasZipOrProjectWork && /\b(buka|ekstrak|cek|periksa|audit|perbaiki|fix|debug|refactor|ubah|edit|tambah|zip|bungkus|analisis|visualisasi|grafik|chart|jalankan|run|test|uji)\b/i.test(lastUserText)) ||
-            (/\b(buat(?:kan|in)?|bikin(?:kan|in)?|dibikin|dibuat|jadikan|jadi\s*(?:docx?|word|pdf|xlsx?|excel|pptx?|ppt|file)|jadidocx|jadipdf|eksekusi(?:kan)?|bangun(?:kan)?|kembangkan|generate|create|build|develop|rancang(?:kan)?|susun(?:kan)?|perbaiki|fix|debug|refactor|automasi|scrape|crawl|konversi|analisis)\b/i.test(lastUserText) &&
-              /\b(file|berkas|zip|website|web\s*app|landing\s*page|aplikasi|app|dashboard|portofolio|portfolio|kalkulator|game|script|kode|code|backend|api|endpoint|bot|scraper|crawler|project|proyek|html|css|javascript|react|python|node|docx?|jadidocx|word|xlsx?|excel|spreadsheet|csv|pptx?|powerpoint|presentasi|presentation|deck|slide|pdf|jadipdf|laporan|proposal|invoice|grafik|chart)\b/i.test(lastUserText) &&
-              !/\b(gambar|foto|ilustrasi|lukisan|logo|poster|avatar|wallpaper|qna|q&a|kuis|quiz|flashcard|latihan\s+soal|tes\s+interaktif)\b/i.test(lastUserText)));
+          (/\b(aktifkan\s+(?:mode\s+)?(?:sub[\s-]?)?agent(?:ic)?|nyalakan\s+(?:mode\s+)?(?:sub[\s-]?)?agent(?:ic)?|panggil\s+(?:sub[\s-]?)?agent|jalankan\s+(?:mode\s+)?(?:sub[\s-]?)?agent(?:ic)?|pake\s+(?:sub[\s-]?)?agent|pakai\s+(?:sub[\s-]?)?agent|suruh\s+agent)\b/i.test(lastUserText) ||
+            (hasZipOrProjectWork && /\b(buka|ekstrak|cek|periksa|audit|perbaiki|fix|debug|refactor|ubah|edit|tambah|buat|bikin|generate|create|zip|bungkus|konversi|convert|export|analisis|visualisasi|grafik|chart|jalankan|run|test|uji)\b/i.test(lastUserText)) ||
+            (hasAnyWorldFileExt && /\b(buat(?:kan|in|lah)?|bikin(?:kan|in|lah)?|dibikin|dibuat|jadikan|jadi|generate|create|build|export|konversi|convert|render|simpan|kirim|ubah|edit)\b/i.test(lastUserText)) ||
+            (/\b(buat(?:kan|in|lah)?|bikin(?:kan|in|lah)?|dibikin|dibuat|jadikan|jadi\s*(?:docx?|word|pdf|xlsx?|excel|pptx?|ppt|file)|jadidocx|jadipdf|eksekusi(?:kan)?|bangun(?:kan)?|kembangkan|generate|create|build|develop|rancang(?:kan)?|susun(?:kan)?|perbaiki|fix|debug|refactor|automasi|scrape|crawl|konversi|convert|export|render(?:kan)?|analisis)\b/i.test(lastUserText) &&
+              /\b(file|berkas|zip|tar|arsip|ebook|e-book|epub|mobi|latex|tex|notebook|ipynb|audio|musik|nada|wav|mp3|ogg|midi|video|animasi|mp4|webm|gif|subtitle|subtitel|srt|vtt|kalender|calendar|ics|ical|kontak|vcard|vcf|model\s*3d|3d\s*model|stl|obj|glb|gltf|cad|dxf|dwg|database|sqlite|sql|parquet|geojson|kml|gpx|qr\s*code|qrcode|barcode|vektor|vector|svg|icon|favicon|ico|rss|sitemap|xml|yaml|toml|json|website|web\s*app|landing\s*page|aplikasi|app|dashboard|portofolio|portfolio|kalkulator|game|script|skrip|kode|code|backend|api|endpoint|bot|scraper|crawler|project|proyek|html|css|javascript|react|python|node|docx?|jadidocx|word|xlsx?|excel|spreadsheet|csv|tsv|pptx?|powerpoint|presentasi|presentation|deck|slide|pdf|jadipdf|laporan|proposal|invoice|grafik|chart)\b/i.test(lastUserText) &&
+              !/\b(gambar|foto|ilustrasi|lukisan|avatar|wallpaper|potret|qna|q&a|kuis|quiz|flashcard|latihan\s+soal|tes\s+interaktif)\b/i.test(lastUserText)));
 
         // 🛡️ ANTI-HALUSINASI: deteksi pertanyaan faktual / entitas / waktu nyata dan WAJIBKAN pencarian web
         const isDeepernovaSelfQuery = /\bdeepernova\b/i.test(lastUserText) && !/\b(?:cari(?:kan)?|berita|update|terbaru|search)\b/i.test(lastUserText);
@@ -8486,4 +8492,4 @@ const httpServer = app.listen(PORT, '0.0.0.0', () => {
   }
 });
 httpServer.keepAliveTimeout = 95000;
-httpServe
+httpServer.headersTimeout = 96000;

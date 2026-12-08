@@ -1664,13 +1664,17 @@ function classifyAgentTaskMode(rawPrompt = '', hasExistingUserFiles = false) {
     .trim() || rawStr;
   const p = `${cleanUserPrompt} ${orchestratorIntent}`.toLowerCase();
 
-  // Explicit request to create/export/download a file, app, website, script, or Office document
+  // Explicit request to create/export/download ANY file format in the world (not limited to MS Office!)
+  const genericWorldExtMatch = p.match(/(?:^|\s|\()\.([a-z][a-z0-9]{1,7})\b/i);
+  const requestedExoticExt = (genericWorldExtMatch && !/^(com|org|net|id|io|co|ai|gov|edu|app|dev|xyz|me|tv|info|biz|gg|ly|be)$/i.test(genericWorldExtMatch[1]))
+    ? genericWorldExtMatch[1].toLowerCase()
+    : '';
   const hasExplicitFileArtifact =
-    /\b(kirim(?:kan)?\s+file(?:nya)?|sertakan\s+file(?:nya)?|dalam\s+bentuk\s+file|jadi(?:kan)?\s*(?:file|docx?|word|pdf|xlsx?|excel|pptx?|ppt)|jadidocx|jadipdf|jadixlsx|jadipptx|simpan\s+(?:ke|sebagai)\s+(?:file|docx?|word|pdf|xlsx?|pptx?|mp4|webm|gif|png)|export\s+(?:to|ke)\s+(?:docx?|pptx?|xlsx?|pdf|zip|csv|html|md|mp4|webm)|ekstrak\s+zip|unzip|bungkus\s+zip|buat(?:kan|in)?\s+zip|file\s+(?:word|docx?|pdf|excel|xlsx?|ppt|pptx?|video|mp4|webm)|dokumen\s+(?:word|docx?|pdf))\b/i.test(p) ||
-    (/\b(buat(?:kan|in|lah)?|bikin(?:kan|in|lah)?|dibikin|dibuat|render(?:kan)?|eksekusi(?:kan)?|bangun(?:kan)?|kembangkan|generate|create|build|develop|rancang(?:kan)?|desain(?:kan)?|coding(?:kan|in)?|ngoding(?:kan|in)?|tulis(?:kan)?\s+kode|edit|perbaiki|fix|refactor|ubah|konversi|convert|simpan)\b/i.test(p) &&
-      /\b(file|berkas|docx?|jadidocx|word|pptx?|jadipptx|powerpoint|slide|slides|presentasi|pitch\s*deck|xlsx?|jadixlsx|excel|spreadsheet|pdf|jadipdf|zip|csv|video|animasi|mp4|webm|gif|remotion|ffmpeg|website|web\s*app|landing\s*page|aplikasi|dashboard|kalkulator|calculator|game|portofolio|portfolio|toko\s*online|sistem\s+kasir|bot|cli|api\s*server|backend|frontend|skrip|script|program|kode\s+\w+|html|react|nextjs|python\s+script|node\s+script|proyek|project|modul|komponen|plugin|ekstensi)\b/i.test(p)) ||
-    (/\.(?:docx?|pptx?|xlsx?|pdf|zip|csv|html|css|js|jsx|ts|tsx|py|sql|json|mp4|webm|gif|png|wav|mp3)\b/i.test(p) &&
-      /\b(buat(?:kan|in)?|bikin(?:kan|in)?|dibikin|dibuat|jadi(?:kan)?|render|eksekusi(?:kan)?|create|generate|ekstrak|unzip|perbaiki|fix|edit|ubah|update|export|unduh|download|konversi|convert|simpan)\b/i.test(p));
+    /\b(kirim(?:kan)?\s+file(?:nya)?|sertakan\s+file(?:nya)?|dalam\s+bentuk\s+file|jadi(?:kan)?\s*(?:file|docx?|word|pdf|xlsx?|excel|pptx?|ppt)|jadidocx|jadipdf|jadixlsx|jadipptx|simpan\s+(?:ke|sebagai)\s+(?:file|\.?[a-z0-9]{2,8})|export\s+(?:to|ke)\s+\.?[a-z0-9]{2,8}|konversi\s+(?:ke|jadi)\s+\.?[a-z0-9]{2,8}|convert\s+(?:to|into)\s+\.?[a-z0-9]{2,8}|ekstrak\s+zip|unzip|bungkus\s+zip|buat(?:kan|in)?\s+zip|file\s+(?:word|docx?|pdf|excel|xlsx?|ppt|pptx?|video|mp4|webm|audio|wav|mp3|midi|ebook|epub|stl|obj|dxf|sqlite|ics|vcf|srt|vtt|svg|ico|gif|parquet|tex|ipynb|geojson|xml|yaml|toml|tar|gz)|dokumen\s+(?:word|docx?|pdf))\b/i.test(p) ||
+    (/\b(buat(?:kan|in|lah)?|bikin(?:kan|in|lah)?|dibikin|dibuat|render(?:kan)?|eksekusi(?:kan)?|bangun(?:kan)?|kembangkan|generate|create|build|develop|rancang(?:kan)?|desain(?:kan)?|coding(?:kan|in)?|ngoding(?:kan|in)?|tulis(?:kan)?\s+kode|edit|perbaiki|fix|refactor|ubah|konversi|convert|export|simpan)\b/i.test(p) &&
+      /\b(file|berkas|docx?|jadidocx|word|pptx?|jadipptx|powerpoint|slide|slides|presentasi|pitch\s*deck|xlsx?|jadixlsx|excel|spreadsheet|pdf|jadipdf|zip|tar|gz|arsip|csv|tsv|ebook|e-book|epub|mobi|latex|tex|notebook|ipynb|audio|musik|suara|nada|wav|mp3|ogg|midi|video|animasi|mp4|webm|gif|remotion|ffmpeg|subtitle|subtitel|srt|vtt|kalender|calendar|ics|ical|kontak|vcard|vcf|model\s*3d|3d\s*model|stl|obj|glb|gltf|cad|dxf|dwg|database|sqlite|sql|parquet|geojson|kml|gpx|qr\s*code|qrcode|barcode|vektor|vector|svg|icon|favicon|ico|rss|sitemap|xml|yaml|toml|json|website|web\s*app|landing\s*page|aplikasi|dashboard|kalkulator|calculator|game|portofolio|portfolio|toko\s*online|sistem\s+kasir|bot|cli|api\s*server|backend|frontend|skrip|script|program|kode\s+\w+|html|react|nextjs|python\s+script|node\s+script|proyek|project|modul|komponen|plugin|ekstensi)\b/i.test(p)) ||
+    (Boolean(requestedExoticExt) &&
+      /\b(buat(?:kan|in|lah)?|bikin(?:kan|in|lah)?|dibikin|dibuat|jadi(?:kan)?|render|eksekusi(?:kan)?|create|generate|build|ekstrak|unzip|perbaiki|fix|edit|ubah|update|export|unduh|download|konversi|convert|simpan|kirim)\b/i.test(p));
 
   // Explicit mention that user does NOT want files
   const explicitlyRejectsFiles = /\b(jangan\s+bikin\s+file|tanpa\s+file|tidak\s+perlu\s+file|ga\s+usah\s+bikin\s+file|gak\s+usah\s+file|cuma\s+(?:minta\s+)?(?:search|cari|riset|tanya|jelas))\b/i.test(cleanUserPrompt.toLowerCase());
@@ -1704,7 +1708,8 @@ function classifyAgentTaskMode(rawPrompt = '', hasExistingUserFiles = false) {
     wantsPptx,
     wantsXlsx,
     wantsPdf,
-    wantsHtml
+    wantsHtml,
+    requestedExoticExt
   };
 }
 
@@ -1879,7 +1884,8 @@ export async function executeAutonomousAgentRun({
       wantsPptx,
       wantsXlsx,
       wantsPdf,
-      wantsHtml
+      wantsHtml,
+      requestedExoticExt
     } = taskMeta;
 
     const promptLower = cleanUserPrompt.toLowerCase();
@@ -2337,9 +2343,27 @@ JIKA TERJADI KENDALA TEKNIS APAPUN (syntax error dari PostToolUse hook, missing 
     // Build system prompt with CLAUDE.md contract, Dynamic Skill Catalog & Sandbox context
     const claudeContractPrompt = agentSkillService.getClaudeContractPrompt();
     const compactCatalog = agentSkillService.getCompactCatalog();
+    const isCustomOrExoticFileTask = isFileTask && !activeSkill && !wantsDocx && !wantsPptx && !wantsXlsx && !wantsPdf && !wantsHtml;
+    const universalWorldFileBlueprint = isFileTask ? `
+================================================================================
+🌍 UNIVERSAL WORLD FILE BUILDER & SELF-LEARNING INTERNET TODO PROTOCOL (WAJIB!):
+================================================================================
+- Anda TIDAK PERNAH terbatas pada MS Office (.docx/.xlsx/.pptx/.pdf)! Anda WAJIB mampu membuat, mengonversi, dan memverifikasi **SEMUA JENIS FILE DI DUNIA INI** (E-book .epub, Audio .wav/.mp3/.midi, Video/Animasi .mp4/.gif, 3D/CAD .stl/.obj/.glb/.dxf, Database .sqlite/.db/.parquet, Kalender/Kontak .ics/.vcf, Subtitle .srt/.vtt, Vektor/Ikon/QR .svg/.ico/.png, LaTeX .tex, Notebook .ipynb, GeoJSON/KML/GPX, Arsip .zip/.tar.gz, Konfigurasi .xml/.yaml/.toml, dan format langka lainnya${requestedExoticExt ? ` — TERMASUK FORMAT \`.${requestedExoticExt}\` YANG DIMINTA PENGGUNA SAAT INI!` : ''}).
+- 🚨 LARANGAN KERAS: DILARANG menolak ("saya tidak bisa membuat file .xxx") dan DILARANG membuat file palsu (teks biasa lalu direname ke ekstensi biner)!
+${isCustomOrExoticFileTask ? `- 🧠 PROTOKOL KERJA KERAS SAAT BELUM ADA SKILL BAWAAN (EXOTIC/UNKNOWN FORMAT):
+  1. **RISET INTERNET DULU**: Jika Anda belum 100% yakin tentang spesifikasi biner/teks atau library terbaik untuk format yang diminta, LANGSUNG panggil \`<deep_search queries="how to generate .${requestedExoticExt || 'target'} file programmatically python node | ${requestedExoticExt || 'target'} file format specification" />\` (dan \`<browse_web>\` jika perlu) untuk mempelajari standar format aslinya!
+  2. **RANCANG TODO TERSTRUKTUR**: Setelah tahu pendekatannya, WAJIB tulis checklist rencana kerja konkret memakai \`<update_plan>\`:
+     - [x] Riset spesifikasi format / library terbaik dari internet
+     - [~] Pasang paket via \`<install_package manager="pip|npm" packages="..." />\` (atau tulis generator biner/teks murni dengan Python/Node)
+     - [ ] Jalankan generator untuk membentuk berkas asli di sandbox
+     - [ ] Verifikasi magic bytes / struktur / ukuran berkas (> 0 byte & valid saat dibaca ulang)
+     - [ ] Kirim berkas siap unduh ke pengguna dengan \`<send_file path="..." />\`
+  3. **BANGUN & VERIFIKASI NYATA**: Jalankan skrip pembangun dengan \`<run_command>\` / \`<execute_code>\`, pastikan exit code 0, uji balik dengan parser/inspeksi header, lalu wajib kirim berkas jadinya dengan \`<send_file path="nama_file.ext" />\`!` : ''}
+================================================================================` : '';
+
     const skillSuggestionNote = activeSkill
       ? `\n📖 BUKU SKILL AKTIF: Tugas ini dieksekusi dengan standar buku skill \`${activeSkill.file}\` (${activeSkill.title}). Anda WAJIB berpegang teguh pada aturan dan template di dalamnya!\n`
-      : '';
+      : universalWorldFileBlueprint;
 
     const reqLang = (language || 'id').toLowerCase();
     const langDirective = reqLang === 'en'

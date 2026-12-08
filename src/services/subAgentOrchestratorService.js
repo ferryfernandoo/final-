@@ -104,9 +104,16 @@ export function isComparisonSearchRequest(userPrompt = '') {
   );
 }
 
+// Universal world file extensions (120+ real-world formats across docs, ebooks, audio, video, 3D/CAD, DB, archives, calendar, subtitles, GIS, code, etc.)
+const UNIVERSAL_FILE_EXT_REGEX = /\.(?:docx?|pptx?|xlsx?|pdf|rtf|odt|ods|odp|epub|mobi|azw3|tex|bib|md|txt|csv|tsv|json|jsonl|ndjson|xml|yaml|yml|toml|ini|cfg|conf|env|sql|sqlite|sqlite3|db|parquet|avro|h5|hdf5|html?|css|scss|less|js|mjs|cjs|jsx|ts|tsx|py|java|kt|go|rs|c|cpp|h|hpp|cs|php|rb|swift|lua|r|sh|bash|bat|cmd|ps1|ipynb|dockerfile|makefile|wasm|zip|tar|gz|tgz|bz2|xz|7z|rar|jar|whl|apk|deb|svg|eps|png|jpe?g|webp|gif|bmp|tiff?|ico|icns|psd|mp3|wav|ogg|flac|aac|m4a|mid|midi|mp4|webm|mov|avi|mkv|srt|vtt|ass|lrc|ics|ical|vcf|vcard|stl|obj|glb|gltf|ply|dxf|dwg|scad|geojson|kml|gpx|rss|atom|opml|m3u8?|qr|barcode)\b/i;
+
+const UNIVERSAL_FILE_NOUN_REGEX = /\b(file|berkas|dokumen|ppt|pptx|powerpoint|presentasi|slide|slides|word|docx|excel|xlsx|spreadsheet|csv|tsv|pdf|zip|tar|gz|arsip|ebook|e-book|epub|mobi|latex|tex|notebook|ipynb|audio|musik|suara|nada|wav|mp3|ogg|midi|video|animasi|mp4|webm|gif|subtitle|subtitel|srt|vtt|kalender|calendar|ics|ical|kontak|vcard|vcf|model\s*3d|3d\s*model|stl|obj|glb|gltf|cad|dxf|dwg|database|sqlite|sql|parquet|geojson|kml|gpx|qr\s*code|qrcode|barcode|vektor|vector|svg|icon|favicon|ico|rss|sitemap|xml|yaml|toml|json|website|web\s*app|landing\s*page|aplikasi|dashboard|app|game|kalkulator|portofolio|portfolio|projek|project|script|skrip|program|kode|html|laporan|proposal|makalah|invoice|faktur|konversi|convert)\b/i;
+
+const UNIVERSAL_ACTION_VERB_REGEX = /\b(buat(?:kan|in|lah)?|bikin(?:kan|in|lah)?|dibikin|dibuat|bangun(?:kan)?|kembangkan|generate|create|build|develop|rancang(?:kan)?|desain(?:kan)?|susun(?:kan)?|tuliskan|tulis(?:kan|in)?|ekspor|export|konversi|convert|ubah(?:\s+ke|\s+jadi)?|jadi(?:kan)?|render(?:kan)?|kompilasi|compile|ekstrak|unzip|bungkus|kompres|compress|simpan|unduh|download|kirim(?:kan)?|perbaiki|fix|edit|update|otomatis(?:asi)?)\b/i;
+
 /**
  * Check if the user explicitly requested Sub-Agent / Agentic mode, .zip archive handling,
- * comparison multi-step research, or downloadable file/project engineering work.
+ * comparison multi-step research, or ANY downloadable file/project engineering work in the world.
  */
 export function detectExplicitSubAgentUserIntent(userPrompt = '', attachedFiles = [], isAgenticMode = true, modelId = '') {
   // When Auto Agentic mode is OFF or model forbids Sub-Agent (e.g. grok-4.6), disable auto agentic routing
@@ -115,9 +122,10 @@ export function detectExplicitSubAgentUserIntent(userPrompt = '', attachedFiles 
   const norm = userPrompt.trim();
   if (norm.length < 3) return false;
 
-  // Ignore image-generation prompts unless explicitly requesting ZIP/code/Office files
-  const isPureImagePrompt = /\b(gambar|foto|ilustrasi|lukisan|logo|poster|avatar|wallpaper)\b/i.test(norm) &&
-    !/\b(file|berkas|zip|html|css|js|python|py|docx?|pptx?|xlsx?|pdf|web|website)\b/i.test(norm);
+  // Ignore pure AI art/photo image-generation prompts unless explicitly requesting a file format (svg/ico/gif/qrcode/zip/code/etc.)
+  const isPureImagePrompt = /\b(gambar|foto|ilustrasi|lukisan|avatar|wallpaper|potret)\b/i.test(norm) &&
+    !UNIVERSAL_FILE_EXT_REGEX.test(norm) &&
+    !/\b(file|berkas|zip|svg|ico|gif|qr\s*code|qrcode|barcode|diagram|chart|grafik|web|website|aplikasi|pdf|docx?|pptx?|xlsx?)\b/i.test(norm);
   if (isPureImagePrompt) return false;
 
   // Comparison queries -> run in Agentic mode with Multi-Step Searching for valid cross-checked data
@@ -125,16 +133,16 @@ export function detectExplicitSubAgentUserIntent(userPrompt = '', attachedFiles 
     return true;
   }
 
-  // 1. Explicit sub-agent / agentic / archive action commands
-  if (/\b(sub[\s-]*agent|subagent|mode\s+agent(?:ic)?|agentic|agent\s+orchestrator|aktifkan\s+(?:sub[\s-]?)?agent|panggil\s+(?:sub[\s-]?)?agent|pake\s+sub\s*agent|ekstrak\s+zip|unzip|zip\s+ulang|bungkus\s+zip|archive\s+zip)\b/i.test(norm)) {
+  // 1. Explicit sub-agent / agentic / archive / conversion action commands
+  if (/\b(sub[\s-]*agent|subagent|mode\s+agent(?:ic)?|agentic|agent\s+orchestrator|aktifkan\s+(?:sub[\s-]?)?agent|nyalakan\s+(?:sub[\s-]?)?agent|panggil\s+(?:sub[\s-]?)?agent|pake\s+(?:sub\s*)?agent|pakai\s+(?:sub\s*)?agent|ekstrak\s+zip|unzip|zip\s+ulang|bungkus\s+zip|archive\s+zip)\b/i.test(norm)) {
     return true;
   }
 
   // 1b. Proactive agentic activation for apps/websites/dashboards/games/analytics/research WITHOUT requiring the word "file"
   if (
-    /\b(buat(?:kan|in|lah)?|bikin(?:kan|in)?|bangun(?:kan)?|kembangkan|generate|create|build|develop|rancang(?:kan)?|implementasi(?:kan)?|otomatis(?:asi)?)\b/i.test(norm) &&
-    /\b(website|web\s*app|landing\s*page|aplikasi\s*(?:web)?|dashboard|kalkulator|calculator|game|portofolio|portfolio|sistem\s+kasir|toko\s*online|proyek\s+lengkap|multi[\s-]*file|grafik|chart|diagram|simulasi|api\s*server|backend)\b/i.test(norm) &&
-    !/\b(gambar|foto|ilustrasi|logo|poster|wallpaper)\b/i.test(norm)
+    UNIVERSAL_ACTION_VERB_REGEX.test(norm) &&
+    /\b(website|web\s*app|landing\s*page|aplikasi\s*(?:web)?|dashboard|kalkulator|calculator|game|portofolio|portfolio|sistem\s+kasir|toko\s*online|proyek\s+lengkap|multi[\s-]*file|grafik|chart|diagram|simulasi|api\s*server|backend|bot|scraper|crawler|otomasi|automation)\b/i.test(norm) &&
+    !isPureImagePrompt
   ) {
     return true;
   }
@@ -144,23 +152,28 @@ export function detectExplicitSubAgentUserIntent(userPrompt = '', attachedFiles 
     return true;
   }
 
-  // 2. Explicit file / Office / archive / project creation or modification requests (tolerant to filler words like "aku/dong/coba")
+  // 2. Universal file creation / conversion / export intent (ANY file format in the world, not just MS Office!)
   if (
-    /\b(kirim(?:kan)?\s+file(?:nya)?|export\s+(?:to|ke)\s+(?:ppt|pptx|docx|xlsx|pdf|zip)|sertakan\s+file(?:nya)?|dalam\s+bentuk\s+file)\b/i.test(norm) ||
-    (/\b(buat(?:kan|in|lah)?|bikin(?:kan|in)?|bangun(?:kan)?|kembangkan|generate|create|build|develop|rancang(?:kan)?|susun(?:kan)?|tuliskan|tulis(?:kan|in)?)\b/i.test(norm) &&
-      /\b(file|berkas|dokumen|ppt|pptx|powerpoint|presentasi|slide|slides|word|docx|excel|xlsx|spreadsheet|csv|pdf|zip|website|web|landing\s*page|aplikasi|dashboard|app|game|kalkulator|portofolio|portfolio|projek|project|script|skrip|program|kode|html|laporan|proposal|makalah)\b/i.test(norm))
+    /\b(kirim(?:kan)?\s+file(?:nya)?|export\s+(?:to|ke)\s+\.?[a-z0-9]{2,8}|konversi\s+(?:ke|jadi)\s+\.?[a-z0-9]{2,8}|convert\s+(?:to|into)\s+\.?[a-z0-9]{2,8}|sertakan\s+file(?:nya)?|dalam\s+bentuk\s+file|jadi(?:kan)?\s+file)\b/i.test(norm) ||
+    (UNIVERSAL_ACTION_VERB_REGEX.test(norm) && UNIVERSAL_FILE_NOUN_REGEX.test(norm))
   ) {
     return true;
   }
 
-  // 3. Explicit Office/archive format mentions with creation/analysis intent
-  if (/\.(?:zip|pptx?|docx?|xlsx?|csv|html|py|js)\b/i.test(norm) && /\b(buat|bikin|create|generate|ekstrak|unzip|perbaiki|fix|edit|ubah|update|export|unduh|download|konversi|convert)\b/i.test(norm)) {
+  // 3. Explicit ANY world file extension mention (e.g. .stl, .epub, .ics, .srt, .wav, .midi, .sqlite, .dxf, .parquet, .tex, etc.)
+  if (UNIVERSAL_FILE_EXT_REGEX.test(norm) && UNIVERSAL_ACTION_VERB_REGEX.test(norm)) {
     return true;
   }
 
-  // 4. Uploaded .zip or code/project files paired with extract/edit/fix/audit/build instructions
-  const hasZipOrProjectAttachment = Array.isArray(attachedFiles) && attachedFiles.some((f) => /\.(zip|py|js|jsx|ts|tsx|html|css|json|csv|sql|docx?|xlsx?|pptx?)$/i.test(f?.name || ''));
-  if (hasZipOrProjectAttachment && /\b(buka|ekstrak|unzip|perbaiki|fix|debug|refactor|ubah|edit|tambah|buat|bikin|uji|test|audit|zip|bungkus|analisis|grafik|chart|jalankan|run|update|upgrade)\b/i.test(norm)) {
+  // 3b. Generic unknown extension pattern (e.g. "buatin file .xyz" or "buat contoh .foo") excluding common website domains
+  const genericExtMatch = norm.match(/(?:^|\s|\()\.([a-z][a-z0-9]{1,7})\b/i);
+  if (genericExtMatch && !/^(com|org|net|id|io|co|ai|gov|edu|app|dev|xyz|me|tv|info|biz|gg|ly|be)$/i.test(genericExtMatch[1]) && UNIVERSAL_ACTION_VERB_REGEX.test(norm)) {
+    return true;
+  }
+
+  // 4. Uploaded ANY file paired with extract/edit/convert/fix/audit/build instructions
+  const hasAnyAttachment = Array.isArray(attachedFiles) && attachedFiles.length > 0;
+  if (hasAnyAttachment && /\b(buka|ekstrak|unzip|perbaiki|fix|debug|refactor|ubah|edit|tambah|buat|bikin|uji|test|audit|zip|bungkus|konversi|convert|export|analisis|grafik|chart|jalankan|run|update|upgrade)\b/i.test(norm)) {
     return true;
   }
 
@@ -210,7 +223,36 @@ export function getSubAgentFileMeta(fileName = 'output.txt') {
     zip: { lang: 'zip', badge: 'ZIP', icon: 'fa-solid fa-file-zipper', color: '#7c3aed', bg: 'rgba(124, 58, 237, 0.12)', mime: 'application/zip' },
     png: { lang: 'image', badge: 'PNG', icon: 'fa-solid fa-file-image', color: '#0891b2', bg: 'rgba(8, 145, 178, 0.12)', mime: 'image/png' },
     jpg: { lang: 'image', badge: 'JPG', icon: 'fa-solid fa-file-image', color: '#0891b2', bg: 'rgba(8, 145, 178, 0.12)', mime: 'image/jpeg' },
-    jpeg: { lang: 'image', badge: 'JPEG', icon: 'fa-solid fa-file-image', color: '#0891b2', bg: 'rgba(8, 145, 178, 0.12)', mime: 'image/jpeg' }
+    jpeg: { lang: 'image', badge: 'JPEG', icon: 'fa-solid fa-file-image', color: '#0891b2', bg: 'rgba(8, 145, 178, 0.12)', mime: 'image/jpeg' },
+    webp: { lang: 'image', badge: 'WEBP', icon: 'fa-solid fa-file-image', color: '#0891b2', bg: 'rgba(8, 145, 178, 0.12)', mime: 'image/webp' },
+    gif: { lang: 'image', badge: 'GIF', icon: 'fa-solid fa-file-image', color: '#0891b2', bg: 'rgba(8, 145, 178, 0.12)', mime: 'image/gif' },
+    ico: { lang: 'image', badge: 'ICO', icon: 'fa-solid fa-icons', color: '#0891b2', bg: 'rgba(8, 145, 178, 0.12)', mime: 'image/x-icon' },
+    mp3: { lang: 'audio', badge: 'MP3', icon: 'fa-solid fa-file-audio', color: '#9333ea', bg: 'rgba(147, 51, 234, 0.12)', mime: 'audio/mpeg' },
+    wav: { lang: 'audio', badge: 'WAV', icon: 'fa-solid fa-file-audio', color: '#9333ea', bg: 'rgba(147, 51, 234, 0.12)', mime: 'audio/wav' },
+    ogg: { lang: 'audio', badge: 'OGG', icon: 'fa-solid fa-file-audio', color: '#9333ea', bg: 'rgba(147, 51, 234, 0.12)', mime: 'audio/ogg' },
+    mid: { lang: 'audio', badge: 'MIDI', icon: 'fa-solid fa-music', color: '#9333ea', bg: 'rgba(147, 51, 234, 0.12)', mime: 'audio/midi' },
+    midi: { lang: 'audio', badge: 'MIDI', icon: 'fa-solid fa-music', color: '#9333ea', bg: 'rgba(147, 51, 234, 0.12)', mime: 'audio/midi' },
+    mp4: { lang: 'video', badge: 'MP4', icon: 'fa-solid fa-file-video', color: '#e11d48', bg: 'rgba(225, 29, 72, 0.12)', mime: 'video/mp4' },
+    webm: { lang: 'video', badge: 'WEBM', icon: 'fa-solid fa-file-video', color: '#e11d48', bg: 'rgba(225, 29, 72, 0.12)', mime: 'video/webm' },
+    epub: { lang: 'ebook', badge: 'EPUB', icon: 'fa-solid fa-book', color: '#0d9488', bg: 'rgba(13, 148, 136, 0.12)', mime: 'application/epub+zip' },
+    ics: { lang: 'calendar', badge: 'ICS', icon: 'fa-solid fa-calendar-days', color: '#2563eb', bg: 'rgba(37, 99, 235, 0.12)', mime: 'text/calendar' },
+    vcf: { lang: 'contact', badge: 'VCF', icon: 'fa-solid fa-address-card', color: '#2563eb', bg: 'rgba(37, 99, 235, 0.12)', mime: 'text/vcard' },
+    srt: { lang: 'text', badge: 'SRT', icon: 'fa-solid fa-closed-captioning', color: '#475569', bg: 'rgba(71, 85, 105, 0.12)', mime: 'application/x-subrip' },
+    vtt: { lang: 'text', badge: 'VTT', icon: 'fa-solid fa-closed-captioning', color: '#475569', bg: 'rgba(71, 85, 105, 0.12)', mime: 'text/vtt' },
+    stl: { lang: '3d', badge: 'STL 3D', icon: 'fa-solid fa-cube', color: '#ea580c', bg: 'rgba(234, 88, 12, 0.12)', mime: 'model/stl' },
+    obj: { lang: '3d', badge: 'OBJ 3D', icon: 'fa-solid fa-cube', color: '#ea580c', bg: 'rgba(234, 88, 12, 0.12)', mime: 'model/obj' },
+    glb: { lang: '3d', badge: 'GLB 3D', icon: 'fa-solid fa-cube', color: '#ea580c', bg: 'rgba(234, 88, 12, 0.12)', mime: 'model/gltf-binary' },
+    dxf: { lang: 'cad', badge: 'DXF CAD', icon: 'fa-solid fa-drafting-compass', color: '#ea580c', bg: 'rgba(234, 88, 12, 0.12)', mime: 'image/vnd.dxf' },
+    sqlite: { lang: 'database', badge: 'SQLITE', icon: 'fa-solid fa-database', color: '#7c3aed', bg: 'rgba(124, 58, 237, 0.12)', mime: 'application/vnd.sqlite3' },
+    db: { lang: 'database', badge: 'DB', icon: 'fa-solid fa-database', color: '#7c3aed', bg: 'rgba(124, 58, 237, 0.12)', mime: 'application/octet-stream' },
+    parquet: { lang: 'data', badge: 'PARQUET', icon: 'fa-solid fa-table', color: '#16a34a', bg: 'rgba(22, 163, 74, 0.12)', mime: 'application/vnd.apache.parquet' },
+    ipynb: { lang: 'json', badge: 'NOTEBOOK', icon: 'fa-solid fa-book-open', color: '#f97316', bg: 'rgba(249, 115, 22, 0.12)', mime: 'application/x-ipynb+json' },
+    tex: { lang: 'latex', badge: 'LATEX', icon: 'fa-solid fa-square-root-variable', color: '#0f766e', bg: 'rgba(15, 118, 110, 0.12)', mime: 'application/x-tex' },
+    geojson: { lang: 'json', badge: 'GEOJSON', icon: 'fa-solid fa-map-location-dot', color: '#15803d', bg: 'rgba(21, 128, 61, 0.12)', mime: 'application/geo+json' },
+    xml: { lang: 'xml', badge: 'XML', icon: 'fa-solid fa-code', color: '#d97706', bg: 'rgba(217, 119, 6, 0.12)', mime: 'application/xml' },
+    toml: { lang: 'toml', badge: 'TOML', icon: 'fa-solid fa-sliders', color: '#ca8a04', bg: 'rgba(202, 138, 4, 0.12)', mime: 'application/toml' },
+    tar: { lang: 'archive', badge: 'TAR', icon: 'fa-solid fa-file-zipper', color: '#7c3aed', bg: 'rgba(124, 58, 237, 0.12)', mime: 'application/x-tar' },
+    gz: { lang: 'archive', badge: 'GZ', icon: 'fa-solid fa-file-zipper', color: '#7c3aed', bg: 'rgba(124, 58, 237, 0.12)', mime: 'application/gzip' }
   };
 
   return map[ext] || officeAndDocMap[ext] || {
@@ -527,12 +569,12 @@ function isFileDeliverablePrompt(text = '') {
   if (/\b(jangan\s+bikin\s+file|tanpa\s+file|tidak\s+perlu\s+file|ga\s+usah\s+bikin\s+file|gak\s+usah\s+file)\b/i.test(p)) {
     return false;
   }
+  const genericExt = p.match(/(?:^|\s|\()\.([a-z][a-z0-9]{1,7})\b/i);
+  const hasNonDomainExt = Boolean(genericExt && !/^(com|org|net|id|io|co|ai|gov|edu|app|dev|xyz|me|tv|info|biz|gg|ly|be)$/i.test(genericExt[1]));
   return (
-    /\b(kirim(?:kan)?\s+file(?:nya)?|sertakan\s+file(?:nya)?|dalam\s+bentuk\s+file|jadi(?:kan)?\s+file|export\s+(?:to|ke)\s+(?:docx?|pptx?|xlsx?|pdf|zip|csv|html|md)|ekstrak\s+zip|unzip|bungkus\s+zip)\b/i.test(p) ||
-    (/\b(buat(?:kan|in|lah)?|bikin(?:kan|in)?|bangun(?:kan)?|kembangkan|generate|create|build|develop|rancang(?:kan)?|desain(?:kan)?|coding(?:kan|in)?|ngoding(?:kan|in)?|edit|perbaiki|fix|refactor)\b/i.test(p) &&
-      /\b(file|berkas|docx?|word|pptx?|powerpoint|slide|slides|presentasi|pitch\s*deck|xlsx?|excel|spreadsheet|pdf|zip|csv|website|web\s*app|landing\s*page|aplikasi|dashboard|kalkulator|calculator|game|portofolio|portfolio|toko\s*online|sistem\s+kasir|bot|cli|api\s*server|backend|frontend|skrip|script|program|html|proyek|project)\b/i.test(p)) ||
-    (/\.(?:docx?|pptx?|xlsx?|pdf|zip|csv|html|css|js|jsx|ts|tsx|py|sql|json)\b/i.test(p) &&
-      /\b(buat|bikin|create|generate|ekstrak|unzip|perbaiki|fix|edit|ubah|update|export|unduh|download|konversi|convert)\b/i.test(p))
+    /\b(kirim(?:kan)?\s+file(?:nya)?|sertakan\s+file(?:nya)?|dalam\s+bentuk\s+file|jadi(?:kan)?\s+file|export\s+(?:to|ke)\s+\.?[a-z0-9]{2,8}|konversi\s+(?:ke|jadi)\s+\.?[a-z0-9]{2,8}|convert\s+(?:to|into)\s+\.?[a-z0-9]{2,8}|ekstrak\s+zip|unzip|bungkus\s+zip)\b/i.test(p) ||
+    (UNIVERSAL_ACTION_VERB_REGEX.test(p) && UNIVERSAL_FILE_NOUN_REGEX.test(p)) ||
+    ((UNIVERSAL_FILE_EXT_REGEX.test(p) || hasNonDomainExt) && UNIVERSAL_ACTION_VERB_REGEX.test(p))
   );
 }
 

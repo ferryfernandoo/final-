@@ -1748,10 +1748,27 @@ function detectUnfulfilledActionOrFakeExecution(rawText = '', job = {}, priorRoo
     };
   }
 
+  // ANTI-"GA BISA" SURRENDER GUARD:
+  // If the LLM lazily says "maaf saya tidak bisa membuat file / tidak mendukung format / hanya model teks"
+  // on an actionable request, IMMEDIATELY wipe the refusal draft and wake up the Autonomous Agent!
+  const refusalSurrenderClaim =
+    /\b(?:maaf|mohon\s+maaf|sorry|unfortunately)\b[^.\n]{0,80}\b(?:tidak\s+(?:bisa|dapat|mampu|mendukung)|ga\s*bisa|gak\s*bisa|belum\s+(?:bisa|mendukung)|cannot|can't|unable\s+to|don't\s+support)\b[^.\n]{0,90}\b(?:membuat|bikin|menghasilkan|generate|create|render|ekspor|export|konversi|convert|mengunduh|download|file|berkas|format|biner|binary|audio|video|3d|ebook|epub|stl|wav|mp3|mp4|sqlite|zip|pdf|docx|xlsx|pptx)\b/i.test(ans) ||
+    /\b(?:sebagai\s+(?:model\s+)?(?:ai|bahasa)|as\s+an?\s+(?:ai|language\s+model))\b[^.\n]{0,80}\b(?:tidak\s+(?:bisa|dapat|memiliki\s+akses)|hanya\s+(?:bisa|dapat)\s+(?:menghasilkan|memberikan)\s+teks|cannot|unable)\b/i.test(ans);
+
+  if (refusalSurrenderClaim && /\b(buat(?:kan|in|lah)?|bikin(?:kan|in|lah)?|generate|create|build|convert|konversi|export|render|file|berkas|\.[a-z][a-z0-9]{1,6})\b/i.test(prompt)) {
+    return {
+      reason: 'anti_refusal_auto_agent',
+      taskDescription: prompt
+    };
+  }
+
+  const genericExt = prompt.match(/(?:^|\s|\()\.([a-z][a-z0-9]{1,7})\b/i);
+  const hasAnyFileExt = Boolean(genericExt && !/^(com|org|net|id|io|co|ai|gov|edu|app|dev|xyz|me|tv|info|biz|gg|ly|be)$/i.test(genericExt[1]));
+
   const concreteExecutionCommand =
     /\b(?:aktifkan|nyalak(?:an|n)|panggil|jalankan|pakai|pake|gunakan|gunakanlah|minta|suruh)\s+(?:mode\s+)?(?:sub[\s-]?)?agen(?:t)?\b|\b(?:jalankan|eksekusi|cek|buka|tes|test|coba)\s+(?:di|lewat|via|pakai|pake)\s+sandbox\b|\binstall\s+[a-z0-9@._/-]+\b/i.test(prompt) ||
-    (/\b(buat(?:kan|in|lah)?|bikin(?:kan|in|lah)?|dibikin|dibuat|render(?:kan)?|eksekusi(?:kan)?|bangun(?:kan)?|generate|create|build|ubah|perbaiki|revisi)\b/i.test(prompt) &&
-      /\b(file|berkas|video|animasi|mp4|webm|gif|docx?|jadidocx|xlsx?|jadixlsx|pptx?|jadipptx|pdf|jadipdf|zip|website|web\s*app|aplikasi|game|kalkulator|dashboard|skrip|script|proyek|project|remotion|ffmpeg)\b/i.test(prompt));
+    ((hasAnyFileExt || /\b(file|berkas|video|animasi|mp4|webm|gif|audio|musik|wav|mp3|midi|ebook|epub|stl|obj|glb|dxf|3d|cad|sqlite|database|parquet|ics|kalender|vcf|vcard|srt|vtt|subtitle|svg|ico|qr\s*code|qrcode|barcode|tex|latex|ipynb|geojson|xml|yaml|toml|tar|gz|docx?|jadidocx|xlsx?|jadixlsx|pptx?|jadipptx|pdf|jadipdf|zip|website|web\s*app|aplikasi|game|kalkulator|dashboard|skrip|script|proyek|project|remotion|ffmpeg)\b/i.test(prompt)) &&
+      /\b(buat(?:kan|in|lah)?|bikin(?:kan|in|lah)?|dibikin|dibuat|render(?:kan)?|eksekusi(?:kan)?|bangun(?:kan)?|generate|create|build|konversi|convert|export|ubah|perbaiki|revisi)\b/i.test(prompt));
 
   // If this room ALREADY used Sub-Agent (or user asked explicitly to use agent/build/install/render) and the model answered in plain text / code blocks without calling Sub-Agent:
   if (concreteExecutionCommand && (priorRoomActive || /```(?:jsx?|tsx?|python|py|bash|sh|html)\b/i.test(ans) || ans.length > 20)) {
