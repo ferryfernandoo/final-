@@ -824,6 +824,101 @@ function applyAlternIdentityPrompt(messages = [], requestedModel = '') {
   return cloned;
 }
 
+/**
+ * Smart Sliding-Window Context Compactor for Long Conversations:
+ * Prevents HTTP 413 / 400 context_length / 429 TPM / prefill timeouts when chats grow long (20-100+ turns),
+ * while preserving the system prompt, a structured digest of older turns, and the latest recent turns verbatim.
+ */
+function compactMessagesForUpstream(messages = [], { maxTotalChars = 26000, keepRecentCount = 12, maxPerMsgChars = 5500, maxSystemChars = 11000 } = {}) {
+  if (!Array.isArray(messages) || messages.length === 0) return [];
+  const totalRawChars = messages.reduce((sum, m) => {
+    const c = typeof m?.content === 'string' ? m.content : JSON.stringify(m?.content || '');
+    return sum + c.length;
+  }, 0);
+  if (totalRawChars <= maxTotalChars && messages.length <= keepRecentCount + 2) {
+    return messages;
+  }
+
+  const systemMsgs = [];
+  const convMsgs = [];
+  for (const m of messages) {
+    if (!m) continue;
+    if (m.role === 'system') {
+      const txt = typeof m.content === 'string' ? m.content : JSON.stringify(m.content || '');
+      systemMsgs.push({
+        role: 'system',
+        content: txt.length > maxSystemChars ? `${txt.slice(0, maxSystemChars)}\n...[system context compacted]` : txt
+      });
+    } else {
+      convMsgs.push(m);
+    }
+  }
+
+  const recentSlice = convMsgs.slice(-keepRecentCount);
+  const olderSlice = convMsgs.slice(0, Math.max(0, convMsgs.length - keepRecentCount));
+
+  // Build compact digest of older conversation turns so AI still remembers long-chat context without blowing provider TPM/context limits
+  let olderSummaryMsg = null;
+  if (olderSlice.length > 0) {
+    const lines = [];
+    let digestChars = 0;
+    const DIGEST_CAP = 2200;
+    for (let i = 0; i < olderSlice.length; i++) {
+      const m = olderSlice[i];
+      const raw = typeof m.content === 'string'
+        ? m.content
+        : (Array.isArray(m.content) ? m.content.map((p) => p?.text || (p?.image_url ? '[Gambar]' : '')).join(' ') : '');
+      const clean = raw.replace(/```[\s\S]*?```/g, '[Blok Kode]').replace(/\s+/g, ' ').trim();
+      if (!clean) continue;
+      const roleLabel = m.role === 'assistant' ? 'AI' : 'User';
+      const line = `- ${roleLabel}: ${clean.slice(0, 150)}`;
+      if (digestChars + line.length > DIGEST_CAP) break;
+      lines.push(line);
+      digestChars += line.length;
+    }
+    if (lines.length > 0) {
+      olderSummaryMsg = {
+        role: 'system',
+        content: `[RINGKASAN PERCAKAPAN SEBELUMNYA (${olderSlice.length} pesan terdahulu dikompresi otomatis agar respons tetap cepat & stabil)]:\n${lines.join('\n')}`
+      };
+    }
+  }
+
+  // Trim recent messages to fit comfortably inside maxTotalChars while ALWAYS keeping the very last user message intact
+  const sysChars = systemMsgs.reduce((s, m) => s + String(m.content || '').length, 0) + (olderSummaryMsg ? olderSummaryMsg.content.length : 0);
+  const recentBudget = Math.max(4000, maxTotalChars - sysChars);
+  const trimmedRecent = [];
+  let usedRecentChars = 0;
+
+  for (let i = recentSlice.length - 1; i >= 0; i--) {
+    const m = recentSlice[i];
+    const isLatest = i === recentSlice.length - 1;
+    if (Array.isArray(m.content)) {
+      const approxLen = JSON.stringify(m.content).length;
+      if (isLatest || usedRecentChars + approxLen <= recentBudget) {
+        trimmedRecent.unshift(m);
+        usedRecentChars += Math.min(approxLen, maxPerMsgChars);
+      }
+      continue;
+    }
+    const rawStr = String(m.content || '');
+    const capped = rawStr.length > maxPerMsgChars
+      ? `${rawStr.slice(0, Math.floor(maxPerMsgChars * 0.72))}\n...[dipadatkan ${rawStr.length - maxPerMsgChars} karakter]...\n${rawStr.slice(-Math.floor(maxPerMsgChars * 0.25))}`
+      : rawStr;
+    if (isLatest || usedRecentChars + capped.length <= recentBudget) {
+      trimmedRecent.unshift({ role: m.role === 'assistant' ? 'assistant' : 'user', content: capped });
+      usedRecentChars += capped.length;
+    } else if (trimmedRecent.length < 2) {
+      trimmedRecent.unshift({ role: m.role === 'assistant' ? 'assistant' : 'user', content: capped.slice(0, 1500) });
+      usedRecentChars += 1500;
+    }
+  }
+
+  const out = [...systemMsgs, ...(olderSummaryMsg ? [olderSummaryMsg] : []), ...trimmedRecent];
+  console.log(`[FREELLM] 🗜️ Long-chat context compacted: ${messages.length} msgs (${totalRawChars} chars) -> ${out.length} msgs (~${sysChars + usedRecentChars} chars)`);
+  return out;
+}
+
 export async function dispatchFreeLlmRequest({
   requestedModel = 'nemotron-3.5-lightning',
   messages = [],
@@ -863,14 +958,20 @@ export async function dispatchFreeLlmRequest({
     ]
     : orderedTargets;
 
-  // Zero-token-waste JIT SVG Spatial Mastercraft injection + DeeperNova Altern strict identity lock!
-  const effectiveMessages = applyAlternIdentityPrompt(applyJitSvgMasterPrompt(messages), requestedModel);
+  // Zero-token-waste JIT SVG Spatial Mastercraft injection + DeeperNova Altern strict identity lock + Long-Chat Stability Compaction!
+  let effectiveMessages = compactMessagesForUpstream(
+    applyAlternIdentityPrompt(applyJitSvgMasterPrompt(messages), requestedModel),
+    { maxTotalChars: 26000, keepRecentCount: 12, maxPerMsgChars: 5500, maxSystemChars: 11000 }
+  );
+  let didEmergencyLeanCompact = false;
   const deadTargets = new Set();
   const authDeadTargets = new Set();
   const attemptedTargetModels = new Set();
   let lastError = null;
-  // Allow healthy upstream TTFB while staying comfortably inside proxy/Edge streaming limits
-  const totalBudgetMs = timeoutMs ? Math.max(timeoutMs * 2, 24000) : 28000;
+  // Scale timeout budget generously for long conversations so healthy providers never abort mid-prefill
+  const payloadChars = effectiveMessages.reduce((s, m) => s + (typeof m?.content === 'string' ? m.content.length : 1200), 0);
+  const isLongPayload = payloadChars >= 8000;
+  const totalBudgetMs = timeoutMs ? Math.max(timeoutMs * 2, 32000) : (isLongPayload ? 42000 : 32000);
   const dispatchDeadline = Date.now() + totalBudgetMs;
 
   const tryTargetModel = async ({ target, index }, modelToTry, raceSignal = null) => {
@@ -900,12 +1001,12 @@ export async function dispatchFreeLlmRequest({
 
     const baseAttemptTimeout = timeoutMs || (
       (plan.isGrok || enableReasoning || modelToTry.includes('smart') || modelToTry.includes('550b') || modelToTry.includes('120b') || modelToTry.includes('397b'))
-        ? 9200
-        : (stream ? 4200 : 5800)
+        ? (isLongPayload ? 14000 : 10500)
+        : (isLongPayload ? (stream ? 9500 : 11500) : (stream ? 6200 : 7800))
     );
     const effectiveTimeout = timeoutMs
       ? timeoutMs
-      : Math.max(2400, Math.min(baseAttemptTimeout, remainingBudget));
+      : Math.max(3000, Math.min(baseAttemptTimeout, remainingBudget));
     const timer = setTimeout(() => {
       attemptTimedOut = true;
       attemptAbort.abort();
@@ -1010,6 +1111,21 @@ export async function dispatchFreeLlmRequest({
       const targetKey = `${target.id}:${target.apiKey}`;
       const retryAfter = resp.headers?.get?.('retry-after') || null;
 
+      const isContextOrSizeError =
+        status === 413 ||
+        ((status === 400 || status === 429) && /context|length|token|too\s+large|payload|max_tokens|limit\s+exceeded/i.test(errText));
+
+      if (isContextOrSizeError && !didEmergencyLeanCompact) {
+        didEmergencyLeanCompact = true;
+        effectiveMessages = compactMessagesForUpstream(effectiveMessages, {
+          maxTotalChars: 9000,
+          keepRecentCount: 6,
+          maxPerMsgChars: 2400,
+          maxSystemChars: 4500
+        });
+        console.warn(`[FREELLM] 🗜️ Upstream ${status} context/size limit hit -> auto-compacted to lean 9K window for seamless retry!`);
+      }
+
       if (status === 401 || status === 403) {
         markFreeLlmTargetError(target, status, retryAfter);
         deadTargets.add(targetKey);
@@ -1018,9 +1134,11 @@ export async function dispatchFreeLlmRequest({
         modelCooldownUntilMap.set(attemptSignature, Date.now() + 10 * 60 * 1000);
       } else if (status === 429 || status === 402) {
         // Isolate cooldown per-account AND immediately switch to the next healthy account/pool!
-        modelCooldownUntilMap.set(attemptSignature, Date.now() + 65 * 1000);
-        markFreeLlmTargetError(target, status, retryAfter);
-        deadTargets.add(targetKey);
+        if (!isContextOrSizeError) {
+          modelCooldownUntilMap.set(attemptSignature, Date.now() + 45 * 1000);
+          markFreeLlmTargetError(target, status, retryAfter);
+          deadTargets.add(targetKey);
+        }
       } else if (status >= 500) {
         markFreeLlmTargetError(target, status, retryAfter);
       }
@@ -1029,6 +1147,7 @@ export async function dispatchFreeLlmRequest({
       console.warn(`[FREELLM] ⚠️ ${lastError.message} -> failing over to next healthy account/model`);
 
       const jumpNextTarget =
+        isContextOrSizeError ||
         status === 401 ||
         status === 403 ||
         status === 429 ||
@@ -1184,6 +1303,34 @@ export async function dispatchFreeLlmRequest({
       if (untriedCleanModels.length === 0) continue;
 
       const res = await tryTargetModel(item, untriedCleanModels[0]);
+      if (res.aborted) {
+        return { response: null, modelUsed: null, platformUsed: null, clientAborted: true, lastError: res.abortErr || lastError };
+      }
+      if (res.hit) return res.result;
+    }
+  }
+
+  // PASS 3: Emergency Lean Context Rescue for Long Chats (prevents user ever needing to manually click Resend!)
+  if (!signal?.aborted && !didEmergencyLeanCompact && effectiveMessages.length > 4) {
+    didEmergencyLeanCompact = true;
+    effectiveMessages = compactMessagesForUpstream(effectiveMessages, {
+      maxTotalChars: 6500,
+      keepRecentCount: 4,
+      maxPerMsgChars: 1600,
+      maxSystemChars: 2800
+    });
+    const rescueTargets = effectiveOrderedTargets
+      .filter(({ target }) => !authDeadTargets.has(`${target.id}:${target.apiKey}`))
+      .slice(0, 3);
+    console.warn(`[FREELLM] 🚑 Emergency Lean Rescue (6.5K chars) across ${rescueTargets.length} targets...`);
+    for (const item of rescueTargets) {
+      const { target } = item;
+      const baseCandidateModels = plan.modelsByPlatform[target.platform] || plan.candidateModels;
+      if (!Array.isArray(baseCandidateModels) || baseCandidateModels.length === 0) continue;
+      const ck = targetCooldownKey(target);
+      const modelToTry = baseCandidateModels[0];
+      attemptedTargetModels.delete(`${ck}:${modelToTry}`);
+      const res = await tryTargetModel(item, modelToTry);
       if (res.aborted) {
         return { response: null, modelUsed: null, platformUsed: null, clientAborted: true, lastError: res.abortErr || lastError };
       }

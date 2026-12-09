@@ -1501,23 +1501,10 @@ const ChatBot = ({ onLogout, onLoginRequest, user, isAuthenticated, isGuest, onN
     setLoading(false);
     setConvLoading(false);
 
-    if (isLockedToUserAskRef.current && !holdScrollRef.current) {
-      requestAnimationFrame(() => {
-        if (isLockedToUserAskRef.current && !holdScrollRef.current) {
-          lockUserAskToTop(true);
-        }
-      });
-      setTimeout(() => {
-        if (isLockedToUserAskRef.current && !holdScrollRef.current) {
-          lockUserAskToTop(true);
-        }
-      }, 50);
-      setTimeout(() => {
-        if (isLockedToUserAskRef.current && !holdScrollRef.current) {
-          lockUserAskToTop(true);
-        }
-      }, 150);
-    }
+    // Keep viewport completely still when AI finishes answering — never jump to bottom or yank reading position!
+    isLockedToUserAskRef.current = false;
+    lockedUserMessageIdRef.current = null;
+    stopGlide();
     setMessages((prev) => {
       const updated = prev.map((msg) => {
         if (msg.id === messageId) {
@@ -2756,14 +2743,14 @@ const ChatBot = ({ onLogout, onLoginRequest, user, isAuthenticated, isGuest, onN
                 }
                 return prev;
               });
-              scrollToBottom(false);
+              // Keep viewport stationary during remote typewriter sync — do not force-scroll to bottom
             },
             onComplete: () => {
               setLoading(false);
               setIsSendGenerating(false);
               isSendGeneratingRef.current = false;
               remoteTypewriterRef.current = null;
-              setTimeout(() => scrollToBottom(true), 100);
+              // Do not auto-scroll to bottom when AI finishes answering — stay right where the user is reading!
 
               // Update ke daftar percakapan
               setConversations((prev) =>
@@ -2954,13 +2941,14 @@ const ChatBot = ({ onLogout, onLoginRequest, user, isAuthenticated, isGuest, onN
 
   const lastLoadedConversationIdRef = useRef(null);
 
-  // Auto-scroll to bottom only when a conversation is explicitly loaded or switched
+  // Auto-scroll to bottom ONLY when explicitly switching to an existing conversation from sidebar
+  // (NEVER when a new conversation ID is created/synced after AI finishes answering!)
   useEffect(() => {
     if (!currentConversationId || messages.length === 0) return;
     if (lastLoadedConversationIdRef.current === currentConversationId) return;
     lastLoadedConversationIdRef.current = currentConversationId;
 
-    // Never auto-scroll to bottom during an active chat turn, generation, or when locked to user ask
+    if (!switchingConvRef.current) return;
     if (isGenerating || isSendGeneratingRef.current || isProcessingRef.current || isLockedToUserAskRef.current) return;
 
     const scrollTimer = setTimeout(() => {
@@ -4748,12 +4736,7 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
       showErrorBanner('Gagal mengirim pesan yang diedit');
     }
 
-    // Scroll to bottom
-    setTimeout(() => {
-      if (messagesEndRef.current) {
-        messagesEndRef.current.scrollIntoView({ behavior: 'smooth' });
-      }
-    }, 100);
+    // Keep viewport stationary after edited message finishes — never auto-jump to bottom!
   };
 
   // Cancel edit
@@ -5439,29 +5422,14 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
     }
   }, [messages, isGenerating]);
 
-  // When generating finishes, keep the user ask bubble firmly locked to top
+  // When generating finishes, keep viewport 100% STILL — NEVER jump to bottom or yank the user's reading position!
   const prevIsGeneratingRef = useRef(false);
   useEffect(() => {
     try {
       if (prevIsGeneratingRef.current && !isGenerating) {
-        // Generating has just finished
-        if (isLockedToUserAskRef.current && !holdScrollRef.current) {
-          requestAnimationFrame(() => {
-            if (isLockedToUserAskRef.current && !holdScrollRef.current) {
-              lockUserAskToTop(true);
-            }
-          });
-          setTimeout(() => {
-            if (isLockedToUserAskRef.current && !holdScrollRef.current) {
-              lockUserAskToTop(true);
-            }
-          }, 60);
-          setTimeout(() => {
-            if (isLockedToUserAskRef.current && !holdScrollRef.current) {
-              lockUserAskToTop(true);
-            }
-          }, 180);
-        }
+        isLockedToUserAskRef.current = false;
+        lockedUserMessageIdRef.current = null;
+        stopGlide();
       }
       prevIsGeneratingRef.current = isGenerating;
     } catch (_err) {
@@ -6008,15 +5976,7 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
 
       setConvLoading(false);
 
-      // Auto-scroll to image
-      setTimeout(() => {
-        try {
-          const msgEl = document.querySelector(`[data-msg-id="${placeholderId}"]`);
-          if (msgEl) msgEl.scrollIntoView({ behavior: 'smooth', block: 'end' });
-        } catch (_e) {
-          // ignore
-        }
-      }, 300);
+      // Keep viewport still after image generation finishes — do not yank scroll to bottom!
 
       // CRITICAL: Clear the processing lock flag on success
       console.log('[ChatBot] Image generation completed successfully, clearing processing lock');
