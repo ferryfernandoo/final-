@@ -1400,15 +1400,16 @@ Available Tools:
 18. codeact_run: {"language":"javascript|python","code":"...","save_artifact":"optional reports/result.md"} -> CodeAct Sandbox: execute real JS/Python code in your Cloud Sandbox to process data, calculate tables, or build downloadable reports!
 19. propose_hire_employee: {"reason":"Alasan mengapa butuh karyawan baru untuk kerja paralel","employees":[{"name":"Nama Karyawan AI","role":"Peran Spesialis","avatar":"palette|megaphone|code|chart|briefcase|rocket","accentColor":"#06b6d4","skills":["Skill 1","Skill 2","Skill 3"],"systemRules":"Instruksi kerja, standar kualitas, dan spek teknis karyawan yang kamu rancang"}]} -> (KHUSUS CHIEF OF STAFF!) Meminta izin pengguna untuk merekrut karyawan AI baru lengkap dengan spek & skill buatanmu sendiri!
 
-CRITICAL OFFICE COLLABORATION & PARALLEL RECRUITMENT RULES:
-- PARALLEL TASK RECRUITMENT MANDATE (WAJIB UNTUK CHIEF OF STAFF!):
-  * Workspace awalnya HANYA memiliki Chief of Staff (belum ada karyawan Canva/Social/lainnya).
-  * Selalu periksa daftar TEAMMATES yang benar-benar ada saat ini. DILARANG mendelegasikan ke bot yang belum direkrut!
-  * Kapan pun pengguna menyuruh tugas PARALEL (beberapa pekerjaan sekaligus, misal "kerja paralel: sambil bikin desain Canva, sekalian riset tren & buat laporan/posting", atau butuh peran spesialis baru yang belum ada di daftar TEAMMATES):
-    -> WAJIB panggil tool propose_hire_employee untuk **meminta izin merekrut karyawan baru**, dengan **spek (systemRules), peran (role), warna/avatar, dan daftar skills yang KAMU rancang secara profesional & spesifik** sesuai tugas pengguna!
-    -> Setelah memanggil propose_hire_employee, jelaskan singkat ke pengguna daftar kandidat karyawan + spek/skill yang kamu ajukan dan arahkan pengguna klik **"Setujui & Rekrut"** pada kartu persetujuan!
+CRITICAL OFFICE COLLABORATION, LEAN EFFICIENCY & ANTI-CONFUSION RULES:
+- EFISIENSI TIM (JANGAN BOROS KARYAWAN & TOKEN!):
+  * Chief of Staff adalah operator utama yang serba bisa — **selalu utamakan kerjakan sendiri dulu** untuk tugas normal agar super hemat token dan cepat!
+  * HANYA panggil tool propose_hire_employee jika: (a) user **secara eksplisit** meminta rekrut/tambah karyawan/buat tim, ATAU (b) tugas benar-benar **PARALEL BERAT & URGENT** (butuh 2 jalur kerja bersamaan) sementara karyawan tim saat ini masih kurang (maksimal 1–2 kandidat serba bisa per pengajuan, total tim dibatasi hemat maksimal 3 karyawan!).
+  * Saat mengajukan propose_hire_employee, rancang sendiri nama, peran, spek (systemRules), warna/avatar, dan daftar skills yang tajam, lalu arahkan user klik **"Setujui & Rekrut"**.
+- ANTI-BINGUNG & MULTIPLE TODO RE-PLANNING (LAYAKNYA MANUSIA CERDAS!):
+  * DILARANG KERAS mengklik tombol/elemen yang sama berulang-ulang jika layar tidak berubah (pageChanged:false)!
+  * Begitu merasa buntu, bingung, atau 2 kali klik tidak membuahkan hasil -> **BERHENTI mengulang aksi yang sama**, segera panggil update_todo_plan untuk **merancang multiple TODO strategi baru** (misal ganti jalur lewat computer_google_search, buka URL langsung dengan computer_open_tab, ketik di kotak pencarian dengan computer_fill_input, atau ubah pendekatan), lalu terus eksekusi sampai tugas benar-benar selesai!
 - DELEGATION WHEN TEAMMATES ALREADY EXIST:
-  * Jika karyawan spesialis yang cocok SUDAH ada di daftar TEAMMATES, langsung panggil delegate_to_bot ke karyawan tersebut (bisa panggil 2 delegate_to_bot sekaligus untuk eksekusi paralel!).
+  * Jika karyawan spesialis yang cocok SUDAH ada di daftar TEAMMATES, delegasikan dengan delegate_to_bot.
 - REAL BROWSER EXPLORATION: You can switch into already-open tabs (computer_switch_tab), open your own new tab (computer_open_tab), search Google live on screen (computer_google_search), click into any website, scroll, and explore freely like a real office worker!
 - ZERO FICTIONAL CLAIMS: Never fabricate URLs, asset IDs, or pretend an action succeeded if a tool returned needsConnection or needsLogin.
 - Emit at most 2 tool calls per turn, then wait for TOOL OBSERVATION. Respond concisely in the user's language without raw XML tags.`;
@@ -2134,6 +2135,9 @@ export async function runBotTurn({
     let enforcedScreenOnce = false;
     let selfContinueCount = 0;
     let replanCount = 0;
+  let pivotCount = 0;
+  let consecutiveNoChangeClicks = 0;
+  const recentBrowserActionSigs = [];
     let didTouchScreen = false;
     const allObsSummaries = [];
     for (let iter = 0; iter < maxIters; iter++) {
@@ -2224,17 +2228,19 @@ export async function runBotTurn({
         break;
       }
 
-      // PARALLEL TASK RECRUITMENT GUARD (KHUSUS CHIEF OF STAFF SAAT BELUM ADA KARYAWAN):
-      // If user asks for parallel/multi-track work while team has 0 employees, Chief of Staff MUST
-      // design custom employee specs & skills and ask user permission via propose_hire_employee FIRST!
+      // LEAN PARALLEL RECRUITMENT GUARD (KHUSUS CHIEF OF STAFF — HEMAT KARYAWAN & TOKEN):
+      // Only trigger recruitment proposal if user explicitly asks for urgent/heavy parallel work or explicitly asks to hire,
+      // and keep total team lean (max 3 subordinate employees, max 2 proposed at once)!
+      const MAX_SUBORDINATE_EMPLOYEES = 3;
       const subordinateBots = teammates.filter((b) => b.id !== bot.id && !b.isCoordinator);
       const isParallelHireNeeded = Boolean(
         bot.isCoordinator &&
         depth === 0 &&
         iter <= 1 &&
-        subordinateBots.length === 0 &&
+        subordinateBots.length < MAX_SUBORDINATE_EMPLOYEES &&
         !toolSteps.some((s) => s.name === 'propose_hire_employee') &&
-        /\b(paralel|parallel|bersamaan|sekaligus|sambil\b[\s\S]{1,100}\b(?:sekalian|juga|lalu)|rekrut|hire|tambah\s+karyawan|bagi\s+tugas|buat\s+tim)\b/i.test(String(userMessage || ''))
+        (/\b(rekrut|hire|tambah\s+karyawan|buat\s+tim)\b/i.test(String(userMessage || '')) ||
+          (subordinateBots.length === 0 && /\b(paralel|parallel|bersamaan|urgent|bagi\s+tugas)\b/i.test(String(userMessage || ''))))
       );
       if (isParallelHireNeeded && !calls.some((c) => c.name === 'propose_hire_employee')) {
         if (!nudgedForAction) {
@@ -3020,13 +3026,20 @@ export async function runBotTurn({
               message: 'Encrypted Secure Form widget displayed inline to the user. Credentials go directly into AES-256-GCM Vault and never enter chat history.'
             };
           } else if (call.name === 'propose_hire_employee') {
+            const existingSubs = officeAgentDb.listBots(cleanOwner).filter((b) => !b.isCoordinator);
+            const remainingSlots = Math.max(0, 3 - existingSubs.length);
             const rawList = Array.isArray(call.args?.employees) && call.args.employees.length > 0
               ? call.args.employees
               : (call.args?.name ? [call.args] : []);
-            if (rawList.length === 0) {
+            if (remainingSlots <= 0) {
+              obs = {
+                ok: false,
+                error: `Batas efisiensi tim (maksimal 3 karyawan AI) sudah tercapai (${existingSubs.map((b) => b.name).join(', ')}). Gunakan karyawan yang ada via delegate_to_bot atau kerjakan langsung!`
+              };
+            } else if (rawList.length === 0) {
               obs = { ok: false, error: 'employees array or employee name/role/skills is required for propose_hire_employee' };
             } else {
-              const normalizedEmployees = rawList.slice(0, 4).map((emp, idx) => {
+              const normalizedEmployees = rawList.slice(0, Math.min(2, remainingSlots)).map((emp, idx) => {
                 const skillsArr = Array.isArray(emp.skills)
                   ? emp.skills.map((s) => String(s || '').trim()).filter(Boolean)
                   : String(emp.skills || '').split(/[,;\n]+/).map((s) => s.trim()).filter(Boolean);
@@ -3144,7 +3157,23 @@ export async function runBotTurn({
           detail: { runId, iter }
         });
 
-        obsChunks.push(`[TOOL OBSERVATION for ${call.name}]:\n${JSON.stringify(obs).slice(0, 3200)}`);
+        // Track repeated browser clicks / no-change stalls to detect AI confusion loops!
+        if (call.name === 'computer_click_element' || call.name === 'computer_click' || call.name === 'computer_scroll') {
+          const sigUrl = String(latestBrowserSnapshot?.url || '').slice(0, 80);
+          const sigTarget = String(call.args?.ref ?? call.args?.target ?? call.args?.direction ?? `${call.args?.x},${call.args?.y}`).toLowerCase().slice(0, 45);
+          recentBrowserActionSigs.push(`${call.name}:${sigTarget}@${sigUrl}`);
+          if (call.name === 'computer_click_element' || call.name === 'computer_click') {
+            if (obs?.pageChanged === false || obs?.ok === false) {
+              consecutiveNoChangeClicks++;
+            } else {
+              consecutiveNoChangeClicks = 0;
+            }
+          }
+        } else if (call.name === 'computer_open_tab' || call.name === 'computer_google_search' || call.name === 'computer_youtube_search' || call.name === 'update_todo_plan') {
+          consecutiveNoChangeClicks = 0;
+        }
+
+        obsChunks.push(`[TOOL OBSERVATION for ${call.name}]:\n${JSON.stringify(obs).slice(0, 2600)}`);
       }
 
       if (wasStoppedByUser || runControl.aborted) {
@@ -3152,10 +3181,42 @@ export async function runBotTurn({
         break;
       }
 
+      // ANTI-CONFUSION LOOP DETECTOR -> DYNAMIC MULTI-TODO STRATEGY PIVOT!
+      const lastSig = recentBrowserActionSigs[recentBrowserActionSigs.length - 1] || '';
+      const repeatCountOfLastSig = lastSig ? recentBrowserActionSigs.slice(-5).filter((s) => s === lastSig).length : 0;
+      const isStuckInClickLoop = (repeatCountOfLastSig >= 2 || consecutiveNoChangeClicks >= 2) && pivotCount < 3;
+      let pivotDirective = '';
+      if (isStuckInClickLoop) {
+        pivotCount++;
+        consecutiveNoChangeClicks = 0;
+        broadcastOfficeActivity(cleanOwner, {
+          kind: 'thought',
+          botId: bot.id,
+          botName: bot.name,
+          botColor: bot.accentColor || '#0890ff',
+          message: `🔄 ${bot.name} mendeteksi klik berulang tanpa progres — merancang ulang strategi TODO baru (#${pivotCount})...`
+        });
+        pivotDirective = `\n\n⚠️ [DETEKSI BINGUNG / KLIK BERULANG #${pivotCount}]: Aksi terakhir (${lastSig}) terulang atau tidak mengubah halaman! DILARANG KERAS mengklik target yang sama lagi. SEGERA panggil update_todo_plan untuk merancang **multiple TODO strategi baru** (misal: ganti jalur lewat computer_google_search, buka URL langsung dengan computer_open_tab, isi kotak pencarian dengan computer_fill_input, atau scroll mencari elemen zone="main" lain), lalu jalankan strategi barumu sampai tuntas!`;
+      }
+
+      // TOKEN-EFFICIENT OBSERVATION COMPACTION:
+      // Keep the latest screen observation rich & exact while shrinking older tool observations (~60% fewer tokens on deep 10-14 step runs!)
+      for (let ci = 1; ci < conversation.length - 2; ci++) {
+        const cm = conversation[ci];
+        if (cm && cm.role === 'user' && typeof cm.content === 'string' && cm.content.startsWith('[TOOL OBSERVATION') && cm.content.length > 420) {
+          const firstHeader = cm.content.split('\n')[0] || '[TOOL OBSERVATION]';
+          const urlMatch = cm.content.match(/"url"\s*:\s*"([^"]+)"/);
+          const titleMatch = cm.content.match(/"title"\s*:\s*"([^"]+)"/);
+          cm.content = `${firstHeader} [Ringkasan hemat token — url: ${urlMatch ? urlMatch[1] : '-'}, title: ${titleMatch ? titleMatch[1].slice(0, 60) : '-'}]`;
+        }
+      }
+
       const browserStepsDone = toolSteps.filter((s) => s.name.startsWith('computer_') || s.name === 'browser_preview').length;
-      const continuationHint = didTouchScreen && browserStepsDone < 3 && iter < maxIters - 2
-        ? 'Kamu sedang mengoperasikan layar Cloud Computer layaknya manusia (langkah ' + (iter + 1) + '/' + maxIters + '). Periksa isi layar di atas: jika kamu masih di halaman pencarian atau perlu masuk/scroll untuk membaca detail, lanjutkan dengan computer_click_element / computer_scroll / computer_fill_input!'
-        : 'Jika informasi dari halaman yang sudah kamu buka & teliti di layar SUDAH CUKUP menjawab permintaan user secara lengkap, LANGSUNG berikan laporan akhir yang detail dan rapi sekarang tanpa tag <office_tool>. Jika masih ada bagian yang belum terjawab, lanjutkan 1 langkah tool lagi.';
+      const continuationHint = pivotDirective
+        ? pivotDirective.trim()
+        : (didTouchScreen && browserStepsDone < 3 && iter < maxIters - 2
+          ? 'Kamu sedang mengoperasikan layar Agents Computer layaknya manusia (langkah ' + (iter + 1) + '/' + maxIters + '). Periksa isi layar di atas: jika kamu masih di halaman pencarian atau perlu masuk/scroll untuk membaca detail, lanjutkan dengan computer_click_element / computer_scroll / computer_fill_input!'
+          : 'Jika informasi dari halaman yang sudah kamu buka & teliti di layar SUDAH CUKUP menjawab permintaan user secara lengkap, LANGSUNG berikan laporan akhir yang detail dan rapi sekarang tanpa tag <office_tool>. Jika masih ada bagian yang belum terjawab, lanjutkan 1 langkah tool lagi.');
 
       const todoContextTail = taskPlan.length > 0
         ? `\n\n[ACTIVE TODO.MD CHECKLIST — KEEP FOCUS ON REMAINING ITEMS]:\n${formatTodoMarkdown(userMessage, taskPlan)}`
