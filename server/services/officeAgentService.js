@@ -2227,11 +2227,12 @@ export async function runBotTurn({
       // PARALLEL TASK RECRUITMENT GUARD (KHUSUS CHIEF OF STAFF SAAT BELUM ADA KARYAWAN):
       // If user asks for parallel/multi-track work while team has 0 employees, Chief of Staff MUST
       // design custom employee specs & skills and ask user permission via propose_hire_employee FIRST!
+      const subordinateBots = teammates.filter((b) => b.id !== bot.id && !b.isCoordinator);
       const isParallelHireNeeded = Boolean(
         bot.isCoordinator &&
         depth === 0 &&
         iter <= 1 &&
-        teammates.length === 0 &&
+        subordinateBots.length === 0 &&
         !toolSteps.some((s) => s.name === 'propose_hire_employee') &&
         /\b(paralel|parallel|bersamaan|sekaligus|sambil\b[\s\S]{1,100}\b(?:sekalian|juga|lalu)|rekrut|hire|tambah\s+karyawan|bagi\s+tugas|buat\s+tim)\b/i.test(String(userMessage || ''))
       );
