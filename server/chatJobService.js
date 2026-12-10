@@ -1122,6 +1122,8 @@ async function streamLlmToJob(job, messages, options = {}, externalSignal) {
   let sessionSearchTagFound = null;
   let helpTagFound = null;
   let skillTagFound = null;
+  let committedToVisibleAnswer = false;
+  const silentGateLimit = Number(options.silentPrefixGateChars || 0);
   let reasoningStartMs = null;
 
   // Strict leading-line & anti-placeholder flag extractor:
@@ -1247,8 +1249,26 @@ async function streamLlmToJob(job, messages, options = {}, externalSignal) {
       if (partialFlagRe.test(trimmedLead) || partialXmlRe.test(trimmedLead) || (rawText.length <= 650 && (partialFlagRe.test(tailLine) || partialXmlRe.test(tailLine)))) {
         return;
       }
+
+      // SILENT PREFIX GATE (Post-Search Conclusion Anti-Vanish Protection):
+      // Buffer the first N chars silently before showing a single word to the user so if the LLM decides
+      // to emit [SUBAGENT_ORCHESTRATE] or gives up ("tidak ditemukan" / "kurang lengkap"), ZERO text flashes & disappears!
+      if (silentGateLimit > 0 && !committedToVisibleAnswer) {
+        if (
+          options.detectSubAgentOnly &&
+          (isSearchGiveUpResponse(rawText) || isFalseCapabilityRefusal(rawText, job) || isFakeSearchOrActionNarration(rawText))
+        ) {
+          subAgentTagFound = `Deep Searching lanjutan untuk menjawab tuntas: ${String(job.userPrompt || '').slice(0, 220)}`;
+          localController.abort();
+          return;
+        }
+        if (trimmedLead.length < silentGateLimit) {
+          return;
+        }
+      }
     }
 
+    committedToVisibleAnswer = true;
     job.status = 'streaming';
     const prevText = job.text || '';
     const nextText = cleanAssistantStreamingText(rawText, options.model || job.model);
@@ -1329,11 +1349,22 @@ async function streamLlmToJob(job, messages, options = {}, externalSignal) {
 
   if (externalSignal) externalSignal.removeEventListener('abort', forwardAbort);
 
-  // Flush remaining buffer
-  if (thinkBuffer && !searchTagFound && !browserTagFound && !subAgentTagFound && !memoryTagFound && !sessionSearchTagFound && !helpTagFound && !skillTagFound) {
+  // Flush remaining buffer (including short answers held inside silentPrefixGate that passed cleanly!)
+  const hasAnyFlag = Boolean(searchTagFound || browserTagFound || subAgentTagFound || memoryTagFound || sessionSearchTagFound || helpTagFound || skillTagFound);
+  if (thinkBuffer && !hasAnyFlag) {
     if (insideThinkTag) emitReasoning(thinkBuffer);
     else emitContent(thinkBuffer);
     thinkBuffer = '';
+  }
+  if (silentGateLimit > 0 && !committedToVisibleAnswer && !hasAnyFlag && rawText.trim()) {
+    const cleanShort = cleanAssistantStreamingText(rawText, options.model || job.model);
+    if (cleanShort && !(options.detectSubAgentOnly && (isSearchGiveUpResponse(rawText) || isFalseCapabilityRefusal(rawText, job) || isFakeSearchOrActionNarration(rawText)))) {
+      committedToVisibleAnswer = true;
+      job.status = 'streaming';
+      job.text = cleanShort;
+      broadcastJobEvent(job, 'content_delta', { delta: cleanShort, offset: 0, textLen: cleanShort.length });
+      flushJobToDb(job, false);
+    }
   }
 
   if (reasoningStartMs && !job.reasoningDuration && options.enableReasoning) {
@@ -1350,6 +1381,7 @@ async function streamLlmToJob(job, messages, options = {}, externalSignal) {
     sessionSearchTagFound,
     helpTagFound,
     skillTagFound,
+    committedToVisibleAnswer,
     usedStandbyFallback: false
   };
 }
@@ -2683,7 +2715,8 @@ async function executeJobInBackground(job, params) {
             temperature: 0.4,
             maxTokens: 4096,
             detectSearchFlag: params.enableWebSearch !== false,
-            detectSubAgentOnly: canRunSubAgent
+            detectSubAgentOnly: canRunSubAgent,
+            silentPrefixGateChars: canRunSubAgent ? 260 : 0
           },
           signal
         );
@@ -2692,19 +2725,22 @@ async function executeJobInBackground(job, params) {
           throw Object.assign(new Error('Stopped by user'), { name: 'AbortError' });
         }
 
-        if (conclusionPass.subAgentTagFound && canRunSubAgent) {
-          escalateBrowserToSandboxTask = conclusionPass.subAgentTagFound;
-        } else if ((conclusionPass.searchTagFound || conclusionPass.browserTagFound) && canRunSubAgent) {
-          const chainedTarget = conclusionPass.searchTagFound || conclusionPass.browserTagFound;
-          escalateBrowserToSandboxTask = `Deep Searching lanjutan untuk "${chainedTarget}" (Permintaan user: ${job.userPrompt})`;
-        } else if (
-          canRunSubAgent &&
-          !isCasualQuestion &&
-          (isFalseCapabilityRefusal(conclusionPass.rawText, job) ||
-            isSearchGiveUpResponse(conclusionPass.rawText || job.text) ||
-            isFakeSearchOrActionNarration(conclusionPass.rawText || job.text))
-        ) {
-          escalateBrowserToSandboxTask = `${job.userPrompt} (Target URL/Topik: ${promptUrls.join(', ') || runBrowserQuery})`;
+        // Only escalate to Agent if we have NOT already committed a visible answer to the user's screen!
+        if (!conclusionPass.committedToVisibleAnswer) {
+          if (conclusionPass.subAgentTagFound && canRunSubAgent) {
+            escalateBrowserToSandboxTask = conclusionPass.subAgentTagFound;
+          } else if ((conclusionPass.searchTagFound || conclusionPass.browserTagFound) && canRunSubAgent) {
+            const chainedTarget = conclusionPass.searchTagFound || conclusionPass.browserTagFound;
+            escalateBrowserToSandboxTask = `Deep Searching lanjutan untuk "${chainedTarget}" (Permintaan user: ${job.userPrompt})`;
+          } else if (
+            canRunSubAgent &&
+            !isCasualQuestion &&
+            (isFalseCapabilityRefusal(conclusionPass.rawText, job) ||
+              isSearchGiveUpResponse(conclusionPass.rawText || job.text) ||
+              isFakeSearchOrActionNarration(conclusionPass.rawText || job.text))
+          ) {
+            escalateBrowserToSandboxTask = `${job.userPrompt} (Target URL/Topik: ${promptUrls.join(', ') || runBrowserQuery})`;
+          }
         }
       }
 
@@ -2833,9 +2869,27 @@ async function executeJobInBackground(job, params) {
       let autoEscalationReason = '';
       let conclusionPass = null;
 
-      // NEVER GIVE UP ON EMPTY WEB SEARCH:
-      // If fast web search returned 0 relevant sources, auto-escalate straight to Deep-Searching Sub-Agent!
-      if ((noRelevantSources || (!deepContextBlock && (!Array.isArray(sources) || sources.length === 0))) && canAutoDeepSearch) {
+      // SILENT PRE-ANSWER CONTEXT SUFFICIENCY CHECK:
+      // If fast web search returned 0 relevant sources, thin context, or off-topic snippets that don't match
+      // the user's core keywords, IMMEDIATELY escalate from Searching -> Agent BEFORE streaming a single word!
+      const combinedSearchCorpus = `${deepContextBlock || ''} ${(Array.isArray(sources) ? sources.map((s) => `${s.title || ''} ${s.snippet || ''}`).join(' ') : '')}`.toLowerCase();
+      const promptTokens = Array.from(new Set(
+        String(job.userPrompt || '')
+          .toLowerCase()
+          .replace(/[^a-z0-9\s]/g, ' ')
+          .split(/\s+/)
+          .filter((w) => w.length >= 4 && !/^(yang|untuk|dengan|dari|tentang|bagaimana|kenapa|mengapa|apakah|tolong|coba|cari|carikan|search|info|berita|terbaru|hari|saat|sekarang|what|when|where|which|about|latest|today|with|from|that|this)$/i.test(w))
+      ));
+      const matchedTokens = promptTokens.filter((tok) => combinedSearchCorpus.includes(tok));
+      const contextCoverageRatio = promptTokens.length >= 2 ? (matchedTokens.length / promptTokens.length) : 1;
+      const isOffTopicOrThinSearch =
+        noRelevantSources ||
+        (!deepContextBlock && (!Array.isArray(sources) || sources.length === 0)) ||
+        (combinedSearchCorpus.trim().length < 220) ||
+        (promptTokens.length >= 3 && contextCoverageRatio < 0.28);
+
+      if (isOffTopicOrThinSearch && canAutoDeepSearch) {
+        console.log(`[ChatJob] 🔍->🤖 Search context insufficient (coverage=${(contextCoverageRatio * 100).toFixed(0)}%, chars=${combinedSearchCorpus.trim().length}) -> seamlessly escalating to Agent BEFORE answering!`);
         autoEscalatedTask = job.language === 'en'
           ? `Deep Search (multi-angle queries + primary web browsing) for: ${String(job.userPrompt || runSearchWithQuery).slice(0, 220)}`
           : `Deep Searching mendalam (multi-sudut ID & EN + telusur sumber primer) untuk: ${String(job.userPrompt || runSearchWithQuery).slice(0, 220)}`;
@@ -2844,7 +2898,7 @@ async function executeJobInBackground(job, params) {
         job.status = 'thinking';
         job.phaseDetail = noRelevantSources
           ? (job.language === 'id' ? 'Menjawab dari pengetahuan terverifikasi...' : 'Answering from verified knowledge...')
-          : (job.language === 'id' ? 'Merangkum fakta mendalam terverifikasi...' : 'Synthesizing verified deep research...');
+          : (job.language === 'id' ? 'Memverifikasi kesesuaian konteks pencarian...' : 'Verifying search context relevance...');
         broadcastJobEvent(job, 'status', { status: 'thinking', phaseDetail: job.phaseDetail });
         flushJobToDb(job, true);
 
@@ -2870,7 +2924,8 @@ async function executeJobInBackground(job, params) {
             temperature: 0.35,
             maxTokens: 4096,
             detectSearchFlag: params.enableWebSearch !== false,
-            detectSubAgentOnly: isSubAgentModelAllowed && typeof deps.executeAutonomousAgentRun === 'function'
+            detectSubAgentOnly: isSubAgentModelAllowed && typeof deps.executeAutonomousAgentRun === 'function',
+            silentPrefixGateChars: canAutoDeepSearch ? 260 : 0
           },
           signal
         );
@@ -2879,27 +2934,28 @@ async function executeJobInBackground(job, params) {
           throw Object.assign(new Error('Stopped by user'), { name: 'AbortError' });
         }
 
-        if (conclusionPass.subAgentTagFound && isSubAgentModelAllowed && typeof deps.executeAutonomousAgentRun === 'function') {
-          autoEscalatedTask = conclusionPass.subAgentTagFound;
-          autoEscalationReason = 'ai_instinct_flag';
-        } else if ((conclusionPass.searchTagFound || conclusionPass.browserTagFound) && canAutoDeepSearch) {
-          const chainedQuery = conclusionPass.searchTagFound || conclusionPass.browserTagFound;
-          autoEscalatedTask = job.language === 'en'
-            ? `Deep Search follow-up for "${chainedQuery}" to fully answer: ${String(job.userPrompt || runSearchWithQuery).slice(0, 220)}`
-            : `Deep Searching lanjutan untuk "${chainedQuery}" agar tuntas menjawab: ${String(job.userPrompt || runSearchWithQuery).slice(0, 220)}`;
-          autoEscalationReason = 'ai_chained_search_flag';
-        } else if (
-          canAutoDeepSearch &&
-          (isSearchGiveUpResponse(conclusionPass.rawText || job.text) ||
-            isFalseCapabilityRefusal(conclusionPass.rawText || job.text, job) ||
-            isFakeSearchOrActionNarration(conclusionPass.rawText || job.text))
-        ) {
-          // Even if the LLM forgot to emit [SUBAGENT_ORCHESTRATE] and tried to give up ("tidak ditemukan" / "tidak bisa" / "(sedang mencari...)"),
-          // automatically escalate to Autonomous Sub-Agent instead of surrendering!
-          autoEscalatedTask = job.language === 'en'
-            ? `Deep Search & Sandbox Execution because quick web search missed key details or action for: ${String(job.userPrompt || runSearchWithQuery).slice(0, 220)}`
-            : `Deep Searching & Eksekusi Sandbox Otonom karena pencarian cepat belum menuntaskan permintaan untuk: ${String(job.userPrompt || runSearchWithQuery).slice(0, 220)}`;
-          autoEscalationReason = 'defeatist_search_recovery';
+        // Only escalate to Agent if we have NOT already started streaming a real visible answer to the user!
+        if (!conclusionPass.committedToVisibleAnswer) {
+          if (conclusionPass.subAgentTagFound && isSubAgentModelAllowed && typeof deps.executeAutonomousAgentRun === 'function') {
+            autoEscalatedTask = conclusionPass.subAgentTagFound;
+            autoEscalationReason = 'ai_instinct_flag';
+          } else if ((conclusionPass.searchTagFound || conclusionPass.browserTagFound) && canAutoDeepSearch) {
+            const chainedQuery = conclusionPass.searchTagFound || conclusionPass.browserTagFound;
+            autoEscalatedTask = job.language === 'en'
+              ? `Deep Search follow-up for "${chainedQuery}" to fully answer: ${String(job.userPrompt || runSearchWithQuery).slice(0, 220)}`
+              : `Deep Searching lanjutan untuk "${chainedQuery}" agar tuntas menjawab: ${String(job.userPrompt || runSearchWithQuery).slice(0, 220)}`;
+            autoEscalationReason = 'ai_chained_search_flag';
+          } else if (
+            canAutoDeepSearch &&
+            (isSearchGiveUpResponse(conclusionPass.rawText || job.text) ||
+              isFalseCapabilityRefusal(conclusionPass.rawText || job.text, job) ||
+              isFakeSearchOrActionNarration(conclusionPass.rawText || job.text))
+          ) {
+            autoEscalatedTask = job.language === 'en'
+              ? `Deep Search & Sandbox Execution because quick web search missed key details or action for: ${String(job.userPrompt || runSearchWithQuery).slice(0, 220)}`
+              : `Deep Searching & Eksekusi Sandbox Otonom karena pencarian cepat belum menuntaskan permintaan untuk: ${String(job.userPrompt || runSearchWithQuery).slice(0, 220)}`;
+            autoEscalationReason = 'defeatist_search_recovery';
+          }
         }
       }
 
