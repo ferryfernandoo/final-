@@ -2840,7 +2840,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
                   setComputerOpen(true);
                   setComputerTab('browser');
                 }}
-                title="Klik untuk membuka Manus's Computer layar penuh"
+                title="Klik untuk membuka Agents Computer layar penuh"
               >
                 <div className="gb-manus-pip-thumb">
                   {(liveFrameSrc || computerState?.screenshotUrl) ? (
@@ -2855,7 +2855,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
                 <div className="gb-manus-pip-meta">
                   <div className="gb-manus-pip-top">
                     <span className={`gb-green-pulse ${isSending ? 'is-active' : ''}`} />
-                    <strong>Manus&apos;s Computer</strong>
+                    <strong>Agents Computer</strong>
                     {liveTaskPlan.length > 0 && (
                       <span className="gb-manus-pip-step">
                         {liveTaskPlan.filter((s) => s.status === 'done').length}/{liveTaskPlan.length}

@@ -1416,8 +1416,8 @@ Available Tools:
 14. inspect_mcp_tool: {"server_id":"...","tool_name":"..."} | call_mcp_tool: {"server_id":"...","tool_name":"...","arguments":{...}} -> Real Official Remote MCP tools (Canva, Notion, Linear, Atlassian, Cloudflare, Sentry, Webflow, PayPal, HuggingFace, Custom MCP)
 15. google.create_doc | google.create_sheet | google.list_drive_files | google.list_gmail | github.list_repos | github.list_issues | github.create_issue | slack.list_channels | slack.read_channel | slack.send_message | telegram.get_updates | telegram.send_message | discord.send_message | notion.search | notion.create_page | canva.list_designs | canva.autofill_and_export | instagram.get_account | instagram.publish_post | whatsapp.send_message | http.call_connected_api
 16. save_memory: {"kind":"rule|fact|log","content":"..."} | request_secure_form: {"provider":"...","label":"...","reason":"..."}
-17. update_todo_plan: {"steps":[{"title":"...","status":"done|in_progress|pending"}]} -> Update your live Manus todo.md task checklist shown to the user!
-18. codeact_run: {"language":"javascript|python","code":"...","save_artifact":"optional reports/result.md"} -> Manus CodeAct: execute real JS/Python code in your Cloud Sandbox to process data, calculate tables, or build downloadable reports!
+17. update_todo_plan: {"steps":[{"title":"...","status":"done|in_progress|pending"}]} -> Update your live todo.md task checklist shown to the user!
+18. codeact_run: {"language":"javascript|python","code":"...","save_artifact":"optional reports/result.md"} -> CodeAct Sandbox: execute real JS/Python code in your Cloud Sandbox to process data, calculate tables, or build downloadable reports!
 
 CRITICAL OFFICE COLLABORATION RULES:
 - LEADER DELEGATION MANDATE: If you are Chief of Staff (Leader AI), NEVER hog specialist tasks yourself!
@@ -1703,7 +1703,7 @@ function buildInitialManusPlan({ bot, userMessage, teammates }) {
 }
 
 function formatTodoMarkdown(goalText, steps = []) {
-  const lines = [`# Manus Task Plan`, `Goal: ${String(goalText || '').slice(0, 220)}`, ''];
+  const lines = [`# Agent Task Plan`, `Goal: ${String(goalText || '').slice(0, 220)}`, ''];
   for (const st of steps) {
     const mark = st.status === 'done' ? 'x' : (st.status === 'in_progress' ? '/' : ' ');
     lines.push(`- [${mark}] ${st.title}`);
