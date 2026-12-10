@@ -1,7 +1,6 @@
 import React, { lazy, Suspense } from 'react';
 import { PERSONALITIES } from './chatConstants';
 import memoryService from '../../services/memoryService';
-import { exportToDocx, exportToPptx, exportToExcel } from '../../services/documentExportService';
 
 const ApiMarketplace = lazy(() => import('../ApiMarketplace'));
 const VoiceChat = lazy(() => import('../VoiceChat'));
@@ -1599,6 +1598,7 @@ export const ChatSecondaryModals = React.memo(function ChatSecondaryModals({ ctx
                     className="workspace-btn"
                     onClick={async () => {
                       const baseName = (activeFile.name || 'document').replace(/\.(docx|xlsx|pptx)$/i, '');
+                      const { exportToDocx, exportToPptx, exportToExcel } = await import('../../services/documentExportService');
                       if (activeFile.type === 'excel') {
                         await exportToExcel(activeFile.content, baseName);
                       } else if (activeFile.type === 'pptx') {

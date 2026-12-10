@@ -5,6 +5,7 @@ import { spawn, execSync } from 'child_process';
 import path from 'path';
 import fs from 'fs';
 import os from 'os';
+import zlib from 'zlib';
 import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
 
@@ -822,6 +823,79 @@ app.use((req, res, next) => {
   next();
 });
 
+// Fast Built-in Brotli + Gzip Compression Middleware for Static & JSON Responses (70-80% smaller payloads!)
+// Automatically skips SSE streams (text/event-stream) and already-compressed binary files.
+const compressedStaticCache = new Map();
+const COMPRESSIBLE_EXT_REGEX = /\.(?:js|mjs|css|html|svg|json|txt|xml|wasm)$/i;
+app.use((req, res, next) => {
+  if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+  const reqPath = (req.path || '').toLowerCase();
+  if (reqPath.includes('/stream') || reqPath.includes('/events') || reqPath.includes('/sync')) return next();
+  const acceptEnc = String(req.headers['accept-encoding'] || '');
+  const useBr = acceptEnc.includes('br');
+  const useGzip = !useBr && acceptEnc.includes('gzip');
+  if (!useBr && !useGzip) return next();
+
+  // Fast-path pre-compressed cache for hashed /assets/* & static compressible files
+  if (COMPRESSIBLE_EXT_REGEX.test(reqPath) || reqPath === '/' || reqPath === '/chat' || reqPath === '/office-agent' || reqPath === '/agent') {
+    const enc = useBr ? 'br' : 'gzip';
+    const origEnd = res.end.bind(res);
+    const origWrite = res.write.bind(res);
+    const chunks = [];
+    let bypassed = false;
+
+    const shouldBypass = () => {
+      const ct = String(res.getHeader('Content-Type') || '').toLowerCase();
+      if (!ct || ct.includes('text/event-stream') || ct.includes('image/png') || ct.includes('image/jpeg') || ct.includes('image/webp') || ct.includes('video/') || ct.includes('audio/') || ct.includes('application/zip') || ct.includes('application/pdf')) {
+        return true;
+      }
+      if (res.getHeader('Content-Encoding')) return true;
+      return false;
+    };
+
+    res.write = (chunk, encoding, cb) => {
+      if (bypassed || shouldBypass()) {
+        bypassed = true;
+        return origWrite(chunk, encoding, cb);
+      }
+      if (chunk) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk, encoding || 'utf8'));
+      if (typeof cb === 'function') cb();
+      return true;
+    };
+
+    res.end = (chunk, encoding, cb) => {
+      if (bypassed || shouldBypass()) {
+        return origEnd(chunk, encoding, cb);
+      }
+      if (chunk) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk, encoding || 'utf8'));
+      const rawBuf = chunks.length === 1 ? chunks[0] : Buffer.concat(chunks);
+      if (rawBuf.length < 1024) {
+        return origEnd(rawBuf, cb);
+      }
+      const cacheKey = reqPath.includes('/assets/') ? `${enc}:${reqPath}` : null;
+      let outBuf = cacheKey ? compressedStaticCache.get(cacheKey) : null;
+      if (!outBuf) {
+        try {
+          outBuf = useBr
+            ? zlib.brotliCompressSync(rawBuf, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 4 } })
+            : zlib.gzipSync(rawBuf, { level: 6 });
+          if (cacheKey) {
+            if (compressedStaticCache.size > 160) compressedStaticCache.clear();
+            compressedStaticCache.set(cacheKey, outBuf);
+          }
+        } catch {
+          return origEnd(rawBuf, cb);
+        }
+      }
+      res.setHeader('Content-Encoding', enc);
+      res.setHeader('Vary', 'Accept-Encoding');
+      res.setHeader('Content-Length', String(outBuf.length));
+      return origEnd(outBuf, cb);
+    };
+  }
+  next();
+});
+
 // Serve static assets with Cache-Control headers (searches root public, dist, and server public)
 const staticCandidateDirs = [
   path.join(__dirname, '..', 'public'),
@@ -836,7 +910,8 @@ uniqueStaticDirs.forEach(dir => {
   if (fs.existsSync(dir)) {
     console.log(`[SERVER] Serving static assets from: ${dir}`);
     app.use(express.static(dir, {
-      etag: false,
+      etag: true,
+      lastModified: true,
       setHeaders: (res, filePath) => {
         if (filePath.endsWith('.html')) {
           res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
@@ -844,6 +919,8 @@ uniqueStaticDirs.forEach(dir => {
           res.setHeader('Expires', '0');
         } else if (filePath.includes('assets')) {
           res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+        } else if (/\.(?:png|jpe?g|webp|svg|ico|woff2?)$/i.test(filePath)) {
+          res.setHeader('Cache-Control', 'public, max-age=604800');
         }
       }
     }));

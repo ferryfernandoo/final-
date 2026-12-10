@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useMemo, useCallback, lazy, Suspense } from 'react';
 import {
   sendMessageToGrok,
   processStreamingResponse,
@@ -12,8 +12,7 @@ import { memoryService } from '../services/memoryService';
 import { ragService } from '../services/ragService';
 import { ConversationPersistenceService } from '../services/conversationPersistenceService';
 import ImageGenerationService from '../services/imageGenerationService';
-import ClientFileParser from '../services/clientFileParser';
-import FileViewer from './FileViewer';
+const FileViewer = lazy(() => import('./FileViewer'));
 import { deepernovaTtsService } from '../services/deepernovaTtsService';
 import { saveImageToGallery, downloadImageDirectly } from '../services/imageStorageService';
 import { downloadText } from '../services/universalDownloadService';
@@ -63,7 +62,7 @@ import ChatSidebar from './chatbot/ChatSidebar';
 import ChatEmptyHero from './chatbot/ChatEmptyHero';
 import ChatComposerBar from './chatbot/ChatComposerBar';
 import { ChatPrimaryModals, ChatSecondaryModals, ChatAgenticRightPanel } from './chatbot/ChatModals';
-import ClaudeArtifactsPanel from './chatbot/ClaudeArtifactsPanel';
+const ClaudeArtifactsPanel = lazy(() => import('./chatbot/ClaudeArtifactsPanel'));
 import SmoothWaitingStatus from './chatbot/SmoothWaitingStatus';
 import {
   parseSubAgentFlag,
@@ -3993,6 +3992,7 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
       }
 
       try {
+        const { default: ClientFileParser } = await import('../services/clientFileParser');
         const parseResult = await ClientFileParser.parseFile(file);
         const content = parseResult.content;
         const sizeKB = parseResult.meta.sizeKB;
@@ -10076,30 +10076,36 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
         <ChatSecondaryModals ctx={modalCtx} />
 
         {viewerFile && (
-          <FileViewer
-            mode="modal"
-            file={viewerFile}
-            onClose={() => setViewerFile(null)}
-            userLanguage={userLanguage}
-          />
+          <Suspense fallback={null}>
+            <FileViewer
+              mode="modal"
+              file={viewerFile}
+              onClose={() => setViewerFile(null)}
+              userLanguage={userLanguage}
+            />
+          </Suspense>
         )}
       </div>
 
-      <ClaudeArtifactsPanel
-        isOpen={showAgenticPanel}
-        onClose={() => setShowAgenticPanel(false)}
-        messages={messages}
-        conversations={conversations}
-        currentConversationId={currentConversationId}
-        activeConvTitle={activeConvTitle}
-        userLanguage={userLanguage}
-        onQuickPrompt={(promptText) => {
-          setInputValue(promptText);
-          setTimeout(() => {
-            if (textareaElementRef.current) textareaElementRef.current.focus();
-          }, 80);
-        }}
-      />
+      {showAgenticPanel && (
+        <Suspense fallback={null}>
+          <ClaudeArtifactsPanel
+            isOpen={showAgenticPanel}
+            onClose={() => setShowAgenticPanel(false)}
+            messages={messages}
+            conversations={conversations}
+            currentConversationId={currentConversationId}
+            activeConvTitle={activeConvTitle}
+            userLanguage={userLanguage}
+            onQuickPrompt={(promptText) => {
+              setInputValue(promptText);
+              setTimeout(() => {
+                if (textareaElementRef.current) textareaElementRef.current.focus();
+              }, 80);
+            }}
+          />
+        </Suspense>
+      )}
 
       {showStepsModal && (
         <div
