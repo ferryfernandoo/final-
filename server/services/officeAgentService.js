@@ -1903,6 +1903,10 @@ export async function runBotTurn({
   function describeLiveToolActivity(bot, call) {
     const name = call.name;
     const a = call.args || {};
+    if (name === 'propose_hire_employee') {
+      const cnt = Array.isArray(a.employees) ? a.employees.length : 1;
+      return { kind: 'delegating', message: `${bot.name} merancang spek & mengajukan izin rekrut ${cnt} karyawan AI baru...` };
+    }
     if (name === 'delegate_to_bot' || name === 'request_from_teammate') {
       const target = a.target_bot || a.to || 'Rekan AI';
       const task = String(a.task || a.request || '').slice(0, 110);
@@ -2218,6 +2222,26 @@ export async function runBotTurn({
         }
         finalReply = cleanChat;
         break;
+      }
+
+      // PARALLEL TASK RECRUITMENT GUARD (KHUSUS CHIEF OF STAFF SAAT BELUM ADA KARYAWAN):
+      // If user asks for parallel/multi-track work while team has 0 employees, Chief of Staff MUST
+      // design custom employee specs & skills and ask user permission via propose_hire_employee FIRST!
+      const isParallelHireNeeded = Boolean(
+        bot.isCoordinator &&
+        depth === 0 &&
+        iter === 0 &&
+        teammates.length === 0 &&
+        /\b(paralel|parallel|bersamaan|sekaligus|sambil\b[\s\S]{1,100}\b(?:sekalian|juga|lalu)|rekrut|hire|tambah\s+karyawan|bagi\s+tugas|buat\s+tim)\b/i.test(String(userMessage || ''))
+      );
+      if (isParallelHireNeeded && !calls.some((c) => c.name === 'propose_hire_employee') && !nudgedForAction) {
+        nudgedForAction = true;
+        conversation.push({ role: 'assistant', content: llmRes.content });
+        conversation.push({
+          role: 'user',
+          content: 'ATURAN PARALEL CHIEF OF STAFF: Saat ini belum ada karyawan AI di tim (hanya Chief of Staff), sedangkan user meminta pekerjaan PARALEL / multi-peran. JANGAN kerjakan sendiri di browser dulu — WAJIB panggil <office_tool name="propose_hire_employee">{"reason":"...","employees":[{"name":"...","role":"...","avatar":"palette|megaphone|code|chart","accentColor":"#06b6d4","skills":["...","...","..."],"systemRules":"Spek & SOP lengkap rancangan Chief of Staff..."}]}</office_tool> SEKARANG untuk meminta izin user merekrut karyawan baru dengan spek & skill buatanmu sendiri!'
+        });
+        continue;
       }
 
       // TRUE LEADER ORCHESTRATION GUARD:
