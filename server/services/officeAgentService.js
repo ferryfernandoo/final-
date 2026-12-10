@@ -2230,18 +2230,81 @@ export async function runBotTurn({
       const isParallelHireNeeded = Boolean(
         bot.isCoordinator &&
         depth === 0 &&
-        iter === 0 &&
+        iter <= 1 &&
         teammates.length === 0 &&
+        !toolSteps.some((s) => s.name === 'propose_hire_employee') &&
         /\b(paralel|parallel|bersamaan|sekaligus|sambil\b[\s\S]{1,100}\b(?:sekalian|juga|lalu)|rekrut|hire|tambah\s+karyawan|bagi\s+tugas|buat\s+tim)\b/i.test(String(userMessage || ''))
       );
-      if (isParallelHireNeeded && !calls.some((c) => c.name === 'propose_hire_employee') && !nudgedForAction) {
-        nudgedForAction = true;
-        conversation.push({ role: 'assistant', content: llmRes.content });
-        conversation.push({
-          role: 'user',
-          content: 'ATURAN PARALEL CHIEF OF STAFF: Saat ini belum ada karyawan AI di tim (hanya Chief of Staff), sedangkan user meminta pekerjaan PARALEL / multi-peran. JANGAN kerjakan sendiri di browser dulu — WAJIB panggil <office_tool name="propose_hire_employee">{"reason":"...","employees":[{"name":"...","role":"...","avatar":"palette|megaphone|code|chart","accentColor":"#06b6d4","skills":["...","...","..."],"systemRules":"Spek & SOP lengkap rancangan Chief of Staff..."}]}</office_tool> SEKARANG untuk meminta izin user merekrut karyawan baru dengan spek & skill buatanmu sendiri!'
-        });
-        continue;
+      if (isParallelHireNeeded && !calls.some((c) => c.name === 'propose_hire_employee')) {
+        if (!nudgedForAction) {
+          nudgedForAction = true;
+          conversation.push({ role: 'assistant', content: llmRes.content });
+          conversation.push({
+            role: 'user',
+            content: 'ATURAN PARALEL CHIEF OF STAFF: Saat ini belum ada karyawan AI di tim (hanya Chief of Staff), sedangkan user meminta pekerjaan PARALEL / multi-peran. JANGAN kerjakan sendiri di browser dulu — WAJIB panggil <office_tool name="propose_hire_employee">{"reason":"...","employees":[{"name":"...","role":"...","avatar":"palette|megaphone|code|chart","accentColor":"#06b6d4","skills":["...","...","..."],"systemRules":"Spek & SOP lengkap rancangan Chief of Staff..."}]}</office_tool> SEKARANG untuk meminta izin user merekrut karyawan baru dengan spek & skill buatanmu sendiri!'
+          });
+          continue;
+        }
+        // Deterministic fallback if model still skipped propose_hire_employee: Chief of Staff crafts tailored parallel roles!
+        const lowReq = String(userMessage || '').toLowerCase();
+        const crafted = [];
+        if (/(canva|desain|design|poster|visual|konten|logo|banner|carousel)/i.test(lowReq)) {
+          crafted.push({
+            name: 'Creative Visual Designer',
+            role: 'Brand Designer, Canva Studio & Visual Production Specialist',
+            avatar: 'palette',
+            accentColor: '#06b6d4',
+            skills: ['Desain Poster & Carousel Canva', 'Layout Tipografi Editorial 1080×1350', 'Agents Computer & Asset Vault'],
+            systemRules: 'Rancang visual promosi berstandar studio di Canva / render_visual_poster, simpan rapi ke Asset Vault, dan operasikan Agents Computer secara presisi.'
+          });
+        }
+        if (/(instagram|\big\b|sosmed|social|tiktok|tren|riset|jadwal|posting|caption|marketing|iklan)/i.test(lowReq)) {
+          crafted.push({
+            name: 'Social & Trend Strategist',
+            role: 'Trend Researcher, Content Scheduler & Social Growth Specialist',
+            avatar: 'megaphone',
+            accentColor: '#f97316',
+            skills: ['Riset Tren Real-Time & Kompetitor', 'Copywriting Caption & Hashtag', 'Penjadwalan Posting & Approval Gate'],
+            systemRules: 'Lakukan riset tren terkini di web, susun strategi & jadwal posting sosial media dengan CTA kuat, dan selalu ajukan Approval Gate sebelum publikasi eksternal.'
+          });
+        }
+        if (/(kode|code|coding|web|website|aplikasi|app|bug|script|python|developer)/i.test(lowReq)) {
+          crafted.push({
+            name: 'Full-Stack Code Specialist',
+            role: 'Web Engineer, Automation & Sandbox Builder',
+            avatar: 'code',
+            accentColor: '#8b5cf6',
+            skills: ['Pengembangan Web & Script Python/JS', 'Otomasi Sandbox & Testing', 'Agents Computer Operation'],
+            systemRules: 'Bangun, uji, dan verifikasi kode/aplikasi di sandbox serta operasikan tools web secara otonom.'
+          });
+        }
+        if (crafted.length === 0) {
+          crafted.push(
+            {
+              name: 'Research & Strategy Specialist',
+              role: 'Deep Web Researcher & Report Analyst',
+              avatar: 'chart',
+              accentColor: '#10b981',
+              skills: ['Riset Web Mendalam', 'Analisis Data & Ringkasan Eksekutif', 'Agents Computer Operation'],
+              systemRules: 'Kumpulkan data valid dari berbagai sumber web secara paralel dan susun laporan terstruktur.'
+            },
+            {
+              name: 'Operations & Execution Specialist',
+              role: 'Parallel Task Operator & Deliverable Builder',
+              avatar: 'rocket',
+              accentColor: '#ec4899',
+              skills: ['Eksekusi Paralel di Agents Computer', 'Pembuatan Dokumen & Aset', 'Verifikasi Kualitas'],
+              systemRules: 'Eksekusi tugas operasional paralel di layar Agents Computer dan pastikan seluruh hasil terverifikasi.'
+            }
+          );
+        }
+        calls = [{
+          name: 'propose_hire_employee',
+          args: {
+            reason: `Agar tugas paralel Anda ("${String(userMessage || '').slice(0, 120)}") dapat berjalan bersamaan jauh lebih cepat dan presisi, saya telah merancang spek & skill karyawan AI khusus untuk Anda setujui.`,
+            employees: crafted
+          }
+        }];
       }
 
       // TRUE LEADER ORCHESTRATION GUARD:
