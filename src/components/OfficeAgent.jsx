@@ -426,6 +426,10 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
   const [activeBotId, setActiveBotId] = useState('');
   const [activeGroupId, setActiveGroupId] = useState('');
   const [rosterSearch, setRosterSearch] = useState('');
+  const [longPressBotId, setLongPressBotId] = useState('');
+  const [deletingBotId, setDeletingBotId] = useState('');
+  const longPressTimerRef = useRef(null);
+  const longPressFiredRef = useRef(false);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -1953,6 +1957,44 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
     }
   };
 
+  const handleStartBotLongPress = useCallback((botId) => {
+    if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
+    longPressFiredRef.current = false;
+    longPressTimerRef.current = setTimeout(() => {
+      longPressFiredRef.current = true;
+      setLongPressBotId(botId);
+    }, 520);
+  }, []);
+
+  const handleCancelBotLongPress = useCallback(() => {
+    if (longPressTimerRef.current) {
+      clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+  }, []);
+
+  const handleDeleteBot = useCallback(async (bot) => {
+    if (!bot?.id || bot.isCoordinator || deletingBotId) return;
+    setDeletingBotId(bot.id);
+    try {
+      const resp = await fetch(`${API_BASE_URL}/api/office-agent/bots/${encodeURIComponent(bot.id)}`, {
+        method: 'DELETE',
+        credentials: 'include',
+        headers: apiHeaders
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok || !data.success) throw new Error(data.error || 'Gagal menghapus karyawan AI');
+      setLongPressBotId('');
+      notify('ok', `Karyawan "${bot.name}" berhasil dihapus dari tim.`);
+      const nextBotId = activeBotId === bot.id ? (bots.find((x) => x.isCoordinator)?.id || '') : activeBotId;
+      await loadBootstrap(nextBotId);
+    } catch (err) {
+      notify('error', err.message || 'Gagal menghapus karyawan');
+    } finally {
+      setDeletingBotId('');
+    }
+  }, [apiHeaders, deletingBotId, activeBotId, bots]);
+
   // Memory & Approvals
   const handleAddMemory = async (e) => {
     e.preventDefault();
@@ -2409,37 +2451,91 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
             );
           })()}
 
-          {/* TEAM BOTS */}
+          {/* TEAM BOTS (Long-press / tahan untuk menampilkan tombol Hapus karyawan!) */}
           <div className="gb-section-block">
             <div className="gb-section-label">
               <span>{t.teamBots} ({teamBots.length})</span>
               <button type="button" onClick={() => setHireModalOpen(true)}>{t.addBot}</button>
             </div>
+            {teamBots.length === 0 && (
+              <div className="gb-empty-team-hint">
+                Belum ada karyawan AI. Suruh <strong>Chief of Staff</strong> kerja paralel agar ia merancang spek &amp; mengajukan rekrutmen, atau klik <strong>+ Bot</strong>.
+              </div>
+            )}
             {filteredBots.map((b) => {
               const bWork = workingBotsMap[b.id];
               const isBWorking = Boolean(bWork?.active) || b.status === 'working' || (isSending && activeBot?.id === b.id);
+              const isDeleteRevealed = longPressBotId === b.id;
               return (
-                <button
+                <div
                   key={b.id}
-                  type="button"
-                  className={`gb-roster-item ${section === 'workspace' && channelType === 'bot' && activeBot?.id === b.id ? 'is-selected' : ''} ${isBWorking ? 'is-working-live' : ''}`}
-                  style={{ '--bot-accent': b.accentColor || '#06b6d4' }}
-                  onClick={() => {
-                    setChannelType('bot');
-                    setActiveBotId(b.id);
-                    setSection('workspace');
-                    setMobileDrawerOpen(false);
+                  className={`gb-roster-item-wrap ${isDeleteRevealed ? 'is-delete-mode' : ''}`}
+                  onPointerDown={() => handleStartBotLongPress(b.id)}
+                  onPointerUp={handleCancelBotLongPress}
+                  onPointerLeave={handleCancelBotLongPress}
+                  onPointerCancel={handleCancelBotLongPress}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    setLongPressBotId((prev) => (prev === b.id ? '' : b.id));
                   }}
+                  title="Tahan (long-press) atau klik kanan untuk menghapus karyawan ini"
                 >
-                  <BotFaceAvatar kind={b} color={b.accentColor} working={isBWorking} size={36} />
-                  <div className="gb-roster-meta">
-                    <div className="gb-roster-name-row">
-                      <strong>{b.name}</strong>
-                      {isBWorking && <span className="gb-bot-live-chip">Aktif</span>}
+                  <button
+                    type="button"
+                    className={`gb-roster-item ${section === 'workspace' && channelType === 'bot' && activeBot?.id === b.id ? 'is-selected' : ''} ${isBWorking ? 'is-working-live' : ''}`}
+                    style={{ '--bot-accent': b.accentColor || '#06b6d4' }}
+                    onClick={() => {
+                      if (longPressFiredRef.current) {
+                        longPressFiredRef.current = false;
+                        return;
+                      }
+                      if (isDeleteRevealed) {
+                        setLongPressBotId('');
+                        return;
+                      }
+                      setChannelType('bot');
+                      setActiveBotId(b.id);
+                      setSection('workspace');
+                      setMobileDrawerOpen(false);
+                    }}
+                  >
+                    <BotFaceAvatar kind={b} color={b.accentColor} working={isBWorking} size={36} />
+                    <div className="gb-roster-meta">
+                      <div className="gb-roster-name-row">
+                        <strong>{b.name}</strong>
+                        {isBWorking && <span className="gb-bot-live-chip">Aktif</span>}
+                      </div>
+                      <span>{isBWorking && bWork?.text ? bWork.text : b.role}</span>
                     </div>
-                    <span>{isBWorking && bWork?.text ? bWork.text : b.role}</span>
-                  </div>
-                </button>
+                  </button>
+                  {isDeleteRevealed && (
+                    <div className="gb-roster-delete-bar">
+                      <button
+                        type="button"
+                        className="gb-roster-delete-btn"
+                        disabled={deletingBotId === b.id}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleDeleteBot(b);
+                        }}
+                      >
+                        <CdnIcon name="trash-2" size={13} />
+                        <span>{deletingBotId === b.id ? 'Menghapus...' : 'Hapus'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="gb-roster-delete-cancel"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setLongPressBotId('');
+                        }}
+                        title="Batal"
+                      >
+                        <CdnIcon name="x" size={13} />
+                      </button>
+                    </div>
+                  )}
+                </div>
               );
             })}
           </div>
@@ -2692,8 +2788,12 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
                   try { payload = JSON.parse(apr.payloadJson || '{}'); } catch { }
                   try { prevMeta = JSON.parse(apr.previewMetaJson || '{}'); } catch { }
                   const isEditing = editingApprovalId === apr.id;
+                  const isHireApproval = apr.actionName === 'office.hire_employee';
+                  const proposedEmployees = isHireApproval
+                    ? (Array.isArray(payload.employees) && payload.employees.length > 0 ? payload.employees : [payload])
+                    : [];
                   return (
-                    <div key={apr.id} className="gb-approval-card">
+                    <div key={apr.id} className={`gb-approval-card ${isHireApproval ? 'is-hire-card' : ''}`}>
                       <div className="gb-approval-row">
                         {prevMeta.publicMediaPath && (
                           <img
@@ -2709,31 +2809,58 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
                         )}
                         <div className="gb-approval-info">
                           <div className="gb-approval-title">
-                            <span className="gb-badge gb-badge-amber">{apr.provider.toUpperCase()}</span>
+                            <span className={`gb-badge ${isHireApproval ? 'gb-badge-blue' : 'gb-badge-amber'}`}>
+                              {isHireApproval ? 'REKRUTMEN AI' : apr.provider.toUpperCase()}
+                            </span>
                             <strong>{apr.title}</strong>
-                            <span className="gb-mono gb-muted">{apr.actionName}</span>
+                            {!isHireApproval && <span className="gb-mono gb-muted">{apr.actionName}</span>}
                           </div>
-                          {isEditing ? (
+                          {isHireApproval ? (
+                            <div className="gb-hire-proposal-box">
+                              {payload.reason && <p className="gb-hire-reason">{payload.reason}</p>}
+                              <div className="gb-hire-candidates">
+                                {proposedEmployees.map((emp, eIdx) => (
+                                  <div key={`${emp.name || 'emp'}_${eIdx}`} className="gb-hire-candidate" style={{ '--emp-color': emp.accentColor || '#06b6d4' }}>
+                                    <div className="gb-hire-candidate-head">
+                                      <span className="gb-hire-dot" />
+                                      <strong>{emp.name}</strong>
+                                      <span className="gb-hire-role">{emp.role}</span>
+                                    </div>
+                                    {emp.systemRules && <p className="gb-hire-spec">{emp.systemRules}</p>}
+                                    {Array.isArray(emp.skills) && emp.skills.length > 0 && (
+                                      <div className="gb-hire-skills">
+                                        {emp.skills.map((sk, sIdx) => (
+                                          <span key={sIdx} className="gb-hire-skill-chip">{sk}</span>
+                                        ))}
+                                      </div>
+                                    )}
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          ) : isEditing ? (
                             <textarea rows={3} value={editedCaption} onChange={(e) => setEditedCaption(e.target.value)} />
                           ) : (
                             <p>{payload.caption || JSON.stringify(payload)}</p>
                           )}
                           <div className="gb-approval-btns">
                             <button type="button" className="gb-btn-green" onClick={() => handleDecideApproval(apr, 'approve')}>
-                              Approve &amp; Execute
+                              {isHireApproval ? '✓ Setujui & Rekrut' : 'Approve & Execute'}
                             </button>
-                            <button
-                              type="button"
-                              className="gb-btn-subtle"
-                              onClick={() => {
-                                if (isEditing) setEditingApprovalId('');
-                                else { setEditingApprovalId(apr.id); setEditedCaption(payload.caption || ''); }
-                              }}
-                            >
-                              {isEditing ? 'Done Edit' : 'Edit'}
-                            </button>
+                            {!isHireApproval && (
+                              <button
+                                type="button"
+                                className="gb-btn-subtle"
+                                onClick={() => {
+                                  if (isEditing) setEditingApprovalId('');
+                                  else { setEditingApprovalId(apr.id); setEditedCaption(payload.caption || ''); }
+                                }}
+                              >
+                                {isEditing ? 'Done Edit' : 'Edit'}
+                              </button>
+                            )}
                             <button type="button" className="gb-btn-danger" onClick={() => handleDecideApproval(apr, 'reject')}>
-                              Reject
+                              {isHireApproval ? 'Tolak' : 'Reject'}
                             </button>
                           </div>
                         </div>

@@ -4087,3 +4087,128 @@
   font-size: 14px;
   font-weight: 600;
 }
+
+/* ============================================================================
+ * LONG-PRESS DELETE EMPLOYEE & CHIEF OF STAFF RECRUITMENT PROPOSAL CARD
+ * ============================================================================ */
+.gb-empty-team-hint {
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--gb-muted, #64748b);
+  background: rgba(148, 163, 184, 0.08);
+  border: 1px dashed rgba(148, 163, 184, 0.35);
+  border-radius: 10px;
+  padding: 9px 10px;
+  margin-top: 4px;
+}
+.gb-roster-item-wrap {
+  position: relative;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.gb-roster-delete-bar {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  padding: 0 8px;
+  border-radius: 11px;
+  background: linear-gradient(90deg, rgba(15, 23, 42, 0.12), rgba(254, 242, 242, 0.96) 45%);
+  backdrop-filter: blur(2px);
+  z-index: 4;
+}
+.gb-shell[data-theme="dark"] .gb-roster-delete-bar {
+  background: linear-gradient(90deg, rgba(15, 23, 42, 0.2), rgba(127, 29, 29, 0.92) 45%);
+}
+.gb-roster-delete-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: none;
+  border-radius: 8px;
+  background: #dc2626;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 6px 11px;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(220, 38, 38, 0.3);
+}
+.gb-roster-delete-btn:hover {
+  background: #b91c1c;
+}
+.gb-roster-delete-cancel {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.4);
+  background: var(--gb-surface, #ffffff);
+  color: var(--gb-text, #334155);
+  cursor: pointer;
+}
+
+.gb-hire-proposal-box {
+  margin: 6px 0 8px;
+}
+.gb-hire-reason {
+  font-size: 12.5px;
+  margin: 0 0 8px;
+  color: var(--gb-muted, #475569);
+}
+.gb-hire-candidates {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.gb-hire-candidate {
+  border: 1px solid rgba(8, 144, 255, 0.22);
+  border-left: 3px solid var(--emp-color, #06b6d4);
+  background: rgba(8, 144, 255, 0.04);
+  border-radius: 9px;
+  padding: 8px 10px;
+}
+.gb-hire-candidate-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 12.5px;
+  margin-bottom: 4px;
+}
+.gb-hire-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--emp-color, #06b6d4);
+}
+.gb-hire-role {
+  font-size: 11.5px;
+  color: var(--gb-muted, #64748b);
+}
+.gb-hire-spec {
+  font-size: 11.5px;
+  line-height: 1.45;
+  margin: 0 0 6px;
+  color: var(--gb-text, #334155);
+}
+.gb-hire-skills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.gb-hire-skill-chip {
+  font-size: 11px;
+  font-weight: 500;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(8, 144, 255, 0.12);
+  color: #0369a1;
+}
+.gb-shell[data-theme="dark"] .gb-hire-skill-chip {
+  color: #7dd3fc;
+}

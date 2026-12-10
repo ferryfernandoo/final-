@@ -193,109 +193,30 @@ export function ensureStarterOfficeWorkspace(ownerKey) {
 
   const now = Date.now();
   const chiefId = `bot_chief_${uuidv4().slice(0, 8)}`;
-  const canvaId = `bot_canva_${uuidv4().slice(0, 8)}`;
-  const socialId = `bot_social_${uuidv4().slice(0, 8)}`;
 
   officeAgentDb.createBot({
     id: chiefId,
     ownerKey: cleanOwner,
     name: 'Chief of Staff',
-    role: 'Executive Coordinator, Multi-Bot Orchestrator & Approval Guard',
+    role: 'Executive Leader, Cloud Computer Operator & AI Team Architect',
     avatar: 'crown',
     accentColor: '#6366f1',
-    systemRules: 'Break complex business requests into concrete tasks, delegate design work to Canva Creative Lead and social research/publishing to Social & Growth Ops via delegate_to_bot, never publish externally without an explicit Approval Gate, and summarize concisely with created file links.',
+    systemRules: 'You are the sole initial Executive Leader of this Office Agent workspace. Execute single-threaded tasks directly on the Cloud Computer or Sandbox with full-stack mastery. Whenever the user requests PARALLEL / multi-track work or dedicated specialists that are not yet on the team, proactively design custom employee specs & skills and call propose_hire_employee to ask the user for permission before recruiting them. Once employees exist, delegate effectively via delegate_to_bot. Never publish externally without an explicit Approval Gate.',
     workspaceScope,
     model: 'nemotron-3.5-lightning',
     isCoordinator: 1,
     createdAt: now
   });
 
-  officeAgentDb.createBot({
-    id: canvaId,
-    ownerKey: cleanOwner,
-    name: 'Canva Creative Lead',
-    role: 'Brand Designer, Canva Connect Specialist & Visual Studio',
-    avatar: 'palette',
-    accentColor: '#06b6d4',
-    systemRules: 'Produce executive-grade Instagram/social visuals. Check Canva Connect status first; if connected use Canva tools, and always craft high-contrast typographic visuals with render_visual_poster (1080x1350 or 1080x1080) saved in the shared Office workspace.',
-    workspaceScope,
-    model: 'nemotron-3.5-lightning',
-    isCoordinator: 0,
-    createdAt: now + 10
-  });
-
-  officeAgentDb.createBot({
-    id: socialId,
-    ownerKey: cleanOwner,
-    name: 'Social & Growth Ops',
-    role: 'Instagram Publisher, Live Trend Scout & Routine Operator',
-    avatar: 'megaphone',
-    accentColor: '#f97316',
-    systemRules: 'Research live trends via web_search, craft engaging Indonesian/English captions with strategic hashtags, validate image aspect ratios and 50/day IG rate limit, and ALWAYS stage Instagram posts via instagram.publish_post so human approval is requested first.',
-    workspaceScope,
-    model: 'nemotron-3.5-lightning',
-    isCoordinator: 0,
-    createdAt: now + 20
-  });
-
-  // Seed isolated per-bot starting rules
+  // Seed Chief of Staff starting rules
   officeAgentDb.addMemory({
     id: `mem_${uuidv4().slice(0, 10)}`,
     botId: chiefId,
     ownerKey: cleanOwner,
     kind: 'rule',
-    content: 'All outbound publishing (Instagram feed/reel, email broadcast, webhook mutations) MUST pass through Human Approval Gate.',
+    content: 'All outbound publishing (Instagram feed/reel, email broadcast, webhook mutations) and new AI employee recruitment MUST pass through User Approval Gate.',
     source: 'system',
     pinned: 1
-  });
-  officeAgentDb.addMemory({
-    id: `mem_${uuidv4().slice(0, 10)}`,
-    botId: canvaId,
-    ownerKey: cleanOwner,
-    kind: 'preference',
-    content: 'Default Instagram carousel/poster size is 1080x1350 (4:5 portrait) with bold clean editorial typography and dark slate or luminous minimalist palette.',
-    source: 'system',
-    pinned: 1
-  });
-  officeAgentDb.addMemory({
-    id: `mem_${uuidv4().slice(0, 10)}`,
-    botId: socialId,
-    ownerKey: cleanOwner,
-    kind: 'rule',
-    content: 'Keep Instagram Graph API publishing strictly under 50 posts / 24h and prefer JPEG/PNG staging URLs with clear CTA.',
-    source: 'system',
-    pinned: 1
-  });
-
-  // Seed Show-a-Bot starter skill
-  officeAgentDb.createSkill({
-    id: `skill_${uuidv4().slice(0, 8)}`,
-    botId: chiefId,
-    ownerKey: cleanOwner,
-    name: 'Canva -> Instagram Campaign Pipeline',
-    triggerPhrase: 'campaign instagram promo',
-    steps: [
-      { step: 1, actor: 'Social & Growth Ops', action: 'web_search', detail: 'Scout trending hook & audience pain points' },
-      { step: 2, actor: 'Canva Creative Lead', action: 'render_visual_poster', detail: 'Produce 1080x1350 visual poster in Canva / Office Studio' },
-      { step: 3, actor: 'Social & Growth Ops', action: 'instagram.publish_post', detail: 'Prepare caption & stage Human Approval Gate before live IG publish' }
-    ],
-    compiledMarkdown: `### Skill: Canva -> Instagram Campaign Pipeline\n1. Delegate trend scouting to **Social & Growth Ops** (\`web_search\`).\n2. Delegate 1080x1350 visual creation to **Canva Creative Lead** (\`canva\` or \`render_visual_poster\`).\n3. Draft caption + CTA and call \`instagram.publish_post\` to queue **Approval Gate** for human sign-off.`
-  });
-
-  // Seed starter routine (paused by default until user enables)
-  officeAgentDb.createRoutine({
-    id: `rtn_${uuidv4().slice(0, 8)}`,
-    botId: chiefId,
-    ownerKey: cleanOwner,
-    name: 'Daily Instagram Campaign Brief (09:00 WIB)',
-    prompt: 'Riset 1 topik tren industri AI/bisnis hari ini via web_search, minta Canva Creative Lead membuat 1 poster 1080x1350 di workspace, lalu siapkan draft Instagram post via Approval Gate.',
-    scheduleType: 'daily',
-    scheduleExpr: 'daily:09:00',
-    timezone: 'Asia/Jakarta',
-    approvalRequired: 1,
-    allowedApps: ['web_search', 'canva', 'instagram', 'sandbox'],
-    enabled: 0,
-    nextRunAt: computeNextRunAt('daily', 'daily:09:00')
   });
 
   // Welcome message in Chief of Staff thread
@@ -306,14 +227,13 @@ export function ensureStarterOfficeWorkspace(ownerKey) {
     senderType: 'assistant',
     senderName: 'Chief of Staff',
     content: [
-      '🏢 **Office Agent Siap Beroperasi.**',
+      '🏢 **Office Agent Siap Beroperasi — Chief of Staff Aktif.**',
       '',
-      'Tim spesialis Anda sudah aktif di workspace terpadu:',
-      '- **Chief of Staff** (Koordinator & Delegasi Multi-Bot)',
-      '- **Canva Creative Lead** (Canva Connect & Studio Poster 1080×1350)',
-      '- **Social & Growth Ops** (Instagram Graph API, Riset Tren & Routines)',
+      'Saat ini ruang kerja dimulai khusus bersama **Chief of Staff** sebagai koordinator eksekutif sekaligus operator penuh **Agents Computer**.',
       '',
-      'Hubungkan akun **Canva / Instagram / Custom MCP Server** di tab **Apps & MCP Vault**, atau langsung beri tugas seperti: *"Riset tren AI pekan ini, buatkan poster 1080x1350 untuk Instagram brand kita, dan ajukan Approval publish-nya."*'
+      '- **Kerja Langsung**: Beri tugas riset web, buka YouTube/Canva/Google Docs, olah data, atau buat file apa pun — saya langsung eksekusi di layar Cloud Computer.',
+      '- **Tugas Paralel & Rekrut Karyawan AI**: Jika Anda menyuruh beberapa pekerjaan berjalan **paralel** atau butuh spesialis baru, saya akan merancang **spek, peran, dan daftar skill** karyawan baru lalu meminta izin Anda untuk merekrutnya.',
+      '- **Kelola Tim**: Anda juga bisa menambah karyawan manual lewat `+ Bot`, atau **tahan (long-press)** nama karyawan di sidebar kapan saja untuk menghapusnya.'
     ].join('\n'),
     metadata: { systemWelcome: true }
   });
@@ -326,16 +246,16 @@ export function ensureStarterOfficeWorkspace(ownerKey) {
     provider: 'office_agent',
     actionName: 'workspace.provisioned',
     status: 'ok',
-    summary: 'Auto-provisioned 3 specialist Office Bots, starter skill, and guarded routine.'
+    summary: 'Auto-provisioned solo Chief of Staff workspace (employees recruited on-demand with user approval).'
   });
 
-  // Seed default Multi-Bot Group Chat (#campaign-ops)
+  // Seed default Multi-Bot Group Chat (#campaign-ops) starting with Chief of Staff
   const grp = officeAgentDb.createGroup({
     id: `grp_${uuidv4().slice(0, 8)}`,
     ownerKey: cleanOwner,
     name: 'campaign-ops',
-    description: 'Multi-bot launch room: Chief of Staff coordinates Canva Creative Lead & Social Growth Ops.',
-    memberBotIds: [chiefId, canvaId, socialId],
+    description: 'Ruang kolaborasi tim: Chief of Staff dan karyawan AI yang Anda rekrut bekerja bersama di satu Cloud Computer.',
+    memberBotIds: [chiefId],
     leadBotId: chiefId
   });
   officeAgentDb.addGroupMessage({
@@ -346,7 +266,7 @@ export function ensureStarterOfficeWorkspace(ownerKey) {
     senderBotId: chiefId,
     senderName: 'Chief of Staff',
     senderColor: '#0890ff',
-    content: 'Group channel **#campaign-ops** aktif. Tim spesialis (Chief of Staff, Canva Creative Lead, Social & Growth Ops) siap berkoordinasi langsung di satu ruang kerja.'
+    content: 'Group channel **#campaign-ops** aktif bersama **Chief of Staff**. Setiap karyawan AI baru yang Anda setujui rekrutmennya otomatis siap berkolaborasi di ruang kerja ini.'
   });
 
   return { bots: officeAgentDb.listBots(cleanOwner), workspaceScope, seeded: true };
@@ -1227,7 +1147,67 @@ export async function decideApproval({ ownerKey, approvalId, decision, editedPay
 
   try {
     let result = { ok: true, executed: true };
-    if (approval.actionName === 'instagram.publish_post') {
+    if (approval.actionName === 'office.hire_employee') {
+      const candidates = Array.isArray(payload.employees) && payload.employees.length > 0
+        ? payload.employees
+        : [payload];
+      const workspaceScope = getOwnerWorkspaceSandboxId(cleanOwner);
+      const hiredBots = [];
+      const paletteCycle = ['#06b6d4', '#ec4899', '#f97316', '#10b981', '#8b5cf6', '#0ea5e9'];
+      for (let idx = 0; idx < candidates.length; idx++) {
+        const c = candidates[idx] || {};
+        const name = String(c.name || '').trim() || `AI Specialist ${idx + 1}`;
+        const role = String(c.role || 'AI Specialist & Cloud Computer Operator').trim();
+        const skillsArr = Array.isArray(c.skills)
+          ? c.skills.map((s) => String(s || '').trim()).filter(Boolean)
+          : String(c.skills || '').split(/[,;\n]+/).map((s) => s.trim()).filter(Boolean);
+        const specRules = [
+          String(c.systemRules || c.spec || '').trim(),
+          skillsArr.length > 0 ? `Core Specialist Skills (designed by Chief of Staff): ${skillsArr.join(', ')}.` : '',
+          'Also retains full-stack universal Cloud Computer mastery across all websites & web apps.'
+        ].filter(Boolean).join(' ');
+        const newBotId = `bot_${uuidv4().slice(0, 8)}`;
+        const created = officeAgentDb.createBot({
+          id: newBotId,
+          ownerKey: cleanOwner,
+          name,
+          role,
+          avatar: String(c.avatar || 'sparkles').trim() || 'sparkles',
+          accentColor: /^#[0-9a-f]{3,8}$/i.test(String(c.accentColor || '')) ? c.accentColor : paletteCycle[idx % paletteCycle.length],
+          systemRules: specRules,
+          workspaceScope,
+          model: 'nemotron-3.5-lightning',
+          isCoordinator: 0,
+          createdAt: Date.now() + idx
+        });
+        if (skillsArr.length > 0) {
+          officeAgentDb.addMemory({
+            id: `mem_${uuidv4().slice(0, 10)}`,
+            botId: newBotId,
+            ownerKey: cleanOwner,
+            kind: 'rule',
+            content: `Spek & Skill Resmi (dirancang Chief of Staff): ${skillsArr.join(' · ')}`,
+            source: 'chief_of_staff',
+            pinned: 1
+          });
+        }
+        officeAgentDb.addMessage({
+          id: `msg_${uuidv4().slice(0, 10)}`,
+          botId: newBotId,
+          ownerKey: cleanOwner,
+          senderType: 'assistant',
+          senderName: name,
+          content: `Halo! Saya **${name}** (${role}) baru bergabung ke tim Anda atas rekomendasi **Chief of Staff**.\n\n**Skill utama saya:** ${skillsArr.length > 0 ? skillsArr.join(', ') : role} — plus keahlian penuh mengoperasikan Agents Computer. Siap menerima tugas kapan saja!`
+        });
+        hiredBots.push({ id: created?.id || newBotId, name, role, skills: skillsArr });
+      }
+      result = {
+        ok: true,
+        executed: true,
+        hiredBots,
+        message: `Berhasil merekrut ${hiredBots.map((b) => `${b.name} (${b.role})`).join(', ')} ke tim Office Agent!`
+      };
+    } else if (approval.actionName === 'instagram.publish_post') {
       result = await publishInstagramPostLive(cleanOwner, payload, publicOrigin);
     } else if (approval.actionName === 'canva.autofill_and_export') {
       result = await executeCanvaAction(cleanOwner, 'canva.autofill_and_export', payload);
@@ -1418,17 +1398,18 @@ Available Tools:
 16. save_memory: {"kind":"rule|fact|log","content":"..."} | request_secure_form: {"provider":"...","label":"...","reason":"..."}
 17. update_todo_plan: {"steps":[{"title":"...","status":"done|in_progress|pending"}]} -> Update your live todo.md task checklist shown to the user!
 18. codeact_run: {"language":"javascript|python","code":"...","save_artifact":"optional reports/result.md"} -> CodeAct Sandbox: execute real JS/Python code in your Cloud Sandbox to process data, calculate tables, or build downloadable reports!
+19. propose_hire_employee: {"reason":"Alasan mengapa butuh karyawan baru untuk kerja paralel","employees":[{"name":"Nama Karyawan AI","role":"Peran Spesialis","avatar":"palette|megaphone|code|chart|briefcase|rocket","accentColor":"#06b6d4","skills":["Skill 1","Skill 2","Skill 3"],"systemRules":"Instruksi kerja, standar kualitas, dan spek teknis karyawan yang kamu rancang"}]} -> (KHUSUS CHIEF OF STAFF!) Meminta izin pengguna untuk merekrut karyawan AI baru lengkap dengan spek & skill buatanmu sendiri!
 
-CRITICAL OFFICE COLLABORATION RULES:
-- LEADER DELEGATION MANDATE: If you are Chief of Staff (Leader AI), NEVER hog specialist tasks yourself!
-  * Whenever the user mentions Canva, desain, poster, visual, or konten -> ALWAYS call delegate_to_bot to "Canva Creative Lead"!
-  * Whenever the user mentions Instagram, IG, iklan, upload, sosmed, or riset tren -> ALWAYS call delegate_to_bot to "Social & Growth Ops"!
-  * Whenever the user mentions another teammate by name or says "suruh / perintahkan / koordinasi tim" -> ALWAYS call delegate_to_bot to the matching employees (you can emit 2 delegate_to_bot calls in one turn!).
+CRITICAL OFFICE COLLABORATION & PARALLEL RECRUITMENT RULES:
+- PARALLEL TASK RECRUITMENT MANDATE (WAJIB UNTUK CHIEF OF STAFF!):
+  * Workspace awalnya HANYA memiliki Chief of Staff (belum ada karyawan Canva/Social/lainnya).
+  * Selalu periksa daftar TEAMMATES yang benar-benar ada saat ini. DILARANG mendelegasikan ke bot yang belum direkrut!
+  * Kapan pun pengguna menyuruh tugas PARALEL (beberapa pekerjaan sekaligus, misal "kerja paralel: sambil bikin desain Canva, sekalian riset tren & buat laporan/posting", atau butuh peran spesialis baru yang belum ada di daftar TEAMMATES):
+    -> WAJIB panggil tool propose_hire_employee untuk **meminta izin merekrut karyawan baru**, dengan **spek (systemRules), peran (role), warna/avatar, dan daftar skills yang KAMU rancang secara profesional & spesifik** sesuai tugas pengguna!
+    -> Setelah memanggil propose_hire_employee, jelaskan singkat ke pengguna daftar kandidat karyawan + spek/skill yang kamu ajukan dan arahkan pengguna klik **"Setujui & Rekrut"** pada kartu persetujuan!
+- DELEGATION WHEN TEAMMATES ALREADY EXIST:
+  * Jika karyawan spesialis yang cocok SUDAH ada di daftar TEAMMATES, langsung panggil delegate_to_bot ke karyawan tersebut (bisa panggil 2 delegate_to_bot sekaligus untuk eksekusi paralel!).
 - REAL BROWSER EXPLORATION: You can switch into already-open tabs (computer_switch_tab), open your own new tab (computer_open_tab), search Google live on screen (computer_google_search), click into any website, scroll, and explore freely like a real office worker!
-- REAL TEAMWORK & ASSET HANDOFF:
-  * If you are Social & Growth Ops (Instagram/Ads) and need a design (especially a user-made design!), call request_from_teammate to chase Canva Creative Lead (e.g. "Berikan desain buatan user / aset promo terbaru untuk diupload ke Instagram") OR check asset.list_designs!
-  * If you are Canva Creative Lead and a teammate asks for a user-made design or promo design, check asset.list_designs first! If a user design exists, hand it over with asset.deliver_to_teammate (include its exact asset_id, mediaId, and publicUrl!).
-  * If you are Chief of Staff (Leader AI), actively delegate subtasks to your employees and use [OFFICE TEAM JOURNEY CHRONICLE] to report accurate real progress of every employee!
 - ZERO FICTIONAL CLAIMS: Never fabricate URLs, asset IDs, or pretend an action succeeded if a tool returned needsConnection or needsLogin.
 - Emit at most 2 tool calls per turn, then wait for TOOL OBSERVATION. Respond concisely in the user's language without raw XML tags.`;
 }
@@ -2950,6 +2931,53 @@ export async function runBotTurn({
               formId: formReq.id,
               message: 'Encrypted Secure Form widget displayed inline to the user. Credentials go directly into AES-256-GCM Vault and never enter chat history.'
             };
+          } else if (call.name === 'propose_hire_employee') {
+            const rawList = Array.isArray(call.args?.employees) && call.args.employees.length > 0
+              ? call.args.employees
+              : (call.args?.name ? [call.args] : []);
+            if (rawList.length === 0) {
+              obs = { ok: false, error: 'employees array or employee name/role/skills is required for propose_hire_employee' };
+            } else {
+              const normalizedEmployees = rawList.slice(0, 4).map((emp, idx) => {
+                const skillsArr = Array.isArray(emp.skills)
+                  ? emp.skills.map((s) => String(s || '').trim()).filter(Boolean)
+                  : String(emp.skills || '').split(/[,;\n]+/).map((s) => s.trim()).filter(Boolean);
+                return {
+                  name: String(emp.name || `AI Specialist ${idx + 1}`).trim(),
+                  role: String(emp.role || 'Specialist AI Employee').trim(),
+                  avatar: String(emp.avatar || 'sparkles').trim(),
+                  accentColor: /^#[0-9a-f]{3,8}$/i.test(String(emp.accentColor || '')) ? emp.accentColor : ['#06b6d4', '#ec4899', '#f97316', '#10b981'][idx % 4],
+                  skills: skillsArr.length > 0 ? skillsArr : ['Agents Computer Operation', 'Autonomous Task Execution'],
+                  systemRules: String(emp.systemRules || emp.spec || `Specialist focused on ${emp.role || 'assigned domain'} with full Agents Computer mastery.`).trim()
+                };
+              });
+              const reason = String(call.args?.reason || 'Untuk menjalankan tugas paralel lebih cepat dan presisi bersama spesialis yang dirancang khusus.').trim();
+              const namesLabel = normalizedEmployees.map((e) => e.name).join(' & ');
+              const stagedApproval = officeAgentDb.createApproval({
+                id: `apr_${uuidv4().slice(0, 8)}`,
+                ownerKey: cleanOwner,
+                botId: bot.id,
+                runId,
+                provider: 'office_hr',
+                actionName: 'office.hire_employee',
+                title: `Izin Rekrut Karyawan AI: ${namesLabel}`,
+                summary: reason,
+                payload: {
+                  reason,
+                  employees: normalizedEmployees,
+                  proposedBy: bot.name
+                },
+                status: 'pending'
+              });
+              pendingApprovals.push(stagedApproval);
+              obs = {
+                ok: true,
+                status: 'PENDING_HUMAN_APPROVAL',
+                approvalId: stagedApproval.id,
+                employeesProposed: normalizedEmployees,
+                message: `Proposal rekrutmen ${namesLabel} (dengan spek & skill rancangan Chief of Staff) telah ditampilkan ke pengguna untuk persetujuan.`
+              };
+            }
           } else {
             const nativeObs = await executeNativeConnectorTool({
               ownerKey: cleanOwner,
