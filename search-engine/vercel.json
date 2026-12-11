@@ -6,7 +6,7 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://818fc86fa2bd2b.app.lhr.life/api/:path*"
+      "destination": "https://d238103d8f1143.app.lhr.life/api/:path*"
     },
     {
       "source": "/(.*)",
