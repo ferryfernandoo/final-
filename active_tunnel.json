@@ -1,16 +1,16 @@
 {
-  "backend": "https://rush-any-floral-zoloft.trycloudflare.com",
-  "search": "https://permissions-wanting-tar-kissing.trycloudflare.com",
-  "orderDte": "https://specials-debate-describe-infringement.trycloudflare.com",
-  "backendUrl": "https://rush-any-floral-zoloft.trycloudflare.com",
-  "searchEngineUrl": "https://permissions-wanting-tar-kissing.trycloudflare.com",
-  "dteUrl": "https://specials-debate-describe-infringement.trycloudflare.com",
-  "aiUrl": "https://rush-any-floral-zoloft.trycloudflare.com",
+  "backend": "https://818fc86fa2bd2b.app.lhr.life",
+  "search": "https://818fc86fa2bd2b.app.lhr.life",
+  "orderDte": "https://19be521b914308.app.lhr.life",
+  "backendUrl": "https://818fc86fa2bd2b.app.lhr.life",
+  "searchEngineUrl": "https://818fc86fa2bd2b.app.lhr.life",
+  "dteUrl": "https://19be521b914308.app.lhr.life",
+  "aiUrl": "https://818fc86fa2bd2b.app.lhr.life",
   "backendPort": 3001,
   "aiPort": 8000,
   "searchEnginePort": 4000,
   "dtePort": 5173,
   "mode": "VERCEL_FULLSTACK_NATIVE_DUAL",
   "status": "LIVE",
-  "updatedAt": "2026-12-05T22:58:16.037Z"
+  "updatedAt": "2026-12-11T16:48:17.405Z"
 }

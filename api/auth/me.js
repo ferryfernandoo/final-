@@ -1,6 +1,6 @@
 export const config = { runtime: 'edge' };
 
-const BACKEND_ORIGIN = 'https://rush-any-floral-zoloft.trycloudflare.com';
+const BACKEND_ORIGIN = 'https://818fc86fa2bd2b.app.lhr.life';
 
 export default async function handler(req) {
   try {

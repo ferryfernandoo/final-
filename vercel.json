@@ -29,7 +29,7 @@
         },
         {
           "key": "Cross-Origin-Opener-Policy",
-          "value": "same-origin-allow-popups"
+          "value": "same-origin"
         },
         {
           "key": "Content-Security-Policy",
@@ -143,15 +143,15 @@
   "rewrites": [
     {
       "source": "/api/chat/jobs/start",
-      "destination": "https://rush-any-floral-zoloft.trycloudflare.com/api/chat/jobs/start"
+      "destination": "https://818fc86fa2bd2b.app.lhr.life/api/chat/jobs/start"
     },
     {
       "source": "/api/chat/jobs/active",
-      "destination": "https://rush-any-floral-zoloft.trycloudflare.com/api/chat/jobs/active"
+      "destination": "https://818fc86fa2bd2b.app.lhr.life/api/chat/jobs/active"
     },
     {
       "source": "/api/chat/jobs/sync",
-      "destination": "https://rush-any-floral-zoloft.trycloudflare.com/api/chat/jobs/sync"
+      "destination": "https://818fc86fa2bd2b.app.lhr.life/api/chat/jobs/sync"
     },
     {
       "source": "/api/chat/jobs/:jobId/stream",
@@ -159,11 +159,11 @@
     },
     {
       "source": "/api/chat/jobs/stream/:sessionId",
-      "destination": "https://rush-any-floral-zoloft.trycloudflare.com/api/chat/jobs/stream/:sessionId"
+      "destination": "https://818fc86fa2bd2b.app.lhr.life/api/chat/jobs/stream/:sessionId"
     },
     {
       "source": "/api/chat/jobs/:jobId",
-      "destination": "https://rush-any-floral-zoloft.trycloudflare.com/api/chat/jobs/:jobId"
+      "destination": "https://818fc86fa2bd2b.app.lhr.life/api/chat/jobs/:jobId"
     },
     {
       "source": "/api/chat",
@@ -175,7 +175,7 @@
     },
     {
       "source": "/api/chat/stop",
-      "destination": "https://rush-any-floral-zoloft.trycloudflare.com/api/chat/stop"
+      "destination": "https://818fc86fa2bd2b.app.lhr.life/api/chat/stop"
     },
     {
       "source": "/api/ping",
@@ -207,11 +207,11 @@
     },
     {
       "source": "/api/v1/images",
-      "destination": "https://permissions-wanting-tar-kissing.trycloudflare.com/api/v1/images"
+      "destination": "https://818fc86fa2bd2b.app.lhr.life/api/v1/images"
     },
     {
       "source": "/api/images",
-      "destination": "https://permissions-wanting-tar-kissing.trycloudflare.com/api/v1/images"
+      "destination": "https://818fc86fa2bd2b.app.lhr.life/api/v1/images"
     },
     {
       "source": "/api/suggestions",
@@ -219,31 +219,31 @@
     },
     {
       "source": "/api/suggestions/trending",
-      "destination": "https://permissions-wanting-tar-kissing.trycloudflare.com/api/suggestions/trending"
+      "destination": "https://818fc86fa2bd2b.app.lhr.life/api/suggestions/trending"
     },
     {
       "source": "/api/images/crawl",
-      "destination": "https://permissions-wanting-tar-kissing.trycloudflare.com/api/images/crawl"
+      "destination": "https://818fc86fa2bd2b.app.lhr.life/api/images/crawl"
     },
     {
       "source": "/api/images/recent",
-      "destination": "https://permissions-wanting-tar-kissing.trycloudflare.com/api/images/recent"
+      "destination": "https://818fc86fa2bd2b.app.lhr.life/api/images/recent"
     },
     {
       "source": "/api/images/stats",
-      "destination": "https://permissions-wanting-tar-kissing.trycloudflare.com/api/images/stats"
+      "destination": "https://818fc86fa2bd2b.app.lhr.life/api/images/stats"
     },
     {
       "source": "/api/v1/health",
-      "destination": "https://permissions-wanting-tar-kissing.trycloudflare.com/api/v1/health"
+      "destination": "https://818fc86fa2bd2b.app.lhr.life/api/v1/health"
     },
     {
       "source": "/api/v1/news",
-      "destination": "https://permissions-wanting-tar-kissing.trycloudflare.com/api/v1/news"
+      "destination": "https://818fc86fa2bd2b.app.lhr.life/api/v1/news"
     },
     {
       "source": "/api/tunnel/info",
-      "destination": "https://permissions-wanting-tar-kissing.trycloudflare.com/api/tunnel/info"
+      "destination": "https://818fc86fa2bd2b.app.lhr.life/api/tunnel/info"
     },
     {
       "source": "/api/v1/suggest",
@@ -255,11 +255,11 @@
     },
     {
       "source": "/api/agent",
-      "destination": "https://rush-any-floral-zoloft.trycloudflare.com/api/agent"
+      "destination": "https://818fc86fa2bd2b.app.lhr.life/api/agent"
     },
     {
       "source": "/api/agent/:path*",
-      "destination": "https://rush-any-floral-zoloft.trycloudflare.com/api/agent/:path*"
+      "destination": "https://818fc86fa2bd2b.app.lhr.life/api/agent/:path*"
     },
     {
       "source": "/search",
@@ -331,119 +331,119 @@
     },
     {
       "source": "/api/ping",
-      "destination": "https://specials-debate-describe-infringement.trycloudflare.com/api/ping"
+      "destination": "https://19be521b914308.app.lhr.life/api/ping"
     },
     {
       "source": "/api/dte/ping",
-      "destination": "https://specials-debate-describe-infringement.trycloudflare.com/api/ping"
+      "destination": "https://19be521b914308.app.lhr.life/api/ping"
     },
     {
       "source": "/api/auth/:path*",
-      "destination": "https://specials-debate-describe-infringement.trycloudflare.com/api/auth/:path*"
+      "destination": "https://19be521b914308.app.lhr.life/api/auth/:path*"
     },
     {
       "source": "/api/items",
-      "destination": "https://specials-debate-describe-infringement.trycloudflare.com/api/items"
+      "destination": "https://19be521b914308.app.lhr.life/api/items"
     },
     {
       "source": "/api/items/:path*",
-      "destination": "https://specials-debate-describe-infringement.trycloudflare.com/api/items/:path*"
+      "destination": "https://19be521b914308.app.lhr.life/api/items/:path*"
     },
     {
       "source": "/api/admin",
-      "destination": "https://specials-debate-describe-infringement.trycloudflare.com/api/admin"
+      "destination": "https://19be521b914308.app.lhr.life/api/admin"
     },
     {
       "source": "/api/admin/:path*",
-      "destination": "https://specials-debate-describe-infringement.trycloudflare.com/api/admin/:path*"
+      "destination": "https://19be521b914308.app.lhr.life/api/admin/:path*"
     },
     {
       "source": "/api/requests",
-      "destination": "https://specials-debate-describe-infringement.trycloudflare.com/api/requests"
+      "destination": "https://19be521b914308.app.lhr.life/api/requests"
     },
     {
       "source": "/api/requests/:path*",
-      "destination": "https://specials-debate-describe-infringement.trycloudflare.com/api/requests/:path*"
+      "destination": "https://19be521b914308.app.lhr.life/api/requests/:path*"
     },
     {
       "source": "/api/dte/:path*",
-      "destination": "https://specials-debate-describe-infringement.trycloudflare.com/api/:path*"
+      "destination": "https://19be521b914308.app.lhr.life/api/:path*"
     },
     {
       "source": "/uploads/:path*",
-      "destination": "https://specials-debate-describe-infringement.trycloudflare.com/uploads/:path*"
+      "destination": "https://19be521b914308.app.lhr.life/uploads/:path*"
     },
     {
       "source": "/api/ai/:path*",
-      "destination": "https://permissions-wanting-tar-kissing.trycloudflare.com/api/ai/:path*"
+      "destination": "https://818fc86fa2bd2b.app.lhr.life/api/ai/:path*"
     },
     {
       "source": "/api/news",
-      "destination": "https://permissions-wanting-tar-kissing.trycloudflare.com/api/news"
+      "destination": "https://818fc86fa2bd2b.app.lhr.life/api/news"
     },
     {
       "source": "/api/news/:path*",
-      "destination": "https://permissions-wanting-tar-kissing.trycloudflare.com/api/news/:path*"
+      "destination": "https://818fc86fa2bd2b.app.lhr.life/api/news/:path*"
     },
     {
       "source": "/api/tokoh",
-      "destination": "https://permissions-wanting-tar-kissing.trycloudflare.com/api/tokoh"
+      "destination": "https://818fc86fa2bd2b.app.lhr.life/api/tokoh"
     },
     {
       "source": "/api/tokoh/:path*",
-      "destination": "https://permissions-wanting-tar-kissing.trycloudflare.com/api/tokoh/:path*"
+      "destination": "https://818fc86fa2bd2b.app.lhr.life/api/tokoh/:path*"
     },
     {
       "source": "/api/geo",
-      "destination": "https://permissions-wanting-tar-kissing.trycloudflare.com/api/geo"
+      "destination": "https://818fc86fa2bd2b.app.lhr.life/api/geo"
     },
     {
       "source": "/api/geo/:path*",
-      "destination": "https://permissions-wanting-tar-kissing.trycloudflare.com/api/geo/:path*"
+      "destination": "https://818fc86fa2bd2b.app.lhr.life/api/geo/:path*"
     },
     {
       "source": "/api/crawl",
-      "destination": "https://permissions-wanting-tar-kissing.trycloudflare.com/api/crawl"
+      "destination": "https://818fc86fa2bd2b.app.lhr.life/api/crawl"
     },
     {
       "source": "/api/crawl/:path*",
-      "destination": "https://permissions-wanting-tar-kissing.trycloudflare.com/api/crawl/:path*"
+      "destination": "https://818fc86fa2bd2b.app.lhr.life/api/crawl/:path*"
     },
     {
       "source": "/api/economics",
-      "destination": "https://permissions-wanting-tar-kissing.trycloudflare.com/api/economics"
+      "destination": "https://818fc86fa2bd2b.app.lhr.life/api/economics"
     },
     {
       "source": "/api/economics/:path*",
-      "destination": "https://permissions-wanting-tar-kissing.trycloudflare.com/api/economics/:path*"
+      "destination": "https://818fc86fa2bd2b.app.lhr.life/api/economics/:path*"
     },
     {
       "source": "/api/proxy-image",
-      "destination": "https://permissions-wanting-tar-kissing.trycloudflare.com/api/proxy-image"
+      "destination": "https://818fc86fa2bd2b.app.lhr.life/api/proxy-image"
     },
     {
       "source": "/api/upstream/:path*",
-      "destination": "https://rush-any-floral-zoloft.trycloudflare.com/api/:path*"
+      "destination": "https://818fc86fa2bd2b.app.lhr.life/api/:path*"
     },
     {
       "source": "/api/:path*",
-      "destination": "https://rush-any-floral-zoloft.trycloudflare.com/api/:path*"
+      "destination": "https://818fc86fa2bd2b.app.lhr.life/api/:path*"
     },
     {
       "source": "/auth/:path*",
-      "destination": "https://rush-any-floral-zoloft.trycloudflare.com/auth/:path*"
+      "destination": "https://818fc86fa2bd2b.app.lhr.life/auth/:path*"
     },
     {
       "source": "/v1/:path*",
-      "destination": "https://rush-any-floral-zoloft.trycloudflare.com/v1/:path*"
+      "destination": "https://818fc86fa2bd2b.app.lhr.life/v1/:path*"
     },
     {
       "source": "/download/:path*",
-      "destination": "https://rush-any-floral-zoloft.trycloudflare.com/download/:path*"
+      "destination": "https://818fc86fa2bd2b.app.lhr.life/download/:path*"
     },
     {
       "source": "/watermarked/:path*",
-      "destination": "https://rush-any-floral-zoloft.trycloudflare.com/watermarked/:path*"
+      "destination": "https://818fc86fa2bd2b.app.lhr.life/watermarked/:path*"
     },
     {
       "source": "/((?!assets/|search/|dte/|api/|auth/|v1/|download/|order-dte\\.apk|DPN-Search\\.apk|deepernova-ai\\.apk|watermarked/|ceo\\.jpg|robots\\.txt|sitemap\\.xml|favicon|logo|llms\\.txt|ai-info\\.json|google|\\.well-known/).*)",

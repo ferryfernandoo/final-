@@ -1,4 +1,4 @@
-const FALLBACK_SEARCH_URL = 'https://permissions-wanting-tar-kissing.trycloudflare.com';
+const FALLBACK_SEARCH_URL = 'https://818fc86fa2bd2b.app.lhr.life';
 
 export const config = {
   runtime: 'edge',
