@@ -339,7 +339,7 @@
     },
     {
       "source": "/api/auth/:path*",
-      "destination": "https://43187f12a693bc.app.lhr.life/api/auth/:path*"
+      "destination": "https://60b43804bec770.app.lhr.life/api/auth/:path*"
     },
     {
       "source": "/api/items",
@@ -448,6 +448,18 @@
     {
       "source": "/((?!assets/|search/|dte/|api/|auth/|v1/|download/|order-dte\\.apk|DPN-Search\\.apk|deepernova-ai\\.apk|watermarked/|ceo\\.jpg|robots\\.txt|sitemap\\.xml|favicon|logo|llms\\.txt|ai-info\\.json|google|\\.well-known/).*)",
       "destination": "/index.html"
+    },
+    {
+      "source": "/api/auth/me",
+      "destination": "https://60b43804bec770.app.lhr.life/api/auth/me"
+    },
+    {
+      "source": "/api/conversations",
+      "destination": "https://60b43804bec770.app.lhr.life/api/conversations"
+    },
+    {
+      "source": "/api/conversations/:path*",
+      "destination": "https://60b43804bec770.app.lhr.life/api/conversations/:path*"
     }
   ]
 }
