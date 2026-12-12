@@ -6,7 +6,7 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://transparent-bent-drain-packages.trycloudflare.com/api/:path*"
+      "destination": "https://sink-searched-hay-completing.trycloudflare.com/api/:path*"
     },
     {
       "source": "/(.*)",

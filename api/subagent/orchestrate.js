@@ -1,4 +1,4 @@
-const FALLBACK_BACKEND_URL = 'https://county-attempts-harbour-dates.trycloudflare.com';
+const FALLBACK_BACKEND_URL = 'https://deemed-median-joke-submission.trycloudflare.com';
 
 export const config = {
   runtime: 'edge',

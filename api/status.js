@@ -1,4 +1,4 @@
-const FALLBACK_SEARCH_URL = 'https://transparent-bent-drain-packages.trycloudflare.com';
+const FALLBACK_SEARCH_URL = 'https://sink-searched-hay-completing.trycloudflare.com';
 
 export const config = {
   runtime: 'edge',

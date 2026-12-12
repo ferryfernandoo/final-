@@ -1,16 +1,16 @@
 {
-  "backend": "https://county-attempts-harbour-dates.trycloudflare.com",
-  "search": "https://transparent-bent-drain-packages.trycloudflare.com",
-  "orderDte": "https://exploration-scientists-peoples-subsidiaries.trycloudflare.com",
-  "backendUrl": "https://county-attempts-harbour-dates.trycloudflare.com",
-  "searchEngineUrl": "https://transparent-bent-drain-packages.trycloudflare.com",
-  "dteUrl": "https://exploration-scientists-peoples-subsidiaries.trycloudflare.com",
-  "aiUrl": "https://county-attempts-harbour-dates.trycloudflare.com",
+  "backend": "https://deemed-median-joke-submission.trycloudflare.com",
+  "search": "https://sink-searched-hay-completing.trycloudflare.com",
+  "orderDte": "https://owned-poster-pty-approx.trycloudflare.com",
+  "backendUrl": "https://deemed-median-joke-submission.trycloudflare.com",
+  "searchEngineUrl": "https://sink-searched-hay-completing.trycloudflare.com",
+  "dteUrl": "https://owned-poster-pty-approx.trycloudflare.com",
+  "aiUrl": "https://deemed-median-joke-submission.trycloudflare.com",
   "backendPort": 3001,
   "aiPort": 8000,
   "searchEnginePort": 4000,
   "dtePort": 5173,
   "mode": "VERCEL_FULLSTACK_NATIVE_DUAL",
   "status": "LIVE",
-  "updatedAt": "2026-12-12T00:24:43.153Z"
+  "updatedAt": "2026-12-12T03:54:09.171Z"
 }
