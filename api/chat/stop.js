@@ -1,6 +1,6 @@
 export const config = { runtime: 'edge' };
 
-const FALLBACK_BACKEND_URL = process.env.PUBLIC_BACKEND_URL || 'https://262bb736ba90de.app.lhr.life';
+const FALLBACK_BACKEND_URL = process.env.PUBLIC_BACKEND_URL || 'https://difficulties-exhibitions-kick-messaging.trycloudflare.com';
 
 export default async function handler(req) {
   if (req.method === 'OPTIONS') {

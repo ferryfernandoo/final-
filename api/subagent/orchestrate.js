@@ -1,4 +1,4 @@
-const FALLBACK_BACKEND_URL = 'https://262bb736ba90de.app.lhr.life';
+const FALLBACK_BACKEND_URL = 'https://difficulties-exhibitions-kick-messaging.trycloudflare.com';
 
 export const config = {
   runtime: 'edge',

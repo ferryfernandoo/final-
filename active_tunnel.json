@@ -1,16 +1,16 @@
 {
-  "backend": "https://262bb736ba90de.app.lhr.life",
-  "search": "https://d238103d8f1143.app.lhr.life",
-  "orderDte": "https://6e85f9641858a6.app.lhr.life",
-  "backendUrl": "https://262bb736ba90de.app.lhr.life",
-  "searchEngineUrl": "https://d238103d8f1143.app.lhr.life",
-  "dteUrl": "https://6e85f9641858a6.app.lhr.life",
-  "aiUrl": "https://262bb736ba90de.app.lhr.life",
+  "backend": "https://difficulties-exhibitions-kick-messaging.trycloudflare.com",
+  "search": "https://reporters-fantastic-eva-subcommittee.trycloudflare.com",
+  "orderDte": "https://interact-kick-deny-think.trycloudflare.com",
+  "backendUrl": "https://difficulties-exhibitions-kick-messaging.trycloudflare.com",
+  "searchEngineUrl": "https://reporters-fantastic-eva-subcommittee.trycloudflare.com",
+  "dteUrl": "https://interact-kick-deny-think.trycloudflare.com",
+  "aiUrl": "https://difficulties-exhibitions-kick-messaging.trycloudflare.com",
   "backendPort": 3001,
   "aiPort": 8000,
   "searchEnginePort": 4000,
   "dtePort": 5173,
   "mode": "VERCEL_FULLSTACK_NATIVE_DUAL",
   "status": "LIVE",
-  "updatedAt": "2026-12-11T23:54:08.852Z"
+  "updatedAt": "2026-12-12T00:02:17.085Z"
 }

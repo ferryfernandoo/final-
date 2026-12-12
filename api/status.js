@@ -1,4 +1,4 @@
-const FALLBACK_SEARCH_URL = 'https://d238103d8f1143.app.lhr.life';
+const FALLBACK_SEARCH_URL = 'https://reporters-fantastic-eva-subcommittee.trycloudflare.com';
 
 export const config = {
   runtime: 'edge',

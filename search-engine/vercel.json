@@ -6,7 +6,7 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://d238103d8f1143.app.lhr.life/api/:path*"
+      "destination": "https://reporters-fantastic-eva-subcommittee.trycloudflare.com/api/:path*"
     },
     {
       "source": "/(.*)",
