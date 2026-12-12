@@ -1,4 +1,4 @@
-const FALLBACK_SEARCH_URL = 'https://sink-searched-hay-completing.trycloudflare.com';
+const FALLBACK_SEARCH_URL = 'https://60b43804bec770.app.lhr.life';
 
 export const config = {
   runtime: 'edge',
