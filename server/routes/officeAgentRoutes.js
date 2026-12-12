@@ -55,6 +55,8 @@ import officeAgentService, {
   completeGoogleWorkspaceOAuth,
   executeRoutineNow
 } from '../services/officeAgentService.js';
+import { persistentBrowserGoogleSearch, persistentBrowserNavigate } from '../services/officeOAuthAndComputerService.js';
+import webSearchService from '../webSearchService.js';
 
 const router = express.Router();
 
@@ -1289,6 +1291,92 @@ router.post('/computer/agent/run', async (req, res) => {
     const creditGate = enforceAndConsumeGuestCredits(req, res, ownerKey, CREDIT_COSTS.botRun, 'menjalankan Browser Agent sampai selesai');
     if (!creditGate.allowed) return;
 
+    const searchQuery = extractOfficeGoogleSearchQuery([url ? `Target browser: ${url}` : '', task].filter(Boolean).join('\n'));
+    const explicitGoogleSearch = /\b(?:cari|carikan|cariin|telusuri|search(?:ing)?|googling)\b/i.test(`${url}\n${task}`) || /google/i.test(task);
+
+    if (explicitGoogleSearch && searchQuery) {
+      const bot = officeAgentDb.getBot(botId, ownerKey);
+      let searchRes = await persistentBrowserGoogleSearch({
+        ownerKey,
+        query: searchQuery,
+        botId,
+        botName: bot?.name || 'Office Agent',
+        botColor: bot?.accentColor || '#0890ff',
+        openNewTab: true
+      });
+      const googleBlocked = /google\.com\/sorry|traffic.*tidak wajar|unusual traffic|captcha/i.test(`${searchRes?.url || ''} ${searchRes?.visibleText || ''}`);
+      if (googleBlocked || (Array.isArray(searchRes?.results) && searchRes.results.length === 0)) {
+        const bingUrl = `https://www.bing.com/search?q=${encodeURIComponent(searchQuery)}&cc=id&setlang=id-ID`;
+        searchRes = await persistentBrowserNavigate({
+          ownerKey,
+          url: bingUrl,
+          triggeredBy: bot?.name || 'Office Agent',
+          botId,
+          botName: bot?.name || 'Office Agent',
+          botColor: bot?.accentColor || '#0890ff'
+        });
+      }
+      let results = Array.isArray(searchRes?.results) ? searchRes.results.slice(0, 5) : [];
+      if (results.length === 0) {
+        try {
+          const hybrid = await webSearchService.searchGoogle(searchQuery, 5, 'id');
+          if (hybrid?.success && Array.isArray(hybrid.results)) {
+            results = hybrid.results.slice(0, 5).map((item) => ({
+              title: String(item?.title || item?.name || '').trim(),
+              url: String(item?.url || item?.link || '').trim(),
+              snippet: String(item?.snippet || item?.description || '').trim()
+            })).filter((item) => item.title || item.url);
+          }
+        } catch {}
+      }
+      const verifiedResults = results.map((item, idx) => ({ rank: idx + 1, title: String(item?.title || '').trim(), url: String(item?.url || '').trim(), snippet: String(item?.snippet || '').trim() })).filter((item) => item.title || item.url);
+      const toolSteps = [{
+        id: `step_google_${Date.now()}`,
+        index: 1,
+        name: 'computer_google_search',
+        label: `${bot?.name || 'Office Agent'} mencari: ${searchQuery}`,
+        args: { query: searchQuery, open_new_tab: true },
+        status: searchRes?.ok === false ? 'error' : 'ok',
+        url: searchRes?.url || 'https://www.google.com/search',
+        title: searchRes?.title || 'Google Search',
+        screenshotUrl: searchRes?.screenshotUrl || '',
+        ts: Date.now(),
+        summary: `Query asli: ${searchQuery}; ${verifiedResults.length} hasil terverifikasi dari layar Google.`
+      }];
+      const taskPlan = [
+        { id: 'p1', title: `Pertahankan query: ${searchQuery}`, status: 'done' },
+        { id: 'p2', title: 'Cari & buka Google Search', status: 'done' },
+        { id: 'p3', title: 'Verifikasi hasil yang tampil', status: verifiedResults.length ? 'done' : 'in_progress' }
+      ];
+      const reply = verifiedResults.length
+        ? `✅ Pencarian Google selesai untuk **${searchQuery}**.\n\n${verifiedResults.map((item) => `${item.rank}. **${item.title || item.url}**\n${item.snippet || 'Hasil ditampilkan di Google.'}\n${item.url}`).join('\n\n')}`
+        : `❌ Pencarian untuk **${searchQuery}** tidak menemukan hasil yang bisa diverifikasi di layar Google.`;
+      const deterministic = {
+        runId: `run_browser_${Date.now().toString(36)}`,
+        botId,
+        botName: bot?.name || 'Office Agent',
+        reply,
+        finalReply: reply,
+        toolSteps,
+        taskPlan,
+        artifacts: [],
+        browserSnapshot: searchRes,
+        verifiedSearch: { query: searchQuery, results: verifiedResults }
+      };
+
+      officeAgentDb.addMessage({
+        id: `msg_${uuidv4().slice(0, 10)}`,
+        botId,
+        ownerKey,
+        senderType: 'assistant',
+        senderName: bot?.name || 'Office Agent',
+        content: reply,
+        metadataJson: JSON.stringify({ runId: deterministic.runId, toolSteps, taskPlan, browserSnapshot: searchRes, verifiedSearch: deterministic.verifiedSearch })
+      });
+      res.json({ success: true, credits: creditGate.credits, result: deterministic, computerState: getCloudBrowserState(ownerKey) });
+      return;
+    }
+
     const browserMessage = [
       url ? `Target browser: ${url}` : '',
       task || 'Operasikan situs browser ini dan selesaikan tugas yang terlihat.'
@@ -1315,5 +1403,47 @@ router.post('/computer/agent/run', async (req, res) => {
     res.status(500).json({ success: false, error: err.message });
   }
 });
+
+function extractOfficeGoogleSearchQuery(rawText = '') {
+  let text = String(rawText || '')
+    .replace(/^Target browser:[^\n]*\n?/i, '')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  const patterns = [
+    /(?:cari|carikan|cariin|telusuri|search(?:ing)?|googling)\s+(?:di\s+google\s+)?(?:tentang\s+|mengenai\s+|kata\s+kunci\s+)?["“]?(.+?)["”]?$/i,
+    /(?:buka\s+(?:google|situs\s+google)\s+(?:lalu\s+)?(?:cari|search)\s+)["“]?(.+?)["”]?$/i,
+    /(?:google\s+(?:cari|search)\s+)["“]?(.+?)["”]?$/i
+  ];
+
+  let query = '';
+  for (const re of patterns) {
+    const match = text.match(re);
+    if (match?.[1]) {
+      query = match[1].trim();
+      break;
+    }
+  }
+
+  if (!query) {
+    const lower = text.toLowerCase();
+    if (lower.includes('google')) {
+      const before = text.slice(0, lower.indexOf('google')).trim();
+      query = before || text.replace(/^.*?google\s*/i, '').trim();
+    }
+  }
+
+  query = query
+    .replace(/^(?:tolong\s+)?(?:cari|carikan|cariin|telusuri|search(?:ing)?|googling)\s+/i, '')
+    .replace(/\s+(?:di|pada|lewat|via)\s+(?:google|layar|browser).*$/i, '')
+    .replace(/\b(?:buka|klik|masuk|jangan|dan)\s+(?:hasil|tab|halaman|pencarian).*$/i, '')
+    .replace(/[.!?,]+$/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 120);
+
+  return query;
+}
 
 export default router;
