@@ -1,4 +1,4 @@
-const FALLBACK_BACKEND_URL = 'https://60b43804bec770.app.lhr.life';
+const FALLBACK_BACKEND_URL = 'https://recovery-wheels-arcade-supporting.trycloudflare.com';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',

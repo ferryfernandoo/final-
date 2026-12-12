@@ -1,6 +1,6 @@
 export const config = { runtime: 'edge' };
 
-const BACKEND_ORIGIN = 'https://60b43804bec770.app.lhr.life';
+const BACKEND_ORIGIN = 'https://recovery-wheels-arcade-supporting.trycloudflare.com';
 
 export default async function handler(req) {
   try {

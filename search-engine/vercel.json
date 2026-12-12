@@ -6,7 +6,7 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://60b43804bec770.app.lhr.life/api/:path*"
+      "destination": "https://ext-holdings-attacked-puts.trycloudflare.com/api/:path*"
     },
     {
       "source": "/(.*)",

@@ -1,16 +1,16 @@
 {
-  "backend": "https://60b43804bec770.app.lhr.life",
-  "search": "https://60b43804bec770.app.lhr.life",
-  "orderDte": "https://43187f12a693bc.app.lhr.life",
-  "backendUrl": "https://60b43804bec770.app.lhr.life",
-  "searchEngineUrl": "https://60b43804bec770.app.lhr.life",
-  "dteUrl": "https://43187f12a693bc.app.lhr.life",
-  "aiUrl": "https://60b43804bec770.app.lhr.life",
+  "backend": "https://recovery-wheels-arcade-supporting.trycloudflare.com",
+  "search": "https://ext-holdings-attacked-puts.trycloudflare.com",
+  "orderDte": "https://jazz-completion-dimensions-tied.trycloudflare.com",
+  "backendUrl": "https://recovery-wheels-arcade-supporting.trycloudflare.com",
+  "searchEngineUrl": "https://ext-holdings-attacked-puts.trycloudflare.com",
+  "dteUrl": "https://jazz-completion-dimensions-tied.trycloudflare.com",
+  "aiUrl": "https://recovery-wheels-arcade-supporting.trycloudflare.com",
   "backendPort": 3001,
   "aiPort": 8000,
   "searchEnginePort": 4000,
   "dtePort": 5173,
   "mode": "VERCEL_FULLSTACK_NATIVE_DUAL",
   "status": "LIVE",
-  "updatedAt": "2026-12-12T12:19:34.117Z"
+  "updatedAt": "2026-12-12T12:50:10.464Z"
 }

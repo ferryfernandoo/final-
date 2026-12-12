@@ -143,15 +143,15 @@
   "rewrites": [
     {
       "source": "/api/chat/jobs/start",
-      "destination": "https://60b43804bec770.app.lhr.life/api/chat/jobs/start"
+      "destination": "https://recovery-wheels-arcade-supporting.trycloudflare.com/api/chat/jobs/start"
     },
     {
       "source": "/api/chat/jobs/active",
-      "destination": "https://60b43804bec770.app.lhr.life/api/chat/jobs/active"
+      "destination": "https://recovery-wheels-arcade-supporting.trycloudflare.com/api/chat/jobs/active"
     },
     {
       "source": "/api/chat/jobs/sync",
-      "destination": "https://60b43804bec770.app.lhr.life/api/chat/jobs/sync"
+      "destination": "https://recovery-wheels-arcade-supporting.trycloudflare.com/api/chat/jobs/sync"
     },
     {
       "source": "/api/chat/jobs/:jobId/stream",
@@ -159,11 +159,11 @@
     },
     {
       "source": "/api/chat/jobs/stream/:sessionId",
-      "destination": "https://60b43804bec770.app.lhr.life/api/chat/jobs/stream/:sessionId"
+      "destination": "https://recovery-wheels-arcade-supporting.trycloudflare.com/api/chat/jobs/stream/:sessionId"
     },
     {
       "source": "/api/chat/jobs/:jobId",
-      "destination": "https://60b43804bec770.app.lhr.life/api/chat/jobs/:jobId"
+      "destination": "https://recovery-wheels-arcade-supporting.trycloudflare.com/api/chat/jobs/:jobId"
     },
     {
       "source": "/api/chat",
@@ -175,7 +175,7 @@
     },
     {
       "source": "/api/chat/stop",
-      "destination": "https://60b43804bec770.app.lhr.life/api/chat/stop"
+      "destination": "https://recovery-wheels-arcade-supporting.trycloudflare.com/api/chat/stop"
     },
     {
       "source": "/api/ping",
@@ -207,11 +207,11 @@
     },
     {
       "source": "/api/v1/images",
-      "destination": "https://60b43804bec770.app.lhr.life/api/v1/images"
+      "destination": "https://ext-holdings-attacked-puts.trycloudflare.com/api/v1/images"
     },
     {
       "source": "/api/images",
-      "destination": "https://60b43804bec770.app.lhr.life/api/v1/images"
+      "destination": "https://ext-holdings-attacked-puts.trycloudflare.com/api/v1/images"
     },
     {
       "source": "/api/suggestions",
@@ -219,31 +219,31 @@
     },
     {
       "source": "/api/suggestions/trending",
-      "destination": "https://60b43804bec770.app.lhr.life/api/suggestions/trending"
+      "destination": "https://ext-holdings-attacked-puts.trycloudflare.com/api/suggestions/trending"
     },
     {
       "source": "/api/images/crawl",
-      "destination": "https://60b43804bec770.app.lhr.life/api/images/crawl"
+      "destination": "https://ext-holdings-attacked-puts.trycloudflare.com/api/images/crawl"
     },
     {
       "source": "/api/images/recent",
-      "destination": "https://60b43804bec770.app.lhr.life/api/images/recent"
+      "destination": "https://ext-holdings-attacked-puts.trycloudflare.com/api/images/recent"
     },
     {
       "source": "/api/images/stats",
-      "destination": "https://60b43804bec770.app.lhr.life/api/images/stats"
+      "destination": "https://ext-holdings-attacked-puts.trycloudflare.com/api/images/stats"
     },
     {
       "source": "/api/v1/health",
-      "destination": "https://60b43804bec770.app.lhr.life/api/v1/health"
+      "destination": "https://ext-holdings-attacked-puts.trycloudflare.com/api/v1/health"
     },
     {
       "source": "/api/v1/news",
-      "destination": "https://60b43804bec770.app.lhr.life/api/v1/news"
+      "destination": "https://ext-holdings-attacked-puts.trycloudflare.com/api/v1/news"
     },
     {
       "source": "/api/tunnel/info",
-      "destination": "https://60b43804bec770.app.lhr.life/api/tunnel/info"
+      "destination": "https://ext-holdings-attacked-puts.trycloudflare.com/api/tunnel/info"
     },
     {
       "source": "/api/v1/suggest",
@@ -255,11 +255,11 @@
     },
     {
       "source": "/api/agent",
-      "destination": "https://60b43804bec770.app.lhr.life/api/agent"
+      "destination": "https://recovery-wheels-arcade-supporting.trycloudflare.com/api/agent"
     },
     {
       "source": "/api/agent/:path*",
-      "destination": "https://60b43804bec770.app.lhr.life/api/agent/:path*"
+      "destination": "https://recovery-wheels-arcade-supporting.trycloudflare.com/api/agent/:path*"
     },
     {
       "source": "/search",
@@ -331,135 +331,123 @@
     },
     {
       "source": "/api/ping",
-      "destination": "https://43187f12a693bc.app.lhr.life/api/ping"
+      "destination": "https://jazz-completion-dimensions-tied.trycloudflare.com/api/ping"
     },
     {
       "source": "/api/dte/ping",
-      "destination": "https://43187f12a693bc.app.lhr.life/api/ping"
+      "destination": "https://jazz-completion-dimensions-tied.trycloudflare.com/api/ping"
     },
     {
       "source": "/api/auth/:path*",
-      "destination": "https://60b43804bec770.app.lhr.life/api/auth/:path*"
+      "destination": "https://jazz-completion-dimensions-tied.trycloudflare.com/api/auth/:path*"
     },
     {
       "source": "/api/items",
-      "destination": "https://43187f12a693bc.app.lhr.life/api/items"
+      "destination": "https://jazz-completion-dimensions-tied.trycloudflare.com/api/items"
     },
     {
       "source": "/api/items/:path*",
-      "destination": "https://43187f12a693bc.app.lhr.life/api/items/:path*"
+      "destination": "https://jazz-completion-dimensions-tied.trycloudflare.com/api/items/:path*"
     },
     {
       "source": "/api/admin",
-      "destination": "https://43187f12a693bc.app.lhr.life/api/admin"
+      "destination": "https://jazz-completion-dimensions-tied.trycloudflare.com/api/admin"
     },
     {
       "source": "/api/admin/:path*",
-      "destination": "https://43187f12a693bc.app.lhr.life/api/admin/:path*"
+      "destination": "https://jazz-completion-dimensions-tied.trycloudflare.com/api/admin/:path*"
     },
     {
       "source": "/api/requests",
-      "destination": "https://43187f12a693bc.app.lhr.life/api/requests"
+      "destination": "https://jazz-completion-dimensions-tied.trycloudflare.com/api/requests"
     },
     {
       "source": "/api/requests/:path*",
-      "destination": "https://43187f12a693bc.app.lhr.life/api/requests/:path*"
+      "destination": "https://jazz-completion-dimensions-tied.trycloudflare.com/api/requests/:path*"
     },
     {
       "source": "/api/dte/:path*",
-      "destination": "https://43187f12a693bc.app.lhr.life/api/:path*"
+      "destination": "https://jazz-completion-dimensions-tied.trycloudflare.com/api/:path*"
     },
     {
       "source": "/uploads/:path*",
-      "destination": "https://43187f12a693bc.app.lhr.life/uploads/:path*"
+      "destination": "https://jazz-completion-dimensions-tied.trycloudflare.com/uploads/:path*"
     },
     {
       "source": "/api/ai/:path*",
-      "destination": "https://60b43804bec770.app.lhr.life/api/ai/:path*"
+      "destination": "https://ext-holdings-attacked-puts.trycloudflare.com/api/ai/:path*"
     },
     {
       "source": "/api/news",
-      "destination": "https://60b43804bec770.app.lhr.life/api/news"
+      "destination": "https://ext-holdings-attacked-puts.trycloudflare.com/api/news"
     },
     {
       "source": "/api/news/:path*",
-      "destination": "https://60b43804bec770.app.lhr.life/api/news/:path*"
+      "destination": "https://ext-holdings-attacked-puts.trycloudflare.com/api/news/:path*"
     },
     {
       "source": "/api/tokoh",
-      "destination": "https://60b43804bec770.app.lhr.life/api/tokoh"
+      "destination": "https://ext-holdings-attacked-puts.trycloudflare.com/api/tokoh"
     },
     {
       "source": "/api/tokoh/:path*",
-      "destination": "https://60b43804bec770.app.lhr.life/api/tokoh/:path*"
+      "destination": "https://ext-holdings-attacked-puts.trycloudflare.com/api/tokoh/:path*"
     },
     {
       "source": "/api/geo",
-      "destination": "https://60b43804bec770.app.lhr.life/api/geo"
+      "destination": "https://ext-holdings-attacked-puts.trycloudflare.com/api/geo"
     },
     {
       "source": "/api/geo/:path*",
-      "destination": "https://60b43804bec770.app.lhr.life/api/geo/:path*"
+      "destination": "https://ext-holdings-attacked-puts.trycloudflare.com/api/geo/:path*"
     },
     {
       "source": "/api/crawl",
-      "destination": "https://60b43804bec770.app.lhr.life/api/crawl"
+      "destination": "https://ext-holdings-attacked-puts.trycloudflare.com/api/crawl"
     },
     {
       "source": "/api/crawl/:path*",
-      "destination": "https://60b43804bec770.app.lhr.life/api/crawl/:path*"
+      "destination": "https://ext-holdings-attacked-puts.trycloudflare.com/api/crawl/:path*"
     },
     {
       "source": "/api/economics",
-      "destination": "https://60b43804bec770.app.lhr.life/api/economics"
+      "destination": "https://ext-holdings-attacked-puts.trycloudflare.com/api/economics"
     },
     {
       "source": "/api/economics/:path*",
-      "destination": "https://60b43804bec770.app.lhr.life/api/economics/:path*"
+      "destination": "https://ext-holdings-attacked-puts.trycloudflare.com/api/economics/:path*"
     },
     {
       "source": "/api/proxy-image",
-      "destination": "https://60b43804bec770.app.lhr.life/api/proxy-image"
+      "destination": "https://ext-holdings-attacked-puts.trycloudflare.com/api/proxy-image"
     },
     {
       "source": "/api/upstream/:path*",
-      "destination": "https://60b43804bec770.app.lhr.life/api/:path*"
+      "destination": "https://recovery-wheels-arcade-supporting.trycloudflare.com/api/:path*"
     },
     {
       "source": "/api/:path*",
-      "destination": "https://60b43804bec770.app.lhr.life/api/:path*"
+      "destination": "https://recovery-wheels-arcade-supporting.trycloudflare.com/api/:path*"
     },
     {
       "source": "/auth/:path*",
-      "destination": "https://60b43804bec770.app.lhr.life/auth/:path*"
+      "destination": "https://recovery-wheels-arcade-supporting.trycloudflare.com/auth/:path*"
     },
     {
       "source": "/v1/:path*",
-      "destination": "https://60b43804bec770.app.lhr.life/v1/:path*"
+      "destination": "https://recovery-wheels-arcade-supporting.trycloudflare.com/v1/:path*"
     },
     {
       "source": "/download/:path*",
-      "destination": "https://60b43804bec770.app.lhr.life/download/:path*"
+      "destination": "https://recovery-wheels-arcade-supporting.trycloudflare.com/download/:path*"
     },
     {
       "source": "/watermarked/:path*",
-      "destination": "https://60b43804bec770.app.lhr.life/watermarked/:path*"
+      "destination": "https://recovery-wheels-arcade-supporting.trycloudflare.com/watermarked/:path*"
     },
     {
       "source": "/((?!assets/|search/|dte/|api/|auth/|v1/|download/|order-dte\\.apk|DPN-Search\\.apk|deepernova-ai\\.apk|watermarked/|ceo\\.jpg|robots\\.txt|sitemap\\.xml|favicon|logo|llms\\.txt|ai-info\\.json|google|\\.well-known/).*)",
       "destination": "/index.html"
-    },
-    {
-      "source": "/api/auth/me",
-      "destination": "https://60b43804bec770.app.lhr.life/api/auth/me"
-    },
-    {
-      "source": "/api/conversations",
-      "destination": "https://60b43804bec770.app.lhr.life/api/conversations"
-    },
-    {
-      "source": "/api/conversations/:path*",
-      "destination": "https://60b43804bec770.app.lhr.life/api/conversations/:path*"
     }
   ]
 }

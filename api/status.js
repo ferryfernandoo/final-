@@ -1,4 +1,4 @@
-const FALLBACK_SEARCH_URL = 'https://60b43804bec770.app.lhr.life';
+const FALLBACK_SEARCH_URL = 'https://ext-holdings-attacked-puts.trycloudflare.com';
 
 export const config = {
   runtime: 'edge',
