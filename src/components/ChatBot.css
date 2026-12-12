@@ -6,6 +6,7 @@
 @import './chatbot/ChatWidgetsAndCode.css';
 @import './chatbot/ChatComposerAndModals.css';
 @import './chatbot/ChatThemeAndResponsive.css';
+@import './chatbot/ChatWinterTheme.css';
 
 /* Keep chat scroll viewport 100% stationary when AI finishes streaming & renders action buttons */
 .messages-container {

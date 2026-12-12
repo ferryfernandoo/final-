@@ -1,0 +1,38 @@
+/* DeeperNova Christmas Ice & Pine theme */
+.messages-container.empty-hero-active {
+  background:
+    radial-gradient(circle at 12% 16%, rgba(255,255,255,.95) 0 1px, transparent 2px),
+    radial-gradient(circle at 82% 10%, rgba(255,255,255,.9) 0 1.5px, transparent 2.5px),
+    linear-gradient(180deg,#edf8ff 0%,#f9fcff 54%,#eef7fb 100%) !important;
+  background-size:56px 56px,74px 74px,100% 100% !important;
+}
+.dpn-winter-greeting { overflow:hidden; }
+.dpn-winter-greeting::before,.dpn-winter-greeting::after {
+  content:'';position:absolute;pointer-events:none;z-index:-1;opacity:.48;
+  background:linear-gradient(35deg,transparent 48%,rgba(112,168,199,.7) 49%,transparent 51%),
+             linear-gradient(125deg,transparent 49%,rgba(170,208,226,.75) 50%,transparent 52%);
+}
+.dpn-winter-greeting::before { width:300px;height:210px;left:-150px;bottom:-78px;clip-path:polygon(0 20%,100% 0,82% 100%,12% 86%); }
+.dpn-winter-greeting::after { width:150px;height:150px;right:-76px;top:10px;transform:rotate(12deg);clip-path:polygon(45% 0,100% 28%,72% 100%,4% 76%); }
+.dpn-winter-snow { position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:-1; }
+.dpn-winter-snow i { position:absolute;top:-15%;width:4px;height:4px;border-radius:50%;background:#fff;box-shadow:0 0 8px rgba(113,178,211,.7);animation:dpnSnowFall 7s linear infinite; }
+.dpn-winter-snow i:nth-child(3n){width:7px;height:7px}.dpn-winter-snow i:nth-child(1){left:7%;animation-delay:-1s}.dpn-winter-snow i:nth-child(2){left:15%;animation-delay:-4s}.dpn-winter-snow i:nth-child(3){left:24%;animation-delay:-2s}.dpn-winter-snow i:nth-child(4){left:34%;animation-delay:-6s}.dpn-winter-snow i:nth-child(5){left:43%;animation-delay:-3s}.dpn-winter-snow i:nth-child(6){left:52%;animation-delay:-5s}.dpn-winter-snow i:nth-child(7){left:61%;animation-delay:-1.7s}.dpn-winter-snow i:nth-child(8){left:69%;animation-delay:-4.8s}.dpn-winter-snow i:nth-child(9){left:77%;animation-delay:-2.6s}.dpn-winter-snow i:nth-child(10){left:85%;animation-delay:-6.3s}.dpn-winter-snow i:nth-child(11){left:92%;animation-delay:-3.4s}.dpn-winter-snow i:nth-child(n+12){left:calc(8% * var(--n,1));animation-delay:-5.5s}
+@keyframes dpnSnowFall {0%{transform:translate3d(0,-10px,0) rotate(0);opacity:0}12%{opacity:.95}100%{transform:translate3d(24px,560px,0) rotate(360deg);opacity:.12}}
+.dpn-winter-forest { position:absolute;z-index:-1;left:50%;bottom:92px;width:620px;height:145px;transform:translateX(-50%);opacity:.38;pointer-events:none;mask-image:linear-gradient(to bottom,transparent 0,#000 35%,#000 100%); }
+.dpn-winter-forest span { position:absolute;bottom:0;width:0;height:0;border-left:23px solid transparent;border-right:23px solid transparent;border-bottom:118px solid #4b7569;filter:drop-shadow(0 7px 7px rgba(54,103,115,.12)); }
+.dpn-winter-forest span::before { content:'';position:absolute;left:-29px;top:23px;width:0;height:0;border-left:29px solid transparent;border-right:29px solid transparent;border-bottom:62px solid rgba(248,252,253,.88); }
+.dpn-winter-forest span::after { content:'';position:absolute;left:-20px;top:72px;width:0;height:0;border-left:20px solid transparent;border-right:20px solid transparent;border-bottom:42px solid #5d8178; }
+.dpn-winter-forest span:nth-child(1){left:8%;transform:scale(.72)}.dpn-winter-forest span:nth-child(2){left:20%;transform:scale(.92)}.dpn-winter-forest span:nth-child(3){left:34%;transform:scale(.64)}.dpn-winter-forest span:nth-child(4){left:48%;transform:scale(.78)}.dpn-winter-forest span:nth-child(5){left:61%;transform:scale(.58)}.dpn-winter-forest span:nth-child(6){left:74%;transform:scale(.88)}.dpn-winter-forest span:nth-child(7){left:88%;transform:scale(.66)}
+.dpn-ice-crack { position:absolute;width:115px;height:82px;pointer-events:none;z-index:1;opacity:.48;background:linear-gradient(31deg,transparent 48%,rgba(89,144,174,.72) 49%,transparent 51%),linear-gradient(142deg,transparent 48%,rgba(132,180,204,.58) 49%,transparent 51%),linear-gradient(82deg,transparent 49%,rgba(174,205,220,.75) 50%,transparent 51%); }
+.ice-crack-left{left:0;bottom:0;clip-path:polygon(0 32%,48% 25%,100% 48%,58% 100%,18% 78%)}.ice-crack-right{right:0;top:0;transform:scaleX(-1) rotate(12deg);clip-path:polygon(0 32%,48% 25%,100% 48%,58% 100%,18% 78%)}
+.messages-container:not(.empty-hero-active){background:linear-gradient(180deg,rgba(238,248,252,.74) 0,rgba(255,255,255,0) 210px),#fff!important}
+.dpn-chat-winter-scenery{position:absolute;z-index:0;top:0;left:0;width:100%;height:150px;pointer-events:none;overflow:hidden;opacity:.32;mask-image:linear-gradient(to bottom,#000 0,#000 60%,transparent 100%)}
+.dpn-chat-snowline{position:absolute;left:-5%;right:-5%;bottom:0;height:44px;border-radius:50% 50% 0 0;background:linear-gradient(180deg,rgba(255,255,255,.96),rgba(230,244,249,.8));box-shadow:0 -4px 18px rgba(149,190,208,.12)}
+.dpn-chat-pines{position:absolute;left:0;right:0;bottom:22px;height:112px}.dpn-chat-pines span{position:absolute;bottom:0;width:0;height:0;border-left:18px solid transparent;border-right:18px solid transparent;border-bottom:90px solid #668b82}.dpn-chat-pines span::after{content:'';position:absolute;left:-22px;top:18px;width:0;height:0;border-left:22px solid transparent;border-right:22px solid transparent;border-bottom:48px solid rgba(247,252,253,.92)}
+.dpn-chat-pines span:nth-child(1){left:3%;transform:scale(.68)}.dpn-chat-pines span:nth-child(2){left:14%;transform:scale(.92)}.dpn-chat-pines span:nth-child(3){left:29%;transform:scale(.58)}.dpn-chat-pines span:nth-child(4){left:72%;transform:scale(.58)}.dpn-chat-pines span:nth-child(5){left:83%;transform:scale(.82)}.dpn-chat-pines span:nth-child(6){left:92%;transform:scale(.66)}.dpn-chat-pines span:nth-child(7){left:56%;transform:scale(.48)}
+.message.user .message-content { background:linear-gradient(135deg,rgba(255,255,255,.96),rgba(224,242,249,.92))!important;border:1px solid rgba(164,199,216,.72)!important;box-shadow:0 7px 18px rgba(92,145,171,.10),inset 2px 2px 3px rgba(255,255,255,.95),inset -2px -2px 4px rgba(139,187,210,.18)!important;backdrop-filter:blur(14px) saturate(145%);position:relative;overflow:visible }
+.message.user .message-content::after { content:'';position:absolute;right:-7px;bottom:-1px;width:12px;height:12px;background:linear-gradient(135deg,rgba(224,242,249,.92),rgba(255,255,255,.96));border-right:1px solid rgba(164,199,216,.72);border-bottom:1px solid rgba(164,199,216,.72);transform:rotate(-18deg) skewY(-25deg);clip-path:polygon(0 0,100% 100%,0 78%) }
+[data-theme='dark'] .messages-container.empty-hero-active { background:radial-gradient(circle at 18% 12%,rgba(119,170,195,.14),transparent 28%),linear-gradient(180deg,#0d1a22 0%,#101922 58%,#0b151c 100%)!important }
+[data-theme='dark'] .message.user .message-content { background:linear-gradient(135deg,rgba(38,60,69,.96),rgba(24,43,52,.96))!important;border-color:rgba(144,190,210,.34)!important;color:#edf7fa!important }
+@media(max-width:920px){.dpn-winter-forest{width:520px;bottom:82px;opacity:.34}.dpn-chat-winter-scenery{height:118px;opacity:.25}.dpn-chat-pines{transform:scale(.82);transform-origin:bottom center}}
+@media(prefers-reduced-motion:reduce){.dpn-winter-snow i{animation:none}}

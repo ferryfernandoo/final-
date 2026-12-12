@@ -9923,6 +9923,12 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
         )}
 
         <div className={`messages-container ${isGenerating ? 'generating-active prefill-space' : ''}${messages.length === 0 ? ' empty-hero-active' : ''}`}>
+          {messages.length > 0 && (
+            <div className="dpn-chat-winter-scenery" aria-hidden="true">
+              <div className="dpn-chat-snowline" />
+              <div className="dpn-chat-pines">{Array.from({ length: 7 }).map((_, i) => <span key={i} />)}</div>
+            </div>
+          )}
 
           {messages.length === 0 ? renderEmptyHeroState() : memoizedMessageList}
 

@@ -58,7 +58,15 @@ export const ChatEmptyHero = React.memo(({
   const headingText = (aiGreeting && aiGreeting.trim()) || defaultGreeting;
 
   return (
-    <div className="meta-hero-empty-state">
+    <div className="meta-hero-empty-state dpn-winter-greeting">
+      <div className="dpn-winter-snow" aria-hidden="true">
+        {Array.from({ length: 16 }).map((_, i) => <i key={i} />)}
+      </div>
+      <div className="dpn-winter-forest" aria-hidden="true">
+        {Array.from({ length: 7 }).map((_, i) => <span key={i} />)}
+      </div>
+      <div className="dpn-ice-crack ice-crack-left" aria-hidden="true" />
+      <div className="dpn-ice-crack ice-crack-right" aria-hidden="true" />
       <div className="meta-hero-header-wrap">
         {isPrivateChat && (
           <div className="meta-hero-private-pill">
