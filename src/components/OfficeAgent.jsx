@@ -1957,6 +1957,69 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
     }
   };
 
+  const handleBrowserAgentRun = async () => {
+    if (browserBusy || isSending) return;
+    const task = String(promptInput || '').trim();
+    const targetUrl = String(browserUrlInput || '').trim();
+    if (!activeBot?.id) {
+      notify('error', 'Pilih satu Office Bot terlebih dahulu.');
+      return;
+    }
+    if (!task && (!targetUrl || targetUrl === 'desktop://home')) {
+      notify('error', 'Masukkan tugas atau URL target dulu.');
+      return;
+    }
+
+    setBrowserBusy(true);
+    setIsSending(true);
+    setComputerOpen(true);
+    setComputerTab('browser');
+    setTakeoverActive(false);
+    setLiveAgentFeed((prev) => [...prev.slice(-14), {
+      id: `browser_run_${Date.now()}`,
+      kind: 'thinking',
+      botName: activeBot.name,
+      botColor: activeBot.accentColor || '#0890ff',
+      message: 'Browser Agent mulai: merencanakan, membuka layar, mengoperasikan, lalu memverifikasi hasil.'
+    }]);
+
+    try {
+      const resp = await fetch(`${API_BASE_URL}/api/office-agent/computer/agent/run`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: apiHeaders,
+        body: JSON.stringify({
+          botId: activeBot.id,
+          task,
+          url: targetUrl !== 'desktop://home' ? targetUrl : '',
+          model: selectedModel
+        })
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (resp.status === 402 || data?.requireLogin || data?.code === 'LOGIN_REQUIRED') {
+        openLoginGate(data?.error);
+        return;
+      }
+      if (!resp.ok || !data.success) throw new Error(data.error || 'Browser Agent gagal dijalankan');
+      if (data?.credits) setCreditStatus(data.credits);
+      if (Array.isArray(data.result?.taskPlan)) setLiveTaskPlan(data.result.taskPlan);
+      if (Array.isArray(data.result?.toolSteps)) {
+        setStepHistory((prev) => [...prev, ...data.result.toolSteps].slice(-30));
+      }
+      if (data.result?.browserSnapshot?.screenshotUrl) {
+        setComputerState(data.result.browserSnapshot);
+        setBrowserUrlInput(data.result.browserSnapshot.url || targetUrl);
+      }
+      notify('ok', data.result?.finalReply ? 'Browser Agent selesai & hasil sudah diverifikasi.' : 'Browser Agent selesai.');
+      await loadBootstrap(activeBot.id);
+    } catch (err) {
+      notify('error', err.message);
+    } finally {
+      setBrowserBusy(false);
+      setIsSending(false);
+    }
+  };
+
   const handleStartBotLongPress = useCallback((botId) => {
     if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
     longPressFiredRef.current = false;
@@ -2981,7 +3044,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
                 </div>
                 <div className="gb-manus-pip-meta">
                   <div className="gb-manus-pip-top">
-                    <span className={`gb-green-pulse ${isSending ? 'is-active' : ''}`} />
+                    <span className="gb-green-pulse" style={{ background: '#0890ff' }} />
                     <strong>Agents Computer</strong>
                     {liveTaskPlan.length > 0 && (
                       <span className="gb-manus-pip-step">
@@ -3775,6 +3838,16 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
                 />
                 <button type="submit" className="gb-vm-go-btn" disabled={browserBusy} title="Buka URL">
                   <CdnIcon name={browserBusy ? 'loader-2' : 'arrow-right'} size={14} spin={browserBusy} />
+                </button>
+                <button
+                  type="button"
+                  className="gb-browser-agent-run-btn"
+                  disabled={browserBusy || isSending || !activeBot}
+                  onClick={handleBrowserAgentRun}
+                  title="Jalankan bot sampai tugas browser selesai & diverifikasi"
+                >
+                  <CdnIcon name={browserBusy || isSending ? 'loader-2' : 'play'} size={13} spin={browserBusy || isSending} />
+                  <span>{browserBusy || isSending ? 'Berjalan' : 'Jalankan'}</span>
                 </button>
               </form>
 

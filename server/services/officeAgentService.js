@@ -935,6 +935,7 @@ export async function invokeMcpServerTool(srv, ownerKey, toolName, args = {}) {
   officeAgentDb.addAuditLog({
     id: `aud_${uuidv4().slice(0, 10)}`,
     ownerKey,
+    botId: srv.id,
     sourceType: 'mcp',
     provider: srv.name,
     actionName: `mcp:${toolName}`,
@@ -1461,7 +1462,7 @@ function isConversationalOnlyMessage(userMessage = '', depth = 0, history = []) 
   const low = msg.toLowerCase();
 
   // ANY action/browser/follow-up/complaint verb, app name with intent, or URL -> ALWAYS ACTIONABLE (NOT chat-only)!
-  const hasActionSignal = /(https?:\/\/|\b(buka|bukakan|open|cari|carikan|cariin|searching|search|telusuri|masuk|masukin|pindah|suruh|perintah|perintahkan|minta|tolong|coba|kerjakan|eksekusi|jalankan|lanjut|lanjutkan|ulangi|mana|gaada|gak ada|nggak ada|kok kosong|belum|gas|ayo|buat|buatkan|bikin|render|upload|posting|post|publish|tagih|klik|pencet|pilih|ketik|tulis|isi|scroll|geser|putar|play|tonton|lihat|liat|cek|periksa|teliti|ambil|kirim|simpan|jadwalkan|login|youtube|yt|canva|instagram|tiktok)\b)/i.test(low);
+  const hasActionSignal = /(https?:\/\/|\b(buka|bukakan|open|cari|carikan|cariin|telusuri|searching|search|telusuri|masuk|suruh|perintah|perintahkan|kerjakan|eksekusi|jalankan|buatkan|bikin|render|upload|posting|publish|tagih|klik|pencet|pilih|ketik|tulis|isi|scroll|geser|putar|play|tonton|lihat|gaada|gak ada|nggak ada|kok kosong|belum|gas|ayo|buat|buatkan|bikin|render|upload|posting|publish|tagih|klik|pencet|pilih|ketik|tulis|isi|scroll|geser|putar|play|tonton|lihat|pergi|open|masuk|ke|tab|channel|video|akun|google|canva|instagram|tiktok|shopee|tokopedia|github|notion|wikipedia|pinterest|behance)\b)/i.test(low);
   if (hasActionSignal) return false;
 
   // Short affirmative follow-ups ("iya", "ya", "ok", "oke", "boleh", "sip") right after an assistant question offering an action -> actionable!
@@ -1785,7 +1786,8 @@ export async function runBotTurn({
   sourceType = 'chat',
   modelOverride = '',
   publicOrigin = '',
-  depth = 0
+  depth = 0,
+  browserTaskMode = false
 }) {
   const cleanOwner = normalizeOwnerKey(ownerKey);
   ensureStarterOfficeWorkspace(cleanOwner);
@@ -1825,7 +1827,7 @@ export async function runBotTurn({
 
   const openTabsNow = await getLiveOpenTabs(cleanOwner).catch(() => []);
 
-  const isChatOnlyTurn = isConversationalOnlyMessage(userMessage, depth, history);
+  const isChatOnlyTurn = browserTaskMode ? false : isConversationalOnlyMessage(userMessage, depth, history);
 
   const systemPrompt = buildCompactBotSystemPrompt({
     bot,
@@ -1843,7 +1845,12 @@ export async function runBotTurn({
     { role: 'system', content: systemPrompt },
     ...history
   ];
-  if (sourceType !== 'chat' || depth > 0 || history.length === 0 || history[history.length - 1]?.content !== userMessage) {
+  if (browserTaskMode) {
+    conversation.push({
+      role: 'user',
+      content: `[MODE BROWSER AGENT — JALANKAN SAMPAI SELESAI]\n${userMessage}\n\nAturan eksekusi: 1) buka dan operasikan situs di layar nyata, 2) gunakan todo.md, 3) baca screenshot/DOM, 4) klik/ketik/scroll sesuai tujuan, 5) ulangi sampai goal terverifikasi, 6) jika login/CAPTCHA/pembayaran diperlukan, minta takeover dan jangan menebak kredensial, 7) berikan bukti URL/hasil/screenshot.`
+    });
+  } else if (sourceType !== 'chat' || depth > 0 || history.length === 0 || history[history.length - 1]?.content !== userMessage) {
     conversation.push({ role: 'user', content: userMessage });
   }
 
@@ -1964,7 +1971,7 @@ export async function runBotTurn({
     let msg = String(userMessage || '').trim();
     let low = msg.toLowerCase();
 
-    // Recover context from recent user history if user sent a short follow-up OR complaint/retry like "MANA BRO KO GAADA", "carikan", "lanjut", "ulangi"
+    // Recover context from recent user history if user sent a short follow-up OR complaint/retry like "MANA BRO KO GA ADA", "carikan", "lanjut", "ulangi"
     const isShortFollowUp = msg.split(/\s+/).length <= 3 && /^(carikan|cariin|cari|lanjut|lanjutkan|ulangi|coba|iya|ya|ok|oke|gas|kerjakan)\b/i.test(low);
     const isRetryComplaint = msg.split(/\s+/).length <= 7 && /\b(mana|gaada|gak ada|nggak ada|kok kosong|belum kebuka|belum muncul|ulangi|coba lagi)\b/i.test(low);
     if (isShortFollowUp || isRetryComplaint) {
@@ -1981,7 +1988,7 @@ export async function runBotTurn({
       }
     }
 
-    const isActionable = forceScreenOnly || /(https?:\/\/|\b(buka|bukakan|open|cari|carikan|cariin|telusuri|searching|search|masuk|suruh|perintah|perintahkan|kerjakan|eksekusi|jalankan|buatkan|bikin|render|upload|posting|publish|tagih|klik|pilih|ketik|tulis|scroll|putar|play|tonton|lihat|cek|youtube|canva|instagram|google|tiktok|shopee|tokopedia|github|notion|wikipedia)\b)/i.test(low);
+    const isActionable = forceScreenOnly || /(https?:\/\/|\b(buka|bukakan|open|cari|carikan|cariin|telusuri|search|masuk|suruh|perintah|perintahkan|kerjakan|eksekusi|jalankan|buatkan|bikin|render|upload|posting|publish|tagih|klik|pencet|pilih|ketik|tulis|isi|scroll|geser|putar|play|tonton|lihat|cek|youtube|canva|instagram|tiktok|shopee|tokopedia|github|notion|wikipedia|pinterest|behance)\b)/i.test(low);
     if (!isActionable) return [];
 
     const synthesized = [];
@@ -2094,7 +2101,7 @@ export async function runBotTurn({
       const cleanQ = inSiteQuery || msg
         .replace(/^\[.*?\]:?\s*/g, '')
         .replace(/kerjakan bagian .*?dari perintah user:\s*/gi, '')
-        .replace(/(tolong|coba|suruh|perintah|karyawan|anak buah|tim ig|social & growth ops|canva creative lead|di layar|di google|pakai tab sendiri|masing-masing|buka|carikan|cariin|cari|search)/gi, ' ')
+        .replace(/(tolong|coba|suruh|perintah|karyawan|anak buah|tim ig|social & growth ops|canva creative lead|di layar|pakai tab sendiri|masing-masing|buka|carikan|cariin|cari|search)/gi, ' ')
         .replace(/["'.,:]+/g, ' ')
         .replace(/\s+/g, ' ')
         .trim()
@@ -2205,7 +2212,7 @@ export async function runBotTurn({
           const snapUrl = latestBrowserSnapshot?.url ? ` (\`${latestBrowserSnapshot.url}\`)` : '';
           const excerpt = String(latestBrowserSnapshot?.visibleText || '').slice(0, 420);
           finalReply = excerpt
-            ? `✅ **${bot.name}** sudah membuka **${snapTitle}**${snapUrl} di layar Cloud Computer:\n\n${excerpt}`
+            ? `Berikut hasil penelusuran langsung dari **${snapTitle}**${snapUrl} di layar Cloud Computer:\n\n${excerpt}`
             : `✅ **${bot.name}** sudah membuka **${snapTitle}**${snapUrl} di layar Cloud Computer (${toolSteps.length} langkah selesai).`;
           break;
         } else {
@@ -2265,7 +2272,7 @@ export async function runBotTurn({
             systemRules: 'Rancang visual promosi berstandar studio di Canva / render_visual_poster, simpan rapi ke Asset Vault, dan operasikan Agents Computer secara presisi.'
           });
         }
-        if (/(instagram|\big\b|sosmed|social|tiktok|tren|riset|jadwal|posting|caption|marketing|iklan)/i.test(lowReq)) {
+        if (/(instagram|\big\b|sosmed|social|tiktok|tren|riset|jadwal|posting|caption|marketing|iklan)/i.test(lowReq) && !/\byoutube\b/i.test(lowReq)) {
           crafted.push({
             name: 'Social & Trend Strategist',
             role: 'Trend Researcher, Content Scheduler & Social Growth Specialist',
@@ -2640,8 +2647,8 @@ export async function runBotTurn({
                 actorName: bot.name,
                 actorColor: bot.accentColor || '#06b6d4',
                 targetName: toBotObj?.name || toBotName,
-                category: 'asset_handoff',
-                summary: `Menyerahkan desain "${targetAsset.title}" (${targetAsset.sourceType === 'user' ? 'Buatan User' : 'Buatan AI'}) ke ${toBotObj?.name || toBotName}`
+                category: 'handoff_complete',
+                summary: `Menyelesaikan tugas untuk ${bot.name}: ${subRes.reply.slice(0, 130)}`
               });
               obs = {
                 ok: true,
@@ -3046,7 +3053,7 @@ export async function runBotTurn({
                 return {
                   name: String(emp.name || `AI Specialist ${idx + 1}`).trim(),
                   role: String(emp.role || 'Specialist AI Employee').trim(),
-                  avatar: String(emp.avatar || 'sparkles').trim(),
+                  avatar: String(emp.avatar || 'sparkles').trim() || 'sparkles',
                   accentColor: /^#[0-9a-f]{3,8}$/i.test(String(emp.accentColor || '')) ? emp.accentColor : ['#06b6d4', '#ec4899', '#f97316', '#10b981'][idx % 4],
                   skills: skillsArr.length > 0 ? skillsArr : ['Agents Computer Operation', 'Autonomous Task Execution'],
                   systemRules: String(emp.systemRules || emp.spec || `Specialist focused on ${emp.role || 'assigned domain'} with full Agents Computer mastery.`).trim()
@@ -3149,8 +3156,8 @@ export async function runBotTurn({
           id: `aud_${uuidv4().slice(0, 10)}`,
           ownerKey: cleanOwner,
           botId: bot.id,
-          sourceType,
-          provider: call.name.includes('.') ? call.name.split('.')[0] : 'office_runtime',
+          sourceType: 'chat',
+          provider: 'office_runtime',
           actionName: call.name,
           status,
           summary: `${bot.name} called ${call.name} (${status})`,
@@ -3194,9 +3201,10 @@ export async function runBotTurn({
           botId: bot.id,
           botName: bot.name,
           botColor: bot.accentColor || '#0890ff',
+          depth,
           message: `🔄 ${bot.name} mendeteksi klik berulang tanpa progres — merancang ulang strategi TODO baru (#${pivotCount})...`
         });
-        pivotDirective = `\n\n⚠️ [DETEKSI BINGUNG / KLIK BERULANG #${pivotCount}]: Aksi terakhir (${lastSig}) terulang atau tidak mengubah halaman! DILARANG KERAS mengklik target yang sama lagi. SEGERA panggil update_todo_plan untuk merancang **multiple TODO strategi baru** (misal: ganti jalur lewat computer_google_search, buka URL langsung dengan computer_open_tab, isi kotak pencarian dengan computer_fill_input, atau scroll mencari elemen zone="main" lain), lalu jalankan strategi barumu sampai tuntas!`;
+        pivotDirective = `\n\n⚠️ [DETEKSI BINGUNG / KLIK BERULANG #${pivotCount}]: Aksi terakhir (${lastSig}) terulang atau tidak mengubah halaman! DILARANG KERAS mengklik target yang sama lagi. SEGERA panggil update_todo_plan untuk merancang **multiple TODO strategi baru** (misal: ganti jalur lewat computer_google_search, buka URL langsung dengan computer_open_tab, ketik di kotak pencarian dengan computer_fill_input, atau ubah pendekatan), lalu jalankan strategi barumu sampai tuntas!`;
       }
 
       // TOKEN-EFFICIENT OBSERVATION COMPACTION:
@@ -3561,7 +3569,7 @@ export async function runGroupTurn({ ownerKey, groupId, userMessage, modelOverri
       senderType: 'assistant',
       senderBotId: subBot?.id || '',
       senderName: ev.to,
-      senderColor: subBot?.accentColor || '#06b6d4',
+      senderColor: subBot?.accentColor || '#0890ff',
       content: ev.summary || `Completed delegated task: ${ev.task}`,
       metadata: {
         delegatedBy: ev.from,

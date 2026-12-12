@@ -1773,6 +1773,21 @@
   justify-content: center;
 }
 
+.gb-browser-agent-run-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 82px;
+  background: linear-gradient(135deg, #0890ff, #6757ff) !important;
+  box-shadow: 0 5px 16px rgba(8, 144, 255, 0.18);
+}
+
+.gb-browser-agent-run-btn:disabled {
+  opacity: 0.68;
+  cursor: not-allowed;
+}
+
 @media (min-width: 961px) {
   .gb-drawer-links .gb-drawer-close-mobile {
     display: none;

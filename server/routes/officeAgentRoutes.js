@@ -1274,4 +1274,46 @@ router.delete('/llm-pool', (req, res) => {
   }
 });
 
+// ----------------------------------------------------------------------------
+// 14. OFFICE BROWSER AGENT (RUN UNTIL GOAL VERIFIED)
+// ----------------------------------------------------------------------------
+router.post('/computer/agent/run', async (req, res) => {
+  try {
+    const ownerKey = resolveOwnerKey(req);
+    const botId = String(req.body?.botId || '').trim();
+    const task = String(req.body?.task || '').trim();
+    const url = String(req.body?.url || '').trim();
+    if (!botId) return res.status(400).json({ success: false, error: 'Bot ID is required' });
+    if (!task && !url) return res.status(400).json({ success: false, error: 'Task or target URL is required' });
+
+    const creditGate = enforceAndConsumeGuestCredits(req, res, ownerKey, CREDIT_COSTS.botRun, 'menjalankan Browser Agent sampai selesai');
+    if (!creditGate.allowed) return;
+
+    const browserMessage = [
+      url ? `Target browser: ${url}` : '',
+      task || 'Operasikan situs browser ini dan selesaikan tugas yang terlihat.'
+    ].filter(Boolean).join('\n');
+
+    const result = await runBotTurn({
+      ownerKey,
+      botId,
+      userMessage: browserMessage,
+      sourceType: 'chat',
+      modelOverride: req.body?.model || '',
+      publicOrigin: resolvePublicOrigin(req),
+      browserTaskMode: true
+    });
+
+    res.json({
+      success: true,
+      credits: creditGate.credits,
+      result,
+      computerState: getCloudBrowserState(ownerKey)
+    });
+  } catch (err) {
+    console.error('[OfficeAgent BrowserLoop] Run error:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 export default router;
