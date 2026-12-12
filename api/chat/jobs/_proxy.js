@@ -1,4 +1,4 @@
-const FALLBACK_BACKEND_URL = 'https://difficulties-exhibitions-kick-messaging.trycloudflare.com';
+const FALLBACK_BACKEND_URL = 'https://county-attempts-harbour-dates.trycloudflare.com';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',

@@ -1,4 +1,4 @@
-const FALLBACK_SEARCH_URL = 'https://reporters-fantastic-eva-subcommittee.trycloudflare.com';
+const FALLBACK_SEARCH_URL = 'https://transparent-bent-drain-packages.trycloudflare.com';
 
 export const config = {
   runtime: 'edge',
