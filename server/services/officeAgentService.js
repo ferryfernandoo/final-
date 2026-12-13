@@ -1691,13 +1691,46 @@ function formatTodoMarkdown(goalText, steps = []) {
   return lines.join('\n') + '\n';
 }
 
+// Health-aware cooldown registry: skip rate-limited / failing models instantly (0ms!) for 90s
+const officeModelCooldownUntil = new Map(); // modelId -> timestamp ms
+
+function markOfficeModelCooldown(modelId, ms = 90000) {
+  if (!modelId) return;
+  officeModelCooldownUntil.set(modelId, Date.now() + ms);
+}
+
+function isOfficeModelCoolingDown(modelId) {
+  const until = officeModelCooldownUntil.get(modelId) || 0;
+  if (!until) return false;
+  if (Date.now() >= until) {
+    officeModelCooldownUntil.delete(modelId);
+    return false;
+  }
+  return true;
+}
+
+function isRateLimitOrErrorPayload(raw = '', status = 200) {
+  if (status === 429 || status >= 500) return true;
+  const s = String(raw || '').trim();
+  if (!s) return true;
+  if (/^<!doctype html|^<html/i.test(s)) return true;
+  if (s.length < 350 && /rate.?limit|too many requests|quota.?exceeded|insufficient_quota|capacity|overloaded|temporarily unavailable/i.test(s)) {
+    return true;
+  }
+  return false;
+}
+
 async function callOfficeLlm({ requestedModel, messages, chatOnly = false, onFallback = null, signal = null }) {
   const fastMaxTokens = chatOnly ? 700 : 1200;
   const primaryModel = requestedModel || 'nemotron-3.5-lightning';
-  const candidateModels = [
+  const allCandidates = [
     primaryModel,
     ...OFFICE_MODEL_FALLBACK_ORDER.filter((m) => m !== primaryModel)
-  ].slice(0, 5);
+  ];
+  // Put healthy (non-cooldown) models FIRST so rate-limited models NEVER delay or interrupt Office Agent!
+  const healthyFirst = allCandidates.filter((m) => !isOfficeModelCoolingDown(m));
+  const coolingLast = allCandidates.filter((m) => isOfficeModelCoolingDown(m));
+  const candidateModels = [...healthyFirst, ...coolingLast];
 
   let lastErr = null;
   let primaryReason = '';
@@ -1709,14 +1742,14 @@ async function callOfficeLlm({ requestedModel, messages, chatOnly = false, onFal
       throw err;
     }
     const candidate = candidateModels[i];
-    const isFallbackAttempt = i > 0;
+    const isFallbackAttempt = candidate !== primaryModel;
     const result = await dispatchFreeLlmRequest({
       requestedModel: candidate,
       messages,
       temperature: chatOnly ? 0.55 : 0.35,
       max_tokens: fastMaxTokens,
       enableReasoning: false,
-      timeoutMs: isFallbackAttempt ? 4000 : 4800,
+      timeoutMs: isFallbackAttempt ? 5500 : 6500,
       signal,
       stream: false
     }).catch((err) => ({ response: null, lastError: err }));
@@ -1728,22 +1761,38 @@ async function callOfficeLlm({ requestedModel, messages, chatOnly = false, onFal
     }
 
     if (!result?.response) {
+      markOfficeModelCooldown(candidate, 90000);
       lastErr = result?.lastError || new Error(`Model ${candidate} failed`);
-      if (i === 0) primaryReason = String(lastErr.message || 'timeout / limit').slice(0, 120);
+      if (candidate === primaryModel) primaryReason = String(lastErr.message || 'timeout / limit').slice(0, 120);
       continue;
     }
 
+    const status = Number(result.response.status || 200);
     const raw = await result.response.text().catch(() => '');
+    if (!result.response.ok || isRateLimitOrErrorPayload(raw, status)) {
+      markOfficeModelCooldown(candidate, status === 429 ? 120000 : 75000);
+      lastErr = new Error(`Model ${candidate} rate-limited or unhealthy (HTTP ${status})`);
+      if (candidate === primaryModel) primaryReason = status === 429 ? 'rate limit (429)' : `HTTP ${status}`;
+      continue;
+    }
+
     let content = '';
     try {
       const parsed = JSON.parse(raw);
+      if (parsed?.error) {
+        markOfficeModelCooldown(candidate, 90000);
+        lastErr = new Error(parsed.error?.message || String(parsed.error));
+        if (candidate === primaryModel) primaryReason = String(lastErr.message || 'API error').slice(0, 120);
+        continue;
+      }
       content = parsed?.choices?.[0]?.message?.content || parsed?.choices?.[0]?.text || '';
     } catch {
       content = raw;
     }
-    if (!String(content || '').trim()) {
-      lastErr = new Error(`Model ${candidate} returned empty response`);
-      if (i === 0) primaryReason = 'jawaban kosong';
+    if (!String(content || '').trim() || isRateLimitOrErrorPayload(content, 200)) {
+      markOfficeModelCooldown(candidate, 75000);
+      lastErr = new Error(`Model ${candidate} returned empty or error response`);
+      if (candidate === primaryModel) primaryReason = 'jawaban kosong / limit';
       continue;
     }
 
@@ -1759,7 +1808,7 @@ async function callOfficeLlm({ requestedModel, messages, chatOnly = false, onFal
         toModel: resolvedUiId,
         toLabel,
         reason: primaryReason || 'sedang limit / bermasalah',
-        message: `Model ${fromLabel} bermasalah — otomatis beralih ke ${toLabel} yang sehat`
+        message: `Model ${fromLabel} limit — otomatis lanjut mulus di ${toLabel}`
       };
       try { onFallback?.(fallbackInfo); } catch { }
     }
@@ -1772,6 +1821,49 @@ async function callOfficeLlm({ requestedModel, messages, chatOnly = false, onFal
       fallbackInfo
     };
   }
+
+  // Ultimate zero-downtime fallback: Local GT 1030 GPU (Altern Flash 1.4 on :8000 — NEVER rate-limited!)
+  try {
+    const compactMsgs = messages.slice(-6).map((m) => ({
+      role: m.role,
+      content: String(m.content || '').slice(0, m.role === 'system' ? 900 : 1200)
+    }));
+    const localResp = await fetch('http://127.0.0.1:8000/v1/chat/completions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'altern-flash-1.4',
+        messages: compactMsgs,
+        temperature: 0.35,
+        max_tokens: 384,
+        stream: false
+      }),
+      signal
+    });
+    if (localResp.ok) {
+      const localJson = await localResp.json().catch(() => ({}));
+      const localContent = localJson?.choices?.[0]?.message?.content || '';
+      if (localContent.trim()) {
+        const fromLabel = OFFICE_MODEL_LABELS[primaryModel] || primaryModel;
+        const fallbackInfo = {
+          fromModel: primaryModel,
+          fromLabel,
+          toModel: 'altern-flash-1.4',
+          toLabel: 'Altern Flash 1.4 (Local GPU)',
+          reason: primaryReason || 'semua cloud limit',
+          message: `Cloud limit — otomatis lanjut mulus di Altern Flash 1.4 (GPU Lokal)`
+        };
+        try { onFallback?.(fallbackInfo); } catch { }
+        return {
+          content: localContent,
+          modelUsed: 'altern-flash-1.4',
+          selectedModelId: 'altern-flash-1.4',
+          platformUsed: 'local_gpu',
+          fallbackInfo
+        };
+      }
+    }
+  } catch { }
 
   throw lastErr || new Error('All AI models failed or are rate-limited');
 }
