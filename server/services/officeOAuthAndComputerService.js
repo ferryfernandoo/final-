@@ -2723,7 +2723,7 @@ export async function persistentBrowserSemanticAction({
       const qLow = q.toLowerCase();
       const selectorPool = modeName === 'fill_input'
         ? 'input:not([type="hidden"]), textarea, [contenteditable="true"], .kix-appview-editor, [role="textbox"], [role="combobox"], [role="searchbox"]'
-        : 'button, a, [role="button"], [role="menuitem"], [role="option"], [role="tab"], input[type="submit"], input[type="button"], [tabindex]';
+        : 'ytd-video-renderer a#video-title, ytd-rich-item-renderer a#video-title-link, button, a, [role="button"], [role="link"], [role="menuitem"], [role="option"], [role="tab"], input[type="submit"], input[type="button"], [tabindex]';
 
       let best = null;
       let bestScore = 0;
@@ -2810,12 +2810,19 @@ export async function persistentBrowserSemanticAction({
           const inModal = Boolean(el.closest('[role="dialog"], dialog, [aria-modal="true"]'));
           const zoneBonus = (inModal || (cy >= 88 && cx >= 225)) ? 18 : 0;
 
+          const qTokens = qLow.split(/\s+/).filter((w) => w.length >= 2);
           for (const t of texts) {
             let sc = 0;
             if (t === qLow) sc = 100;
-            else if (t.startsWith(qLow)) sc = 82;
-            else if (t.includes(qLow)) sc = 65;
-            else if (qLow.includes(t) && t.length >= 4) sc = 42;
+            else if (t.startsWith(qLow)) sc = 86;
+            else if (t.includes(qLow)) sc = 74;
+            else if (qLow.includes(t) && t.length >= 4) sc = 48;
+            else if (qTokens.length >= 2) {
+              const hitCount = qTokens.filter((tok) => t.includes(tok)).length;
+              if (hitCount >= Math.ceil(qTokens.length * 0.6)) {
+                sc = Math.round((hitCount / qTokens.length) * 72);
+              }
+            }
             if (sc > 0) sc += zoneBonus;
             if (sc > bestScore) {
               bestScore = sc;

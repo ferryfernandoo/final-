@@ -1458,8 +1458,8 @@ function isConversationalOnlyMessage(userMessage = '', depth = 0, history = []) 
   if (!msg) return true;
   const low = msg.toLowerCase();
 
-  // Only explicit action/browser/app/URL commands trigger action mode — never hijack normal Indonesian sentences ("ke", "belum", "lihat", "akun")!
-  const hasActionSignal = /(https?:\/\/|\b(buka|bukakan|open|cari|carikan|cariin|telusuri|searching|search|suruh|perintah|perintahkan|kerjakan|eksekusi|jalankan|buatkan|bikin|render|upload|posting|publish|tagih|klik|pencet|ketik|scroll|geser|putar|play|tonton|rekrut|hire|youtube|canva|instagram|tiktok|shopee|tokopedia|github|notion|wikipedia|pinterest|behance|google)\b)/i.test(low);
+  // Only explicit action/browser/app/media/URL commands trigger action mode — never hijack normal Indonesian sentences ("ke", "belum", "lihat", "akun")!
+  const hasActionSignal = /(https?:\/\/|\b(buka|bukakan|open|cari|carikan|cariin|telusuri|searching|search|suruh|perintah|perintahkan|kerjakan|eksekusi|jalankan|buatkan|bikin|render|upload|posting|publish|tagih|klik|pencet|tekan|ketik|scroll|geser|putar|putarkan|play|setel|ganti\s+lagu|dengerin|dengarkan|lagu|musik|nonton|tonton|skip|pause|rekrut|hire|youtube|canva|instagram|tiktok|shopee|tokopedia|github|notion|wikipedia|pinterest|behance|google)\b)/i.test(low);
   if (hasActionSignal) return false;
 
   // Short affirmative follow-ups ("iya", "ya", "ok", "oke", "boleh", "sip") right after an assistant question offering an action -> actionable!
@@ -1503,7 +1503,7 @@ function extractYoutubeQuery(rawMsg = '') {
     .replace(/kerjakan bagian .*?dari perintah user:\s*/gi, '')
     .trim();
   const q = clean
-    .replace(/\b(tolong|coba|masuk\s+ke|masuk|buka|bukakan|youtube|yt|di\s+layar|pakai\s+tab\s+sendiri|dan\s+liat|dan\s+lihat|dan\s+tonton|dan\s+putar|dan\s+buka|lalu\s+liat|lalu\s+lihat|lalu\s+putar|yang\s+namanya|chanel|channel|cariin|carikan|cari|search|liat|lihat|tonton|putar|yang\s+main|video)\b/gi, ' ')
+    .replace(/\b(tolong|coba|dong|ya|aja|saja|sekarang|kedua|lagi|masuk\s+ke|masuk|buka|bukakan|youtube|yt|di\s+layar|pakai\s+tab\s+sendiri|dan\s+liat|dan\s+lihat|dan\s+tonton|dan\s+putar|dan\s+buka|lalu\s+liat|lalu\s+lihat|lalu\s+putar|yang\s+namanya|chanel|channel|cariin|carikan|cari|search|liat|lihat|tonton|nonton|putar|putarkan|play|setel|ganti|dengerin|dengarkan|lagu|musik|song|music|yang\s+main|video)\b/gi, ' ')
     .replace(/\bminecrafr\b/gi, 'Minecraft')
     .replace(/["'.,:?!]+/g, ' ')
     .replace(/\s+/g, ' ')
@@ -2070,7 +2070,7 @@ export async function runBotTurn({
       }
     }
 
-    const isActionable = forceScreenOnly || /(https?:\/\/|\b(buka|bukakan|open|cari|carikan|cariin|telusuri|search|suruh|perintah|perintahkan|jalankan|render|upload|posting|publish|tagih|klik|pencet|scroll|putar|play|tonton|youtube|canva|instagram|tiktok|shopee|tokopedia|github|notion|wikipedia|pinterest|behance|google)\b)/i.test(low);
+    const isActionable = forceScreenOnly || /(https?:\/\/|\b(buka|bukakan|open|cari|carikan|cariin|telusuri|search|suruh|perintah|perintahkan|jalankan|render|upload|posting|publish|tagih|klik|pencet|tekan|scroll|geser|putar|putarkan|play|setel|ganti\s+lagu|dengerin|dengarkan|lagu|musik|nonton|tonton|youtube|canva|instagram|tiktok|shopee|tokopedia|github|notion|wikipedia|pinterest|behance|google)\b)/i.test(low);
     if (!isActionable) return [];
 
     const synthesized = [];
@@ -2120,15 +2120,28 @@ export async function runBotTurn({
 
     const inSiteQuery = extractInSiteSearchQuery(msg);
 
-    // 2b. Direct YouTube Search & Autonomous Video Playback (GrokBot-grade!)
-    if (/\byoutube\b|\byt\b/i.test(low)) {
+    // 2b. Direct YouTube / Music / Video Playback — works EVEN WITHOUT saying "youtube" (e.g. "putar lagu beautiful in white")!
+    const isMediaPlayIntent = /\byoutube\b|\byt\b/i.test(low)
+      || /\b(putar|putarkan|play|setel|ganti\s+lagu|dengerin|dengarkan|nonton|tonton)\b/i.test(low)
+      || (/\b(lagu|musik|music|song|video)\b/i.test(low) && !/\b(buatkan|bikin|tulis|lirik)\b/i.test(low));
+    if (isMediaPlayIntent) {
       const ytQ = extractYoutubeQuery(msg) || inSiteQuery;
       if (ytQ && ytQ.length >= 2) {
-        const wantsVideoPlay = !/\b(chanel|channel)\b/i.test(low) || /\b(liat|lihat|tonton|putar|play|main|video)\b/i.test(low);
+        const wantsVideoPlay = !/\b(chanel|channel)\b/i.test(low) || /\b(liat|lihat|tonton|nonton|putar|putarkan|play|setel|dengerin|dengarkan|lagu|musik|main|video)\b/i.test(low);
         return [
           { name: 'computer_youtube_search', args: { query: ytQ, auto_play_video: wantsVideoPlay } }
         ];
       }
+    }
+
+    // 2c. Direct on-screen scroll or click commands (never hallucinate clicking/scrolling without touching VM!)
+    if (/^\s*(tolong\s+|coba\s+)?(scroll|geser)\b/i.test(low)) {
+      const dir = /\b(atas|up|naik)\b/i.test(low) ? 'up' : 'down';
+      return [{ name: 'computer_scroll', args: { direction: dir, amount: 520 } }];
+    }
+    const directClickMatch = msg.match(/\b(?:klik|pencet|tekan)\s+["']?([^"'\n,.?!]{2,60})["']?/i);
+    if (directClickMatch && directClickMatch[1]) {
+      return [{ name: 'computer_click_element', args: { target: directClickMatch[1].trim() } }];
     }
 
     // 3. Specific web app shortcut (YouTube, Canva, Docs, IG, TikTok, GitHub, Shopee, Wikipedia, etc.)
