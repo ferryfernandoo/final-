@@ -446,6 +446,10 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
   const [takeoverTextInput, setTakeoverTextInput] = useState('');
   const [liveFrameSrc, setLiveFrameSrc] = useState('');
   const [clientMedia, setClientMedia] = useState(null);
+  const clientIframeRef = useRef(null);
+  const clientSearchScrollRef = useRef(null);
+  const [typedQueryText, setTypedQueryText] = useState('');
+  const [activeClickedIdx, setActiveClickedIdx] = useState(null);
   const [vmStreamStatus, setVmStreamStatus] = useState('booting'); // booting | live | reconnecting
   const [vmTabs, setVmTabs] = useState([]);
   const [vmAudioEnabled, setVmAudioEnabled] = useState(true);
@@ -902,6 +906,16 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
         setComputerOpen(true);
         setComputerTab('browser');
         setBrowserUrlInput(data.clientMedia.url || '');
+        if (data.clientMedia.type === 'search' && data.clientMedia.query) {
+          const fullQ = String(data.clientMedia.query);
+          setTypedQueryText('');
+          let idx = 0;
+          const t = setInterval(() => {
+            idx += 2;
+            setTypedQueryText(fullQ.slice(0, idx));
+            if (idx >= fullQ.length) clearInterval(t);
+          }, 28);
+        }
         return;
       }
       if (data.kind === 'step_snapshot' && data.step) {
@@ -915,12 +929,21 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
         setAiCursor(data);
         setComputerOpen(true);
         setComputerTab('browser');
+        const xPct = Math.min(92, Math.max(4, ((data.x || 400) / 1280) * 100));
+        const yPct = Math.min(90, Math.max(6, ((data.y || 260) / 800) * 100));
         if (data.action === 'click') {
-          setClickRipple({
-            id: Date.now(),
-            left: `${Math.min(92, Math.max(4, ((data.x || 400) / 1280) * 100))}%`,
-            top: `${Math.min(90, Math.max(6, ((data.y || 260) / 800) * 100))}%`
-          });
+          setClickRipple({ id: Date.now(), left: `${xPct}%`, top: `${yPct}%` });
+          try {
+            clientIframeRef.current?.contentWindow?.postMessage({ type: 'dpn_click_ring', xPct, yPct }, '*');
+          } catch { }
+          setActiveClickedIdx(1);
+          setTimeout(() => setActiveClickedIdx(null), 900);
+        } else if (data.action === 'scroll') {
+          const deltaY = (data.y || 500) < 300 ? -380 : 420;
+          try {
+            clientSearchScrollRef.current?.scrollBy({ top: deltaY, behavior: 'smooth' });
+            clientIframeRef.current?.contentWindow?.postMessage({ type: 'dpn_scroll', deltaY }, '*');
+          } catch { }
         }
         if (aiCursorTimerRef.current) clearTimeout(aiCursorTimerRef.current);
         aiCursorTimerRef.current = setTimeout(() => setAiCursor(null), 6500);
@@ -4037,6 +4060,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
                         left: `${Math.min(92, Math.max(4, (aiCursor.x / 1280) * 100))}%`,
                         top: `${Math.min(90, Math.max(6, (aiCursor.y / 800) * 100))}%`,
                         '--cursor-color': aiCursor.botColor || '#0890ff',
+                        transition: 'left 0.42s cubic-bezier(0.22, 1, 0.36, 1), top 0.42s cubic-bezier(0.22, 1, 0.36, 1)',
                         pointerEvents: 'none',
                         zIndex: 40
                       }}
@@ -4052,13 +4076,13 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
 
                   if (activeClientMedia?.type === 'search' && Array.isArray(activeClientMedia?.results)) {
                     return (
-                      <div className="gb-vm-screen-stage" style={{ position: 'relative', width: '100%', height: '100%', background: '#ffffff', color: '#202124', overflowY: 'auto' }}>
+                      <div ref={clientSearchScrollRef} className="gb-vm-screen-stage" style={{ position: 'relative', width: '100%', height: '100%', background: '#ffffff', color: '#202124', overflowY: 'auto', scrollBehavior: 'smooth' }}>
                         <div style={{ position: 'sticky', top: 0, zIndex: 10, display: 'flex', alignItems: 'center', gap: 10, padding: '10px 14px', background: '#fff', borderBottom: '1px solid #e5e7eb' }}>
                           <span style={{ fontWeight: 800, fontSize: 16, letterSpacing: '-0.03em' }}>
                             <span style={{ color: '#4285F4' }}>G</span><span style={{ color: '#EA4335' }}>o</span><span style={{ color: '#FBBC05' }}>o</span><span style={{ color: '#4285F4' }}>g</span><span style={{ color: '#34A853' }}>l</span><span style={{ color: '#EA4335' }}>e</span>
                           </span>
                           <div style={{ flex: 1, padding: '6px 12px', borderRadius: 999, background: '#f1f3f4', fontSize: 12.5, color: '#1f2937', fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                            {activeClientMedia.query}
+                            {(!replayStep && typedQueryText && activeClientMedia.query?.startsWith(typedQueryText)) ? typedQueryText : activeClientMedia.query}
                           </div>
                           {replayStep ? (
                             <button type="button" onClick={() => setReplayStepIndex(null)} style={{ fontSize: 11, background: '#0890ff', color: '#fff', border: 'none', borderRadius: 999, padding: '4px 10px', cursor: 'pointer', fontWeight: 600 }}>
@@ -4113,6 +4137,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
                           </div>
                         </div>
                         <iframe
+                          ref={clientIframeRef}
                           key={activeClientMedia.url}
                           src={`${API_BASE_URL}/api/office-agent/client-proxy?url=${encodeURIComponent(activeClientMedia.url)}`}
                           title={activeClientMedia.title || 'Client Browser'}

@@ -103,7 +103,8 @@ async fn client_proxy_handler(
             if ctype.to_ascii_lowercase().contains("text/html") {
                 let html = up.text().await.unwrap_or_default();
                 let base_tag = format!("<base href=\"{}\" target=\"_blank\" />", final_url.replace('"', "%22"));
-                let injected = if let Some(idx) = html.to_ascii_lowercase().find("<head>") {
+                let remote_ctrl_script = r#"<script>(function(){window.addEventListener('message',function(e){var d=e&&e.data;if(!d||typeof d!=='object')return;if(d.type==='dpn_scroll'){window.scrollBy({top:Number(d.deltaY)||420,behavior:'smooth'});}else if(d.type==='dpn_click_ring'){var r=document.createElement('div');r.style.cssText='position:fixed;left:'+(d.xPct||40)+'%;top:'+(d.yPct||35)+'%;width:28px;height:28px;margin:-14px 0 0 -14px;border-radius:50%;border:3px solid #0890ff;background:rgba(8,144,255,0.22);pointer-events:none;z-index:2147483647;transition:transform .45s ease,opacity .45s ease;';document.body.appendChild(r);requestAnimationFrame(function(){r.style.transform='scale(2.4)';r.style.opacity='0';});setTimeout(function(){r.remove();},500);}});})();</script>"#;
+                let with_base = if let Some(idx) = html.to_ascii_lowercase().find("<head>") {
                     format!("{}{}{}", &html[..idx + 6], base_tag, &html[idx + 6..])
                 } else if let Some(idx) = html.to_ascii_lowercase().find("<head ") {
                     if let Some(gt) = html[idx..].find('>') {
@@ -114,6 +115,11 @@ async fn client_proxy_handler(
                     }
                 } else {
                     format!("{}{}", base_tag, html)
+                };
+                let injected = if let Some(b_idx) = with_base.to_ascii_lowercase().rfind("</body>") {
+                    format!("{}{}{}", &with_base[..b_idx], remote_ctrl_script, &with_base[b_idx..])
+                } else {
+                    format!("{}{}", with_base, remote_ctrl_script)
                 };
                 let mut resp = Response::new(Body::from(injected));
                 *resp.status_mut() = StatusCode::OK;
