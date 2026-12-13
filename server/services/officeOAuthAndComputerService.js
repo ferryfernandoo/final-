@@ -1474,26 +1474,40 @@ async function installYouTubeEcoSaver(page) {
       (document.head || document.documentElement).appendChild(style);
     } catch { }
 
-    // 3. Actively enforce 240p ('small') / max 360p ('medium') on the HTML5 player
+    // 3. Enforce 240p ('small') / max 360p ('medium') ONCE per video ID (NEVER reset MSE buffer every 2.5s!)
     const ALLOWED_ECO = new Set(['tiny', 'small', 'medium']);
+    let lastEnforcedVid = '';
     const enforceEcoQuality = () => {
       try {
+        // Auto-dismiss YouTube's "Video paused. Continue watching?" popup if it appears
+        const confirmBtn = document.querySelector('yt-confirm-dialog-renderer #confirm-button button, tp-yt-paper-dialog #confirm-button');
+        if (confirmBtn && confirmBtn.offsetParent !== null) {
+          confirmBtn.click();
+        }
+
         const player = document.getElementById('movie_player') || document.querySelector('.html5-video-player');
         if (!player) return;
-        if (typeof player.setPlaybackQualityRange === 'function') {
-          player.setPlaybackQualityRange('small', 'medium');
-        }
-        if (typeof player.getPlaybackQuality === 'function' && typeof player.setPlaybackQuality === 'function') {
-          const cur = String(player.getPlaybackQuality() || '');
-          if (!cur || !ALLOWED_ECO.has(cur)) {
+
+        const vid = (typeof player.getVideoData === 'function' ? player.getVideoData()?.video_id : '') || location.href;
+        const cur = typeof player.getPlaybackQuality === 'function' ? String(player.getPlaybackQuality() || '') : '';
+
+        // Only apply range lock once per video OR if YouTube tries to jump above 360p (HD)
+        if (vid !== lastEnforcedVid) {
+          lastEnforcedVid = vid;
+          if (typeof player.setPlaybackQualityRange === 'function') {
+            player.setPlaybackQualityRange('small', 'medium');
+          }
+          if (cur && !ALLOWED_ECO.has(cur) && typeof player.setPlaybackQuality === 'function') {
             player.setPlaybackQuality('small');
           }
+        } else if (cur && !ALLOWED_ECO.has(cur) && typeof player.setPlaybackQuality === 'function') {
+          player.setPlaybackQuality('small');
         }
       } catch { }
     };
 
     enforceEcoQuality();
-    setInterval(enforceEcoQuality, 2500);
+    setInterval(enforceEcoQuality, 4000);
   };
 
   try {
@@ -1764,9 +1778,8 @@ async function ensurePersistentSession(ownerKey) {
         '--disable-client-side-phishing-detection',
         '--no-first-run',
         '--no-default-browser-check',
-        '--disk-cache-size=8388608',
-        '--media-cache-size=4194304',
-        '--aggressive-cache-discard',
+        '--disk-cache-size=20971520',
+        '--media-cache-size=16777216',
         '--js-flags=--max-old-space-size=128'
       ]
     });
