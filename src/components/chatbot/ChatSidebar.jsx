@@ -636,6 +636,29 @@ export const ChatSidebar = React.memo(({
                 >
                   {proTierBadge ? '💎 Kelola Paket / Top-Up Kredit' : '👑 Upgrade Pro (Rp 10rb/bln)'}
                 </button>
+                {proTierBadge && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowSidebarProfileMenu(false);
+                      window.dispatchEvent(new Event('dpn-open-vip-card'));
+                    }}
+                    style={{
+                      width: '100%',
+                      marginTop: 6,
+                      padding: '7px 10px',
+                      borderRadius: 9,
+                      border: '1px solid rgba(245, 158, 11, 0.5)',
+                      background: 'linear-gradient(135deg, #18181b, #09090b)',
+                      color: '#fde047',
+                      fontSize: 11.5,
+                      fontWeight: 700,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    💳 Kartu VIP Hitam &amp; Cetak
+                  </button>
+                )}
               </div>
               <div className="meta-popover-divider"></div>
               {(isGuest || !isAuthenticated || user?.guest) && onLoginRequest && (

@@ -8,6 +8,7 @@ import AgentExecutionTree, { extractExecutionStepsAndCleanContent, stripActionPi
 import { detectLanguageSync, saveLanguage, LANGUAGE_OPTIONS } from '../utils/languageDetector';
 import { getSmoothTypingStep } from './chatbot/chatConstants';
 import FileViewer from './FileViewer';
+import PremiumWelcomeModal from './PremiumWelcomeModal';
 import { API_BASE_URL } from '../apiConfig';
 import { getDeviceId } from '../services/realtimeSyncService';
 import './AgentChat.css';
@@ -2591,6 +2592,7 @@ export default function AgentChat({ user, isAuthenticated: _isAuthenticated, isG
           userLanguage={userLanguage}
         />
       )}
+      <PremiumWelcomeModal user={user} />
     </div>
   );
 }

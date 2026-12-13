@@ -141,14 +141,20 @@ export default function BillingModal({
         const data = raw ? JSON.parse(raw) : {};
         if (data?.order?.status === 'paid') {
           clearInterval(pollRef.current);
+          try { localStorage.removeItem('dpn_pending_order_id'); } catch { }
           setActiveOrder(data.order);
           setSubscription(data.subscription || null);
           if (data.subscription) syncGlobalSubscription(data.subscription);
           setPaidSuccess(true);
           playCelebrationChime();
           onPaymentSuccess?.(data.subscription, data.order);
+          setTimeout(() => {
+            onClose?.();
+            window.dispatchEvent(new Event('dpn-open-vip-card'));
+          }, 900);
         } else if (data?.order?.status === 'expired') {
           clearInterval(pollRef.current);
+          try { localStorage.removeItem('dpn_pending_order_id'); } catch { }
           setActiveOrder(data.order);
         }
       } catch { }
@@ -175,6 +181,7 @@ export default function BillingModal({
       const raw = await resp.text();
       const data = raw ? JSON.parse(raw) : {};
       if (!resp.ok || !data.success) throw new Error(data.error || 'Gagal membuat QRIS');
+      try { if (data.order?.id) localStorage.setItem('dpn_pending_order_id', data.order.id); } catch { }
       setActiveOrder(data.order);
     } catch (err) {
       setErrorMsg(err.message || 'Gagal menyiapkan pembayaran');

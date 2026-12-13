@@ -8,6 +8,7 @@ import { SUPPORTED_LANGUAGES, LANGUAGE_OPTIONS, detectLanguageSync, saveLanguage
 import { officeAgentTranslations } from '../locales/officeAgentTranslations';
 import OfficeMascot, { MASCOT_STYLES, resolveMascotKind } from './OfficeMascot';
 import BillingModal from './BillingModal';
+import PremiumWelcomeModal from './PremiumWelcomeModal';
 import './OfficeAgent.css';
 
 const OFFICE_MODELS = [
@@ -5076,6 +5077,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
           loadBootstrap(activeBotId);
         }}
       />
+      <PremiumWelcomeModal user={user} />
     </div>
   );
 }

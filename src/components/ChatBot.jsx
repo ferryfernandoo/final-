@@ -14,6 +14,7 @@ import { ConversationPersistenceService } from '../services/conversationPersiste
 import ImageGenerationService from '../services/imageGenerationService';
 const FileViewer = lazy(() => import('./FileViewer'));
 import BillingModal from './BillingModal';
+import PremiumWelcomeModal from './PremiumWelcomeModal';
 import { deepernovaTtsService } from '../services/deepernovaTtsService';
 import { saveImageToGallery, downloadImageDirectly } from '../services/imageStorageService';
 import { downloadText } from '../services/universalDownloadService';
@@ -10050,6 +10051,7 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
           ...(user?.id ? { 'x-office-owner': String(user.id) } : {})
         }}
       />
+      <PremiumWelcomeModal user={user} />
     </div>
   );
 };

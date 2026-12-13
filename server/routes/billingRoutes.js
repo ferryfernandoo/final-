@@ -144,17 +144,27 @@ function resolveBillingOwner(req) {
   return raw.replace(/[^a-zA-Z0-9_@.-]/g, '_').slice(0, 64);
 }
 
+function generateVipCardNumber(ownerKey = '') {
+  const hex = crypto.createHash('sha256').update(`dpn-vip-card:${ownerKey}`).digest('hex');
+  const digits = hex.replace(/[a-f]/g, (ch) => String((ch.charCodeAt(0) - 87) % 10)).slice(0, 12);
+  return `4920 ${digits.slice(0, 4)} ${digits.slice(4, 8)} ${digits.slice(8, 12)}`;
+}
+
 export function getSubscriptionStatus(ownerKey) {
   const cleanKey = String(ownerKey || 'guest_default').replace(/[^a-zA-Z0-9_@.-]/g, '_').slice(0, 64);
   const row = db.prepare(`SELECT * FROM user_subscriptions WHERE owner_key = ?`).get(cleanKey);
   const now = Date.now();
+  const cardNumber = generateVipCardNumber(cleanKey);
   if (!row) {
     return {
       ownerKey: cleanKey,
       planId: 'free',
       planName: 'Free',
+      badgeLabel: '',
+      cardNumber,
       creditsBalance: 0,
       expiresAt: 0,
+      updatedAt: 0,
       isActivePaid: false
     };
   }
@@ -172,8 +182,10 @@ export function getSubscriptionStatus(ownerKey) {
     planId: resolvedPlanId,
     planName: resolvedPlanName,
     badgeLabel,
+    cardNumber,
     creditsBalance,
     expiresAt: Number(row.expires_at || 0),
+    updatedAt: Number(row.updated_at || 0),
     isActivePaid: activePlan || creditsBalance > 0
   };
 }
