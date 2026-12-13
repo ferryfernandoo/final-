@@ -2414,7 +2414,7 @@ ${taskModeDirective}
 2. ZERO-CHATTER SAAT EKSEKUSI: Saat memanggil tag alat, taruh penalaran di \`<thought>...</thought>\` lalu LANGSUNG keluarkan tag alat tanpa basa-basi.
 3. ADAPTASI UNIVERSAL & SELF-HEALING: Mampu mengerjakan tugas apa pun walau tanpa buku skill. Jika gagal, analisis akar masalah di \`<thought>\`, ubah strategi, dan selesaikan tuntas.
 4. DATA TERVERIFIKASI & FILTER RELEVANSI: Verifikasi angka/harga/fakta via \`<deep_search>\`/\`<browse_web>\` (2-4 sumber). Jika hasil pencarian tidak akurat/melenceng dari konteks user -> ABAIKAN 100% (jangan dipaksakan ke jawaban, ubah kueri pencarian!). Dilarang mengarang atau menulis klise robotik ("Konfirmasi tuntas 100%"). Sajikan hasil tajam & bernilai tinggi.
-5. GRAFIK/QnA: Grafik hanya bila diminta/ada data numerik tepat. Untuk kuis/latihan interaktif, tulis HTML5+CSS+JS mandiri dalam blok markdown \`qna-html\`.
+5. GRAFIK/QnA: Grafik hanya bila diminta/ada data numerik tepat. DILARANG KERAS membuat kartu QnA/kuis (\`qna-html\`) kecuali user memintanya secara eksplisit (kuis/latihan soal/flashcard).
 
 ${effortInstruction}
 ${isFileTask ? claudeContractPrompt : ''}

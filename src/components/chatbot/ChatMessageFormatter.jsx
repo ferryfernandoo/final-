@@ -77,9 +77,10 @@ export const parseQuizText = (
     .map((line) => cleanLine(line))
     .filter(Boolean);
 
-  const titleLineIndex = lines.findIndex((line) => /^(?:kuis|quiz)\s*[:,-]?/i.test(line));
-  const questionRegex = /^(?:soal\s*)?(\d+)[).:-]?\s*(.+)$/i;
-  const optionRegex = /^([A-Za-z])[).:;-]?\s*(.+)$/;
+  const titleLineIndex = lines.findIndex((line) => /^(?:kuis|quiz|latihan\s+soal|qna\s+interaktif)\s*[:,-]/i.test(line));
+  const questionRegex = /^(?:soal\s*)?(\d+)[).]\s+(.+)$/i;
+  // Strict A-E multiple-choice option format ONLY (requires "." or ")" — never matches normal sentences like "I think..." or "A quick..."!)
+  const optionRegex = /^([A-E])[).]\s+(.+)$/;
 
   let title = '';
   let quizLines = lines;
@@ -87,10 +88,10 @@ export const parseQuizText = (
 
   if (titleLineIndex !== -1) {
     const titleLine = lines[titleLineIndex];
-    title = titleLine.replace(/^(?:kuis|quiz)\s*[:,-]?\s*/i, '').trim();
+    title = titleLine.replace(/^(?:kuis|quiz|latihan\s+soal|qna\s+interaktif)\s*[:,-]\s*/i, '').trim();
     const answerStartIndex = lines.findIndex(
       (line, index) =>
-        index > titleLineIndex && /^(?:kunci jawaban|jawaban|pembahasan|answer key)/i.test(line)
+        index > titleLineIndex && /^(?:kunci jawaban|answer key)\s*[:.-]?/i.test(line)
     );
     quizLines =
       answerStartIndex === -1
@@ -100,15 +101,15 @@ export const parseQuizText = (
   } else {
     const questionCount = lines.filter((line) => questionRegex.test(line)).length;
     const optionCount = lines.filter((line) => optionRegex.test(line)).length;
-    const answerStartIndex = lines.findIndex((line) => /^(?:kunci jawaban|jawaban|pembahasan|answer key)/i.test(line));
-    const hasQuizHeader = titleLineIndex !== -1;
+    const answerStartIndex = lines.findIndex((line) => /^(?:kunci jawaban|answer key)\s*[:.-]?/i.test(line));
     const hasExplicitAnswerSection = answerStartIndex !== -1;
 
-    if (!hasQuizHeader && !hasExplicitAnswerSection) return null;
-    if (questionCount < 2 || optionCount < 1) return null;
+    // Require explicit "Kunci Jawaban" / "Answer Key" AND real multiple-choice questions (>=2 questions, >=4 options)
+    if (!hasExplicitAnswerSection) return null;
+    if (questionCount < 2 || optionCount < 4) return null;
 
-    quizLines = answerStartIndex === -1 ? lines : lines.slice(0, answerStartIndex);
-    answerLines = answerStartIndex === -1 ? [] : lines.slice(answerStartIndex);
+    quizLines = lines.slice(0, answerStartIndex);
+    answerLines = lines.slice(answerStartIndex);
   }
 
   const questions = [];
@@ -136,7 +137,9 @@ export const parseQuizText = (
     }
   }
 
-  if (questions.length === 0) return null;
+  // Require at least 2 real multiple-choice questions with >=2 options each so normal numbered lists are NEVER hijacked into QnA!
+  const validMcqCount = questions.filter((q) => Array.isArray(q.options) && q.options.length >= 2).length;
+  if (validMcqCount < 2) return null;
 
   const answerKey = [];
   let currentAnswer = null;
