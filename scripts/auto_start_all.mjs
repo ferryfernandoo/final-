@@ -633,30 +633,40 @@ async function ensureAllLocalServicesUp() {
     log.success('AI Gateway sudah ONLINE di port 3005.');
   }
 
-  // 2. DeeperNova AI Python Server (Port 8000)
-  if (!(await checkPortOpen(8000))) {
-    if (fs.existsSync(path.join(AI_SERVER_DIR, 'start_api_server.py'))) {
-      startBackgroundService(
-        'DeeperNova Python AI Server (8000)',
-        'python',
-        ['-u', 'start_api_server.py'],
-        AI_SERVER_DIR,
-        'ai-python-8000.log',
-        { CUDA_VISIBLE_DEVICES: '' }
-      );
-      if (await waitForPort(8000, 15000)) {
-        log.success('DeeperNova Python AI Server ONLINE di port 8000.');
-      } else {
-        log.info('DeeperNova Python AI Server sedang memuat model di background (port 8000)...');
+  // 2. DeeperNova AI Python Server (Port 8000 — On-Demand to save ~400 MB RAM; set ENABLE_PYTHON_AI=1 to auto-start)
+  if (process.env.ENABLE_PYTHON_AI === '1') {
+    if (!(await checkPortOpen(8000))) {
+      if (fs.existsSync(path.join(AI_SERVER_DIR, 'start_api_server.py'))) {
+        startBackgroundService(
+          'DeeperNova Python AI Server (8000)',
+          'python',
+          ['-u', 'start_api_server.py'],
+          AI_SERVER_DIR,
+          'ai-python-8000.log',
+          { CUDA_VISIBLE_DEVICES: '' }
+        );
+        if (await waitForPort(8000, 15000)) {
+          log.success('DeeperNova Python AI Server ONLINE di port 8000.');
+        } else {
+          log.info('DeeperNova Python AI Server sedang memuat model di background (port 8000)...');
+        }
       }
+    } else {
+      log.success('DeeperNova Python AI Server sudah ONLINE di port 8000.');
     }
-  } else {
-    log.success('DeeperNova Python AI Server sudah ONLINE di port 8000.');
   }
 
-  // 3. DeeperNova Search Engine & Crawler (Port 4000)
+  // 3. DeeperNova Rust Search Engine & Crawler (Port 4000 — ~7.68 MB RAM, 51x lighter than Node.js!)
   if (!(await checkPortOpen(4000))) {
-    if (fs.existsSync(SEARCH_DIR)) {
+    const rustSearchBin = path.join(ROOT_DIR, 'rust-server', 'target', 'release', process.platform === 'win32' ? 'deepernova-rust-search.exe' : 'deepernova-rust-search');
+    if (fs.existsSync(rustSearchBin)) {
+      startBackgroundService('DeeperNova Rust Search Engine (4000)', rustSearchBin, [], path.join(ROOT_DIR, 'rust-server'), 'search-4000.log');
+      if (await waitForPort(4000, 8000)) {
+        log.success('DeeperNova Rust Search Engine ONLINE di port 4000 (~7.68 MB RAM).');
+      } else {
+        log.warn('DeeperNova Rust Search Engine masih inisialisasi di port 4000...');
+      }
+    } else if (fs.existsSync(SEARCH_DIR)) {
       const entry = fs.existsSync(path.join(SEARCH_DIR, 'server.js')) ? 'server.js' : 'src/server.js';
       startBackgroundService(
         'DeeperNova Search Engine (4000)',

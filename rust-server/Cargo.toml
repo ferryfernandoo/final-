@@ -1,18 +1,32 @@
 [package]
-name = "deepernova-rust-gateway"
+name = "deepernova-rust-server"
 version = "1.0.0"
 edition = "2021"
-description = "Ultra-lightweight Rust AI Gateway & Smart Multi-Provider Controller for DeeperNova Data Center"
+description = "DeeperNova Ultra-Lightweight Rust Data Center Suite (AI Gateway + Search Engine + DTE + Master Controller)"
+
+[[bin]]
+name = "deepernova-rust-gateway"
+path = "src/main.rs"
+
+[[bin]]
+name = "deepernova-rust-search"
+path = "src/search_server.rs"
+
+[[bin]]
+name = "deepernova-rust-controller"
+path = "src/controller.rs"
 
 [dependencies]
 axum = { version = "0.7", features = ["json"] }
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "signal"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "signal", "process"] }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "stream", "gzip"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-tower-http = { version = "0.5", features = ["cors"] }
+tower-http = { version = "0.5", features = ["cors", "fs"] }
 dotenvy = "0.15"
 futures-util = "0.3"
+scraper = "0.20"
+urlencoding = "2.1"
 
 [profile.release]
 opt-level = "z"
