@@ -1863,15 +1863,26 @@ app.post('/api/vision/upload', upload.single('image'), async (req, res) => {
       return res.status(400).json({ error: 'Image file is required' });
     }
 
-    // Use new dedicated endpoint for uploads
-    const fileUrl = `${req.protocol}://${req.get('host')}/api/serve-upload/${encodeURIComponent(req.file.filename)}`;
-    console.log('[VISION_UPLOAD] Saved image:', req.file.filename);
-    console.log('[VISION_UPLOAD] File size:', req.file.size, 'bytes');
-    console.log('[VISION_UPLOAD] Public URL:', fileUrl);
+    // Persist permanent copy in data center vault (server/data/chat-uploads) so photos survive across devices & restarts
+    const permanentUploadsDir = path.resolve(__dirname, 'data', 'chat-uploads');
+    try {
+      fs.mkdirSync(permanentUploadsDir, { recursive: true });
+      const permPath = path.join(permanentUploadsDir, path.basename(req.file.filename));
+      if (req.file.path && fs.existsSync(req.file.path) && !fs.existsSync(permPath)) {
+        fs.copyFileSync(req.file.path, permPath);
+      }
+    } catch (permErr) {
+      console.warn('[VISION_UPLOAD] Permanent vault copy warning:', permErr.message);
+    }
+
+    // Return host-agnostic relative path so it ALWAYS works across phones, Vercel, and tunnel restarts
+    const relativeUrl = `/api/serve-upload/${encodeURIComponent(req.file.filename)}`;
+    console.log('[VISION_UPLOAD] Saved persistent image:', req.file.filename, 'size:', req.file.size);
 
     res.json({
       success: true,
-      url: fileUrl,
+      url: relativeUrl,
+      relativeUrl,
       filename: req.file.filename,
       size: req.file.size,
     });
@@ -1898,18 +1909,22 @@ app.get('/api/serve-upload/:filename', (req, res) => {
       return res.status(403).json({ error: 'File type not allowed' });
     }
 
+    const resolvedPermanentDir = path.resolve(__dirname, 'data', 'chat-uploads');
     const resolvedUploadsDir = path.resolve(uploadsDir);
-    const filepath = path.resolve(resolvedUploadsDir, filename);
+    const permanentPath = path.resolve(resolvedPermanentDir, filename);
+    const tempPath = path.resolve(resolvedUploadsDir, filename);
 
     // Security: prevent directory traversal
-    if (!filepath.startsWith(resolvedUploadsDir + path.sep)) {
-      console.warn(`[SERVE_UPLOAD] ⚠️ Directory traversal attempt: ${filepath}`);
+    if (!permanentPath.startsWith(resolvedPermanentDir + path.sep) || !tempPath.startsWith(resolvedUploadsDir + path.sep)) {
+      console.warn(`[SERVE_UPLOAD] ⚠️ Directory traversal attempt: ${filename}`);
       return res.status(403).json({ error: 'Access denied' });
     }
 
+    const filepath = fs.existsSync(permanentPath) ? permanentPath : (fs.existsSync(tempPath) ? tempPath : null);
+
     // Check if file exists
-    if (!fs.existsSync(filepath)) {
-      console.error(`[SERVE_UPLOAD] ❌ File not found: ${filepath}`);
+    if (!filepath) {
+      console.error(`[SERVE_UPLOAD] ❌ File not found: ${filename}`);
       return res.status(404).json({ error: 'File not found', file: filename });
     }
 

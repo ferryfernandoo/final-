@@ -1,7 +1,8 @@
 // ============================================================
 // Deepernova AI ChatBot — Memoized Single Message Component
 // ============================================================
-import React, { lazy, Suspense, useState, useEffect } from 'react';
+import React, { lazy, Suspense, useState, useEffect, useRef } from 'react';
+import { API_BASE_URL } from '../../apiConfig';
 import ReminderCard from '../ReminderCard';
 import {
   getFileBadgeInfo,
@@ -55,11 +56,14 @@ const ChatMessageItemComponent = ({
   const isBot = message.sender === 'bot' || message.role === 'assistant';
   const [isPromptExpanded, setIsPromptExpanded] = useState(false);
   const [isBrowserPanelOpen, setIsBrowserPanelOpen] = useState(false);
+  const isJustSentRef = useRef(
+    isUser && Boolean(message.timestamp) && Math.abs(Date.now() - new Date(message.timestamp).getTime()) < 3500
+  );
 
   return (
     <div
       data-msg-id={message.id}
-      className={`message ${message.sender}${isLatestUserMessage ? ' is-latest-user-ask' : ''}${shouldHideByCompact ? ' hidden-by-compact' : ''}${isUser && isExpanded ? ' expanded' : ''}${message.isStreaming ? ' is-streaming' : ''}`}
+      className={`message ${message.sender}${isLatestUserMessage ? ' is-latest-user-ask' : ''}${isJustSentRef.current ? ' is-just-sent' : ''}${shouldHideByCompact ? ' hidden-by-compact' : ''}${isUser && isExpanded ? ' expanded' : ''}${message.isStreaming ? ' is-streaming' : ''}`}
       onMouseDown={() => onMessageMouseDown?.(message.id, message.text, isUser)}
       onMouseUp={onMessageMouseUp}
       onTouchStart={() => onMessageMouseDown?.(message.id, message.text, isUser)}
@@ -532,7 +536,12 @@ const ChatMessageItemComponent = ({
       {message.images && message.images.length > 0 && (
         <div className="user-attached-images-container">
           {message.images.map((image) => {
-            const imgUrl = image.dataUrl || image.publicUrl;
+            const rawPub = String(image.publicUrl || image.url || '').trim();
+            const serveMatch = rawPub.match(/(\/api\/serve-upload\/[^\s"'?]+)/i);
+            const resolvedPublicUrl = serveMatch
+              ? `${API_BASE_URL || ''}${serveMatch[1]}`
+              : rawPub;
+            const imgUrl = resolvedPublicUrl || image.dataUrl;
             return (
               <div
                 key={image.id}

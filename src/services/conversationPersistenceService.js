@@ -245,8 +245,28 @@ class ConversationPersistenceService {
     for (const m of messages) {
       if (!m || typeof m !== 'object') continue;
       const text = typeof m.text === 'string' ? m.text : (typeof m.content === 'string' ? m.content : '');
-      const hasMedia = Boolean(m.imageUrl || (Array.isArray(m.imageUrls) && m.imageUrls.length > 0) || m.downloadUrl || m.subAgentData);
+      const hasAttachedImages = Array.isArray(m.images) && m.images.length > 0;
+      const hasMedia = Boolean(m.imageUrl || hasAttachedImages || (Array.isArray(m.imageUrls) && m.imageUrls.length > 0) || m.downloadUrl || m.subAgentData);
       const hasSearch = Array.isArray(m.searchSources) && m.searchSources.length > 0;
+
+      // Normalize uploaded user images for cross-device data center persistence
+      const persistedImages = hasAttachedImages
+        ? m.images.slice(0, 8).map((img, idx) => {
+          const rawPub = String(img?.publicUrl || img?.url || '').trim();
+          const serveMatch = rawPub.match(/(\/api\/serve-upload\/[^\s"'?]+)/i);
+          const cleanPublicUrl = serveMatch ? serveMatch[1] : (rawPub && !rawPub.startsWith('data:image/') ? rawPub : null);
+          const rawData = String(img?.dataUrl || '').trim();
+          // Prefer lightweight permanent server URL; fallback to compressed dataUrl (< 320KB) only if upload was offline
+          const keepDataUrl = !cleanPublicUrl && rawData.startsWith('data:image/') && rawData.length <= 320000 ? rawData : undefined;
+          return {
+            id: img?.id || `img_${idx}`,
+            fileName: img?.fileName || 'photo.jpg',
+            ...(cleanPublicUrl ? { publicUrl: cleanPublicUrl } : {}),
+            ...(keepDataUrl ? { dataUrl: keepDataUrl } : {}),
+            status: 'analyzed'
+          };
+        }).filter((img) => img.publicUrl || img.dataUrl)
+        : [];
 
       // Drop unstarted / empty streaming bot placeholders so blank rows never pollute DB
       if (m.sender !== 'user' && !text.trim() && !hasMedia && !hasSearch) {
@@ -283,6 +303,7 @@ class ConversationPersistenceService {
         ...(m.fileName ? { fileName: m.fileName } : {}),
         ...(m.downloadSummary ? { downloadSummary: m.downloadSummary } : {}),
         ...(m.imageUrl && !String(m.imageUrl).startsWith('data:image/') ? { imageUrl: m.imageUrl } : {}),
+        ...(persistedImages.length > 0 ? { images: persistedImages } : {}),
       };
       cleaned.push(compactMsg);
     }

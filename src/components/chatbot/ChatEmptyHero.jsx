@@ -103,10 +103,49 @@ export const ChatEmptyHero = React.memo(({
         <h1 className="meta-hero-heading">{headingText}</h1>
       </div>
 
-      {(uploadedFiles.length > 0 || uploadedImages.length > 0) && (
+      {uploadedImages.length > 0 && (
+        <div className="dpn-photo-queue-row" aria-label="Antrian Foto">
+          {uploadedImages.map((image) => {
+            const isUploading = image.status === 'uploading' || image.status === 'queued' || image.status === 'analyzing';
+            const isReady = image.status === 'analyzed';
+            const isError = image.status === 'error';
+            return (
+              <div
+                key={image.id}
+                className={`dpn-photo-tile ${isUploading ? 'is-uploading' : ''} ${isReady ? 'is-ready' : ''} ${isError ? 'is-error' : ''}`}
+              >
+                <img src={image.dataUrl || image.publicUrl} alt={image.fileName || 'Foto'} />
+                {isUploading && (
+                  <div className="dpn-photo-tile-loader" aria-label="Mengunggah">
+                    <span className="dpn-photo-spinner" />
+                  </div>
+                )}
+                {isReady && (
+                  <span className="dpn-photo-ready-badge" aria-hidden="true">
+                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round">
+                      <polyline points="20 6 9 17 4 12" />
+                    </svg>
+                  </span>
+                )}
+                <button
+                  type="button"
+                  className="dpn-photo-remove-btn"
+                  onClick={() => removeUploadedImage(image.id)}
+                  title={userLanguage === 'id' ? 'Hapus foto' : 'Remove photo'}
+                  aria-label={userLanguage === 'id' ? 'Hapus foto' : 'Remove photo'}
+                >
+                  ✕
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {uploadedFiles.length > 0 && (
         <div className={`uploaded-attachments-container${attachmentQueueMinimized ? ' minimized' : ''}`}>
           <div className="uploaded-attachments-header">
-            <span>📦 {uploadedFiles.length + uploadedImages.length} {userLanguage === 'id' ? 'lampiran' : 'attachment'}{uploadedFiles.length + uploadedImages.length !== 1 ? 's' : ''}</span>
+            <span>📦 {uploadedFiles.length} {userLanguage === 'id' ? 'file' : 'file'}{uploadedFiles.length !== 1 ? 's' : ''}</span>
             <div className="uploaded-attachments-header-actions">
               <button
                 className="minimize-files-btn"
@@ -141,33 +180,6 @@ export const ChatEmptyHero = React.memo(({
                   >
                     ✕
                   </button>
-                </div>
-              ))}
-              {uploadedImages.map(image => (
-                <div key={image.id} className={`uploaded-image-chip status-${image.status}`}>
-                  <div className="image-preview-thumb">
-                    <img src={image.dataUrl} alt={image.fileName} />
-                  </div>
-                  <div className="image-chip-info">
-                    <span className="image-file-name">{image.fileName}</span>
-                    <span className="image-status">
-                      {image.status === 'uploading' && '⬆️ Mengunggah...'}
-                      {image.status === 'queued' && '⏳ Antrian'}
-                      {image.status === 'analyzing' && '🔍 Analisis...'}
-                      {image.status === 'analyzed' && '✅ Siap'}
-                      {image.status === 'error' && `❌ ${image.error || 'Error'}`}
-                    </span>
-                  </div>
-                  <div className="image-chip-actions">
-                    <button
-                      type="button"
-                      className="remove-image-btn"
-                      onClick={() => removeUploadedImage(image.id)}
-                      title={userLanguage === 'id' ? 'Hapus gambar' : 'Remove image'}
-                    >
-                      ✕
-                    </button>
-                  </div>
                 </div>
               ))}
             </div>
