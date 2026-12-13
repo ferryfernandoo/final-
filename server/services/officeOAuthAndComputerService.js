@@ -10,7 +10,8 @@ import path from 'path';
 import crypto from 'crypto';
 import { fileURLToPath } from 'url';
 import fetch from 'node-fetch';
-import puppeteer from 'puppeteer-core';
+// Server Browser VM (puppeteer-core) removed completely — 100% client-side browser offload (0 MB server VM RAM/disk bloat!)
+const puppeteer = null;
 import { v4 as uuidv4 } from 'uuid';
 import db, { officeAgentDb } from '../database.js';
 import { verifySafeExternalUrlWithDns } from '../aiCyberSecurityShield.js';
