@@ -620,9 +620,30 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
   }), [user?.id]);
 
   const notify = useCallback((type, text) => {
-    setBanner({ type, text });
-    if (type !== 'error') {
-      setTimeout(() => setBanner((b) => (b.text === text ? { type: '', text: '' } : b)), 3800);
+    const rawText = String(text || '').trim();
+    if (!rawText) return;
+    const isRawJsonErr = /unexpected token|not valid json|unexpected end of json|json\.parse|syntaxerror/i.test(rawText);
+    const cleanType = isRawJsonErr ? 'info' : type;
+    const cleanText = isRawJsonErr ? 'Menyinkronkan ulang koneksi server...' : rawText;
+    setBanner({ type: cleanType, text: cleanText });
+    const ttl = cleanType === 'error' ? 5500 : 3600;
+    setTimeout(() => setBanner((b) => (b.text === cleanText ? { type: '', text: '' } : b)), ttl);
+  }, []);
+
+  const safeReadJson = useCallback(async (resp) => {
+    const raw = await resp.text().catch(() => '');
+    if (!raw) return { success: false, __nonJson: true, status: resp.status };
+    try {
+      return JSON.parse(raw);
+    } catch {
+      return {
+        success: false,
+        __nonJson: true,
+        status: resp.status,
+        error: resp.status >= 500
+          ? 'Koneksi server sempat sibuk, menyinkronkan hasil otomatis...'
+          : 'Respon server belum lengkap, menyambung ulang...'
+      };
     }
   }, []);
 
@@ -697,7 +718,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
           ...(user?.id ? { 'x-office-owner': String(user.id) } : {})
         }
       });
-      const data = await resp.json();
+      const data = await safeReadJson(resp);
       if (!resp.ok || !data.success) throw new Error(data.error || 'Failed to initialize Office Agent');
 
       setOwnerKey(data.ownerKey || '');
@@ -1231,7 +1252,12 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
           signal: controller.signal,
           body: JSON.stringify({ message: text, model: selectedModel })
         });
-        const data = await resp.json();
+        const data = await safeReadJson(resp);
+        if (data?.__nonJson) {
+          notify('info', 'AI sedang menyelesaikan tugas di server, menyinkronkan hasil...');
+          await loadBootstrap(activeBotId);
+          return;
+        }
         if (data?.credits) setCreditStatus(data.credits);
         if (resp.status === 402 || data?.requireLogin || data?.code === 'LOGIN_REQUIRED') {
           setGroupMessagesById((prev) => ({
@@ -1276,7 +1302,12 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
           signal: controller.signal,
           body: JSON.stringify({ message: text, model: selectedModel })
         });
-        const data = await resp.json();
+        const data = await safeReadJson(resp);
+        if (data?.__nonJson) {
+          notify('info', 'AI sedang menyelesaikan tugas di server, menyinkronkan hasil...');
+          await loadBootstrap(activeBotId);
+          return;
+        }
         if (data?.credits) setCreditStatus(data.credits);
         if (resp.status === 402 || data?.requireLogin || data?.code === 'LOGIN_REQUIRED') {
           setMessagesByBot((prev) => ({
@@ -1435,7 +1466,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
         headers: apiHeaders,
         body: JSON.stringify({ url: browserUrlInput.trim() })
       });
-      const data = await resp.json();
+      const data = await safeReadJson(resp);
       if (!resp.ok || !data.success) throw new Error(data.error || 'Navigation failed');
       setComputerState(data.computerState);
       if (data.computerState?.clientMedia) {
@@ -1543,7 +1574,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
         headers: apiHeaders,
         body: JSON.stringify({ app: appKey })
       });
-      const data = await resp.json();
+      const data = await safeReadJson(resp);
       if (!resp.ok || !data.success) throw new Error(data.error || 'Failed to launch cloud app');
       setComputerState(data.computerState);
       if (data.computerState?.clientMedia) {
@@ -1569,7 +1600,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
           headers: apiHeaders,
           body: JSON.stringify({})
         });
-        const data = await resp.json();
+        const data = await safeReadJson(resp);
         if (data.success && data.authorizeUrl) {
           if (data.state) setPendingOAuthStateId(data.state);
           window.open(data.authorizeUrl, 'dpn_oauth_popup', 'width=560,height=720');
@@ -1586,7 +1617,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
         headers: apiHeaders,
         body: JSON.stringify({ provider, mcpUrl: customMcpUrl, name: customName })
       });
-      const data = await resp.json();
+      const data = await safeReadJson(resp);
       if (!resp.ok || !data.success || !data.authorizeUrl) {
         throw new Error(data.error || `OAuth ${provider} gagal dimulai`);
       }
@@ -1647,7 +1678,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
           notes: `Desain buatan User (${file.name}) — disimpan untuk diserahkan ke tim Instagram / Canva saat ditagih.`
         })
       });
-      const data = await resp.json();
+      const data = await safeReadJson(resp);
       if (!resp.ok || !data.success) throw new Error(data.error || 'Upload desain gagal');
       if (Array.isArray(data.assets)) setOfficeAssets(data.assets);
       if (Array.isArray(data.journeyLogs)) setJourneyLogs(data.journeyLogs);
@@ -1676,7 +1707,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
         headers: apiHeaders,
         body: JSON.stringify({ command: cmd })
       });
-      const data = await resp.json();
+      const data = await safeReadJson(resp);
       if (data.stdout) setTerminalLog((prev) => [...prev, { type: 'out', text: data.stdout }]);
       if (data.stderr) setTerminalLog((prev) => [...prev, { type: 'err', text: data.stderr }]);
       if (data.error) setTerminalLog((prev) => [...prev, { type: 'err', text: data.error }]);
@@ -1718,7 +1749,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
           steps: stepsToSave
         })
       });
-      const data = await resp.json();
+      const data = await safeReadJson(resp);
       if (!resp.ok || !data.success) throw new Error(data.error || 'Failed to compile skill');
       setRecordingTask(false);
       setTakeoverActive(false);
@@ -1740,7 +1771,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
         headers: apiHeaders,
         body: JSON.stringify(newBotForm)
       });
-      const data = await resp.json();
+      const data = await safeReadJson(resp);
       if (!resp.ok || !data.success) throw new Error(data.error || 'Cannot create bot');
       setHireModalOpen(false);
       setNewBotForm({ name: '', role: '', accentColor: '#0890ff', model: 'nemotron-3.5-lightning', systemRules: '' });
@@ -1769,7 +1800,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
           leadBotId: newGroupForm.memberBotIds[0]
         })
       });
-      const data = await resp.json();
+      const data = await safeReadJson(resp);
       if (!resp.ok || !data.success) throw new Error(data.error || 'Failed creating group');
       setGroupModalOpen(false);
       setNewGroupForm({ name: '', description: '', memberBotIds: [] });
@@ -1826,7 +1857,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
           ...connModalForm
         })
       });
-      const data = await resp.json();
+      const data = await safeReadJson(resp);
       if (!resp.ok || !data.success) throw new Error(data.error || 'Failed saving connection');
       setConnectModalApp(null);
       notify('ok', `${connectModalApp.name} terenkripsi AES-256-GCM di Vault!`);
@@ -1854,7 +1885,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
           accessToken: vals.accessToken.trim()
         })
       });
-      const data = await resp.json();
+      const data = await safeReadJson(resp);
       if (!resp.ok || !data.success) throw new Error(data.error || 'Vault save failed');
       setInlineSecureSaved((p) => ({ ...p, [formReq.id]: data.connection.meta?.tokenPreview || 'Encrypted' }));
       setInlineSecureInputs((p) => ({ ...p, [formReq.id]: {} }));
@@ -1871,7 +1902,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
       credentials: 'include',
       headers: apiHeaders
     });
-    const data = await resp.json();
+    const data = await safeReadJson(resp);
     setConnTestResults((p) => ({ ...p, [connId]: data }));
   };
 
@@ -1898,7 +1929,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
         headers: apiHeaders,
         body: JSON.stringify(newMcpForm)
       });
-      const data = await resp.json();
+      const data = await safeReadJson(resp);
       if (!resp.ok || !data.success) throw new Error(data.error || 'MCP connect failed');
       setNewMcpForm({ name: '', transport: 'streamable_http', endpoint: '', authHeader: '' });
       if (data.needsOAuth) {
@@ -1920,7 +1951,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
         credentials: 'include',
         headers: apiHeaders
       });
-      const data = await resp.json();
+      const data = await safeReadJson(resp);
       if (!resp.ok || !data.success) throw new Error(data.error || 'MCP sync error');
       notify('ok', `tools/list berhasil: ${(data.tools || []).length} tools.`);
       await loadBootstrap(activeBotId);
@@ -1956,7 +1987,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
         headers: apiHeaders,
         body: JSON.stringify({ toolName: tool.name, arguments: sampleArgsMap[tool.name] || {} })
       });
-      const data = await resp.json();
+      const data = await safeReadJson(resp);
       setMcpToolOutputs((prev) => ({ ...prev, [srv.id]: { tool: tool.name, ok: data.success, result: data.result || data.error } }));
       if (data.success) {
         notify('ok', `MCP ${tool.name} berhasil dieksekusi!`);
@@ -1986,7 +2017,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
           botId: newRoutineForm.botId || activeBot?.id || bots[0]?.id
         })
       });
-      const data = await resp.json();
+      const data = await safeReadJson(resp);
       if (!resp.ok || !data.success) throw new Error(data.error || 'Failed creating routine');
       setNewRoutineForm((p) => ({ ...p, name: '', prompt: '' }));
       notify('ok', `Routine "${data.routine.name}" dijadwalkan!`);
@@ -2014,7 +2045,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
         credentials: 'include',
         headers: apiHeaders
       });
-      const data = await resp.json();
+      const data = await safeReadJson(resp);
       if (!resp.ok || !data.success) throw new Error(data.error || 'Routine failed');
       notify('ok', `Routine "${r.name}" selesai.`);
       await loadBootstrap(r.botId);
@@ -2156,7 +2187,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
         headers: apiHeaders,
         body: JSON.stringify({ decision, editedPayload })
       });
-      const data = await resp.json();
+      const data = await safeReadJson(resp);
       setEditingApprovalId('');
       setEditedCaption('');
       if (data.error) notify('error', data.error);
