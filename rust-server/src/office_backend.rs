@@ -33,6 +33,112 @@ struct OwnerQuery {
     limit: Option<i64>,
 }
 
+#[derive(Deserialize)]
+struct ProxyUrlQuery {
+    url: String,
+}
+
+fn is_safe_public_http_url(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if !(trimmed.starts_with("http://") || trimmed.starts_with("https://")) {
+        return None;
+    }
+    let after_scheme = trimmed.split("://").nth(1)?;
+    let host_port = after_scheme.split('/').next().unwrap_or("");
+    let host = host_port.split(':').next().unwrap_or("").to_ascii_lowercase();
+    if host.is_empty()
+        || host == "localhost"
+        || host.ends_with(".local")
+        || host.starts_with("127.")
+        || host.starts_with("10.")
+        || host.starts_with("192.168.")
+        || host.starts_with("169.254.")
+        || host.starts_with("172.16.")
+        || host.starts_with("172.17.")
+        || host.starts_with("172.18.")
+        || host.starts_with("172.19.")
+        || host.starts_with("172.2")
+        || host.starts_with("172.30.")
+        || host.starts_with("172.31.")
+        || host.contains('[')
+        || host == "::1"
+    {
+        return None;
+    }
+    Some(trimmed.to_string())
+}
+
+async fn client_proxy_handler(
+    State(state): State<Arc<OfficeState>>,
+    Query(q): Query<ProxyUrlQuery>,
+) -> Response {
+    let Some(safe_url) = is_safe_public_http_url(&q.url) else {
+        return (StatusCode::FORBIDDEN, "Blocked unsafe URL").into_response();
+    };
+
+    let fetch_client = reqwest::Client::builder()
+        .connect_timeout(Duration::from_secs(8))
+        .timeout(Duration::from_secs(15))
+        .redirect(reqwest::redirect::Policy::limited(5))
+        .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
+        .build()
+        .unwrap_or_else(|_| state.client.clone());
+
+    match fetch_client
+        .get(&safe_url)
+        .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+        .header("Accept-Language", "id-ID,id;q=0.9,en-US;q=0.8,en;q=0.7")
+        .send()
+        .await
+    {
+        Ok(up) => {
+            let final_url = up.url().to_string();
+            let ctype = up
+                .headers()
+                .get(reqwest::header::CONTENT_TYPE)
+                .and_then(|v| v.to_str().ok())
+                .unwrap_or("text/html; charset=utf-8")
+                .to_string();
+
+            if ctype.to_ascii_lowercase().contains("text/html") {
+                let html = up.text().await.unwrap_or_default();
+                let base_tag = format!("<base href=\"{}\" target=\"_blank\" />", final_url.replace('"', "%22"));
+                let injected = if let Some(idx) = html.to_ascii_lowercase().find("<head>") {
+                    format!("{}{}{}", &html[..idx + 6], base_tag, &html[idx + 6..])
+                } else if let Some(idx) = html.to_ascii_lowercase().find("<head ") {
+                    if let Some(gt) = html[idx..].find('>') {
+                        let pos = idx + gt + 1;
+                        format!("{}{}{}", &html[..pos], base_tag, &html[pos..])
+                    } else {
+                        format!("{}{}", base_tag, html)
+                    }
+                } else {
+                    format!("{}{}", base_tag, html)
+                };
+                let mut resp = Response::new(Body::from(injected));
+                *resp.status_mut() = StatusCode::OK;
+                let h = resp.headers_mut();
+                h.insert(header::CONTENT_TYPE, HeaderValue::from_static("text/html; charset=utf-8"));
+                h.insert(HeaderName::from_static("x-powered-by-office"), HeaderValue::from_static("deepernova-rust-office"));
+                resp
+            } else {
+                let bytes = up.bytes().await.unwrap_or_default();
+                let mut resp = Response::new(Body::from(bytes));
+                *resp.status_mut() = StatusCode::OK;
+                if let Ok(hv) = HeaderValue::from_str(&ctype) {
+                    resp.headers_mut().insert(header::CONTENT_TYPE, hv);
+                }
+                resp
+            }
+        }
+        Err(e) => (
+            StatusCode::BAD_GATEWAY,
+            format!("<html><body style='font-family:sans-serif;background:#0f172a;color:#e2e8f0;padding:24px'><h3>Gagal memuat halaman</h3><p>{}</p><a href='{}' target='_blank' style='color:#38bdf8'>Buka langsung di tab baru ↗</a></body></html>", e, safe_url),
+        )
+            .into_response(),
+    }
+}
+
 fn now_ms() -> u128 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -412,6 +518,7 @@ async fn main() {
         .route("/api/office-agent/audit", get(audit_handler))
         .route("/api/office-agent/journey", get(journey_handler))
         .route("/api/office-agent/media/:mediaId", get(media_handler))
+        .route("/api/office-agent/client-proxy", get(client_proxy_handler))
         .fallback(proxy_to_puppeteer_worker)
         .with_state(state);
 

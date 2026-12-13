@@ -3087,10 +3087,21 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
                 title="Klik untuk membuka Agents Computer layar penuh"
               >
                 <div className="gb-manus-pip-thumb">
-                  {clientMedia?.type === 'youtube' && clientMedia?.videoId ? (
-                    <img
-                      src={`https://i.ytimg.com/vi/${clientMedia.videoId}/mqdefault.jpg`}
-                      alt={clientMedia.title || 'YouTube Playing'}
+                  {clientMedia?.type === 'youtube' && clientMedia?.embedUrl ? (
+                    <iframe
+                      key={`pip-${clientMedia.videoId}`}
+                      src={clientMedia.embedUrl}
+                      title={clientMedia.title || 'YouTube Mini Player'}
+                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                      style={{ width: '100%', height: '100%', border: 'none', pointerEvents: 'none' }}
+                    />
+                  ) : clientMedia?.type === 'web' && clientMedia?.url ? (
+                    <iframe
+                      key={`pip-${clientMedia.url}`}
+                      src={`${API_BASE_URL}/api/office-agent/client-proxy?url=${encodeURIComponent(clientMedia.url)}`}
+                      title={clientMedia.title || 'Live Mini Browser'}
+                      sandbox="allow-scripts"
+                      style={{ width: '250%', height: '250%', transform: 'scale(0.4)', transformOrigin: '0 0', border: 'none', pointerEvents: 'none', background: '#fff' }}
                     />
                   ) : (liveFrameSrc || computerState?.screenshotUrl) ? (
                     <img
@@ -4042,9 +4053,9 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
                         </div>
                         <iframe
                           key={clientMedia.url}
-                          src={clientMedia.url}
+                          src={`${API_BASE_URL}/api/office-agent/client-proxy?url=${encodeURIComponent(clientMedia.url)}`}
                           title={clientMedia.title || 'Client Browser'}
-                          sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+                          sandbox="allow-scripts allow-forms allow-popups"
                           style={{ flex: 1, width: '100%', border: 'none', background: '#fff' }}
                         />
                       </div>
