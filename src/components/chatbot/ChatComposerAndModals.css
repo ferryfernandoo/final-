@@ -3281,6 +3281,20 @@
   background: rgba(255, 255, 255, 0.1) !important;
 }
 
+.model-option-pill.is-unlimited {
+  color: #047857 !important;
+  background: rgba(16, 185, 129, 0.16) !important;
+  border: 1px solid rgba(16, 185, 129, 0.35) !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.04em !important;
+}
+
+[data-theme="dark"] .model-option-pill.is-unlimited {
+  color: #34d399 !important;
+  background: rgba(16, 185, 129, 0.2) !important;
+  border-color: rgba(52, 211, 153, 0.4) !important;
+}
+
 .model-option-sub {
   font-size: 11px !important;
   color: #71717a !important;

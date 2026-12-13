@@ -174,6 +174,16 @@ fn build_service_specs(root_dir: &StdPath) -> Vec<ServiceSpec> {
             extra_env: vec![],
             auto_start: true,
         },
+        ServiceSpec {
+            id: "llm-gpu".into(),
+            name: "DeeperNova Rust GPU LLM (Altern Flash 1.4)".into(),
+            port: 8000,
+            program: exe("deepernova-rust-llm").to_string_lossy().to_string(),
+            args: vec![],
+            cwd: root_dir.to_path_buf(),
+            extra_env: vec![],
+            auto_start: true,
+        },
     ];
 
     if has_core_edge {

@@ -1386,7 +1386,7 @@ const ChatComposerCard = ({
                     <div className="model-option-info">
                       <div className="model-option-name-row">
                         <span className="model-option-name">{m.name}</span>
-                        <span className="model-option-pill">
+                        <span className={`model-option-pill ${m.isUnlimited ? 'is-unlimited' : ''}`}>
                           {userLanguage === 'zh' ? (m.tagZh || m.tagEn) : (userLanguage === 'en' ? m.tagEn : m.tag)}
                         </span>
                         {selectedModel === m.id && (

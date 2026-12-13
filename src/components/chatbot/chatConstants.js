@@ -210,6 +210,41 @@ export const DEEPERNOVA_MODELS = [
     }
   },
   {
+    id: 'altern-flash-1.4',
+    name: 'Altern Flash 1.4',
+    shortName: 'Altern Flash 1.4',
+    tag: 'UNLIMITED',
+    tagEn: 'UNLIMITED',
+    tagZh: 'UNLIMITED',
+    speed: '~0.4s • GPU',
+    speedEn: '~0.4s • GPU',
+    icon: 'fa-solid fa-bolt',
+    color: '#10b981',
+    bgColor: 'rgba(16, 185, 129, 0.14)',
+    badge: 'UNLIMITED',
+    isUnlimited: true,
+    sub: 'Model kilat lokal GPU DeeperNova — unlimited tanpa batas kuota & tanpa antrean',
+    subEn: 'Ultra-fast local DeeperNova GPU model — unlimited quota & zero queue',
+    subZh: 'DeeperNova 本地 GPU 极速模型 — 无限额度、零排队',
+    desc: 'Model kilat lokal GPU DeeperNova — unlimited tanpa batas kuota & tanpa antrean',
+    descEn: 'Ultra-fast local DeeperNova GPU model — unlimited quota & zero queue',
+    supportsVision: false,
+    supportsReasoning: false,
+    isLocalOffline: true,
+    specs: {
+      parameters: { id: 'Altern Flash 1.4 (Ultra-Compact)', en: 'Altern Flash 1.4 (Ultra-Compact)', zh: 'Altern Flash 1.4（超轻量）' },
+      architecture: { id: 'DeeperNova Altern Flash GPU Engine (Rust + Vulkan)', en: 'DeeperNova Altern Flash GPU Engine (Rust + Vulkan)', zh: 'DeeperNova Altern Flash GPU 引擎 (Rust + Vulkan)' },
+      minGpu: { id: 'NVIDIA GT 1030 (2GB VRAM — 100% GPU Offload)', en: 'NVIDIA GT 1030 (2GB VRAM — 100% GPU Offload)', zh: 'NVIDIA GT 1030 (2GB 显存 — 100% GPU 卸载)' },
+      vision: { id: 'Fokus Teks Kilat & Chat Unlimited', en: 'Ultra-Fast Text & Unlimited Chat', zh: '极速文本与无限对话' },
+      context: { id: 'Unlimited Chat (Dedicated Local GPU)', en: 'Unlimited Chat (Dedicated Local GPU)', zh: '无限对话（专属本地 GPU）' },
+      efficiency: {
+        id: 'Dijalankan langsung oleh engine Rust + Vulkan di GPU Data Center DeeperNova tanpa memakan RAM utama, sehingga selalu tersedia unlimited 24/7 tanpa rate-limit.',
+        en: 'Powered directly by the DeeperNova Rust + Vulkan GPU engine with 100% VRAM offload for unlimited 24/7 availability and zero rate limits.',
+        zh: '由 DeeperNova Rust + Vulkan GPU 引擎直接驱动，100% 显存卸载，全天候无限可用、零限流。'
+      }
+    }
+  },
+  {
     id: 'qwen2.5-vl-72b',
     name: 'Qwen 2.5 VL 72B',
     shortName: 'Qwen 2.5 72B',

@@ -32,6 +32,10 @@ path = "src/core_edge.rs"
 name = "deepernova-rust-office"
 path = "src/office_backend.rs"
 
+[[bin]]
+name = "deepernova-rust-llm"
+path = "src/llm_gpu.rs"
+
 [dependencies]
 axum = { version = "0.7", features = ["json", "multipart"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "signal", "process", "io-util"] }

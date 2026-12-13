@@ -939,6 +939,47 @@ export async function dispatchFreeLlmRequest({
   timeoutMs = null,
   targetsOverride = null
 } = {}) {
+  // Direct Local GT 1030 GPU Fast-Path for Altern Flash 1.4 (UNLIMITED, zero external quota, Rust + Vulkan)
+  const reqModelLow = String(requestedModel || '').trim().toLowerCase();
+  const detectedImagesFast = Array.isArray(messages) && messages.some(
+    (m) => Array.isArray(m?.content) && m.content.some((part) => part && (part.type === 'image_url' || part.image_url))
+  );
+  if ((reqModelLow === 'altern-flash-1.4' || reqModelLow.includes('altern-flash')) && !hasImages && !detectedImagesFast) {
+    const localGpuUrl = process.env.RUST_LLM_URL || 'http://127.0.0.1:8000/v1/chat/completions';
+    try {
+      const compactLocalMsgs = compactMessagesForUpstream(messages, {
+        maxTotalChars: 4200,
+        keepRecentCount: 8,
+        maxPerMsgChars: 1200,
+        maxSystemChars: 800
+      });
+      const localResp = await fetch(localGpuUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: 'altern-flash-1.4',
+          messages: compactLocalMsgs,
+          temperature: Number.isFinite(Number(temperature)) ? Number(temperature) : 0.65,
+          max_tokens: Math.min(Number(max_tokens) || 768, 1024),
+          stream: Boolean(stream)
+        }),
+        signal: signal || undefined
+      });
+      if (localResp.ok) {
+        return {
+          response: localResp,
+          modelUsed: 'altern-flash-1.4',
+          platformUsed: 'deepernova-rust-gpu-gt1030',
+          lastError: null
+        };
+      }
+      console.warn(`[ALTERN-FLASH-1.4] Local GPU returned HTTP ${localResp.status}, falling back to cloud pool...`);
+    } catch (localErr) {
+      if (signal?.aborted) throw localErr;
+      console.warn(`[ALTERN-FLASH-1.4] Local GPU unreachable (${localErr.message}), falling back to cloud pool...`);
+    }
+  }
+
   const orderedTargets = getOrderedFreeLlmTargets(activeProxyTargetIndex, targetsOverride);
   if (orderedTargets.length === 0) {
     return {
