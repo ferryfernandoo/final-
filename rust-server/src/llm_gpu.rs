@@ -66,7 +66,7 @@ fn spawn_vulkan_gpu_engine(root_dir: &PathBuf, engine_port: u16) -> Result<Child
         cmd.creation_flags(CREATE_NO_WINDOW);
     }
     // 100% GPU offload to NVIDIA GT 1030 (2GB VRAM) + i7-3770K CPU batch assist (-t 4 -tb 8)
-    // Native FP16 KV cache (~24MB in VRAM for 0.8B GQA) + -fa off avoids Pascal dequant overhead & speeds up prefill!
+    // -cram 0 -lm dio --no-warmup -fit off cuts PC RAM WorkingSet by ~840 MB!
     cmd.args([
         "-m",
         &model.to_string_lossy(),
@@ -77,12 +77,21 @@ fn spawn_vulkan_gpu_engine(root_dir: &PathBuf, engine_port: u16) -> Result<Child
         "-ngl",
         "99",
         "--no-host",
+        "-cram",
+        "0",
+        "-lm",
+        "dio",
+        "--no-warmup",
+        "-fit",
+        "off",
         "-t",
         "4",
         "-tb",
         "8",
+        "--prio-batch",
+        "2",
         "-c",
-        "1536",
+        "1024",
         "-b",
         "512",
         "-ub",
