@@ -61,6 +61,18 @@ export const ChatEmptyHero = React.memo(({
     return '';
   });
 
+  const [vipSalute] = React.useState(() => {
+    const salutes = [
+      'Selamat datang, Bos Terhormat ✨',
+      'Kehormatan besar menyambut Anda kembali ✨',
+      'Ruang eksklusif siap untuk Anda, Bos 👑',
+      'Semua sistem prioritas siap, Bos Terhormat 👑',
+      'Selamat datang kembali, Member Istimewa ✨',
+      'Siap melayani penuh hari ini, Bos 👑'
+    ];
+    return salutes[Math.floor(Math.random() * salutes.length)];
+  });
+
   React.useEffect(() => {
     const onUpd = (e) => {
       const s = e?.detail;
@@ -83,6 +95,33 @@ export const ChatEmptyHero = React.memo(({
 
   return (
     <div className="meta-hero-empty-state dpn-winter-greeting">
+      {tierLabel && (
+        <>
+          <div
+            aria-hidden="true"
+            style={{
+              position: 'absolute',
+              inset: '-25%',
+              pointerEvents: 'none',
+              zIndex: 0,
+              background:
+                'radial-gradient(42% 38% at 24% 28%, rgba(251, 191, 36, 0.14), transparent 70%),' +
+                'radial-gradient(40% 36% at 76% 32%, rgba(56, 189, 248, 0.12), transparent 72%),' +
+                'radial-gradient(38% 34% at 50% 72%, rgba(245, 158, 11, 0.10), transparent 70%)',
+              filter: 'blur(38px)',
+              animation: 'dpnProAuroraDrift 14s ease-in-out infinite alternate',
+              willChange: 'transform, opacity'
+            }}
+          />
+          <style>{`
+            @keyframes dpnProAuroraDrift {
+              0% { transform: translate3d(-2.5%, -1.5%, 0) scale(1); opacity: 0.72; }
+              50% { transform: translate3d(2%, 1.5%, 0) scale(1.04); opacity: 0.95; }
+              100% { transform: translate3d(-1.5%, 2%, 0) scale(1.02); opacity: 0.78; }
+            }
+          `}</style>
+        </>
+      )}
       <img
         src="/assets/winter/christmas-garland.svg"
         className="dpn-winter-garland"
@@ -139,19 +178,20 @@ export const ChatEmptyHero = React.memo(({
               }}
             >
               <span style={{ fontSize: 14 }}>👑</span>
-              <span>{tierLabel ? `Member DeeperNova ${tierLabel}` : 'DeeperNova Premium'}</span>
-              {!tierLabel && (
-                <span style={{
-                  padding: '2px 8px',
-                  borderRadius: 999,
-                  background: 'linear-gradient(135deg, #fde047, #f59e0b)',
-                  color: '#451a03',
-                  fontSize: 10.5,
-                  fontWeight: 900
-                }}>
-                  PRO Rp 10rb
-                </span>
-              )}
+              <span>{tierLabel ? vipSalute : 'DeeperNova Premium'}</span>
+              <span style={{
+                padding: '2px 8px',
+                borderRadius: 999,
+                background: tierLabel
+                  ? 'rgba(69, 26, 3, 0.12)'
+                  : 'linear-gradient(135deg, #fde047, #f59e0b)',
+                color: '#451a03',
+                fontSize: 10.5,
+                fontWeight: 900,
+                letterSpacing: '0.05em'
+              }}>
+                {tierLabel || 'PRO Rp 10rb'}
+              </span>
             </button>
           </div>
         )}
