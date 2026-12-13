@@ -1123,7 +1123,8 @@ async function streamLlmToJob(job, messages, options = {}, externalSignal) {
   let helpTagFound = null;
   let skillTagFound = null;
   let committedToVisibleAnswer = false;
-  const silentGateLimit = Number(options.silentPrefixGateChars || 0);
+  const isLocalFlashModel = String(options.model || job.model || '').toLowerCase().includes('altern-flash');
+  const silentGateLimit = isLocalFlashModel ? 0 : Number(options.silentPrefixGateChars || 0);
   let reasoningStartMs = null;
 
   // Strict leading-line & anti-placeholder flag extractor:

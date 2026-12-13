@@ -6,6 +6,7 @@ use axum::{
     routing::{get, post},
     Json, Router,
 };
+use futures_util::StreamExt;
 use rusqlite::{params, Connection};
 use serde_json::{json, Value};
 use std::{
@@ -315,6 +316,10 @@ fn build_cached_response(reply_text: &str, is_stream: bool, cache_tag: &'static 
         );
         h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
         h.insert(
+            HeaderName::from_static("x-accel-buffering"),
+            HeaderValue::from_static("no"),
+        );
+        h.insert(
             HeaderName::from_static("x-deepernova-model"),
             HeaderValue::from_static("altern-flash-1.4"),
         );
@@ -550,6 +555,59 @@ fn prepare_branded_payload(mut payload: Value) -> Value {
     payload
 }
 
+fn extract_sse_deltas_into(chunk: &[u8], line_buf: &mut String, collected: &mut String) {
+    if let Ok(text) = std::str::from_utf8(chunk) {
+        line_buf.push_str(text);
+        while let Some(pos) = line_buf.find('\n') {
+            let line = line_buf[..pos].trim().to_string();
+            line_buf.drain(..=pos);
+            if let Some(data) = line.strip_prefix("data: ") {
+                let d = data.trim();
+                if d.is_empty() || d == "[DONE]" {
+                    continue;
+                }
+                if let Ok(v) = serde_json::from_str::<Value>(d) {
+                    if let Some(tok) = v.pointer("/choices/0/delta/content").and_then(|c| c.as_str()) {
+                        if collected.len() < 8000 {
+                            collected.push_str(tok);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn async_stream_tap<S, F>(
+    upstream: S,
+    on_complete: F,
+) -> impl futures_util::Stream<Item = Result<axum::body::Bytes, reqwest::Error>>
+where
+    S: futures_util::Stream<Item = Result<axum::body::Bytes, reqwest::Error>> + Unpin + Send + 'static,
+    F: FnOnce(String) + Send + 'static,
+{
+    futures_util::stream::unfold(
+        (upstream, String::new(), String::new(), Some(on_complete)),
+        |(mut stream, mut line_buf, mut collected, mut cb)| async move {
+            match stream.next().await {
+                Some(Ok(bytes)) => {
+                    extract_sse_deltas_into(&bytes, &mut line_buf, &mut collected);
+                    Some((Ok(bytes), (stream, line_buf, collected, cb)))
+                }
+                Some(Err(e)) => Some((Err(e), (stream, line_buf, collected, cb))),
+                None => {
+                    if let Some(f) = cb.take() {
+                        if !collected.trim().is_empty() {
+                            f(collected);
+                        }
+                    }
+                    None
+                }
+            }
+        },
+    )
+}
+
 async fn chat_completions_handler(
     State(state): State<Arc<LlmGpuState>>,
     Json(raw_payload): Json<Value>,
@@ -594,6 +652,10 @@ async fn chat_completions_handler(
                     );
                     h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
                     h.insert(
+                        HeaderName::from_static("x-accel-buffering"),
+                        HeaderValue::from_static("no"),
+                    );
+                    h.insert(
                         HeaderName::from_static("x-deepernova-model"),
                         HeaderValue::from_static("altern-flash-1.4"),
                     );
@@ -602,8 +664,18 @@ async fn chat_completions_handler(
                         HeaderValue::from_static("MISS-VRAM-KV"),
                     );
                 }
+                // Zero-delay stream-tap: forward every SSE token immediately AND populate 3-Tier Disk Cache on finish!
+                let state_for_cache = Arc::clone(&state);
+                let sig_for_cache = cache_sig.clone();
+                let upstream_stream = resp.bytes_stream();
+                let tapped = async_stream_tap(upstream_stream, move |full_reply| {
+                    if let Some((ck, norm_p, is_single)) = sig_for_cache {
+                        let conn = state_for_cache.cache_db.lock().unwrap();
+                        store_cache(&conn, &ck, &norm_p, is_single, &full_reply);
+                    }
+                });
                 builder
-                    .body(Body::from_stream(resp.bytes_stream()))
+                    .body(Body::from_stream(tapped))
                     .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
             } else {
                 match resp.json::<Value>().await {
