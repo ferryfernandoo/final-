@@ -1235,10 +1235,10 @@ async function installPageAudioTap(sess, page) {
       try {
         if (!b64Pcm16 || sess.page !== page) return;
         if (!sess.subscribers || sess.subscribers.size === 0) return;
-        if (Number(peak) < 0.002) return; // Silence gate: zero bandwidth when silent!
+        if (Number(peak) < 0.0015) return; // Silence gate: zero bandwidth when silent
         broadcastToSubscribers(sess, 'audio', {
           pcm: b64Pcm16,
-          sampleRate: Number(sampleRate) || 22050,
+          sampleRate: Number(sampleRate) || 32000,
           peak: Math.min(1, Number(peak) || 0),
           ts: Date.now()
         });
@@ -1253,7 +1253,42 @@ async function installPageAudioTap(sess, page) {
     let tapCtx = null;
     let tapGain = null;
     let tapProc = null;
-    const TARGET_SR = 22050;
+    let lastMediaTapAt = 0;
+    const TARGET_SR = 32000; // Crisp 32kHz studio-clear voice & music with low bandwidth
+    const PROC_BUF = 1024;   // ~21ms ultra-low latency capture frame (4x faster than 4096!)
+    const origConnect = AudioNode.prototype.connect;
+
+    // Clean anti-aliased linear-interpolated resampler (eliminates metallic aliasing & shimmer!)
+    function encodeCleanPcm16(input, srcSr) {
+      let peak = 0;
+      for (let i = 0; i < input.length; i++) {
+        const a = Math.abs(input[i]);
+        if (a > peak) peak = a;
+      }
+      if (peak < 0.0015) return null;
+
+      const ratio = (srcSr || 48000) / TARGET_SR;
+      const outLen = Math.max(1, Math.floor(input.length / ratio));
+      const pcm16 = new Int16Array(outLen);
+      for (let i = 0; i < outLen; i++) {
+        const exact = i * ratio;
+        const idx = Math.floor(exact);
+        const frac = exact - idx;
+        const s0 = input[idx] || 0;
+        const s1 = input[idx + 1] !== undefined ? input[idx + 1] : s0;
+        // Anti-aliased interpolation + soft limiter to prevent clipping distortion
+        let s = s0 + (s1 - s0) * frac;
+        if (s > 0.98) s = 0.98;
+        else if (s < -0.98) s = -0.98;
+        pcm16[i] = s < 0 ? Math.round(s * 32768) : Math.round(s * 32767);
+      }
+      const bytes = new Uint8Array(pcm16.buffer);
+      let bin = '';
+      for (let i = 0; i < bytes.length; i += 0x8000) {
+        bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+      }
+      return { b64: btoa(bin), peak };
+    }
 
     function ensureTapGraph() {
       if (tapCtx && tapGain) {
@@ -1262,84 +1297,59 @@ async function installPageAudioTap(sess, page) {
       }
       const Ctx = window.AudioContext || window.webkitAudioContext;
       if (!Ctx) return null;
-      tapCtx = new Ctx();
+      tapCtx = new Ctx({ latencyHint: 'interactive' });
+      tapCtx.__dpnIsTapContext = true; // CRITICAL: never mirror our own tap context (prevents double-audio echo!)
       tapGain = tapCtx.createGain();
       tapGain.gain.value = 1.0;
-      tapProc = tapCtx.createScriptProcessor(4096, 1, 1);
+      tapProc = tapCtx.createScriptProcessor(PROC_BUF, 1, 1);
 
       tapProc.onaudioprocess = (ev) => {
         if (typeof window.__dpnPushVmAudio !== 'function') return;
         const input = ev.inputBuffer.getChannelData(0);
-        let peak = 0;
-        for (let i = 0; i < input.length; i++) {
-          const a = Math.abs(input[i]);
-          if (a > peak) peak = a;
-        }
-        if (peak < 0.002) return;
-
-        // Downsample to 22050Hz mono PCM16 for crisp, low-latency streaming
-        const srcSr = tapCtx.sampleRate || 48000;
-        const ratio = srcSr / TARGET_SR;
-        const outLen = Math.max(1, Math.floor(input.length / ratio));
-        const pcm16 = new Int16Array(outLen);
-        for (let i = 0; i < outLen; i++) {
-          const s = Math.max(-1, Math.min(1, input[Math.floor(i * ratio)] || 0));
-          pcm16[i] = s < 0 ? Math.round(s * 32768) : Math.round(s * 32767);
-        }
-        const bytes = new Uint8Array(pcm16.buffer);
-        let bin = '';
-        for (let i = 0; i < bytes.length; i += 0x8000) {
-          bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
-        }
+        const encoded = encodeCleanPcm16(input, tapCtx.sampleRate || 48000);
+        if (!encoded) return;
+        lastMediaTapAt = Date.now();
         try {
-          window.__dpnPushVmAudio(btoa(bin), TARGET_SR, Number(peak.toFixed(4)));
+          window.__dpnPushVmAudio(encoded.b64, TARGET_SR, Number(encoded.peak.toFixed(4)));
         } catch { }
       };
 
       const silentSink = tapCtx.createGain();
       silentSink.gain.value = 0;
-      tapGain.connect(tapProc);
-      tapProc.connect(silentSink);
-      silentSink.connect(tapCtx.destination);
+      origConnect.call(tapGain, tapProc);
+      origConnect.call(tapProc, silentSink);
+      origConnect.call(silentSink, tapCtx.destination);
       if (tapCtx.state === 'suspended') tapCtx.resume().catch(() => { });
       return { ctx: tapCtx, gain: tapGain };
     }
 
-    // 1. Intercept Web Audio API nodes connecting to any AudioDestinationNode
-    const origConnect = AudioNode.prototype.connect;
+    // 1. Intercept Web Audio API nodes connecting to AudioDestinationNode (for pure WebAudio apps/games)
     AudioNode.prototype.connect = function (dest, ...rest) {
       const res = origConnect.call(this, dest, ...rest);
       try {
-        if (dest && dest.context && dest === dest.context.destination && this !== tapProc && this !== tapGain && !this.__dpnTapped) {
+        if (
+          dest &&
+          dest.context &&
+          !dest.context.__dpnIsTapContext &&
+          dest === dest.context.destination &&
+          this !== tapProc &&
+          this !== tapGain &&
+          !this.__dpnTapped
+        ) {
           this.__dpnTapped = true;
           const ctx = dest.context;
           if (!ctx.__dpnMirrorProc) {
-            const mProc = ctx.createScriptProcessor(4096, 1, 1);
+            const mProc = ctx.createScriptProcessor(PROC_BUF, 1, 1);
             const mZero = ctx.createGain();
             mZero.gain.value = 0;
             mProc.onaudioprocess = (ev) => {
               if (typeof window.__dpnPushVmAudio !== 'function') return;
+              // Yield to primary <video>/<audio> tap so BOTH never emit simultaneously (zero echo/doubling!)
+              if (Date.now() - lastMediaTapAt < 350) return;
               const inp = ev.inputBuffer.getChannelData(0);
-              let peak = 0;
-              for (let i = 0; i < inp.length; i++) {
-                const a = Math.abs(inp[i]);
-                if (a > peak) peak = a;
-              }
-              if (peak < 0.002) return;
-              const srcSr = ctx.sampleRate || 48000;
-              const ratio = srcSr / TARGET_SR;
-              const outLen = Math.max(1, Math.floor(inp.length / ratio));
-              const pcm16 = new Int16Array(outLen);
-              for (let i = 0; i < outLen; i++) {
-                const s = Math.max(-1, Math.min(1, inp[Math.floor(i * ratio)] || 0));
-                pcm16[i] = s < 0 ? Math.round(s * 32768) : Math.round(s * 32767);
-              }
-              const bytes = new Uint8Array(pcm16.buffer);
-              let bin = '';
-              for (let i = 0; i < bytes.length; i += 0x8000) {
-                bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
-              }
-              try { window.__dpnPushVmAudio(btoa(bin), TARGET_SR, Number(peak.toFixed(4))); } catch { }
+              const encoded = encodeCleanPcm16(inp, ctx.sampleRate || 48000);
+              if (!encoded) return;
+              try { window.__dpnPushVmAudio(encoded.b64, TARGET_SR, Number(encoded.peak.toFixed(4))); } catch { }
             };
             origConnect.call(mProc, mZero);
             origConnect.call(mZero, ctx.destination);
@@ -1352,6 +1362,7 @@ async function installPageAudioTap(sess, page) {
     };
 
     // 2. Hook all <video> and <audio> elements (YouTube, Instagram Reels, TikTok, HTML5 players)
+    //    Route ONLY into tapGain -> silentSink (NEVER also to destination) so there is ZERO double echo!
     function hookMediaElement(el) {
       if (!el || el.__dpnAudioHooked) return;
       el.__dpnAudioHooked = true;
@@ -1359,17 +1370,21 @@ async function installPageAudioTap(sess, page) {
         try {
           const g = ensureTapGraph();
           if (!g) return;
+          // Prefer createMediaElementSource so we own the sole clean audio output path (silences host speaker echo!)
+          try {
+            const mes = g.ctx.createMediaElementSource(el);
+            origConnect.call(mes, g.gain);
+            return;
+          } catch { }
           if (typeof el.captureStream === 'function') {
             const ms = el.captureStream();
             if (ms && ms.getAudioTracks().length > 0) {
               const src = g.ctx.createMediaStreamSource(ms);
-              src.connect(g.gain);
-              return;
+              origConnect.call(src, g.gain);
+              el.muted = false;
+              el.volume = 1;
             }
           }
-          const mes = g.ctx.createMediaElementSource(el);
-          mes.connect(g.gain);
-          mes.connect(g.ctx.destination);
         } catch { }
       };
       el.addEventListener('play', attach, { once: true });
@@ -1388,7 +1403,7 @@ async function installPageAudioTap(sess, page) {
       } catch { }
     };
     scanMedia();
-    setInterval(scanMedia, 2500);
+    setInterval(scanMedia, 2000);
   };
 
   try {

@@ -804,7 +804,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
       const Ctx = window.AudioContext || window.webkitAudioContext;
       if (!Ctx) return null;
       if (!vmAudioCtxRef.current) {
-        vmAudioCtxRef.current = new Ctx();
+        vmAudioCtxRef.current = new Ctx({ latencyHint: 'interactive' });
       }
       if (vmAudioCtxRef.current.state === 'suspended') {
         vmAudioCtxRef.current.resume().catch(() => { });
@@ -834,6 +834,9 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
     try {
       const data = JSON.parse(ev.data || '{}');
       if (!data.pcm) return;
+      // Drop stale network-delayed audio frames (> 260ms old) so sound stays 100% locked to live video!
+      if (data.ts && Date.now() - Number(data.ts) > 260) return;
+
       const ctx = unlockVmAudioContext();
       if (!ctx || ctx.state === 'suspended') return;
 
@@ -844,27 +847,33 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
       const pcm16 = new Int16Array(bytes.buffer);
       if (pcm16.length === 0) return;
 
-      const sampleRate = Number(data.sampleRate) || 22050;
+      const sampleRate = Number(data.sampleRate) || 32000;
       const audioBuf = ctx.createBuffer(1, pcm16.length, sampleRate);
       const ch = audioBuf.getChannelData(0);
       for (let i = 0; i < pcm16.length; i++) {
         ch[i] = pcm16[i] / 32768;
       }
 
+      const now = ctx.currentTime;
+      const isFreshStream = vmAudioNextTimeRef.current < now - 0.015 || vmAudioNextTimeRef.current - now > 0.16;
+      if (isFreshStream) {
+        // Ultra-tight 22ms low-latency jitter target + tiny 32-sample de-click ramp on fresh start
+        vmAudioNextTimeRef.current = now + 0.022;
+        const fadeN = Math.min(32, ch.length);
+        for (let i = 0; i < fadeN; i++) {
+          ch[i] *= i / fadeN;
+        }
+      }
+
       const src = ctx.createBufferSource();
       src.buffer = audioBuf;
       src.connect(ctx.destination);
-
-      const now = ctx.currentTime;
-      if (vmAudioNextTimeRef.current < now || vmAudioNextTimeRef.current - now > 0.65) {
-        vmAudioNextTimeRef.current = now + 0.04;
-      }
       src.start(vmAudioNextTimeRef.current);
       vmAudioNextTimeRef.current += audioBuf.duration;
 
       setVmAudioActive(true);
       if (vmAudioActiveTimerRef.current) clearTimeout(vmAudioActiveTimerRef.current);
-      vmAudioActiveTimerRef.current = setTimeout(() => setVmAudioActive(false), 550);
+      vmAudioActiveTimerRef.current = setTimeout(() => setVmAudioActive(false), 450);
     } catch { }
   }, [unlockVmAudioContext]);
 
@@ -3734,6 +3743,14 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
               )}
             </div>
             <div className="gb-comp-win-btns">
+              <button
+                type="button"
+                className={`gb-comp-audio ${vmAudioEnabled ? 'is-on' : ''} ${vmAudioActive ? 'is-playing' : ''}`}
+                onClick={handleToggleVmAudio}
+                title={vmAudioEnabled ? 'Suara VM Aktif (klik untuk mute)' : 'Suara VM Mati (klik untuk nyalakan)'}
+              >
+                <CdnIcon name={vmAudioEnabled ? 'volume-2' : 'volume-x'} size={14} />
+              </button>
               <button
                 type="button"
                 className="gb-comp-expand"
