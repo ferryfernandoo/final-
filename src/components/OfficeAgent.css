@@ -4227,3 +4227,102 @@
 .gb-shell[data-theme="dark"] .gb-hire-skill-chip {
   color: #7dd3fc;
 }
+
+
+/* ============================================================================
+   GROKBOT-INSPIRED ULTRA-CLEAN SIMPLIFIED UI POLISH
+   ============================================================================ */
+.gb-mascot-wrap.is-grokbot-minimal {
+  filter: drop-shadow(0 6px 14px rgba(8, 144, 255, 0.16));
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), filter 0.2s ease;
+}
+
+.gb-mascot-wrap.is-grokbot-minimal:hover {
+  transform: scale(1.04);
+  filter: drop-shadow(0 8px 18px rgba(8, 144, 255, 0.24));
+}
+
+.gb-mascot-wrap.is-grokbot-minimal.is-working {
+  animation: gbOrbPulse 1.8s ease-in-out infinite;
+}
+
+@keyframes gbOrbPulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.045); }
+}
+
+.gb-hdr-more-wrap {
+  position: relative;
+}
+
+.gb-hdr-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.gb-hdr-icon-btn:hover,
+.gb-hdr-icon-btn.is-on {
+  background: var(--bg-elevated);
+  color: var(--text-main);
+  border-color: var(--border-strong);
+}
+
+.gb-hdr-more-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  min-width: 184px;
+  padding: 6px;
+  border-radius: 12px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.24);
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.gb-hdr-more-menu button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-main);
+  font-size: 12.5px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.14s ease;
+}
+
+.gb-hdr-more-menu button:hover {
+  background: var(--bg-elevated);
+}
+
+.gb-voice-btn.is-icon-only {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  justify-content: center;
+  border-radius: 9px;
+}
+
+.gb-vm-nav-btn.is-active {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: var(--accent);
+}

@@ -15,22 +15,18 @@ const DeepernovaUniverse = ({ onNavigate, isAuthenticated = false, isGuest = tru
   }, [showAuthModal]);
 
   const handleOpenOffice = () => {
-    if (isAuthenticated && !isGuest) {
-      onNavigate?.('office');
-    } else {
-      setShowAuthModal(true);
-    }
+    onNavigate?.('office-agent');
   };
 
   const apps = [
     {
-      id: 'office',
+      id: 'office-agent',
       title: 'AI Management Office',
-      tag: 'Cloud Storage & Vault (Wajib Login)',
-      desc: 'Pusat komando penyimpanan cloud, arsip berkas AI terenkripsi, dan manajemen dokumen terpadu (Khusus Akun Terdaftar).',
+      tag: 'Office Agent & Agents Computer',
+      desc: 'Kantor AI otonom lengkap dengan Chief of Staff, Agents Computer live, rekrutmen karyawan AI, dan otomasi tugas kerja.',
       icon: 'https://img.icons8.com/fluency/96/cloud-storage.png',
-      badgeColor: '#3b82f6',
-      glow: 'rgba(59, 130, 246, 0.4)',
+      badgeColor: '#0890ff',
+      glow: 'rgba(8, 144, 255, 0.45)',
       action: () => handleOpenOffice()
     },
     {
@@ -89,10 +85,10 @@ const DeepernovaUniverse = ({ onNavigate, isAuthenticated = false, isGuest = tru
       {/* Hero Title Section */}
       <div className="universe-hero">
         <div className="hero-icon-wrapper">
-          <img 
-            src="https://cdn-icons-png.flaticon.com/512/3212/3212608.png" 
-            alt="Universe Logo" 
-            className="hero-logo-img" 
+          <img
+            src="https://cdn-icons-png.flaticon.com/512/3212/3212608.png"
+            alt="Universe Logo"
+            className="hero-logo-img"
             onError={(e) => {
               e.currentTarget.onerror = null;
               e.currentTarget.src = "https://img.icons8.com/?size=512&id=YibKslCBYqNN&format=png";
@@ -177,7 +173,7 @@ const DeepernovaUniverse = ({ onNavigate, isAuthenticated = false, isGuest = tru
             <div className="modal-icon-badge">🔐</div>
             <h3>Fitur Memerlukan Akun Terdaftar</h3>
             <p>
-              <strong>AI Management Office (Cloud Storage)</strong> membutuhkan akses akun resmi Deepernova AI untuk menyimpan berkas di Cloud Vault.
+              <strong>AI Management Office</strong> membutuhkan akses akun resmi Deepernova AI.
               Silakan Login terlebih dahulu untuk membuka fitur ini.
             </p>
             <div className="modal-actions">

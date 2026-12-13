@@ -234,19 +234,19 @@ const CONNECTORS_CATALOG = [
 
 const QUICK_STARTERS = [
   {
-    tag: 'Multi-Bot + Approval',
-    title: 'Canva Poster 1080×1350 -> IG Approval',
-    prompt: 'Koordinasikan tim: minta Canva Creative Lead membuat poster Instagram 1080x1350 bertema AI Productivity via render_visual_poster, lalu minta Social & Growth Ops menyusun caption & mengantrekan Approval Gate instagram.publish_post.'
+    tag: 'Riset Live',
+    title: 'Cari tren AI terbaru & rangkum',
+    prompt: 'Buka Google di Cloud Computer, cari berita & tren AI paling menarik hari ini, lalu buat ringkasan singkat untuk saya.'
   },
   {
-    tag: 'Live Cloud Browser',
-    title: 'Buka Situs di Cloud Computer + Ringkas',
-    prompt: 'Buka https://news.ycombinator.com di Cloud Computer memakai tool browser_preview, lalu lakukan web_search tren AI hari ini dan simpan ringkasan eksekutif ke reports/daily-intel.md.'
+    tag: 'Desain & Canva',
+    title: 'Buka Canva & buat konsep konten',
+    prompt: 'Buka Canva di Cloud Computer dan bantu saya siapkan konsep desain poster modern untuk media sosial.'
   },
   {
-    tag: 'Secure Form + Audit',
-    title: 'Cek Koneksi Canva/IG & Kuota 50/Hari',
-    prompt: 'Cek status akun Instagram (instagram.get_account) dan Canva (canva.list_designs). Jika salah satunya belum terhubung, tampilkan Secure Form (request_secure_form) agar saya bisa menghubungkannya secara terenkripsi.'
+    tag: 'Dokumen & File',
+    title: 'Buat laporan rapi di workspace',
+    prompt: 'Buatkan laporan singkat tentang strategi produktivitas tim menggunakan AI dan simpan hasilnya sebagai file di workspace.'
   }
 ];
 
@@ -534,6 +534,8 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
   const [cmdPaletteOpen, setCmdPaletteOpen] = useState(false);
   const [cmdQuery, setCmdQuery] = useState('');
   const [newMenuOpen, setNewMenuOpen] = useState(false);
+  const [headerMoreOpen, setHeaderMoreOpen] = useState(false);
+  const [vmAppsOpen, setVmAppsOpen] = useState(false);
   const [hireModalOpen, setHireModalOpen] = useState(false);
   const [groupModalOpen, setGroupModalOpen] = useState(false);
   const [connectModalApp, setConnectModalApp] = useState(null);
@@ -2456,30 +2458,30 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
         </div>
       </aside>
 
-      {/* ==================== 2. SECONDARY DRAWER: ROSTER & GROUP CHATS ==================== */}
+      {/* ==================== 2. SECONDARY DRAWER: CLEAN ROSTER ==================== */}
       <aside className={`gb-drawer ${mobileDrawerOpen ? 'is-open' : ''}`}>
         <div className="gb-drawer-top">
           <div className="gb-drawer-title-row">
             <h2>{t.brand}</h2>
             <div className="gb-drawer-links">
-              <button type="button" onClick={() => { setMobileDrawerOpen(false); setSettingsOpen(true); }} title={t.settings}>
-                <CdnIcon name="settings" size={14} />
+              <button type="button" onClick={() => setHireModalOpen(true)} title="Tambah Karyawan AI">
+                <CdnIcon name="plus" size={15} />
               </button>
-              <button type="button" onClick={() => onNavigate?.('chat')}>{t.chatLink}</button>
-              <button type="button" onClick={() => onNavigate?.('agent')}>{t.codexLink}</button>
               <button type="button" className="gb-drawer-close-mobile" onClick={() => setMobileDrawerOpen(false)} aria-label={t.close}>
                 <CdnIcon name="x" size={15} />
               </button>
             </div>
           </div>
-          <div className="gb-search-row">
-            <input
-              type="text"
-              placeholder={t.filterPlaceholder}
-              value={rosterSearch}
-              onChange={(e) => setRosterSearch(e.target.value)}
-            />
-          </div>
+          {(teamBots.length + groups.length) >= 4 && (
+            <div className="gb-search-row">
+              <input
+                type="text"
+                placeholder={t.filterPlaceholder}
+                value={rosterSearch}
+                onChange={(e) => setRosterSearch(e.target.value)}
+              />
+            </div>
+          )}
         </div>
 
         <div className="gb-drawer-scroll">
@@ -2603,43 +2605,45 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
             })}
           </div>
 
-          {/* MULTI-BOT GROUP CHATS */}
-          <div className="gb-section-block">
-            <div className="gb-section-label">
-              <span>{t.groupChats} ({groups.length})</span>
-              <button
-                type="button"
-                onClick={() => {
-                  setNewGroupForm({ name: '', description: '', memberBotIds: bots.slice(0, 3).map((b) => b.id) });
-                  setGroupModalOpen(true);
-                }}
-              >
-                {t.addGroup}
-              </button>
+          {/* MULTI-BOT GROUP CHATS (only shown when groups exist) */}
+          {groups.length > 0 && (
+            <div className="gb-section-block">
+              <div className="gb-section-label">
+                <span>{t.groupChats} ({groups.length})</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNewGroupForm({ name: '', description: '', memberBotIds: bots.slice(0, 3).map((b) => b.id) });
+                    setGroupModalOpen(true);
+                  }}
+                >
+                  {t.addGroup}
+                </button>
+              </div>
+              {filteredGroups.map((g) => (
+                <button
+                  key={g.id}
+                  type="button"
+                  className={`gb-roster-item ${section === 'workspace' && channelType === 'group' && activeGroup?.id === g.id ? 'is-selected' : ''}`}
+                  onClick={() => {
+                    setChannelType('group');
+                    setActiveGroupId(g.id);
+                    setSection('workspace');
+                    setMobileDrawerOpen(false);
+                  }}
+                >
+                  <span className="gb-hash-tile">#</span>
+                  <div className="gb-roster-meta">
+                    <strong>#{g.name}</strong>
+                    <span>{g.memberBotIds?.length || 0} bots</span>
+                  </div>
+                </button>
+              ))}
             </div>
-            {filteredGroups.map((g) => (
-              <button
-                key={g.id}
-                type="button"
-                className={`gb-roster-item ${section === 'workspace' && channelType === 'group' && activeGroup?.id === g.id ? 'is-selected' : ''}`}
-                onClick={() => {
-                  setChannelType('group');
-                  setActiveGroupId(g.id);
-                  setSection('workspace');
-                  setMobileDrawerOpen(false);
-                }}
-              >
-                <span className="gb-hash-tile">#</span>
-                <div className="gb-roster-meta">
-                  <strong>#{g.name}</strong>
-                  <span>{g.memberBotIds?.length || 0} bots · shared VM</span>
-                </div>
-              </button>
-            ))}
-          </div>
+          )}
         </div>
 
-        {/* BOTTOM DURABLE MEMORY, GUEST CREDITS & VM STRIP */}
+        {/* BOTTOM COMPACT GUEST CREDITS / ACCOUNT STATUS */}
         <div className="gb-drawer-footer">
           {!creditStatus.isAuthenticated && !creditStatus.unlimited ? (
             <div
@@ -2682,22 +2686,6 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
                 </span>
                 <span className="gb-credit-val">Aktif</span>
               </div>
-            </div>
-          )}
-
-          <div className="gb-vm-status-card" onClick={() => setComputerOpen((v) => !v)}>
-            <div className="gb-vm-head">
-              <span className="gb-green-pulse" />
-              <strong>Cloud Computer</strong>
-              <span className="gb-mono">{workspaceFiles.length} files</span>
-            </div>
-            <div className="gb-muted gb-mono">{workspaceScope || 'office_vm'}</div>
-          </div>
-
-          {activeMemories.length > 0 && (
-            <div className="gb-rule-strip" onClick={() => setSection('skills')}>
-              <span className="gb-rule-tag">{t.lastingRule}</span>
-              <p>{activeMemories[0].content}</p>
             </div>
           )}
         </div>
@@ -2772,22 +2760,46 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
               </div>
 
               <div className="gb-chat-header-actions">
-                <button type="button" className="gb-hdr-pill" onClick={handleStartTeachTask}>
-                  <CdnIcon name="graduation-cap" size={14} />
-                  <span>{String(t.teachTaskBadge || 'Ajari Tugas').replace(/^[•●·\s]+/, '')}</span>
+                <button
+                  type="button"
+                  className={`gb-hdr-pill ${computerOpen ? 'is-on' : ''}`}
+                  onClick={() => setComputerOpen((v) => !v)}
+                >
+                  <span className="gb-green-pulse" />
+                  <span>Agents Computer</span>
                 </button>
-                <button type="button" className="gb-hdr-pill" onClick={() => setSection('skills')}>
-                  <CdnIcon name="brain" size={14} />
-                  <span>{t.memory} ({activeMemories.length})</span>
-                </button>
-                <button type="button" className={`gb-hdr-pill ${computerOpen ? 'is-on' : ''}`} onClick={() => setComputerOpen((v) => !v)}>
-                  <CdnIcon name="monitor" size={14} />
-                  <span>{t.computerView}</span>
-                </button>
-                <button type="button" className="gb-hdr-pill" onClick={handleClearCurrentThread}>
-                  <CdnIcon name="trash-2" size={14} />
-                  <span>{t.clear}</span>
-                </button>
+                <div className="gb-hdr-more-wrap">
+                  <button
+                    type="button"
+                    className={`gb-hdr-icon-btn ${headerMoreOpen ? 'is-on' : ''}`}
+                    onClick={() => setHeaderMoreOpen((v) => !v)}
+                    title="Opsi lainnya"
+                    aria-label="Opsi lainnya"
+                  >
+                    <CdnIcon name="more-horizontal" size={16} />
+                  </button>
+                  {headerMoreOpen && (
+                    <div className="gb-hdr-more-menu" onClick={() => setHeaderMoreOpen(false)}>
+                      <button type="button" onClick={handleStartTeachTask}>
+                        <CdnIcon name="graduation-cap" size={14} />
+                        <span>{String(t.teachTaskBadge || 'Ajari Tugas').replace(/^[•●·\s]+/, '')}</span>
+                      </button>
+                      <button type="button" onClick={() => setSection('skills')}>
+                        <CdnIcon name="brain" size={14} />
+                        <span>{t.memory} ({activeMemories.length})</span>
+                      </button>
+                      <button type="button" onClick={() => setSettingsOpen(true)}>
+                        <CdnIcon name="settings" size={14} />
+                        <span>{t.settings}</span>
+                      </button>
+                      <div className="gb-mob-divider" />
+                      <button type="button" onClick={handleClearCurrentThread}>
+                        <CdnIcon name="trash-2" size={14} />
+                        <span>{t.clear}</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
               </div>
 
               {/* Ultra-clean Android / Mobile right header controls (only 2 crisp buttons) */}
@@ -2959,16 +2971,13 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
                       <BotFaceAvatar
                         kind={activeBot}
                         color={activeBot.accentColor}
-                        size={82}
+                        size={68}
                         working={isSending}
                         float
                         isPrimary={Boolean(activeBot.isCoordinator)}
                       />
                     ) : null}
                     <div className="gb-hero-copy">
-                      <span className="gb-badge gb-badge-green">
-                        ● {mcpServers.length} MCP · {mcpServers.reduce((a, m) => a + (m.tools?.length || 0), 0)} Tools Ready
-                      </span>
                       <h2>
                         {channelType === 'group' && activeGroup
                           ? `#${activeGroup.name}`
@@ -2983,7 +2992,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
                   </div>
 
                   <div className="gb-starters">
-                    {(t.starters || QUICK_STARTERS).map((s) => (
+                    {QUICK_STARTERS.map((s) => (
                       <button key={s.title} type="button" className="gb-starter-card" disabled={isSending} onClick={() => handleSendMessage(s.prompt)}>
                         <span>{s.tag}</span>
                         <strong>{s.title}</strong>
@@ -3171,22 +3180,20 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
                   />
                   <button
                     type="button"
-                    className="gb-voice-btn"
-                    title="Upload desain buatan Anda ke Asset Vault (disimpan oleh AI Desain & bisa ditagih AI Instagram)"
+                    className="gb-voice-btn is-icon-only"
+                    title="Upload desain / file ke Asset Vault"
                     disabled={uploadingAsset}
                     onClick={() => designUploadRef.current?.click()}
                   >
-                    <CdnIcon name={uploadingAsset ? 'loader-2' : 'image-plus'} size={14} spin={uploadingAsset} />
-                    <span>{uploadingAsset ? 'Uploading...' : 'Desain'}</span>
+                    <CdnIcon name={uploadingAsset ? 'loader-2' : 'paperclip'} size={15} spin={uploadingAsset} />
                   </button>
                   <button
                     type="button"
-                    className={`gb-voice-btn ${isListeningVoice ? 'is-live' : ''}`}
-                    title={t.voice}
+                    className={`gb-voice-btn is-icon-only ${isListeningVoice ? 'is-live' : ''}`}
+                    title={isListeningVoice ? t.listening : t.voice}
                     onClick={handleToggleVoice}
                   >
-                    <CdnIcon name={isListeningVoice ? 'audio-lines' : 'mic'} size={14} />
-                    <span>{isListeningVoice ? t.listening : t.voice}</span>
+                    <CdnIcon name={isListeningVoice ? 'audio-lines' : 'mic'} size={15} />
                   </button>
                 </div>
                 {isSending ? (
@@ -3707,41 +3714,35 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
         )}
       </main>
 
-      {/* ==================== 4. RIGHT DYNAMIC SPLIT PANE: LIVE CLOUD COMPUTER & PAGES ==================== */}
+      {/* ==================== 4. RIGHT DYNAMIC SPLIT PANE: AGENTS COMPUTER ==================== */}
       {computerOpen && (
-        <aside className={`gb-computer-pane ${computerExpanded ? 'is-expanded' : ''}`} aria-label="Cloud Computer Preview">
+        <aside className={`gb-computer-pane ${computerExpanded ? 'is-expanded' : ''}`} aria-label="Agents Computer Preview">
           <div className="gb-comp-chrome">
             <div className="gb-comp-title">
               <span className="gb-green-pulse" />
-              <strong>VM</strong>
+              <strong>Agents Computer</strong>
               <span className={`gb-live-pill is-${vmStreamStatus}`}>
                 {vmStreamStatus === 'live' ? 'LIVE' : vmStreamStatus === 'reconnecting' ? 'SYNC' : 'BOOT'}
               </span>
             </div>
             <div className="gb-comp-tabs">
               <button type="button" className={computerTab === 'browser' ? 'is-active' : ''} onClick={() => setComputerTab('browser')}>{t.browserTab}</button>
-              <button type="button" className={computerTab === 'pages' ? 'is-active' : ''} onClick={() => setComputerTab('pages')}>{t.pagesTab}</button>
-              <button type="button" className={computerTab === 'terminal' ? 'is-active' : ''} onClick={() => setComputerTab('terminal')}>{t.terminalTab}</button>
               <button type="button" className={computerTab === 'files' ? 'is-active' : ''} onClick={() => setComputerTab('files')}>{t.filesTab}</button>
+              <button type="button" className={computerTab === 'terminal' ? 'is-active' : ''} onClick={() => setComputerTab('terminal')}>{t.terminalTab}</button>
+              {activePageArtifact && (
+                <button type="button" className={computerTab === 'pages' ? 'is-active' : ''} onClick={() => setComputerTab('pages')}>{t.pagesTab}</button>
+              )}
             </div>
             <div className="gb-comp-win-btns">
               <button
                 type="button"
-                className={`gb-comp-audio ${vmAudioEnabled ? 'is-on' : ''} ${vmAudioActive ? 'is-playing' : ''}`}
-                onClick={handleToggleVmAudio}
-                title={vmAudioEnabled ? 'Suara Cloud VM Aktif (klik untuk mute)' : 'Suara Cloud VM Dimatikan (klik untuk aktifkan)'}
-              >
-                <CdnIcon name={vmAudioEnabled ? 'volume-2' : 'volume-x'} size={15} />
-              </button>
-              <button
-                type="button"
                 className="gb-comp-expand"
                 onClick={() => setComputerExpanded((v) => !v)}
-                title={computerExpanded ? 'Restore size' : 'Expand Cloud Desktop'}
+                title={computerExpanded ? 'Restore size' : 'Expand'}
               >
                 <CdnIcon name={computerExpanded ? 'minimize-2' : 'maximize-2'} size={14} />
               </button>
-              <button type="button" className="gb-comp-close" onClick={() => setComputerOpen(false)} title="Tutup Cloud VM">
+              <button type="button" className="gb-comp-close" onClick={() => setComputerOpen(false)} title="Tutup">
                 <CdnIcon name="x" size={15} />
               </button>
             </div>
@@ -3750,83 +3751,65 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
           {/* SUBTAB 1: REAL-TIME LIVE CLOUD OS DESKTOP STREAM */}
           {computerTab === 'browser' && (
             <div className="gb-comp-body">
-              {/* Real Chromium Multi-Tab Strip — clearly shows WHICH AI employee owns EVERY tab! */}
-              <div className="gb-vm-tabs-bar">
-                {(vmTabs.length > 0 ? vmTabs : [{ index: 0, title: computerState?.title || 'Cloud OS Desktop', active: true, ownerType: 'user' }]).map((tb) => {
-                  const isOwnerWorking = Boolean(tb.botId && workingBotsMap[tb.botId]?.active);
-                  const ownerColor = tb.botColor || (tb.botName ? '#0890ff' : '#64748b');
-                  return (
-                    <div
-                      key={tb.index}
-                      className={`gb-vm-tab-pill ${tb.active ? 'is-active' : ''} ${tb.botName ? 'is-bot-owned' : ''} ${isOwnerWorking ? 'is-bot-working' : ''}`}
-                      style={{ '--tab-owner-color': ownerColor }}
-                      onClick={() => handleBrowserControlAction('switch_tab', { index: tb.index })}
-                      title={`${tb.botName ? `Tab milik ${tb.botName}` : 'Tab Anda'} — ${tb.url || tb.title}`}
-                    >
-                      <span className="gb-vm-tab-owner-badge" style={{ background: ownerColor }}>
-                        {isOwnerWorking && <span className="gb-tab-live-dot" />}
-                        {tb.botName ? tb.botName.split(' ').slice(0, 2).join(' ') : 'Anda'}
-                      </span>
-                      <span className="gb-vm-tab-label">{tb.title || 'Tab'}</span>
-                      <button
-                        type="button"
-                        className="gb-vm-tab-x"
-                        onClick={(ev) => {
-                          ev.stopPropagation();
-                          handleBrowserControlAction('close_tab', { index: tb.index });
-                        }}
-                        aria-label="Close tab"
+              {/* Show Multi-Tab Strip ONLY when more than 1 tab is open */}
+              {vmTabs.length > 1 && (
+                <div className="gb-vm-tabs-bar">
+                  {vmTabs.map((tb) => {
+                    const isOwnerWorking = Boolean(tb.botId && workingBotsMap[tb.botId]?.active);
+                    const ownerColor = tb.botColor || (tb.botName ? '#0890ff' : '#64748b');
+                    return (
+                      <div
+                        key={tb.index}
+                        className={`gb-vm-tab-pill ${tb.active ? 'is-active' : ''} ${tb.botName ? 'is-bot-owned' : ''} ${isOwnerWorking ? 'is-bot-working' : ''}`}
+                        style={{ '--tab-owner-color': ownerColor }}
+                        onClick={() => handleBrowserControlAction('switch_tab', { index: tb.index })}
+                        title={`${tb.botName ? `Tab milik ${tb.botName}` : 'Tab Anda'} — ${tb.url || tb.title}`}
                       >
-                        ×
-                      </button>
-                    </div>
-                  );
-                })}
-                <button
-                  type="button"
-                  className="gb-vm-tab-add"
-                  onClick={() => handleBrowserControlAction('new_tab')}
-                  title="New Chromium Tab"
-                >
-                  +
-                </button>
-              </div>
-
-              {/* Active Tab Ownership Strip */}
-              {(() => {
-                const activeTabObj = vmTabs.find((tb) => tb.active);
-                if (!activeTabObj) return null;
-                const isBotTab = Boolean(activeTabObj.botName);
-                const isWorkingNow = Boolean(activeTabObj.botId && workingBotsMap[activeTabObj.botId]?.active);
-                return (
-                  <div
-                    className={`gb-vm-owner-strip ${isBotTab ? 'is-bot' : 'is-user'} ${isWorkingNow ? 'is-working' : ''}`}
-                    style={{ '--tab-owner-color': activeTabObj.botColor || '#0890ff' }}
+                        <span className="gb-vm-tab-owner-badge" style={{ background: ownerColor }}>
+                          {isOwnerWorking && <span className="gb-tab-live-dot" />}
+                          {tb.botName ? tb.botName.split(' ').slice(0, 2).join(' ') : 'Anda'}
+                        </span>
+                        <span className="gb-vm-tab-label">{tb.title || 'Tab'}</span>
+                        <button
+                          type="button"
+                          className="gb-vm-tab-x"
+                          onClick={(ev) => {
+                            ev.stopPropagation();
+                            handleBrowserControlAction('close_tab', { index: tb.index });
+                          }}
+                          aria-label="Close tab"
+                        >
+                          ×
+                        </button>
+                      </div>
+                    );
+                  })}
+                  <button
+                    type="button"
+                    className="gb-vm-tab-add"
+                    onClick={() => handleBrowserControlAction('new_tab')}
+                    title="Tab Baru"
                   >
-                    <span className="gb-vm-owner-dot" />
-                    <span className="gb-vm-owner-text">
-                      {isBotTab
-                        ? `Tab milik ${activeTabObj.botName}${isWorkingNow ? ' · sedang mengendalikan layar' : ''}`
-                        : 'Tab milik Anda (Desktop / Browser)'}
-                    </span>
-                    <span className="gb-vm-owner-count">{vmTabs.length} tab</span>
-                  </div>
-                );
-              })()}
+                    +
+                  </button>
+                </div>
+              )}
 
-              {/* Real Browser Address Bar */}
+              {/* Clean Minimal Browser Address Bar */}
               <form className="gb-browser-bar" onSubmit={handleBrowserNavigate}>
                 <button type="button" className="gb-vm-nav-btn" onClick={() => handleBrowserControlAction('back')} title="Back">
                   <CdnIcon name="arrow-left" size={14} />
                 </button>
-                <button type="button" className="gb-vm-nav-btn" onClick={() => handleBrowserControlAction('forward')} title="Forward">
-                  <CdnIcon name="arrow-right" size={14} />
-                </button>
                 <button type="button" className="gb-vm-nav-btn" onClick={() => handleBrowserControlAction('reload')} title="Reload">
                   <CdnIcon name="rotate-cw" size={13} />
                 </button>
-                <button type="button" className="gb-vm-nav-btn" onClick={() => handleBrowserControlAction('home')} title="Desktop Home">
-                  <CdnIcon name="house" size={14} />
+                <button
+                  type="button"
+                  className={`gb-vm-nav-btn ${vmAppsOpen ? 'is-active' : ''}`}
+                  onClick={() => setVmAppsOpen((v) => !v)}
+                  title="Shortcut Aplikasi Cepat"
+                >
+                  <CdnIcon name="layout-grid" size={14} />
                 </button>
                 <input
                   type="text"
@@ -3844,44 +3827,45 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
                   className="gb-browser-agent-run-btn"
                   disabled={browserBusy || isSending || !activeBot}
                   onClick={handleBrowserAgentRun}
-                  title="Jalankan bot sampai tugas browser selesai & diverifikasi"
+                  title="Jalankan bot di halaman ini"
                 >
                   <CdnIcon name={browserBusy || isSending ? 'loader-2' : 'play'} size={13} spin={browserBusy || isSending} />
-                  <span>{browserBusy || isSending ? 'Berjalan' : 'Jalankan'}</span>
                 </button>
               </form>
 
-              {/* 1-Click Open-Web & App Dock with Official CDN Brand Logos! */}
-              <div className="gb-vm-app-dock">
-                {[
-                  { id: 'home', label: 'Desktop', icon: 'monitor' },
-                  { id: 'google', label: 'Google', slug: 'google', color: '#4285F4' },
-                  { id: 'canva', label: 'Canva', slug: 'canva', color: '#00C4CC' },
-                  { id: 'google_docs', label: 'Docs', slug: 'googledocs', color: '#4285F4' },
-                  { id: 'google_sheets', label: 'Sheets', slug: 'googlesheets', color: '#34A853' },
-                  { id: 'gmail', label: 'Gmail', slug: 'gmail', color: '#EA4335' },
-                  { id: 'instagram', label: 'IG', slug: 'instagram', color: '#E4405F' },
-                  { id: 'tiktok', label: 'TikTok', slug: 'tiktok', color: '#000000' },
-                  { id: 'youtube', label: 'YT', slug: 'youtube', color: '#FF0000' },
-                  { id: 'x', label: 'X', slug: 'x', color: '#0F172A' },
-                  { id: 'pinterest', label: 'Pinterest', slug: 'pinterest', color: '#BD081C' },
-                  { id: 'github', label: 'GitHub', slug: 'github', color: '#181717' }
-                ].map((shortcut) => (
-                  <button
-                    key={shortcut.id}
-                    type="button"
-                    disabled={browserBusy}
-                    onClick={() => handleOpenCloudApp(shortcut.id, true)}
-                  >
-                    {shortcut.slug ? (
-                      <BrandLogoCdn slug={shortcut.slug} color={shortcut.color} size={13} alt={shortcut.label} />
-                    ) : (
-                      <CdnIcon name={shortcut.icon} size={13} />
-                    )}
-                    <span>{shortcut.label}</span>
-                  </button>
-                ))}
-              </div>
+              {/* Collapsible App Shortcuts Dock (toggled by grid icon) */}
+              {vmAppsOpen && (
+                <div className="gb-vm-app-dock">
+                  {[
+                    { id: 'home', label: 'Desktop', icon: 'monitor' },
+                    { id: 'google', label: 'Google', slug: 'google', color: '#4285F4' },
+                    { id: 'canva', label: 'Canva', slug: 'canva', color: '#00C4CC' },
+                    { id: 'google_docs', label: 'Docs', slug: 'googledocs', color: '#4285F4' },
+                    { id: 'google_sheets', label: 'Sheets', slug: 'googlesheets', color: '#34A853' },
+                    { id: 'gmail', label: 'Gmail', slug: 'gmail', color: '#EA4335' },
+                    { id: 'instagram', label: 'IG', slug: 'instagram', color: '#E4405F' },
+                    { id: 'youtube', label: 'YT', slug: 'youtube', color: '#FF0000' },
+                    { id: 'github', label: 'GitHub', slug: 'github', color: '#181717' }
+                  ].map((shortcut) => (
+                    <button
+                      key={shortcut.id}
+                      type="button"
+                      disabled={browserBusy}
+                      onClick={() => {
+                        setVmAppsOpen(false);
+                        handleOpenCloudApp(shortcut.id, true);
+                      }}
+                    >
+                      {shortcut.slug ? (
+                        <BrandLogoCdn slug={shortcut.slug} color={shortcut.color} size={13} alt={shortcut.label} />
+                      ) : (
+                        <CdnIcon name={shortcut.icon} size={13} />
+                      )}
+                      <span>{shortcut.label}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
 
               {/* Live Streaming Interactive Cloud Desktop Viewport + Historical Step Replay! */}
               <div
@@ -3971,63 +3955,52 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
                 )}
               </div>
 
-              {/* Manus Timeline Replay Scrubber + 1-Click User Takeover Bar */}
-              <div className="gb-manus-scrubber">
-                <button
-                  type="button"
-                  className="gb-scrubber-btn"
-                  disabled={stepHistory.length === 0 || replayStepIndex === 0}
-                  onClick={() => setReplayStepIndex((prev) => (prev === null ? Math.max(0, stepHistory.length - 1) : Math.max(0, prev - 1)))}
-                  title="Mundur 1 langkah"
-                >
-                  <CdnIcon name="skip-back" size={12} />
-                </button>
-                <button
-                  type="button"
-                  className="gb-scrubber-btn"
-                  disabled={replayStepIndex === null}
-                  onClick={() => setReplayStepIndex((prev) => (prev === null || prev >= stepHistory.length - 1 ? null : prev + 1))}
-                  title="Maju 1 langkah"
-                >
-                  <CdnIcon name="skip-forward" size={12} />
-                </button>
-                <input
-                  type="range"
-                  className="gb-scrubber-slider"
-                  min={0}
-                  max={Math.max(1, stepHistory.length)}
-                  value={replayStepIndex === null ? Math.max(1, stepHistory.length) : replayStepIndex}
-                  disabled={stepHistory.length === 0}
-                  onChange={(e) => {
-                    const v = Number(e.target.value);
-                    if (v >= stepHistory.length) setReplayStepIndex(null);
-                    else setReplayStepIndex(v);
-                  }}
-                />
-                <button
-                  type="button"
-                  className={`gb-scrubber-live ${replayStepIndex === null ? 'is-live' : ''}`}
-                  onClick={() => setReplayStepIndex(null)}
-                  title="Lompat ke layar LIVE real-time"
-                >
-                  <span className="gb-scrubber-dot" />
-                  <span>{replayStepIndex === null ? 'LIVE' : `${replayStepIndex + 1}/${stepHistory.length}`}</span>
-                </button>
-                <button
-                  type="button"
-                  className={`gb-manus-takeover-pill ${takeoverActive ? 'is-on' : ''}`}
-                  onClick={() => {
-                    setReplayStepIndex(null);
-                    setTakeoverActive((v) => !v);
-                  }}
-                  title="Ambil alih kendali mouse & keyboard langsung di layar"
-                >
-                  <CdnIcon name={takeoverActive ? 'hand' : 'mouse-pointer'} size={12} />
-                  <span>{takeoverActive ? 'Kendali Anda' : 'Pantau'}</span>
-                </button>
-              </div>
+              {/* Timeline Replay Scrubber (only shown when agent has recorded steps) */}
+              {stepHistory.length > 0 && (
+                <div className="gb-manus-scrubber">
+                  <button
+                    type="button"
+                    className="gb-scrubber-btn"
+                    disabled={replayStepIndex === 0}
+                    onClick={() => setReplayStepIndex((prev) => (prev === null ? Math.max(0, stepHistory.length - 1) : Math.max(0, prev - 1)))}
+                    title="Mundur 1 langkah"
+                  >
+                    <CdnIcon name="skip-back" size={12} />
+                  </button>
+                  <button
+                    type="button"
+                    className="gb-scrubber-btn"
+                    disabled={replayStepIndex === null}
+                    onClick={() => setReplayStepIndex((prev) => (prev === null || prev >= stepHistory.length - 1 ? null : prev + 1))}
+                    title="Maju 1 langkah"
+                  >
+                    <CdnIcon name="skip-forward" size={12} />
+                  </button>
+                  <input
+                    type="range"
+                    className="gb-scrubber-slider"
+                    min={0}
+                    max={Math.max(1, stepHistory.length)}
+                    value={replayStepIndex === null ? Math.max(1, stepHistory.length) : replayStepIndex}
+                    onChange={(e) => {
+                      const v = Number(e.target.value);
+                      if (v >= stepHistory.length) setReplayStepIndex(null);
+                      else setReplayStepIndex(v);
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className={`gb-scrubber-live ${replayStepIndex === null ? 'is-live' : ''}`}
+                    onClick={() => setReplayStepIndex(null)}
+                    title="Lompat ke layar LIVE real-time"
+                  >
+                    <span className="gb-scrubber-dot" />
+                    <span>{replayStepIndex === null ? 'LIVE' : `${replayStepIndex + 1}/${stepHistory.length}`}</span>
+                  </button>
+                </div>
+              )}
 
-              {/* Compact Bottom Direct Keyboard / Android Mobile Input + Interactive Control Strip */}
+              {/* Ultra-Compact Direct Keyboard & Control Strip */}
               <form
                 className="gb-takeover-controls"
                 onSubmit={(e) => {
@@ -4035,14 +4008,6 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
                   handleSubmitVmText(true);
                 }}
               >
-                <button
-                  type="button"
-                  className="gb-vm-kbd-btn"
-                  onClick={handleOpenMobileVmKeyboard}
-                  title="Buka Keyboard Android / Ketik ke Layar VM"
-                >
-                  <CdnIcon name="keyboard" size={15} />
-                </button>
                 <input
                   ref={vmTextInputRef}
                   type="text"
@@ -4052,39 +4017,23 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
                   autoCorrect="off"
                   autoCapitalize="none"
                   spellCheck={false}
-                  placeholder="Ketik teks untuk layar VM..."
+                  placeholder="Ketik teks ke layar VM..."
                   value={takeoverTextInput}
                   onChange={(e) => setTakeoverTextInput(e.target.value)}
                 />
-                {takeoverTextInput.length > 0 && (
-                  <button
-                    type="button"
-                    className="gb-vm-send-txt"
-                    onClick={() => handleSubmitVmText(false)}
-                    title="Ketik teks ke kolom aktif tanpa Enter"
-                  >
-                    Ketik
-                  </button>
-                )}
                 <button type="submit" title="Kirim + Enter">
                   <CdnIcon name="corner-down-left" size={14} />
-                </button>
-                <button type="button" onClick={() => handleBrowserControlAction('key', { key: 'Backspace' })} title="Backspace">
-                  <CdnIcon name="delete" size={14} />
-                </button>
-                <button type="button" onClick={() => handleViewportScroll(-420)} title="Scroll Up">
-                  <CdnIcon name="chevron-up" size={14} />
-                </button>
-                <button type="button" onClick={() => handleViewportScroll(420)} title="Scroll Down">
-                  <CdnIcon name="chevron-down" size={14} />
                 </button>
                 <button
                   type="button"
                   className={takeoverActive ? 'is-live-ctrl' : ''}
-                  onClick={() => setTakeoverActive((v) => !v)}
-                  title={takeoverActive ? 'Kontrol langsung aktif' : 'Mode pantau saja'}
+                  onClick={() => {
+                    setReplayStepIndex(null);
+                    setTakeoverActive((v) => !v);
+                  }}
+                  title={takeoverActive ? 'Kendali Anda aktif (klik untuk mode pantau)' : 'Ambil alih kendali layar'}
                 >
-                  <CdnIcon name={takeoverActive ? 'mouse-pointer-click' : 'eye'} size={13} />
+                  <CdnIcon name={takeoverActive ? 'hand' : 'mouse-pointer'} size={13} />
                 </button>
               </form>
             </div>
