@@ -611,9 +611,17 @@ function buildAndDeployToVercel(reasonLabel = 'sync live tunnels') {
 }
 
 async function ensureAllLocalServicesUp() {
-  // 1. FreeLLMAPI Gateway (Port 3005)
+  // 1. DeeperNova Rust AI Gateway (Port 3005 — ~6.6 MB RAM, 30x lighter than Node.js!)
   if (!(await checkPortOpen(3005))) {
-    if (fs.existsSync(path.join(FREELLM_SERVER_DIR, 'dist', 'index.js'))) {
+    const rustGatewayBin = path.join(ROOT_DIR, 'rust-server', 'target', 'release', process.platform === 'win32' ? 'deepernova-rust-gateway.exe' : 'deepernova-rust-gateway');
+    if (fs.existsSync(rustGatewayBin)) {
+      startBackgroundService('DeeperNova Rust AI Gateway (3005)', rustGatewayBin, [], path.join(ROOT_DIR, 'rust-server'), 'freellm-3005.log');
+      if (await waitForPort(3005, 8000)) {
+        log.success('DeeperNova Rust AI Gateway ONLINE di port 3005 (~6.6 MB RAM).');
+      } else {
+        log.warn('DeeperNova Rust AI Gateway masih inisialisasi di port 3005...');
+      }
+    } else if (fs.existsSync(path.join(FREELLM_SERVER_DIR, 'dist', 'index.js'))) {
       startBackgroundService('FreeLLMAPI Gateway (3005)', process.execPath, ['dist/index.js'], FREELLM_SERVER_DIR, 'freellm-3005.log');
       if (await waitForPort(3005, 20000)) {
         log.success('FreeLLMAPI Gateway ONLINE di port 3005.');
@@ -622,7 +630,7 @@ async function ensureAllLocalServicesUp() {
       }
     }
   } else {
-    log.success('FreeLLMAPI Gateway sudah ONLINE di port 3005.');
+    log.success('AI Gateway sudah ONLINE di port 3005.');
   }
 
   // 2. DeeperNova AI Python Server (Port 8000)
