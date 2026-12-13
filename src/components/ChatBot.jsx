@@ -4565,15 +4565,17 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
     }, 500); // 500ms for long press
   };
 
-  // Handle edit and resend
+  // Handle edit and resend — routes through the FULL handleSendMessage pipeline
+  // so execution flags ([EXECUTE_SEARCH], [ACTIVATE_AGENT], [EXECUTE_IMAGE], memory, reminders, fallback)
+  // always execute cleanly and never leave a blank AI response!
   const handleEditAndResend = async () => {
-    if (!editingMessageId || !editingMessageText.trim()) {
+    const editedText = String(editingMessageText || '').trim();
+    if (!editingMessageId || !editedText) {
       setEditingMessageId(null);
       setEditingMessageText('');
       return;
     }
 
-    // Find the index of the edited message
     const editIndex = messages.findIndex(m => m.id === editingMessageId);
     if (editIndex === -1) {
       setEditingMessageId(null);
@@ -4581,140 +4583,17 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
       return;
     }
 
-    // Truncate messages to BEFORE the edited one (delete original + all after)
+    // Truncate messages to BEFORE the edited message (remove old turn + subsequent turns)
     const truncatedMessages = messages.slice(0, editIndex);
 
-    // Update messages state - remove old message and its AI response
-    setMessages(truncatedMessages);
-
-    // Clear edit state
+    // Clear edit modal immediately
     setEditingMessageId(null);
     setEditingMessageText('');
-
-    // Immediately send the edited message as new message
-    const newUserMessage = {
-      id: Date.now(),
-      text: editingMessageText,
-      sender: 'user',
-      timestamp: new Date(),
-    };
-
-    // Add to messages
-    setMessages((_prev) => [...truncatedMessages, newUserMessage]);
+    setMessages(truncatedMessages);
     setCompactView(true);
 
-    // Store for stop-restore
-    lastSentPromptRef.current = editingMessageText;
-    lastSentUserMessageIdRef.current = newUserMessage.id;
-
-    // Create AI placeholder
-    const placeholderId = `bot_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
-    const botMessage = {
-      id: placeholderId,
-      text: '',
-      sender: 'bot',
-      timestamp: new Date(),
-      isStreaming: true,
-    };
-
-    setMessages((prev) => [...prev, botMessage]);
-    // Lock edited user message cleanly to top
-    holdScrollRef.current = false;
-    isLockedToUserAskRef.current = true;
-    lockedUserMessageIdRef.current = newUserMessage.id;
-    scrollToUserMessage(false);
-
-    // Start streaming
-    streamingStartTimeRef.current = Date.now();
-
-    // Trigger immediate save (don't wait for debounce)
-    const saveNow = async () => {
-      if (conversations.length > 0) {
-        console.log(`[ChatBot] Immediate save triggered after message sent`);
-        await ConversationPersistenceService.saveConversations(conversations, isAuthenticated, isGuest);
-      }
-    };
-    setTimeout(() => saveNow(), 100); // Small delay to ensure messages state is updated
-
-    try {
-      setConvLoading(true);
-      const response = await sendMessageToGrok(
-        editingMessageText,
-        [...truncatedMessages, newUserMessage],
-        userLanguage,
-        currentConversationId,
-        selectedPersonality,
-        new AbortController(),
-        selectedModel,
-        isAuthenticated,
-        isGuest,
-        userName || user?.name
-      );
-
-      let fullText = '';
-      let displayedText = '';
-      let streamFinished = false;
-      currentStreamingTextRef.current = '';
-
-      let streamUsage = null; // Will hold real API usage data
-
-      const startTypingAnimation = () => {
-        if (typingTimerRef.current) return;
-        typingTimerRef.current = setInterval(() => {
-          if (displayedText.length < fullText.length) {
-            const diff = fullText.length - displayedText.length;
-            const step = getSmoothTypingStep(diff, streamFinished, displayedText.length, fullText.length);
-            displayedText += fullText.substr(displayedText.length, step);
-            currentStreamingTextRef.current = displayedText;
-
-            setMessages((prev) =>
-              prev.map((msg) =>
-                msg.id === placeholderId
-                  ? { ...msg, text: sanitizeStreamingText(displayedText), isStreaming: true, isThinking: false }
-                  : msg
-              )
-            );
-          } else if (streamFinished) {
-            clearInterval(typingTimerRef.current);
-            typingTimerRef.current = null;
-            finishStreaming(placeholderId, fullText, streamUsage);
-          }
-        }, 32);
-      };
-
-      const streamResult = await processStreamingResponse(
-        response,
-        (chunk) => {
-          const textChunk = typeof chunk === 'object' ? (chunk.type === 'content' ? chunk.content : '') : (typeof chunk === 'string' ? chunk : '');
-          if (textChunk) {
-            fullText += textChunk;
-            currentStreamingTextRef.current = fullText;
-            startTypingAnimation();
-          }
-        }
-      );
-      streamUsage = streamResult?.usage || null;
-
-      streamFinished = true;
-      startTypingAnimation();
-
-      let editWaitCount = 0;
-      while ((displayedText.length < fullText.length || typingTimerRef.current !== null) && editWaitCount < 600) {
-        editWaitCount++;
-        await new Promise(resolve => setTimeout(resolve, 14));
-      }
-
-      finishStreaming(placeholderId, fullText, streamUsage);
-
-      setConvLoading(false);
-      currentMessageIdRef.current = null;
-    } catch (err) {
-      console.error('Error sending edited message:', err);
-      setConvLoading(false);
-      showErrorBanner('Gagal mengirim pesan yang diedit');
-    }
-
-    // Keep viewport stationary after edited message finishes — never auto-jump to bottom!
+    // Delegate directly to handleSendMessage with truncatedMessages as base history
+    await handleSendMessage(null, editedText, truncatedMessages);
   };
 
   // Cancel edit
@@ -6575,7 +6454,7 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
   };
   attachServerJobRef.current = attachToServerChatJob;
 
-  const handleSendMessage = async (e, overrideText = null) => {
+  const handleSendMessage = async (e, overrideText = null, overrideBaseMessages = null) => {
     if (e && typeof e.preventDefault === 'function') {
       e.preventDefault();
     }
@@ -6730,9 +6609,10 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
       modelName: currentModelObj?.name || 'Qwen 2.5 VL 72B',
     };
 
-    const updatedConversationHistory = [...messages, userMessageForChat];
+    const baseMessagesForTurn = Array.isArray(overrideBaseMessages) ? overrideBaseMessages : messages;
+    const updatedConversationHistory = [...baseMessagesForTurn, userMessageForChat];
     currentConversationHistoryRef.current = updatedConversationHistory;
-    setMessages(prev => [...prev, userMessageForChat, botMessage]);
+    setMessages(prev => [...(Array.isArray(overrideBaseMessages) ? baseMessagesForTurn : prev), userMessageForChat, botMessage]);
     lastSentPromptRef.current = fullMessage;
     lastSentUserMessageIdRef.current = userMessageForChat.id;
     lastSentUserInputTextRef.current = effectiveInputValue.trim() || fullMessage;
@@ -6746,7 +6626,7 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
       setCurrentConversationId(activeConvId);
       if (!isPrivateSession(activeConvId)) {
         rememberConversationId(activeConvId);
-        try { memoryService.processConversation([...messages, userMessageForChat], activeConvId, userLanguage); } catch (e) { }
+        try { memoryService.processConversation([...baseMessagesForTurn, userMessageForChat], activeConvId, userLanguage); } catch (e) { }
       }
     }
 

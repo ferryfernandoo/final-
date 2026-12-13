@@ -1643,8 +1643,18 @@ export default function AgentChat({ user, isAuthenticated: _isAuthenticated, isG
                         )}
                         {cleanContent?.trim() && (
                           <div className="agent-markdown">
-                            <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                              {cleanContent}
+                            <ReactMarkdown
+                              remarkPlugins={[remarkGfm]}
+                              components={{
+                                table: ({ children, ...props }) => (
+                                  <div className="agent-table-wrap">
+                                    <table {...props}>{children}</table>
+                                  </div>
+                                )
+                              }}
+                            >
+                              {String(cleanContent)
+                                .replace(/([^\n])\n(\|[^\n]+\|\n\|[\s:|-]+\|)/g, '$1\n\n$2')}
                             </ReactMarkdown>
                           </div>
                         )}

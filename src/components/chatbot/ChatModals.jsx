@@ -834,34 +834,77 @@ export const ChatPrimaryModals = React.memo(function ChatPrimaryModals({ ctx }) 
         </div>
       )}
 
-      {/* Edit Message Modal */}
+      {/* Edit Message Modal — Modern Sleek Composer */}
       {editingMessageId && (
-        <div className="modal-overlay" onClick={handleCancelEdit}>
-          <div className="modal-content" onClick={(e) => e.stopPropagation()}>
-            <button
-              className="modal-close"
-              onClick={handleCancelEdit}
-            >
-              ✕
-            </button>
-            <div className="modal-header">
-              <h2>{userLanguage === 'zh' ? '✏️ 编辑消息' : userLanguage === 'id' ? '✏️ Edit Pesan' : '✏️ Edit Message'}</h2>
+        <div className="modal-overlay dpn-edit-overlay" onClick={handleCancelEdit}>
+          <div className="dpn-edit-modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
+            <div className="dpn-edit-head">
+              <div className="dpn-edit-title-group">
+                <span className="dpn-edit-icon" aria-hidden="true">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M12 20h9" />
+                    <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+                  </svg>
+                </span>
+                <div>
+                  <h3>{userLanguage === 'zh' ? '编辑消息' : userLanguage === 'id' ? 'Edit Pesan' : 'Edit Message'}</h3>
+                  <p>{userLanguage === 'zh' ? '重新发送后将从此处重新生成回复' : userLanguage === 'id' ? 'Balasan AI akan dibuat ulang dari pesan ini' : 'AI will regenerate the reply from this point'}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="dpn-edit-close"
+                onClick={handleCancelEdit}
+                aria-label="Tutup"
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+                  <line x1="18" y1="6" x2="6" y2="18" />
+                  <line x1="6" y1="6" x2="18" y2="18" />
+                </svg>
+              </button>
             </div>
-            <div className="modal-body">
+
+            <div className="dpn-edit-body">
               <textarea
-                className="edit-message-textarea"
+                className="dpn-edit-textarea"
+                autoFocus
+                rows={5}
                 value={editingMessageText}
                 onChange={(e) => setEditingMessageText(e.target.value)}
-                placeholder={userLanguage === 'zh' ? '在此编辑您的消息...' : userLanguage === 'id' ? 'Edit pesan Anda...' : 'Edit your message...'}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') {
+                    e.preventDefault();
+                    handleCancelEdit();
+                  } else if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && editingMessageText.trim()) {
+                    e.preventDefault();
+                    handleEditAndResend();
+                  }
+                }}
+                placeholder={userLanguage === 'zh' ? '在此编辑您的消息...' : userLanguage === 'id' ? 'Tulis perubahan pesan Anda di sini...' : 'Edit your message here...'}
               />
             </div>
-            <div className="modal-footer">
-              <button className="modal-btn-cancel" onClick={handleCancelEdit}>
-                {userLanguage === 'id' ? 'Batal' : 'Cancel'}
-              </button>
-              <button className="modal-btn-primary" onClick={handleEditAndResend}>
-                {userLanguage === 'zh' ? '修改并重新发送' : userLanguage === 'id' ? 'Edit & Kirim Ulang' : 'Edit & Resend'}
-              </button>
+
+            <div className="dpn-edit-footer">
+              <span className="dpn-edit-meta">
+                {editingMessageText.length} {userLanguage === 'id' ? 'karakter' : 'chars'} · Ctrl+Enter {userLanguage === 'id' ? 'kirim' : 'to send'}
+              </span>
+              <div className="dpn-edit-actions">
+                <button type="button" className="dpn-edit-btn-cancel" onClick={handleCancelEdit}>
+                  {userLanguage === 'zh' ? '取消' : userLanguage === 'id' ? 'Batal' : 'Cancel'}
+                </button>
+                <button
+                  type="button"
+                  className="dpn-edit-btn-send"
+                  disabled={!editingMessageText.trim()}
+                  onClick={handleEditAndResend}
+                >
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
+                    <line x1="22" y1="2" x2="11" y2="13" />
+                    <polygon points="22 2 15 22 11 13 2 9 22 2" />
+                  </svg>
+                  <span>{userLanguage === 'zh' ? '保存并发送' : userLanguage === 'id' ? 'Simpan & Kirim' : 'Save & Resend'}</span>
+                </button>
+              </div>
             </div>
           </div>
         </div>

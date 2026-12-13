@@ -66,9 +66,9 @@ export function formatExecutionStepTitle(step, lang) {
         return `Interactive web preview · ${step.duration || '1s'}`;
       case 'skill':
       case 'read_skill':
-        return `📖 Read Skill: ${meta || title} · ${step.duration || '1s'}`;
+        return `Membaca skill ${meta || title}`;
       case 'search_skill':
-        return `🔍 Search Skill Library: ${meta || title} · ${step.duration || '1s'}`;
+        return `Mencari skill ${meta || title}`;
       case 'healing':
         return `Self-Healing & Auto-repair · ${dur}`;
       default:
@@ -173,9 +173,9 @@ export function formatExecutionStepTitle(step, lang) {
       return `Pratinjau web interaktif · ${step.duration || '1s'}`;
     case 'skill':
     case 'read_skill':
-      return `📖 Membaca Skill: ${meta || title} · ${step.duration || '1s'}`;
+      return `Membaca skill ${meta || title}`;
     case 'search_skill':
-      return `🔍 Menelusuri Pustaka Skill: ${meta || title} · ${step.duration || '1s'}`;
+      return `Mencari skill ${meta || title}`;
     case 'healing':
       return `Perbaikan Mandiri (Self-Healing) · ${dur}`;
     default:
@@ -334,55 +334,19 @@ export default function AgentExecutionTree({
   language
 }) {
   const currentLang = language || (typeof window !== 'undefined' && localStorage.getItem('deepernova_language')) || 'id';
-  // Brief 2-second auto-peek while streaming, then auto-collapses so screen stays crisp; click to inspect from bottom!
   const [isTreeOpen, setIsTreeOpen] = useState(false);
   const [activeStepId, setActiveStepId] = useState(null);
   const [copiedId, setCopiedId] = useState(null);
   const [elapsedSec, setElapsedSec] = useState(1);
   const listRef = useRef(null);
-  const hasAutoPeekedRef = useRef(false);
-  const userToggledRef = useRef(false);
-  const prevOpenRef = useRef(false);
-  const autoPeekTimerRef = useRef(null);
-  const hasSteps = steps.length > 0;
 
   useEffect(() => {
-    if (isStreaming && hasSteps && !hasAutoPeekedRef.current && !userToggledRef.current) {
-      hasAutoPeekedRef.current = true;
-      setIsTreeOpen(true);
-      if (autoPeekTimerRef.current) clearTimeout(autoPeekTimerRef.current);
-      autoPeekTimerRef.current = setTimeout(() => {
-        autoPeekTimerRef.current = null;
-        if (!userToggledRef.current) {
-          setIsTreeOpen(false);
-        }
-      }, 2000);
-    } else if (!isStreaming && !userToggledRef.current) {
-      if (autoPeekTimerRef.current) {
-        clearTimeout(autoPeekTimerRef.current);
-        autoPeekTimerRef.current = null;
+    if (!isTreeOpen || !listRef.current || !isStreaming) return;
+    requestAnimationFrame(() => {
+      if (listRef.current) {
+        listRef.current.scrollTop = listRef.current.scrollHeight;
       }
-      setIsTreeOpen(false);
-    }
-  }, [isStreaming, hasSteps]);
-
-  useEffect(() => () => {
-    if (autoPeekTimerRef.current) clearTimeout(autoPeekTimerRef.current);
-  }, []);
-
-  useEffect(() => {
-    const justOpened = isTreeOpen && !prevOpenRef.current;
-    prevOpenRef.current = isTreeOpen;
-    if (!isTreeOpen || !listRef.current) return;
-    const el = listRef.current;
-    const isNearBottom = (el.scrollHeight - el.scrollTop - el.clientHeight) < 56;
-    if (justOpened || (isStreaming && isNearBottom)) {
-      requestAnimationFrame(() => {
-        if (listRef.current) {
-          listRef.current.scrollTop = listRef.current.scrollHeight;
-        }
-      });
-    }
+    });
   }, [isTreeOpen, steps.length, isStreaming]);
 
   useEffect(() => {
@@ -409,11 +373,11 @@ export default function AgentExecutionTree({
   const lastStep = steps.length > 0 ? steps[steps.length - 1] : null;
   const activeStepTitle = lastStep
     ? formatExecutionStepTitle(lastStep, currentLang).replace(/\s*·\s*\d+[smhd].*$/i, '')
-    : (currentLang === 'zh' ? '正在处理任务...' : currentLang === 'en' ? 'Processing task...' : 'Memproses permintaan...');
+    : (currentLang === 'zh' ? '正在处理...' : currentLang === 'en' ? 'Working...' : 'Memproses...');
 
   const mainLabel = isStreaming
     ? activeStepTitle
-    : (currentLang === 'zh' ? `${steps.length} 个步骤已完成` : currentLang === 'en' ? `${steps.length} steps completed` : `${steps.length} langkah selesai`);
+    : (currentLang === 'zh' ? `${steps.length} 步完成` : currentLang === 'en' ? `${steps.length} steps` : `${steps.length} langkah`);
 
   const handleCopyText = (e, text, idKey) => {
     e.stopPropagation();
@@ -425,30 +389,16 @@ export default function AgentExecutionTree({
   };
 
   return (
-    <div className={`agent-execution-tree ${isTreeOpen ? 'is-open' : 'is-collapsed'}`}>
+    <div className={`agent-execution-tree is-minimal-codex ${isTreeOpen ? 'is-open' : 'is-collapsed'}`}>
       <button
         type="button"
         className="agent-tree-summary-row"
-        onClick={() => {
-          userToggledRef.current = true;
-          setIsTreeOpen((prev) => !prev);
-        }}
-        title={isTreeOpen
-          ? (currentLang === 'zh' ? "收起执行详情" : currentLang === 'en' ? "Hide execution steps" : "Sembunyikan rincian langkah")
-          : (currentLang === 'zh' ? "查看 AI 执行链路详情" : currentLang === 'en' ? "View AI execution steps" : "Lihat rincian langkah kerja AI")}
+        onClick={() => setIsTreeOpen((prev) => !prev)}
       >
         <div className="agent-tree-summary-left">
-          {isStreaming ? (
-            <span className="agent-tree-live-spinner">
-              <i className="fa-solid fa-circle-notch fa-spin" />
-            </span>
-          ) : (
-            <span className="agent-tree-done-icon">
-              <i className="fa-solid fa-check" />
-            </span>
-          )}
+          <span className={`agent-tree-status-dot ${isStreaming ? 'is-live' : 'is-done'}`} />
           <span className="agent-tree-summary-text">{mainLabel}</span>
-          {durText && <span className="agent-tree-summary-time">· {durText}</span>}
+          {durText && <span className="agent-tree-summary-time">{durText}</span>}
         </div>
         <span className="agent-tree-summary-chevron">
           <i className={`fa-solid fa-chevron-${isTreeOpen ? 'up' : 'down'}`} />
@@ -464,12 +414,13 @@ export default function AgentExecutionTree({
           {steps.map((step, idx) => {
             const stepId = step.id || `step_${idx}`;
             const isExpanded = activeStepId === stepId;
-            const formattedTitle = formatExecutionStepTitle(step).replace(/\s*·\s*\d+[smhd].*$/i, '');
+            const formattedTitle = formatExecutionStepTitle(step, currentLang).replace(/\s*·\s*\d+[smhd].*$/i, '');
             const rawDetail = step.detail ? String(step.detail).trim() : '';
             const isWriteOrFile = ['write', 'file_write', 'file', 'patch', 'patch_file'].includes(step.type);
             const isSearch = ['search', 'search_web'].includes(step.type);
             const searchResults = isSearch ? extractSearchResults(step) : [];
             const isFailed = step.status === 'failed';
+            const isRunning = step.status === 'running' || (isStreaming && idx === steps.length - 1);
             const detailText = rawDetail || step.command || step.meta || '';
 
             return (
@@ -478,6 +429,7 @@ export default function AgentExecutionTree({
                   className={`agent-tree-node-row ${isExpanded ? 'is-open' : ''} ${isFailed ? 'is-failed' : ''}`}
                   onClick={() => detailText && setActiveStepId(isExpanded ? null : stepId)}
                 >
+                  <span className={`agent-step-dot ${isFailed ? 'is-failed' : isRunning ? 'is-running' : 'is-done'}`} />
                   <span className="agent-tree-node-title">{formattedTitle}</span>
                   {detailText && (
                     <span className="agent-tree-node-chevron">{isExpanded ? '▾' : '›'}</span>
@@ -535,7 +487,7 @@ export default function AgentExecutionTree({
                           }}
                         >
                           <i className="fa-solid fa-code" />
-                          <span>Buka di Workspace</span>
+                          <span>Buka File</span>
                         </button>
                       )}
                     </div>

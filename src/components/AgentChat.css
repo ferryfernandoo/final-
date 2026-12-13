@@ -5037,3 +5037,275 @@ body.dark-mode .codex-modern-header .agent-header-switch-chat-btn,
   border-color: #f8fafc;
   color: #0f172a;
 }
+
+
+/* ============================================================================
+   CODEX CLEAN GFM TABLES + MINIMALIST AGENTIC STEPS + POLISHED LAYOUT
+   ============================================================================ */
+.agent-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  margin: 14px 0;
+  border-radius: 12px;
+  border: 1px solid rgba(15, 23, 42, 0.1);
+  background: #ffffff;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+}
+
+.agent-markdown table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+  line-height: 1.55;
+  text-align: left;
+  margin: 0;
+}
+
+.agent-markdown thead {
+  background: #f8fafc;
+}
+
+.agent-markdown th {
+  padding: 10px 14px;
+  font-weight: 700;
+  color: #0f172a;
+  border-bottom: 1px solid rgba(15, 23, 42, 0.1);
+  white-space: nowrap;
+}
+
+.agent-markdown td {
+  padding: 9px 14px;
+  color: #334155;
+  border-bottom: 1px solid rgba(15, 23, 42, 0.06);
+  vertical-align: top;
+}
+
+.agent-markdown tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.agent-markdown tbody tr:hover {
+  background: rgba(14, 165, 233, 0.04);
+}
+
+.agent-markdown blockquote {
+  margin: 12px 0;
+  padding: 10px 14px;
+  border-left: 3px solid #0ea5e9;
+  background: rgba(14, 165, 233, 0.06);
+  border-radius: 0 10px 10px 0;
+  color: #334155;
+}
+
+.agent-markdown hr {
+  border: none;
+  border-top: 1px solid rgba(15, 23, 42, 0.09);
+  margin: 16px 0;
+}
+
+/* Ultra-clean minimalist Codex Agentic Steps */
+.agent-execution-tree.is-minimal-codex {
+  margin: 0 0 10px;
+  padding: 0;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  max-width: 100%;
+}
+
+.agent-execution-tree.is-minimal-codex .agent-tree-summary-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(15, 23, 42, 0.09);
+  background: rgba(248, 250, 252, 0.92);
+  color: #475569;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  width: auto;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.agent-execution-tree.is-minimal-codex .agent-tree-summary-row:hover {
+  background: #f1f5f9;
+  border-color: rgba(15, 23, 42, 0.16);
+  color: #0f172a;
+}
+
+.agent-execution-tree.is-minimal-codex .agent-tree-summary-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.agent-tree-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.agent-tree-status-dot.is-done {
+  background: #10b981;
+}
+
+.agent-tree-status-dot.is-live {
+  background: #0ea5e9;
+  box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.22);
+  animation: agentDotPulse 1.4s ease-in-out infinite;
+}
+
+@keyframes agentDotPulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.25); opacity: 0.65; }
+}
+
+.agent-execution-tree.is-minimal-codex .agent-tree-summary-time {
+  font-size: 11px;
+  color: #94a3b8;
+  font-variant-numeric: tabular-nums;
+}
+
+.agent-execution-tree.is-minimal-codex .agent-tree-summary-chevron {
+  font-size: 10px;
+  color: #94a3b8;
+}
+
+.agent-execution-tree.is-minimal-codex .agent-tree-items-list {
+  margin-top: 8px;
+  padding: 6px 0 6px 12px;
+  border-left: 1.5px solid rgba(15, 23, 42, 0.1);
+  background: transparent;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.agent-execution-tree.is-minimal-codex .agent-tree-node {
+  border: none;
+  background: transparent;
+  padding: 0;
+  margin: 0;
+}
+
+.agent-execution-tree.is-minimal-codex .agent-tree-node-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: 7px;
+  font-size: 12.5px;
+  color: #475569;
+  cursor: pointer;
+  transition: background 0.13s ease, color 0.13s ease;
+}
+
+.agent-execution-tree.is-minimal-codex .agent-tree-node-row:hover {
+  background: rgba(15, 23, 42, 0.04);
+  color: #0f172a;
+}
+
+.agent-step-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.agent-step-dot.is-done { background: #10b981; }
+.agent-step-dot.is-running { background: #0ea5e9; animation: agentDotPulse 1.3s infinite; }
+.agent-step-dot.is-failed { background: #ef4444; }
+
+.agent-execution-tree.is-minimal-codex .agent-tree-node-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.agent-execution-tree.is-minimal-codex .agent-tree-node-drawer {
+  margin: 4px 0 6px 14px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #f8fafc;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+}
+
+.agent-execution-tree.is-minimal-codex .agent-tree-drawer-code {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  max-height: 180px;
+  overflow: auto;
+}
+
+/* Codex overall cleaner message hierarchy */
+.agent-msg-row.is-bot .agent-msg-bubble {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  padding: 2px 0;
+}
+
+.agent-msg-row.is-user .agent-msg-bubble {
+  border-radius: 18px;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
+}
+
+/* Dark theme support for Codex tables & minimalist steps */
+.dark-mode .agent-table-wrap,
+[data-theme="dark"] .agent-table-wrap {
+  background: #111622;
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
+.dark-mode .agent-markdown thead,
+[data-theme="dark"] .agent-markdown thead {
+  background: #181f2e;
+}
+
+.dark-mode .agent-markdown th,
+[data-theme="dark"] .agent-markdown th {
+  color: #f1f5f9;
+  border-bottom-color: rgba(255, 255, 255, 0.1);
+}
+
+.dark-mode .agent-markdown td,
+[data-theme="dark"] .agent-markdown td {
+  color: #cbd5e1;
+  border-bottom-color: rgba(255, 255, 255, 0.06);
+}
+
+.dark-mode .agent-execution-tree.is-minimal-codex .agent-tree-summary-row,
+[data-theme="dark"] .agent-execution-tree.is-minimal-codex .agent-tree-summary-row {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.1);
+  color: #cbd5e1;
+}
+
+.dark-mode .agent-execution-tree.is-minimal-codex .agent-tree-items-list,
+[data-theme="dark"] .agent-execution-tree.is-minimal-codex .agent-tree-items-list {
+  border-left-color: rgba(255, 255, 255, 0.12);
+}
+
+.dark-mode .agent-execution-tree.is-minimal-codex .agent-tree-node-row,
+[data-theme="dark"] .agent-execution-tree.is-minimal-codex .agent-tree-node-row {
+  color: #94a3b8;
+}
+
+.dark-mode .agent-execution-tree.is-minimal-codex .agent-tree-node-row:hover,
+[data-theme="dark"] .agent-execution-tree.is-minimal-codex .agent-tree-node-row:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: #f8fafc;
+}
+
+.dark-mode .agent-execution-tree.is-minimal-codex .agent-tree-node-drawer,
+[data-theme="dark"] .agent-execution-tree.is-minimal-codex .agent-tree-node-drawer {
+  background: #0f1420;
+  border-color: rgba(255, 255, 255, 0.09);
+}

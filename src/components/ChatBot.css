@@ -12,3 +12,249 @@
 .messages-container {
   overflow-anchor: none;
 }
+
+
+/* ============================================================================
+   MODERN SLEEK EDIT MESSAGE MODAL
+   ============================================================================ */
+.dpn-edit-overlay {
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  background: rgba(15, 23, 42, 0.48) !important;
+  animation: dpnEditFadeIn 0.16s ease-out;
+}
+
+@keyframes dpnEditFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.dpn-edit-modal {
+  width: min(580px, calc(100vw - 28px));
+  background: #ffffff;
+  color: #0f172a;
+  border: 1px solid rgba(15, 23, 42, 0.1);
+  border-radius: 20px;
+  box-shadow: 0 24px 64px rgba(15, 23, 42, 0.22), 0 4px 16px rgba(15, 23, 42, 0.08);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  animation: dpnEditSlideUp 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes dpnEditSlideUp {
+  from { opacity: 0; transform: translateY(10px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.dpn-edit-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 20px 12px;
+  border-bottom: 1px solid rgba(15, 23, 42, 0.07);
+}
+
+.dpn-edit-title-group {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+
+.dpn-edit-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.14), rgba(59, 130, 246, 0.18));
+  color: #0284c7;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.dpn-edit-title-group h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.dpn-edit-title-group p {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: #64748b;
+}
+
+.dpn-edit-close {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  border: none;
+  background: transparent;
+  color: #64748b;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.dpn-edit-close:hover {
+  background: rgba(15, 23, 42, 0.06);
+  color: #0f172a;
+}
+
+.dpn-edit-body {
+  padding: 14px 20px;
+}
+
+.dpn-edit-textarea {
+  width: 100%;
+  min-height: 128px;
+  max-height: 45vh;
+  resize: vertical;
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 1.5px solid rgba(15, 23, 42, 0.12);
+  background: #f8fafc;
+  color: #0f172a;
+  font-family: inherit;
+  font-size: 14.5px;
+  line-height: 1.6;
+  outline: none;
+  box-sizing: border-box;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
+}
+
+.dpn-edit-textarea:focus {
+  background: #ffffff;
+  border-color: #0ea5e9;
+  box-shadow: 0 0 0 4px rgba(14, 165, 233, 0.14);
+}
+
+.dpn-edit-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 20px 16px;
+  background: rgba(248, 250, 252, 0.72);
+  border-top: 1px solid rgba(15, 23, 42, 0.06);
+}
+
+.dpn-edit-meta {
+  font-size: 11.5px;
+  color: #64748b;
+}
+
+.dpn-edit-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dpn-edit-btn-cancel {
+  padding: 9px 16px;
+  border-radius: 11px;
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  background: #ffffff;
+  color: #475569;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.dpn-edit-btn-cancel:hover {
+  background: #f1f5f9;
+  color: #0f172a;
+}
+
+.dpn-edit-btn-send {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 18px;
+  border-radius: 11px;
+  border: none;
+  background: linear-gradient(135deg, #0ea5e9, #2563eb);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 6px 16px rgba(37, 99, 235, 0.28);
+  transition: transform 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease;
+}
+
+.dpn-edit-btn-send:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 20px rgba(37, 99, 235, 0.36);
+}
+
+.dpn-edit-btn-send:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+/* Dark theme support for modern edit modal */
+.dark-mode .dpn-edit-modal,
+[data-theme="dark"] .dpn-edit-modal,
+body.dark-mode .dpn-edit-modal {
+  background: #131722;
+  color: #f1f5f9;
+  border-color: rgba(255, 255, 255, 0.1);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+}
+
+.dark-mode .dpn-edit-head,
+[data-theme="dark"] .dpn-edit-head,
+body.dark-mode .dpn-edit-head {
+  border-bottom-color: rgba(255, 255, 255, 0.08);
+}
+
+.dark-mode .dpn-edit-title-group p,
+.dark-mode .dpn-edit-meta,
+[data-theme="dark"] .dpn-edit-title-group p,
+[data-theme="dark"] .dpn-edit-meta {
+  color: #94a3b8;
+}
+
+.dark-mode .dpn-edit-textarea,
+[data-theme="dark"] .dpn-edit-textarea,
+body.dark-mode .dpn-edit-textarea {
+  background: #0b0e16;
+  color: #f8fafc;
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+.dark-mode .dpn-edit-textarea:focus,
+[data-theme="dark"] .dpn-edit-textarea:focus,
+body.dark-mode .dpn-edit-textarea:focus {
+  background: #0f131f;
+  border-color: #38bdf8;
+  box-shadow: 0 0 0 4px rgba(56, 189, 248, 0.16);
+}
+
+.dark-mode .dpn-edit-footer,
+[data-theme="dark"] .dpn-edit-footer,
+body.dark-mode .dpn-edit-footer {
+  background: rgba(15, 23, 42, 0.55);
+  border-top-color: rgba(255, 255, 255, 0.08);
+}
+
+.dark-mode .dpn-edit-btn-cancel,
+[data-theme="dark"] .dpn-edit-btn-cancel,
+body.dark-mode .dpn-edit-btn-cancel {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.12);
+  color: #e2e8f0;
+}
+
+.dark-mode .dpn-edit-btn-cancel:hover,
+[data-theme="dark"] .dpn-edit-btn-cancel:hover,
+body.dark-mode .dpn-edit-btn-cancel:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
