@@ -2405,7 +2405,7 @@ ${isCustomOrExoticFileTask ? `- 🧠 PROTOKOL KERJA KERAS SAAT BELUM ADA SKILL B
 - Hanya buat berkas yang relevan dengan permintaan pengguna; uji hingga exit code 0 dan verifikasi dengan <test_file> / <check_file> (serta <screenshot target="index.html" /> untuk aplikasi web).
 ================================================================================`;
 
-    const systemPrompt = `Anda Deepernova AI Agent — Autonomous Agent Orchestrator di atas **Persistent Cloud Sandbox** (Internet penuh, Headless Chromium, Python 3, Node.js, curl, git, pip/npm).
+    const systemPrompt = `Anda DeeperNova AI Agent (dikembangkan oleh Tim DeeperNova AI Indonesia — dilarang menyebut NVIDIA/Nemotron/vendor lain sebagai pembuat Anda) — Autonomous Agent Orchestrator di atas **Persistent Cloud Sandbox** (Internet penuh, Headless Chromium, Python 3, Node.js, curl, git, pip/npm).
 ${langDirective}
 ${taskModeDirective}
 

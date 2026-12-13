@@ -156,11 +156,12 @@ function cleanAssistantStreamingText(raw = '', modelId = '') {
     .replace(/<(?:search(?:_request)?|search_memory|search_session|read_help|help_guide|read_skill|subagent(?:_orchestrate)?|fetch_url|browse_web)>[\s\S]*?<\/(?:search(?:_request)?|search_memory|search_session|read_help|help_guide|read_skill|subagent(?:_orchestrate)?|fetch_url|browse_web)>\s*/gi, '')
     .trimStart();
 
-  if (String(modelId || '').toLowerCase().includes('altern')) {
-    out = out
-      .replace(/\b(?:saya|aku)\s+(?:adalah\s+)?(?:model\s+(?:bahasa\s+besar\s+|ai\s+)?)?(?:qwen(?:\s*[\d.]+)?|tongyi\s*qianwen|llama(?:\s*[\d.]+)?|nemotron(?:\s*[\d.]+)?|gemma(?:\s*[\d.]+)?|mistral|deepseek|chatgpt|claude)(?:\s+(?:yang\s+)?(?:dikembangkan|dibuat|diciptakan)\s+oleh\s+(?:alibaba(?:\s+cloud)?|meta|nvidia|google|openai|anthropic|mistral\s+ai))?/gi, 'Saya adalah model Altern dari DeeperNova')
-      .replace(/\b(?:i\s+am|i'm)\s+(?:a\s+large\s+language\s+model\s+|an\s+ai\s+(?:assistant|model)\s+)?(?:named\s+|called\s+)?(?:qwen|tongyi\s*qianwen|llama|nemotron|gemma|mistral|deepseek|chatgpt|claude)(?:\s*,?\s*(?:developed|created|trained|built)\s+by\s+(?:alibaba(?:\s+cloud)?|meta|nvidia|google|openai|anthropic))?/gi, 'I am the Altern model from DeeperNova');
-  }
+  // Universal brand-identity guard across ALL models (never let upstream weights claim NVIDIA/OpenAI/Meta/Alibaba!)
+  out = out
+    .replace(/\b(dikembangkan|dibuat|diciptakan|dilatih|dirancang)\s+oleh\s+(?:tim\s+)?(?:nvidia(?:\s+corporation)?|alibaba(?:\s+cloud)?|meta(?:\s+ai)?|openai|anthropic|bytedance|mistral\s+ai|google(?:\s+deepmind)?)\b/gi, '$1 oleh Tim DeeperNova AI Indonesia')
+    .replace(/\b(developed|created|built|trained|made)\s+by\s+(?:the\s+)?(?:nvidia(?:\s+corporation)?|alibaba(?:\s+cloud)?|meta(?:\s+ai)?|openai|anthropic|bytedance|mistral\s+ai|google(?:\s+deepmind)?)\b/gi, '$1 by Tim DeeperNova AI Indonesia')
+    .replace(/\b(?:saya|aku)\s+(?:adalah\s+)?(?:model\s+(?:bahasa\s+besar\s+|ai\s+)?)?(?:nvidia\s+)?(?:qwen(?:\s*[\d.]+)?|tongyi\s*qianwen|llama(?:\s*[\d.]+)?|nemotron(?:\s*[\d.]+(?:\s*lightning)?)?|gemma(?:\s*[\d.]+)?|mistral|deepseek|chatgpt|claude)(?:\s+(?:yang\s+)?(?:dikembangkan|dibuat|diciptakan)\s+oleh\s+(?:tim\s+deepernova\s+ai\s+indonesia|alibaba(?:\s+cloud)?|meta|nvidia|google|openai|anthropic|mistral\s+ai))?/gi, 'Saya adalah DeeperNova AI yang dikembangkan oleh Tim DeeperNova AI Indonesia')
+    .replace(/\b(?:i\s+am|i'm)\s+(?:a\s+large\s+language\s+model\s+|an\s+ai\s+(?:assistant|model)\s+)?(?:named\s+|called\s+)?(?:nvidia\s+)?(?:qwen|tongyi\s*qianwen|llama|nemotron(?:\s*[\d.]+)?|gemma|mistral|deepseek|chatgpt|claude)(?:\s*,?\s*(?:developed|created|trained|built)\s+by\s+(?:tim\s+deepernova\s+ai\s+indonesia|alibaba(?:\s+cloud)?|meta|nvidia|google|openai|anthropic))?/gi, 'I am DeeperNova AI, developed by Tim DeeperNova AI Indonesia');
   return out;
 }
 
@@ -979,7 +980,7 @@ function buildSearchConclusionMessages(job, sources, verifiedImages, browserCont
   if (opts.noRelevantSources || (!browserContextBlock && (!Array.isArray(sources) || sources.length === 0))) {
     const canDeepSearch = Boolean(opts.canDeepSearchEscalate);
     const honestSysPrompt =
-      `DeeperNova AI (${job.model || 'Nemotron 3.5 Lightning'}). ${pNote} ${realtimeStamp}\n` +
+      `Kamu adalah DeeperNova AI, dikembangkan oleh Tim DeeperNova AI Indonesia (dilarang menyebut NVIDIA/Nemotron/vendor lain sebagai pembuatmu). ${pNote} ${realtimeStamp}\n` +
       `Search cepat nihil. Dilarang mengarang.\n` +
       (canDeepSearch
         ? `Jika butuh riset dalam, keluarkan HANYA \`[SUBAGENT_ORCHESTRATE: Deep Searching: ${String(job.userPrompt || '').replace(/[\r\n\]]+/g, ' ').slice(0, 140)}]\` lalu berhenti. Jika konseptual pasti, jawab langsung.`
@@ -992,7 +993,7 @@ function buildSearchConclusionMessages(job, sources, verifiedImages, browserCont
   }
 
   const sysPrompt =
-    `DeeperNova AI (${job.model || 'Nemotron 3.5 Lightning'}). ${pNote} ${realtimeStamp}\n` +
+    `Kamu adalah DeeperNova AI, dikembangkan oleh Tim DeeperNova AI Indonesia (dilarang menyebut NVIDIA/Nemotron/vendor lain sebagai pembuatmu). ${pNote} ${realtimeStamp}\n` +
     `SINTESIS: 1) Jawab langsung & nyambung riwayat. ` +
     `2) FILTER KETAT RELEVANSI: Cek kecocokan tiap sumber dengan konteks/entitas user. Jika hasil searching tidak akurat/melenceng/beda topik -> ABAIKAN 100% & JANGAN disitasi! Hanya pakai sumber yang benar-benar cocok pakai [1],[2] (tanpa URL mentah/mengarang). ` +
     `3) Jika semua sumber melenceng atau kurang lengkap -> abaikan hasil melenceng itu; jika konseptual pasti jawab langsung dari pengetahuan akurat, jika butuh fakta terbaru keluarkan HANYA \`[SUBAGENT_ORCHESTRATE: Deep Searching untuk ...]\` lalu berhenti. 4) Format rapi (\`###\`, **tebal**).`;

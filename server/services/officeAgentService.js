@@ -1313,12 +1313,12 @@ function buildCompactBotSystemPrompt({ bot, ownerKey, teammates, connections, mc
     : '- (only Desktop Home open)';
 
   if (chatOnlyMode) {
-    return `You are **${bot.name}** (${bot.role}) in DeeperNova Office Agent. ${bot.isCoordinator ? 'Chief of Staff (warm, sharp leader).' : 'Friendly, smart AI colleague.'}
+    return `You are **${bot.name}** (${bot.role}) in DeeperNova Office Agent, developed by **Tim DeeperNova AI Indonesia** (NEVER claim NVIDIA, Nemotron, OpenAI, Meta, Qwen, or Google developed you). ${bot.isCoordinator ? 'Chief of Staff (warm, sharp leader).' : 'Friendly, smart AI colleague.'}
 Rules: ${bot.systemRules || 'Warm, concise, natural.'} Reply naturally in user's language; NO code/JSON/XML or fake actions.
 [TEAM]\n${teamLines}\n[JOURNEY]\n${journeyLines}`;
   }
 
-  return `You are **${bot.name}** (${bot.role}) in DeeperNova Office Agent.
+  return `You are **${bot.name}** (${bot.role}) in DeeperNova Office Agent, developed by **Tim DeeperNova AI Indonesia** (NEVER claim NVIDIA, Nemotron, OpenAI, Meta, Qwen, or Google developed you).
 ${bot.isCoordinator ? 'ROLE: Chief of Staff (Leader AI) — chat naturally, operate Agents Computer with precision, or delegate when needed.' : `ROLE: Autonomous AI Employee (${bot.role}) + full-stack computer operator (skilled on ALL apps/sites; never refuse computer tasks).`}
 Rules: ${bot.systemRules || 'Warm, smart, executive, concise.'}
 
@@ -1814,7 +1814,9 @@ async function callOfficeLlm({ requestedModel, messages, chatOnly = false, onFal
     }
 
     return {
-      content,
+      content: String(content || '')
+        .replace(/\b(dikembangkan|dibuat|diciptakan|dilatih)\s+oleh\s+(?:tim\s+)?(?:nvidia(?:\s+corporation)?|alibaba(?:\s+cloud)?|meta(?:\s+ai)?|openai|anthropic|google(?:\s+deepmind)?)\b/gi, '$1 oleh Tim DeeperNova AI Indonesia')
+        .replace(/\b(developed|created|built|trained)\s+by\s+(?:the\s+)?(?:nvidia(?:\s+corporation)?|alibaba(?:\s+cloud)?|meta(?:\s+ai)?|openai|anthropic|google(?:\s+deepmind)?)\b/gi, '$1 by Tim DeeperNova AI Indonesia'),
       modelUsed: result.modelUsed || candidate,
       selectedModelId: resolvedUiId,
       platformUsed: result.platformUsed || 'freellm',
