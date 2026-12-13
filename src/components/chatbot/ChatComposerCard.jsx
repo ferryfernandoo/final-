@@ -40,7 +40,7 @@ const ChatComposerCard = ({
   selectedModel,
   setSelectedModel = noop,
   isReasoningCapable = false,
-  isReasoningEnabled = true,
+  isReasoningEnabled = false,
   reasoningByModel = {},
   toggleReasoning = noop,
   isSttListening = false,
@@ -828,6 +828,13 @@ const ChatComposerCard = ({
         }
       }}
     >
+      <img
+        src="/assets/winter/melting-snow-cap.svg"
+        className="dpn-input-melting-snow"
+        alt=""
+        aria-hidden="true"
+        draggable="false"
+      />
       {hasAttachments && attachmentQueueMinimized && (
         <button
           type="button"
@@ -1356,8 +1363,8 @@ const ChatComposerCard = ({
           <div className="model-dropdown-list">
             {DEEPERNOVA_MODELS.map((m) => {
               const isModelReasoningOn = (reasoningByModel && m.id in reasoningByModel)
-                ? reasoningByModel[m.id] !== false
-                : true;
+                ? reasoningByModel[m.id] === true
+                : false;
               return (
                 <div
                   key={m.id}

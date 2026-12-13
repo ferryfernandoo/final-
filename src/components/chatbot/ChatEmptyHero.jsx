@@ -67,11 +67,18 @@ export const ChatEmptyHero = React.memo(({
         draggable="false"
       />
       <div className="dpn-winter-snow" aria-hidden="true">
-        {Array.from({ length: 18 }).map((_, i) => <i key={i} />)}
+        {Array.from({ length: 22 }).map((_, i) => <i key={i} />)}
       </div>
+      <img
+        src="/assets/winter/ice-mountains.svg"
+        className="dpn-winter-mountains"
+        alt=""
+        aria-hidden="true"
+        draggable="false"
+      />
       <div className="dpn-winter-snowdrift" aria-hidden="true" />
       <div className="dpn-winter-forest" aria-hidden="true">
-        {Array.from({ length: 5 }).map((_, i) => (
+        {Array.from({ length: 11 }).map((_, i) => (
           <span className="dpn-svg-pine-wrap" key={i}>
             <img src="/assets/winter/christmas-pine.svg" alt="" draggable="false" />
           </span>

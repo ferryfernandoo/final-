@@ -1,14 +1,14 @@
 /* ============================================================================
- * DeeperNova Modern Nordic Christmas Theme (Studio SVG Pine, Fairy Lights & Soft Snow)
- * Clean, calm, non-distracting in both Light & Dark Mode
+ * DeeperNova Nordic Christmas Forest, Ice Mountains & Melting Snow Theme
+ * Layered Pine Forest + Glacier Mountain Silhouette + Glossy Melting Ice Drips
  * ============================================================================ */
 
 .messages-container.empty-hero-active {
   background:
-    radial-gradient(620px 320px at 50% 8%, rgba(254, 240, 138, 0.14), transparent 70%),
-    radial-gradient(460px 260px at 14% 88%, rgba(16, 185, 129, 0.08), transparent 70%),
-    radial-gradient(460px 260px at 86% 88%, rgba(56, 189, 248, 0.09), transparent 70%),
-    linear-gradient(180deg, #f3f8ff 0%, #fbfdff 55%, #eef5fb 100%) !important;
+    radial-gradient(640px 320px at 50% 8%, rgba(254, 240, 138, 0.14), transparent 70%),
+    radial-gradient(500px 280px at 14% 84%, rgba(56, 189, 248, 0.11), transparent 70%),
+    radial-gradient(500px 280px at 86% 84%, rgba(16, 185, 129, 0.09), transparent 70%),
+    linear-gradient(180deg, #e9f4ff 0%, #f7fbff 54%, #e8f3fb 100%) !important;
 }
 
 .dpn-winter-greeting {
@@ -27,14 +27,14 @@
   object-fit: cover;
   object-position: top center;
   pointer-events: none;
-  z-index: 0;
-  opacity: 0.72;
+  z-index: 1;
+  opacity: 0.78;
   animation: dpnGarlandTwinkle 4.5s ease-in-out infinite;
 }
 
 @keyframes dpnGarlandTwinkle {
-  0%, 100% { opacity: 0.68; filter: brightness(1); }
-  50% { opacity: 0.92; filter: brightness(1.16); }
+  0%, 100% { opacity: 0.72; filter: brightness(1); }
+  50% { opacity: 0.95; filter: brightness(1.16); }
 }
 
 /* Soft Drifting Snowflakes */
@@ -43,7 +43,7 @@
   inset: 0;
   overflow: hidden;
   pointer-events: none;
-  z-index: 0;
+  z-index: 1;
 }
 
 .dpn-winter-snow i {
@@ -52,37 +52,56 @@
   width: 4px;
   height: 4px;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.92);
-  box-shadow: 0 0 6px rgba(148, 197, 232, 0.65);
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 0 6px rgba(148, 197, 232, 0.7);
   animation: dpnSnowDrift 11s linear infinite;
 }
 
-.dpn-winter-snow i:nth-child(3n) { width: 6px; height: 6px; opacity: 0.85; animation-duration: 14s; }
-.dpn-winter-snow i:nth-child(4n) { width: 3px; height: 3px; opacity: 0.6; animation-duration: 9s; }
-.dpn-winter-snow i:nth-child(1) { left: 6%; animation-delay: -1.2s; }
-.dpn-winter-snow i:nth-child(2) { left: 13%; animation-delay: -5.4s; }
-.dpn-winter-snow i:nth-child(3) { left: 21%; animation-delay: -2.8s; }
-.dpn-winter-snow i:nth-child(4) { left: 29%; animation-delay: -8.1s; }
-.dpn-winter-snow i:nth-child(5) { left: 37%; animation-delay: -4.2s; }
-.dpn-winter-snow i:nth-child(6) { left: 45%; animation-delay: -6.9s; }
-.dpn-winter-snow i:nth-child(7) { left: 53%; animation-delay: -1.9s; }
-.dpn-winter-snow i:nth-child(8) { left: 61%; animation-delay: -7.5s; }
-.dpn-winter-snow i:nth-child(9) { left: 69%; animation-delay: -3.3s; }
-.dpn-winter-snow i:nth-child(10) { left: 77%; animation-delay: -9.4s; }
-.dpn-winter-snow i:nth-child(11) { left: 84%; animation-delay: -4.8s; }
-.dpn-winter-snow i:nth-child(12) { left: 91%; animation-delay: -2.1s; }
-.dpn-winter-snow i:nth-child(13) { left: 17%; animation-delay: -10.2s; }
-.dpn-winter-snow i:nth-child(14) { left: 41%; animation-delay: -11.5s; }
-.dpn-winter-snow i:nth-child(15) { left: 58%; animation-delay: -8.8s; }
-.dpn-winter-snow i:nth-child(16) { left: 73%; animation-delay: -6.1s; }
-.dpn-winter-snow i:nth-child(17) { left: 88%; animation-delay: -9.9s; }
-.dpn-winter-snow i:nth-child(18) { left: 95%; animation-delay: -3.9s; }
+.dpn-winter-snow i:nth-child(3n) { width: 6px; height: 6px; opacity: 0.88; animation-duration: 14s; }
+.dpn-winter-snow i:nth-child(4n) { width: 3px; height: 3px; opacity: 0.65; animation-duration: 9s; }
+.dpn-winter-snow i:nth-child(1) { left: 4%; animation-delay: -1.2s; }
+.dpn-winter-snow i:nth-child(2) { left: 10%; animation-delay: -5.4s; }
+.dpn-winter-snow i:nth-child(3) { left: 16%; animation-delay: -2.8s; }
+.dpn-winter-snow i:nth-child(4) { left: 23%; animation-delay: -8.1s; }
+.dpn-winter-snow i:nth-child(5) { left: 30%; animation-delay: -4.2s; }
+.dpn-winter-snow i:nth-child(6) { left: 37%; animation-delay: -6.9s; }
+.dpn-winter-snow i:nth-child(7) { left: 44%; animation-delay: -1.9s; }
+.dpn-winter-snow i:nth-child(8) { left: 51%; animation-delay: -7.5s; }
+.dpn-winter-snow i:nth-child(9) { left: 58%; animation-delay: -3.3s; }
+.dpn-winter-snow i:nth-child(10) { left: 65%; animation-delay: -9.4s; }
+.dpn-winter-snow i:nth-child(11) { left: 72%; animation-delay: -4.8s; }
+.dpn-winter-snow i:nth-child(12) { left: 79%; animation-delay: -2.1s; }
+.dpn-winter-snow i:nth-child(13) { left: 85%; animation-delay: -10.2s; }
+.dpn-winter-snow i:nth-child(14) { left: 91%; animation-delay: -11.5s; }
+.dpn-winter-snow i:nth-child(15) { left: 96%; animation-delay: -8.8s; }
+.dpn-winter-snow i:nth-child(16) { left: 19%; animation-delay: -6.1s; }
+.dpn-winter-snow i:nth-child(17) { left: 48%; animation-delay: -9.9s; }
+.dpn-winter-snow i:nth-child(18) { left: 68%; animation-delay: -3.9s; }
+.dpn-winter-snow i:nth-child(19) { left: 27%; animation-delay: -0.6s; }
+.dpn-winter-snow i:nth-child(20) { left: 55%; animation-delay: -5.1s; }
+.dpn-winter-snow i:nth-child(21) { left: 76%; animation-delay: -7.9s; }
+.dpn-winter-snow i:nth-child(22) { left: 89%; animation-delay: -1.4s; }
 
 @keyframes dpnSnowDrift {
   0% { transform: translate3d(0, -10px, 0); opacity: 0; }
-  12% { opacity: 0.88; }
-  88% { opacity: 0.7; }
-  100% { transform: translate3d(28px, 540px, 0); opacity: 0; }
+  12% { opacity: 0.9; }
+  88% { opacity: 0.72; }
+  100% { transform: translate3d(28px, 560px, 0); opacity: 0; }
+}
+
+/* Panoramic Icy Mountain Silhouette Behind the Christmas Forest */
+.dpn-winter-mountains {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 24px;
+  width: 100%;
+  height: 255px;
+  object-fit: cover;
+  object-position: bottom center;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.88;
 }
 
 /* Soft Rolling Snow Horizon at Bottom */
@@ -90,32 +109,31 @@
   position: absolute;
   left: -8%;
   right: -8%;
-  bottom: -24px;
-  height: 92px;
+  bottom: -22px;
+  height: 86px;
   border-radius: 50% 50% 0 0 / 100% 100% 0 0;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.94) 0%, rgba(235, 245, 252, 0.85) 100%);
-  box-shadow: 0 -10px 32px rgba(148, 184, 212, 0.14);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.97) 0%, rgba(232, 244, 253, 0.92) 100%);
+  box-shadow: 0 -10px 32px rgba(125, 178, 214, 0.18);
   pointer-events: none;
   z-index: 0;
 }
 
-/* Studio Layered Christmas Pine Grove (Balanced Left & Right Framing, Never Blocking Center Text!) */
+/* Lush 11-Tree Nordic Christmas Pine Forest (Foreground + Midground + Distant Foothills) */
 .dpn-winter-forest {
   position: absolute;
   z-index: 0;
   left: 0;
   right: 0;
-  bottom: 12px;
-  height: 195px;
+  bottom: 8px;
+  height: 215px;
   pointer-events: none;
-  opacity: 0.88;
 }
 
 .dpn-winter-forest span.dpn-svg-pine-wrap {
   position: absolute;
   bottom: 0;
   width: 118px;
-  height: 162px;
+  height: 164px;
   transform-origin: bottom center;
   filter: drop-shadow(0 12px 18px rgba(15, 62, 52, 0.16));
 }
@@ -127,93 +145,170 @@
   object-position: bottom;
 }
 
-/* Asymmetric natural composition framing the sides cleanly */
-.dpn-winter-forest span.dpn-svg-pine-wrap:nth-child(1) { left: 2%; transform: scale(0.95); opacity: 0.92; }
-.dpn-winter-forest span.dpn-svg-pine-wrap:nth-child(2) { left: 10%; transform: scale(0.68); opacity: 0.72; }
-.dpn-winter-forest span.dpn-svg-pine-wrap:nth-child(3) { right: 11%; transform: scale(0.66); opacity: 0.72; }
-.dpn-winter-forest span.dpn-svg-pine-wrap:nth-child(4) { right: 2%; transform: scale(1.0); opacity: 0.95; }
-.dpn-winter-forest span.dpn-svg-pine-wrap:nth-child(5) { left: 18%; transform: scale(0.46); opacity: 0.45; }
+/* Left Forest Cluster (Tall Foreground -> Mid -> Distant) */
+.dpn-winter-forest span.dpn-svg-pine-wrap:nth-child(1)  { left: -1%;  bottom: -4px; transform: scale(1.06); opacity: 0.96; z-index: 3; }
+.dpn-winter-forest span.dpn-svg-pine-wrap:nth-child(2)  { left: 7%;   bottom: 4px;  transform: scale(0.84); opacity: 0.9;  z-index: 2; }
+.dpn-winter-forest span.dpn-svg-pine-wrap:nth-child(3)  { left: 15%;  bottom: 10px; transform: scale(0.68); opacity: 0.78; z-index: 1; }
+.dpn-winter-forest span.dpn-svg-pine-wrap:nth-child(4)  { left: 23%;  bottom: 16px; transform: scale(0.52); opacity: 0.62; z-index: 1; }
+/* Center Distant Pine Silhouettes Nestled Against the Ice Mountains */
+.dpn-winter-forest span.dpn-svg-pine-wrap:nth-child(5)  { left: 33%;  bottom: 22px; transform: scale(0.42); opacity: 0.45; z-index: 0; }
+.dpn-winter-forest span.dpn-svg-pine-wrap:nth-child(6)  { left: 47%;  bottom: 24px; transform: scale(0.38); opacity: 0.40; z-index: 0; }
+.dpn-winter-forest span.dpn-svg-pine-wrap:nth-child(7)  { right: 32%; bottom: 20px; transform: scale(0.44); opacity: 0.46; z-index: 0; }
+/* Right Forest Cluster (Distant -> Mid -> Tall Foreground) */
+.dpn-winter-forest span.dpn-svg-pine-wrap:nth-child(8)  { right: 22%; bottom: 15px; transform: scale(0.54); opacity: 0.64; z-index: 1; }
+.dpn-winter-forest span.dpn-svg-pine-wrap:nth-child(9)  { right: 14%; bottom: 10px; transform: scale(0.70); opacity: 0.80; z-index: 1; }
+.dpn-winter-forest span.dpn-svg-pine-wrap:nth-child(10) { right: 6%;  bottom: 4px;  transform: scale(0.88); opacity: 0.92; z-index: 2; }
+.dpn-winter-forest span.dpn-svg-pine-wrap:nth-child(11) { right: -1%; bottom: -4px; transform: scale(1.08); opacity: 0.98; z-index: 3; }
 
-/* Active Chat View: Subtle Top Festive Mist (Zero Distraction While Reading!) */
+/* ============================================================================
+ * MELTING SNOW & ICICLE DRIPS ON TEXT INPUT COMPOSER (.input-container.claude-style)
+ * ============================================================================ */
+.input-container.claude-style {
+  position: relative;
+  overflow: visible !important;
+  border-color: rgba(147, 197, 235, 0.72) !important;
+  box-shadow: 0 8px 28px rgba(56, 152, 218, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.95) !important;
+}
+
+.dpn-input-melting-snow {
+  position: absolute;
+  top: -11px;
+  left: 10px;
+  width: calc(100% - 20px);
+  height: 30px;
+  object-fit: fill;
+  pointer-events: none;
+  z-index: 6;
+  opacity: 0.96;
+  filter: drop-shadow(0 3px 6px rgba(56, 189, 248, 0.16));
+}
+
+/* ============================================================================
+ * ACTIVE CHAT VIEW: GLOSSY MELTING ICE TOP CANOPY & FROSTED USER BUBBLES
+ * ============================================================================ */
 .messages-container:not(.empty-hero-active) {
-  background: linear-gradient(180deg, rgba(240, 248, 255, 0.55) 0, rgba(255, 255, 255, 0) 140px), #ffffff !important;
+  background:
+    radial-gradient(600px 220px at 50% 0%, rgba(186, 230, 253, 0.32), transparent 72%),
+    linear-gradient(180deg, rgba(224, 244, 255, 0.65) 0, rgba(255, 255, 255, 0) 170px),
+    #ffffff !important;
 }
 
 .dpn-chat-winter-scenery {
-  position: absolute;
-  z-index: 0;
+  position: sticky;
   top: 0;
   left: 0;
   width: 100%;
-  height: 74px;
+  height: 0;
+  overflow: visible;
   pointer-events: none;
-  overflow: hidden;
-  opacity: 0.42;
+  z-index: 4;
 }
 
 .dpn-chat-snowline {
-  display: none;
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 72px;
+  background: url('/assets/winter/melting-ice-top.svg') top center / 100% 72px no-repeat;
+  opacity: 0.88;
+  pointer-events: none;
 }
 
 .dpn-chat-pines {
   position: absolute;
-  inset: 0;
-  background: url('/assets/winter/christmas-garland.svg') top center / 100% 68px no-repeat;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 54px;
+  background: url('/assets/winter/christmas-garland.svg') top center / 100% 54px no-repeat;
+  opacity: 0.45;
+  pointer-events: none;
 }
 
 .dpn-chat-pines span {
   display: none;
 }
 
-/* Clean Frosted Winter User Message Bubble (Zero Weird Skewed Triangle Tail!) */
+/* Clean Frosted Melting-Ice User Message Bubble */
 .message.user .message-content {
-  background: linear-gradient(135deg, rgba(246, 251, 255, 0.98), rgba(232, 244, 253, 0.94)) !important;
-  border: 1px solid rgba(186, 214, 236, 0.65) !important;
-  box-shadow: 0 4px 14px rgba(59, 130, 246, 0.07), inset 0 1px 0 rgba(255, 255, 255, 0.95) !important;
+  background: linear-gradient(135deg, rgba(246, 252, 255, 0.98), rgba(224, 243, 255, 0.94)) !important;
+  border: 1px solid rgba(154, 206, 238, 0.72) !important;
+  box-shadow: 0 5px 16px rgba(56, 152, 218, 0.09), inset 0 2px 0 rgba(255, 255, 255, 0.96) !important;
   backdrop-filter: blur(10px);
 }
 
-/* Dark Mode: Magical Nordic Twilight with Glowing Gold Fairy Lights */
+/* ============================================================================
+ * DARK MODE: NORDIC GLACIER NIGHT + GLOWING MELTING ICE & FAIRY LIGHTS
+ * ============================================================================ */
 [data-theme='dark'] .messages-container.empty-hero-active {
   background:
-    radial-gradient(560px 300px at 50% 6%, rgba(250, 204, 21, 0.11), transparent 70%),
-    radial-gradient(480px 260px at 14% 90%, rgba(16, 185, 129, 0.12), transparent 70%),
-    radial-gradient(480px 260px at 86% 90%, rgba(56, 189, 248, 0.1), transparent 70%),
-    linear-gradient(180deg, #0b1222 0%, #10192b 58%, #0c1424 100%) !important;
+    radial-gradient(580px 300px at 50% 6%, rgba(250, 204, 21, 0.11), transparent 70%),
+    radial-gradient(520px 280px at 14% 88%, rgba(16, 185, 129, 0.12), transparent 70%),
+    radial-gradient(520px 280px at 86% 88%, rgba(56, 189, 248, 0.13), transparent 70%),
+    linear-gradient(180deg, #091120 0%, #0f1b30 56%, #0b1628 100%) !important;
+}
+
+[data-theme='dark'] .dpn-winter-mountains {
+  opacity: 0.42;
+  filter: brightness(0.75) saturate(1.15);
 }
 
 [data-theme='dark'] .dpn-winter-snowdrift {
-  background: linear-gradient(180deg, rgba(30, 48, 72, 0.65) 0%, rgba(15, 24, 42, 0.92) 100%);
-  box-shadow: 0 -10px 32px rgba(56, 189, 248, 0.08);
+  background: linear-gradient(180deg, rgba(38, 62, 92, 0.72) 0%, rgba(14, 25, 44, 0.95) 100%);
+  box-shadow: 0 -10px 32px rgba(56, 189, 248, 0.12);
 }
 
 [data-theme='dark'] .dpn-winter-forest span.dpn-svg-pine-wrap {
-  filter: drop-shadow(0 10px 22px rgba(0, 0, 0, 0.45));
+  filter: drop-shadow(0 12px 24px rgba(0, 0, 0, 0.5));
 }
 
 [data-theme='dark'] .dpn-winter-garland {
-  opacity: 0.9;
+  opacity: 0.92;
+}
+
+[data-theme='dark'] .input-container.claude-style {
+  border-color: rgba(125, 211, 252, 0.36) !important;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35), 0 0 18px rgba(56, 189, 248, 0.08) !important;
+}
+
+[data-theme='dark'] .dpn-input-melting-snow {
+  opacity: 0.82;
+  filter: brightness(0.92) drop-shadow(0 3px 8px rgba(56, 189, 248, 0.25));
 }
 
 [data-theme='dark'] .messages-container:not(.empty-hero-active) {
-  background: linear-gradient(180deg, rgba(16, 28, 48, 0.72) 0, rgba(15, 23, 42, 0) 150px), var(--bg-primary, #0f172a) !important;
+  background:
+    radial-gradient(600px 220px at 50% 0%, rgba(56, 189, 248, 0.14), transparent 72%),
+    linear-gradient(180deg, rgba(16, 32, 56, 0.78) 0, rgba(15, 23, 42, 0) 170px),
+    var(--bg-primary, #0f172a) !important;
+}
+
+[data-theme='dark'] .dpn-chat-snowline {
+  opacity: 0.52;
+  filter: brightness(0.88) drop-shadow(0 4px 10px rgba(56, 189, 248, 0.22));
 }
 
 [data-theme='dark'] .message.user .message-content {
-  background: linear-gradient(135deg, rgba(30, 48, 68, 0.96), rgba(20, 35, 52, 0.96)) !important;
-  border-color: rgba(125, 180, 220, 0.28) !important;
+  background: linear-gradient(135deg, rgba(28, 50, 74, 0.96), rgba(18, 34, 54, 0.96)) !important;
+  border-color: rgba(125, 211, 252, 0.32) !important;
   color: #f1f5f9 !important;
 }
 
 /* Mobile Responsive Framing */
 @media (max-width: 920px) {
-  .dpn-winter-garland { height: 54px; opacity: 0.65; }
-  .dpn-winter-forest { height: 130px; opacity: 0.75; }
-  .dpn-winter-forest span.dpn-svg-pine-wrap { width: 82px; height: 112px; }
-  .dpn-winter-forest span.dpn-svg-pine-wrap:nth-child(2),
-  .dpn-winter-forest span.dpn-svg-pine-wrap:nth-child(3),
-  .dpn-winter-forest span.dpn-svg-pine-wrap:nth-child(5) { display: none; }
-  .dpn-winter-snowdrift { height: 58px; }
+  .dpn-winter-garland { height: 54px; opacity: 0.68; }
+  .dpn-winter-mountains { height: 165px; bottom: 16px; }
+  .dpn-winter-forest { height: 145px; }
+  .dpn-winter-forest span.dpn-svg-pine-wrap { width: 84px; height: 118px; }
+  .dpn-winter-forest span.dpn-svg-pine-wrap:nth-child(4),
+  .dpn-winter-forest span.dpn-svg-pine-wrap:nth-child(5),
+  .dpn-winter-forest span.dpn-svg-pine-wrap:nth-child(6),
+  .dpn-winter-forest span.dpn-svg-pine-wrap:nth-child(7),
+  .dpn-winter-forest span.dpn-svg-pine-wrap:nth-child(8) { display: none; }
+  .dpn-winter-snowdrift { height: 56px; }
+  .dpn-input-melting-snow { top: -9px; height: 24px; }
+  .dpn-chat-snowline { height: 50px; background-size: 100% 50px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

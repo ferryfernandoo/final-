@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 110" preserveAspectRatio="none" fill="none">
+  <defs>
+    <linearGradient id="meltIceBody" x1="0" y1="0" x2="0" y2="1" gradientUnits="objectBoundingBox">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.96" />
+      <stop offset="48%" stop-color="#dcf2ff" stop-opacity="0.88" />
+      <stop offset="100%" stop-color="#9ad4f5" stop-opacity="0.72" />
+    </linearGradient>
+    <linearGradient id="icicleGloss" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.95" />
+      <stop offset="100%" stop-color="#bae6fd" stop-opacity="0.45" />
+    </linearGradient>
+    <filter id="iceShadow" x="-5%" y="-10%" width="110%" height="140%">
+      <feDropShadow dx="0" dy="4" stdDeviation="3.5" flood-color="#38bdf8" flood-opacity="0.2" />
+    </filter>
+  </defs>
+
+  <!-- Glossy Melting Ice & Snow Curtain Along Top Edge -->
+  <path
+    filter="url(#iceShadow)"
+    d="M0 0 H1200 V24
+       C1178 24 1172 58 1158 58 C1144 58 1140 28 1118 28
+       C1098 28 1094 74 1080 74 C1066 74 1062 30 1034 30
+       C1012 30 1006 48 994 48 C982 48 976 26 946 26
+       C922 26 916 82 902 82 C888 82 882 32 852 32
+       C830 32 824 54 812 54 C800 54 794 24 762 24
+       C740 24 734 66 720 66 C706 66 700 28 668 28
+       C646 28 640 46 628 46 C616 46 610 22 578 22
+       C554 22 548 78 534 78 C520 78 514 28 484 28
+       C462 28 456 52 444 52 C432 52 426 24 394 24
+       C370 24 364 68 350 68 C336 68 330 28 298 28
+       C276 28 270 48 258 48 C246 48 240 24 208 24
+       C184 24 178 80 164 80 C150 80 144 30 112 30
+       C90 30 84 56 72 56 C60 56 54 26 26 26
+       C12 26 6 36 0 36 Z"
+    fill="url(#meltIceBody)"
+  />
+
+  <!-- Specular Wet Ice Highlights & Falling Melt Droplets -->
+  <g fill="url(#icicleGloss)">
+    <ellipse cx="164" cy="64" rx="3" ry="9" />
+    <ellipse cx="350" cy="54" rx="2.6" ry="8" />
+    <ellipse cx="534" cy="62" rx="3" ry="9" />
+    <ellipse cx="720" cy="52" rx="2.5" ry="7.5" />
+    <ellipse cx="902" cy="66" rx="3" ry="9.5" />
+    <ellipse cx="1080" cy="58" rx="2.6" ry="8" />
+    <!-- Detached Glistening Water/Ice Droplets -->
+    <path d="M164 88 C164 88 169 95 169 99 C169 102 166.8 104 164 104 C161.2 104 159 102 159 99 C159 95 164 88 164 88 Z" opacity="0.72" />
+    <path d="M534 86 C534 86 538.5 92.5 538.5 96 C538.5 98.8 536.5 101 534 101 C531.5 101 529.5 98.8 529.5 96 C529.5 92.5 534 86 534 86 Z" opacity="0.68" />
+    <path d="M902 90 C902 90 906.5 96.5 906.5 100 C906.5 102.8 904.5 105 902 105 C899.5 105 897.5 102.8 897.5 100 C897.5 96.5 902 90 902 90 Z" opacity="0.72" />
+  </g>
+</svg>

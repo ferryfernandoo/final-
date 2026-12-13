@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 44" preserveAspectRatio="none" fill="none">
+  <defs>
+    <linearGradient id="capSnow" x1="0" y1="0" x2="0" y2="1" gradientUnits="objectBoundingBox">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.98" />
+      <stop offset="58%" stop-color="#e3f3ff" stop-opacity="0.95" />
+      <stop offset="100%" stop-color="#bae2fa" stop-opacity="0.88" />
+    </linearGradient>
+    <filter id="capGlow" x="-4%" y="-15%" width="108%" height="145%">
+      <feDropShadow dx="0" dy="2.5" stdDeviation="2.2" flood-color="#38bdf8" flood-opacity="0.22" />
+    </filter>
+  </defs>
+
+  <!-- Pillowy Snow Crust + Glossy Melting Icicle Drips Resting on Top of Input Bar -->
+  <path
+    filter="url(#capGlow)"
+    d="M16 14
+       C26 5 54 3 82 8
+       C112 2 152 2 184 9
+       C220 3 266 4 304 9
+       C344 2 396 3 434 9
+       C474 3 522 2 560 8
+       C596 3 636 4 662 12
+       C670 15 674 20 668 23
+       C661 26 654 20 644 21
+       C633 22 631 35 623 35 C615 35 613 21 600 20
+       C586 19 582 28 575 28 C568 28 564 19 544 19
+       C528 19 525 38 517 38 C509 38 506 20 490 19
+       C472 18 468 27 460 27 C452 27 448 19 428 19
+       C412 19 409 33 401 33 C393 33 390 19 370 18
+       C352 18 348 29 340 29 C332 29 328 19 308 19
+       C292 19 289 37 281 37 C273 37 270 19 252 19
+       C234 19 230 27 222 27 C214 27 210 19 190 19
+       C174 19 171 34 163 34 C155 34 152 19 132 19
+       C114 19 110 28 102 28 C94 28 90 19 72 19
+       C58 19 55 35 47 35 C39 35 36 21 24 21
+       C14 21 10 18 16 14 Z"
+    fill="url(#capSnow)"
+  />
+
+  <!-- Tiny Glossy Ice Specular Highlights on Drips -->
+  <g fill="#ffffff" opacity="0.88">
+    <ellipse cx="47" cy="28" rx="1.6" ry="4" />
+    <ellipse cx="163" cy="27" rx="1.6" ry="4" />
+    <ellipse cx="281" cy="29" rx="1.7" ry="4.5" />
+    <ellipse cx="401" cy="26" rx="1.5" ry="3.8" />
+    <ellipse cx="517" cy="30" rx="1.7" ry="4.5" />
+    <ellipse cx="623" cy="28" rx="1.6" ry="4" />
+  </g>
+</svg>

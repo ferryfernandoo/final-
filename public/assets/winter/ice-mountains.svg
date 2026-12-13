@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 320" preserveAspectRatio="none" fill="none">
+  <defs>
+    <!-- Distant Glacier Mountain Range -->
+    <linearGradient id="mtnFar" x1="720" y1="20" x2="720" y2="320" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#bfdcf0" stop-opacity="0.72" />
+      <stop offset="65%" stop-color="#dbeefa" stop-opacity="0.45" />
+      <stop offset="100%" stop-color="#eef7fd" stop-opacity="0.1" />
+    </linearGradient>
+    <!-- Midground Alpine Peaks -->
+    <linearGradient id="mtnMid" x1="720" y1="70" x2="720" y2="320" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#8bb8d6" stop-opacity="0.78" />
+      <stop offset="60%" stop-color="#b8d9ee" stop-opacity="0.58" />
+      <stop offset="100%" stop-color="#e4f2fb" stop-opacity="0.18" />
+    </linearGradient>
+    <!-- Snowlit Glacier Facet Highlight -->
+    <linearGradient id="snowRidge" x1="0" y1="0" x2="0" y2="1" gradientUnits="objectBoundingBox">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.92" />
+      <stop offset="100%" stop-color="#d8eefb" stop-opacity="0.25" />
+    </linearGradient>
+    <!-- Foreground Soft Snowy Foothills -->
+    <linearGradient id="mtnNear" x1="720" y1="150" x2="720" y2="320" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#76a6c7" stop-opacity="0.55" />
+      <stop offset="100%" stop-color="#d9edf9" stop-opacity="0.25" />
+    </linearGradient>
+  </defs>
+
+  <!-- Layer 1: Far Misty Glacier Peaks -->
+  <path d="M0 245 L145 125 L265 188 L420 72 L575 180 L720 112 L880 185 L1045 64 L1210 172 L1340 110 L1440 182 L1440 320 L0 320 Z" fill="url(#mtnFar)" />
+  <path d="M420 72 L462 124 L434 118 L412 136 L392 114 Z" fill="url(#snowRidge)" opacity="0.75" />
+  <path d="M1045 64 L1095 122 L1060 114 L1035 132 L1012 108 Z" fill="url(#snowRidge)" opacity="0.78" />
+
+  <!-- Layer 2: Midground Ice Mountain Silhouette -->
+  <path d="M-20 275 L180 138 L315 218 L495 114 L650 215 L815 128 L975 212 L1175 104 L1325 204 L1460 148 L1460 320 L-20 320 Z" fill="url(#mtnMid)" />
+  <!-- Bright Ice/Snow Ridge Facets -->
+  <path d="M180 138 L228 192 L196 184 L174 202 L154 182 Z" fill="url(#snowRidge)" opacity="0.82" />
+  <path d="M495 114 L548 176 L512 166 L488 184 L462 164 Z" fill="url(#snowRidge)" opacity="0.85" />
+  <path d="M815 128 L866 184 L832 175 L808 192 L784 172 Z" fill="url(#snowRidge)" opacity="0.8" />
+  <path d="M1175 104 L1232 170 L1194 160 L1168 180 L1140 156 Z" fill="url(#snowRidge)" opacity="0.88" />
+
+  <!-- Layer 3: Foreground Soft Snowy Foothills -->
+  <path d="M0 286 Q220 216 440 264 T920 258 T1440 242 L1440 320 L0 320 Z" fill="url(#mtnNear)" />
+</svg>
