@@ -480,6 +480,43 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
   });
   const [loginGateModal, setLoginGateModal] = useState({ open: false, reason: '' });
   const [billingOpen, setBillingOpen] = useState(false);
+  const [billingSub, setBillingSub] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('dpn_billing_sub') || 'null'); } catch { return null; }
+  });
+
+  useEffect(() => {
+    let alive = true;
+    const fetchSub = async () => {
+      try {
+        const resp = await fetch(`${API_BASE_URL}/api/billing/plans`, {
+          credentials: 'include',
+          headers: {
+            'x-device-id': getDeviceId(),
+            ...(user?.id ? { 'x-office-owner': String(user.id) } : {})
+          }
+        });
+        const raw = await resp.text();
+        const data = raw ? JSON.parse(raw) : {};
+        if (alive && data?.subscription) {
+          setBillingSub(data.subscription);
+          try { localStorage.setItem('dpn_billing_sub', JSON.stringify(data.subscription)); } catch { }
+        }
+      } catch { }
+    };
+    fetchSub();
+    const onUpd = (e) => { if (e?.detail) setBillingSub(e.detail); };
+    window.addEventListener('dpn-billing-updated', onUpd);
+    return () => {
+      alive = false;
+      window.removeEventListener('dpn-billing-updated', onUpd);
+    };
+  }, [user?.id]);
+
+  const proBadgeLabel = billingSub?.planId === 'pro_max_29k'
+    ? 'PRO MAX'
+    : (billingSub?.planId === 'pro_10k' || billingSub?.planId === 'starter_10k')
+      ? 'PRO'
+      : '';
 
   const openLoginGate = useCallback((reason = '') => {
     setLoginGateModal({
@@ -2815,13 +2852,47 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
               </div>
             </div>
           ) : (
-            <div className="gb-credit-card is-verified">
-              <div className="gb-credit-head">
-                <span className="gb-credit-title">
-                  <CdnIcon name="shield-check" size={13} />
-                  <strong>Akun Terverifikasi</strong>
+            <div className="gb-credit-card is-verified" onClick={() => setBillingOpen(true)} style={{ cursor: 'pointer' }}>
+              <div className="gb-credit-head" style={{ alignItems: 'center' }}>
+                <span className="gb-credit-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <span style={{
+                    width: 28,
+                    height: 28,
+                    borderRadius: '50%',
+                    padding: proBadgeLabel ? 2 : 0,
+                    background: proBadgeLabel ? 'linear-gradient(135deg, #fde047, #f59e0b, #d97706)' : 'transparent',
+                    boxShadow: proBadgeLabel ? '0 0 12px rgba(245, 158, 11, 0.55)' : 'none',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexShrink: 0
+                  }}>
+                    {user?.picture ? (
+                      <img src={user.picture} alt={user.name || 'User'} style={{ width: '100%', height: '100%', borderRadius: '50%', objectFit: 'cover' }} />
+                    ) : (
+                      <span style={{ width: '100%', height: '100%', borderRadius: '50%', background: '#1e293b', color: '#fff', fontSize: 11, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                        {(user?.name || 'D').charAt(0).toUpperCase()}
+                      </span>
+                    )}
+                  </span>
+                  <strong>{user?.name || 'Akun Terverifikasi'}</strong>
                 </span>
-                <span className="gb-credit-val">Aktif</span>
+                {proBadgeLabel ? (
+                  <span style={{
+                    padding: '2px 8px',
+                    borderRadius: 999,
+                    fontSize: 10,
+                    fontWeight: 900,
+                    letterSpacing: '0.07em',
+                    background: 'linear-gradient(135deg, #fef08a 0%, #f59e0b 60%, #d97706 100%)',
+                    color: '#451a03',
+                    boxShadow: '0 2px 10px rgba(245, 158, 11, 0.4)'
+                  }}>
+                    {proBadgeLabel}
+                  </span>
+                ) : (
+                  <span className="gb-credit-val">Aktif</span>
+                )}
               </div>
             </div>
           )}

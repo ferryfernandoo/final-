@@ -13,6 +13,20 @@ function formatCountdown(msLeft) {
   return `${m}:${s}`;
 }
 
+function getTierBadgeLabel(planId = '') {
+  if (planId === 'pro_max_29k') return 'PRO MAX';
+  if (planId === 'pro_10k' || planId === 'starter_10k') return 'PRO';
+  return '';
+}
+
+const CONFETTI_PIECES = Array.from({ length: 24 }, (_, idx) => ({
+  id: idx,
+  left: `${4 + ((idx * 19) % 92)}%`,
+  delay: `${(idx % 6) * 0.12}s`,
+  duration: `${2.2 + (idx % 4) * 0.4}s`,
+  color: ['#f59e0b', '#fbbf24', '#0ea5e9', '#10b981', '#ec4899', '#eab308'][idx % 6]
+}));
+
 export default function BillingModal({
   open,
   onClose,
@@ -28,7 +42,16 @@ export default function BillingModal({
   const [paidSuccess, setPaidSuccess] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [timeLeftMs, setTimeLeftMs] = useState(15 * 60 * 1000);
+  const [downloadingQr, setDownloadingQr] = useState(false);
   const pollRef = useRef(null);
+
+  const syncGlobalSubscription = useCallback((sub) => {
+    if (!sub) return;
+    try {
+      localStorage.setItem('dpn_billing_sub', JSON.stringify(sub));
+      window.dispatchEvent(new CustomEvent('dpn-billing-updated', { detail: sub }));
+    } catch { }
+  }, []);
 
   const loadBillingInfo = useCallback(async () => {
     setLoading(true);
@@ -40,15 +63,16 @@ export default function BillingModal({
       });
       const raw = await resp.text();
       const data = raw ? JSON.parse(raw) : {};
-      if (!resp.ok || !data.success) throw new Error(data.error || 'Gagal memuat paket langganan');
+      if (!resp.ok || !data.success) throw new Error(data.error || 'Gagal memuat paket');
       setPlans(data.plans || []);
       setSubscription(data.subscription || null);
+      if (data.subscription) syncGlobalSubscription(data.subscription);
     } catch (err) {
-      setErrorMsg(err.message || 'Gagal memuat paket langganan');
+      setErrorMsg(err.message || 'Gagal memuat paket');
     } finally {
       setLoading(false);
     }
-  }, [apiHeaders]);
+  }, [apiHeaders, syncGlobalSubscription]);
 
   useEffect(() => {
     if (!open) {
@@ -61,7 +85,6 @@ export default function BillingModal({
     loadBillingInfo();
   }, [open, loadBillingInfo]);
 
-  // Live 1-second countdown timer for active QRIS order
   useEffect(() => {
     if (!open || !activeOrder?.expiresAt || activeOrder.status !== 'pending') return;
     const tick = () => setTimeLeftMs(Math.max(0, Number(activeOrder.expiresAt) - Date.now()));
@@ -70,7 +93,6 @@ export default function BillingModal({
     return () => clearInterval(t);
   }, [open, activeOrder?.expiresAt, activeOrder?.status]);
 
-  // Live payment verification polling every 3s
   useEffect(() => {
     if (!open || !activeOrder?.id || activeOrder.status === 'paid' || activeOrder.status === 'expired') {
       if (pollRef.current) clearInterval(pollRef.current);
@@ -88,6 +110,7 @@ export default function BillingModal({
           clearInterval(pollRef.current);
           setActiveOrder(data.order);
           setSubscription(data.subscription || null);
+          if (data.subscription) syncGlobalSubscription(data.subscription);
           setPaidSuccess(true);
           onPaymentSuccess?.(data.subscription, data.order);
         } else if (data?.order?.status === 'expired') {
@@ -99,7 +122,7 @@ export default function BillingModal({
     return () => {
       if (pollRef.current) clearInterval(pollRef.current);
     };
-  }, [open, activeOrder?.id, activeOrder?.status, apiHeaders, onPaymentSuccess]);
+  }, [open, activeOrder?.id, activeOrder?.status, apiHeaders, onPaymentSuccess, syncGlobalSubscription]);
 
   const handleCreateQris = async (planId) => {
     setCreatingPlanId(planId);
@@ -117,155 +140,155 @@ export default function BillingModal({
       });
       const raw = await resp.text();
       const data = raw ? JSON.parse(raw) : {};
-      if (!resp.ok || !data.success) throw new Error(data.error || 'Gagal membuat kode QRIS');
+      if (!resp.ok || !data.success) throw new Error(data.error || 'Gagal membuat QRIS');
       setActiveOrder(data.order);
     } catch (err) {
-      setErrorMsg(err.message || 'Gagal memproses pembayaran QRIS');
+      setErrorMsg(err.message || 'Gagal menyiapkan pembayaran');
     } finally {
       setCreatingPlanId('');
     }
   };
 
+  const handleDownloadQris = async () => {
+    if (!activeOrder?.qrisUrl) return;
+    setDownloadingQr(true);
+    try {
+      const resp = await fetch(activeOrder.qrisUrl);
+      const blob = await resp.blob();
+      const blobUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = blobUrl;
+      a.download = `QRIS-DeeperNova-${activeOrder.planId || 'Pro'}.png`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 2000);
+    } catch {
+      window.open(activeOrder.qrisUrl, '_blank', 'noopener,noreferrer');
+    } finally {
+      setDownloadingQr(false);
+    }
+  };
+
   if (!open) return null;
+
+  const activeTierBadge = getTierBadgeLabel(subscription?.planId);
+  const celebBadge = getTierBadgeLabel(activeOrder?.planId || activeOrder?.plan_id || subscription?.planId) || 'PRO';
 
   return (
     <div className="dpn-pay-backdrop" onClick={onClose}>
       <div className="dpn-pay-shell" onClick={(e) => e.stopPropagation()}>
-        <div className="dpn-pay-glow" aria-hidden="true" />
-
         <div className="dpn-pay-top">
           <div className="dpn-pay-brand">
-            <img src="/logo192.png" alt="DeeperNova" className="dpn-pay-logo" />
+            <div className={`dpn-pay-avatar-wrap ${activeTierBadge ? 'is-gold' : ''}`}>
+              <img src={user?.picture || '/logo192.png'} alt="DeeperNova" className="dpn-pay-logo" />
+            </div>
             <div>
-              <div className="dpn-pay-eyebrow">DEEPERNOVA MEMBERSHIP</div>
-              <h2>Upgrade ke DeeperNova Pro</h2>
+              <div className="dpn-pay-title-row">
+                <h2>DeeperNova Pro</h2>
+                {activeTierBadge && <span className="dpn-gold-pill">{activeTierBadge}</span>}
+              </div>
+              <p className="dpn-pay-subtitle">
+                Saldo aktif: <strong>{subscription?.creditsBalance || 0} Kredit</strong>
+              </p>
             </div>
           </div>
           <button type="button" className="dpn-pay-close" onClick={onClose} aria-label="Tutup">✕</button>
         </div>
 
-        <div className="dpn-pay-account-strip">
-          <div className="dpn-pay-acc-item">
-            <span className="dpn-pay-acc-label">Status Paket</span>
-            <strong className={subscription?.isActivePaid ? 'is-pro' : ''}>
-              {subscription?.planName || 'Free'}
-            </strong>
-          </div>
-          <div className="dpn-pay-acc-divider" />
-          <div className="dpn-pay-acc-item">
-            <span className="dpn-pay-acc-label">Saldo Kredit VM</span>
-            <strong>{subscription?.creditsBalance || 0} Kredit</strong>
-          </div>
-          <div className="dpn-pay-acc-divider" />
-          <div className="dpn-pay-acc-item dpn-pay-acc-secure">
-            <span>🔒 Pembayaran terverifikasi Midtrans QRIS</span>
-          </div>
-        </div>
-
         {errorMsg && (
           <div className="dpn-pay-alert">
-            <span>⚠️</span>
             <span>{errorMsg}</span>
           </div>
         )}
 
         {paidSuccess && activeOrder ? (
-          <div className="dpn-pay-success">
-            <div className="dpn-pay-success-ring">✓</div>
-            <h3>Pembayaran Berhasil Diterima!</h3>
+          <div className="dpn-pay-celebration">
+            <div className="dpn-confetti-layer" aria-hidden="true">
+              {CONFETTI_PIECES.map((c) => (
+                <span
+                  key={c.id}
+                  className="dpn-confetti-piece"
+                  style={{
+                    left: c.left,
+                    animationDelay: c.delay,
+                    animationDuration: c.duration,
+                    background: c.color
+                  }}
+                />
+              ))}
+            </div>
+
+            <div className="dpn-celeb-crown-wrap">
+              <div className="dpn-celeb-gold-ring">
+                <img src={user?.picture || '/logo192.png'} alt="VIP Member" />
+              </div>
+              <span className="dpn-celeb-crown">👑</span>
+            </div>
+
+            <span className="dpn-gold-pill is-large">MEMBER {celebBadge} AKTIF</span>
+            <h3>Selamat Datang di DeeperNova {celebBadge}!</h3>
             <p>
-              Paket <strong>{activeOrder.planName || activeOrder.plan_name}</strong> sudah aktif secara otomatis.
-              Saldo <strong>+{activeOrder.creditsGrant || activeOrder.credits_grant} kredit</strong> langsung siap digunakan.
+              Terima kasih telah menjadi bagian istimewa kami. Lingkaran profil emas, lencana <strong>{celebBadge}</strong>,
+              dan <strong>+{activeOrder.creditsGrant || activeOrder.credits_grant} kredit eksklusif</strong> kini langsung aktif di akun Anda.
             </p>
-            <div className="dpn-pay-receipt-id">No. Transaksi: {activeOrder.id}</div>
-            <button type="button" className="dpn-pay-cta-primary" onClick={onClose}>
-              Lanjut ke DeeperNova AI →
+
+            <button type="button" className="dpn-pay-cta-gold" onClick={onClose}>
+              Mulai Nikmati Akses {celebBadge} →
             </button>
           </div>
         ) : activeOrder ? (
-          <div className="dpn-pay-checkout">
-            <div className="dpn-pay-checkout-left">
-              <div className="dpn-pay-qr-header">
-                <span className="dpn-pay-qris-tag">QRIS</span>
-                <span className="dpn-pay-timer">⏱ {formatCountdown(timeLeftMs)}</span>
+          <div className="dpn-pay-qris-clean">
+            <div className="dpn-pay-qris-head">
+              <div>
+                <div className="dpn-pay-qris-plan">{activeOrder.planName}</div>
+                <div className="dpn-pay-qris-amount">{formatRp(activeOrder.amountIdr || activeOrder.amount_idr)}</div>
               </div>
-              <div className="dpn-pay-qr-frame">
-                {activeOrder.qrisUrl ? (
-                  <img src={activeOrder.qrisUrl} alt="Kode QRIS Pembayaran DeeperNova AI" />
-                ) : (
-                  <div className="dpn-pay-qr-loading">Memuat QRIS...</div>
-                )}
-              </div>
-              <div className="dpn-pay-wallets">
-                <span>GoPay</span>
-                <span>DANA</span>
-                <span>OVO</span>
-                <span>ShopeePay</span>
-                <span>BCA</span>
-                <span>BRI</span>
-                <span>Mandiri</span>
+              <div className="dpn-pay-timer-pill">⏱ {formatCountdown(timeLeftMs)}</div>
+            </div>
+
+            <div className="dpn-pay-qr-card">
+              {activeOrder.qrisUrl ? (
+                <img src={activeOrder.qrisUrl} alt="Kode QRIS Pembayaran" />
+              ) : (
+                <div className="dpn-pay-qr-loading">Menyiapkan QRIS...</div>
+              )}
+              <div className="dpn-pay-qr-caption">
+                Scan dengan GoPay, DANA, OVO, ShopeePay, atau m-Banking
               </div>
             </div>
 
-            <div className="dpn-pay-checkout-right">
-              <div className="dpn-pay-summary-badge">MENUNGGU PEMBAYARAN</div>
-              <h3>{activeOrder.planName}</h3>
-              <div className="dpn-pay-summary-price">
-                {formatRp(activeOrder.amountIdr || activeOrder.amount_idr)}
-              </div>
+            <div className="dpn-pay-status-live">
+              <span className="dpn-live-dot" />
+              <span>Menunggu pembayaran — otomatis aktif begitu selesai bayar</span>
+            </div>
 
-              <div className="dpn-pay-summary-rows">
-                <div>
-                  <span>Kredit Office Agent VM</span>
-                  <strong>+{activeOrder.creditsGrant} Kredit</strong>
-                </div>
-                {Number(activeOrder.durationDays || 0) > 0 && (
-                  <div>
-                    <span>Masa Aktif</span>
-                    <strong>{activeOrder.durationDays} Hari</strong>
-                  </div>
-                )}
-                <div>
-                  <span>Order ID</span>
-                  <strong className="dpn-mono">{activeOrder.id}</strong>
-                </div>
-              </div>
-
-              <div className="dpn-pay-live-indicator">
-                <span className="dpn-pulse-dot" />
-                <span>Sistem otomatis mengaktifkan paket dalam 3 detik setelah Anda scan &amp; bayar.</span>
-              </div>
-
-              <div className="dpn-pay-checkout-actions">
-                {activeOrder.qrisUrl && (
-                  <a
-                    href={activeOrder.qrisUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    download={`${activeOrder.id}.png`}
-                    className="dpn-pay-cta-secondary"
-                  >
-                    ⬇ Buka / Simpan Gambar QRIS
-                  </a>
-                )}
-                <button
-                  type="button"
-                  className="dpn-pay-back-btn"
-                  onClick={() => setActiveOrder(null)}
-                >
-                  ← Ganti Paket Lain
-                </button>
-              </div>
+            <div className="dpn-pay-qris-btns">
+              <button
+                type="button"
+                className="dpn-pay-cta-primary"
+                disabled={downloadingQr}
+                onClick={handleDownloadQris}
+              >
+                {downloadingQr ? 'Mengunduh...' : '⬇ Unduh Kode QRIS'}
+              </button>
+              <button
+                type="button"
+                className="dpn-pay-cta-light"
+                onClick={() => setActiveOrder(null)}
+              >
+                ← Pilih Paket Lain
+              </button>
             </div>
           </div>
         ) : (
           <div className="dpn-pay-plans-grid">
             {loading && plans.length === 0 ? (
-              <div className="dpn-pay-loading-box">Memuat pilihan paket...</div>
+              <div className="dpn-pay-loading-box">Memuat paket...</div>
             ) : (
               plans.map((plan) => (
                 <div key={plan.id} className={`dpn-pay-card ${plan.highlight ? 'is-featured' : ''}`}>
-                  <div className="dpn-pay-card-head">
+                  <div className="dpn-pay-card-top">
                     <span className="dpn-pay-card-badge">{plan.badge}</span>
                     <h3>{plan.name}</h3>
                     {plan.tagline && <p className="dpn-pay-card-tagline">{plan.tagline}</p>}
@@ -287,13 +310,13 @@ export default function BillingModal({
 
                   <button
                     type="button"
-                    className={plan.highlight ? 'dpn-pay-cta-primary' : 'dpn-pay-cta-secondary'}
+                    className={plan.highlight ? 'dpn-pay-cta-primary' : 'dpn-pay-cta-light'}
                     disabled={Boolean(creatingPlanId)}
                     onClick={() => handleCreateQris(plan.id)}
                   >
                     {creatingPlanId === plan.id
                       ? 'Menyiapkan QRIS...'
-                      : `Berlangganan via QRIS • ${formatRp(plan.priceIdr)}`}
+                      : `Pilih & Bayar QRIS`}
                   </button>
                 </div>
               ))

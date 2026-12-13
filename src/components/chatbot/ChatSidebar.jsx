@@ -1,7 +1,9 @@
 // ============================================================
 // Deepernova AI ChatBot — Memoized Meta AI / ChatGPT Sidebar
 // ============================================================
-import React, { useMemo } from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
+import { API_BASE_URL } from '../../apiConfig';
+import { getDeviceId } from '../../services/realtimeSyncService';
 
 export const ChatSidebar = React.memo(({
   sidebarOpen,
@@ -42,6 +44,42 @@ export const ChatSidebar = React.memo(({
   onLoginRequest,
   showAlert
 }) => {
+  const [billingSub, setBillingSub] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('dpn_billing_sub') || 'null'); } catch { return null; }
+  });
+
+  useEffect(() => {
+    let alive = true;
+    fetch(`${API_BASE_URL}/api/billing/plans`, {
+      credentials: 'include',
+      headers: {
+        'x-device-id': getDeviceId(),
+        ...(user?.id ? { 'x-office-owner': String(user.id) } : {})
+      }
+    })
+      .then((r) => r.text())
+      .then((raw) => {
+        const d = raw ? JSON.parse(raw) : {};
+        if (alive && d?.subscription) {
+          setBillingSub(d.subscription);
+          try { localStorage.setItem('dpn_billing_sub', JSON.stringify(d.subscription)); } catch { }
+        }
+      })
+      .catch(() => { });
+    const onUpd = (e) => { if (e?.detail) setBillingSub(e.detail); };
+    window.addEventListener('dpn-billing-updated', onUpd);
+    return () => {
+      alive = false;
+      window.removeEventListener('dpn-billing-updated', onUpd);
+    };
+  }, [user?.id]);
+
+  const proTierBadge = billingSub?.planId === 'pro_max_29k'
+    ? 'PRO MAX'
+    : (billingSub?.planId === 'pro_10k' || billingSub?.planId === 'starter_10k')
+      ? 'PRO'
+      : '';
+
   const sortedPublicConversations = useMemo(() => {
     const publicConvs = conversations.filter(c => !c.isPrivate);
     if (!parseConvTimestamp) return publicConvs;
@@ -434,11 +472,18 @@ export const ChatSidebar = React.memo(({
             className="meta-sidebar-user-section"
             onClick={() => setShowSidebarProfileMenu(!showSidebarProfileMenu)}
           >
-            <div className="meta-sidebar-avatar-circle">
+            <div
+              className="meta-sidebar-avatar-circle"
+              style={proTierBadge ? {
+                padding: '2px',
+                background: 'linear-gradient(135deg, #fde047, #f59e0b, #d97706, #fef08a)',
+                boxShadow: '0 0 14px rgba(245, 158, 11, 0.55)'
+              } : undefined}
+            >
               {user?.picture ? (
-                <img src={user.picture} alt={user.name || 'User'} className="meta-sidebar-avatar-img" />
+                <img src={user.picture} alt={user.name || 'User'} className="meta-sidebar-avatar-img" style={{ borderRadius: '50%' }} />
               ) : (
-                <div className="meta-sidebar-avatar-initial">
+                <div className="meta-sidebar-avatar-initial" style={{ borderRadius: '50%' }}>
                   {(isGuest || !isAuthenticated || user?.guest)
                     ? 'T'
                     : (user?.name ? user.name.charAt(0).toUpperCase() : 'D')}
@@ -448,10 +493,28 @@ export const ChatSidebar = React.memo(({
             <span
               className="meta-sidebar-handle-text"
               title={(isGuest || !isAuthenticated || user?.guest) ? 'Tamu (Guest)' : (user?.name || 'DeeperNova User')}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
             >
-              {(isGuest || !isAuthenticated || user?.guest)
-                ? (userLanguage === 'zh' ? '访客 (未登录)' : userLanguage === 'id' ? 'Akun Tamu' : 'Guest Account')
-                : (user?.name || 'DeeperNova User')}
+              <span>
+                {(isGuest || !isAuthenticated || user?.guest)
+                  ? (userLanguage === 'zh' ? '访客 (未登录)' : userLanguage === 'id' ? 'Akun Tamu' : 'Guest Account')
+                  : (user?.name || 'DeeperNova User')}
+              </span>
+              {proTierBadge && (
+                <span style={{
+                  padding: '2px 7px',
+                  borderRadius: 999,
+                  fontSize: 9.5,
+                  fontWeight: 900,
+                  letterSpacing: '0.07em',
+                  background: 'linear-gradient(135deg, #fef08a 0%, #f59e0b 60%, #d97706 100%)',
+                  color: '#451a03',
+                  boxShadow: '0 2px 8px rgba(245, 158, 11, 0.4)',
+                  flexShrink: 0
+                }}>
+                  {proTierBadge}
+                </span>
+              )}
             </span>
           </div>
 
