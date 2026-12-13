@@ -106,6 +106,10 @@ fn spawn_vulkan_gpu_engine(root_dir: &PathBuf, engine_port: u16) -> Result<Child
         "4",
         "-tb",
         "8",
+        "--poll",
+        "0",
+        "--poll-batch",
+        "0",
         "--prio-batch",
         "2",
         "-c",
@@ -371,15 +375,19 @@ where
 {
     let deadline = Instant::now() + Duration::from_secs(25);
     futures_util::stream::unfold(
-        (upstream, String::new(), String::new(), false),
-        move |(mut stream, mut line_buf, mut collected, done)| async move {
+        (Some(upstream), String::new(), String::new(), false),
+        move |(mut stream_opt, mut line_buf, mut collected, done)| async move {
             if done {
                 return None;
             }
+            let Some(mut stream) = stream_opt.take() else {
+                return None;
+            };
             let rem = deadline.saturating_duration_since(Instant::now());
             if rem.is_zero() {
+                drop(stream); // Immediately close TCP socket to llama-server -> halts GT 1030 right now!
                 let stop = axum::body::Bytes::from_static(b"data: [DONE]\n\n");
-                return Some((Ok(stop), (stream, line_buf, collected, true)));
+                return Some((Ok(stop), (None, line_buf, collected, true)));
             }
             match tokio::time::timeout(rem, stream.next()).await {
                 Ok(Some(Ok(bytes))) => {
@@ -401,14 +409,21 @@ where
                         }
                     }
                     if collected.len() > 1800 || has_repetition_loop(&collected) {
-                        // Drop upstream stream immediately -> halts GT 1030 GPU compute right now!
+                        // Drop upstream TCP stream IMMEDIATELY -> cancels llama-server GPU slot in <1ms!
+                        drop(stream);
                         let stop = axum::body::Bytes::from_static(b"\ndata: [DONE]\n\n");
-                        return Some((Ok(stop), (stream, line_buf, collected, true)));
+                        return Some((Ok(stop), (None, line_buf, collected, true)));
                     }
-                    Some((Ok(bytes), (stream, line_buf, collected, false)))
+                    Some((Ok(bytes), (Some(stream), line_buf, collected, false)))
                 }
-                Ok(Some(Err(e))) => Some((Err(e), (stream, line_buf, collected, true))),
-                _ => None,
+                Ok(Some(Err(e))) => {
+                    drop(stream);
+                    Some((Err(e), (None, line_buf, collected, true)))
+                }
+                _ => {
+                    drop(stream);
+                    None
+                }
             }
         },
     )
