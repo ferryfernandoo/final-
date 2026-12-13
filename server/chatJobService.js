@@ -1983,6 +1983,7 @@ async function executeJobInBackground(job, params) {
       broadcastJobEvent(job, 'status', { status: 'thinking', phaseDetail: job.phaseDetail });
       flushJobToDb(job, false);
 
+      const isAlternFlashJob = String(job.model || '').toLowerCase().includes('altern-flash');
       firstPass = await streamLlmToJob(
         job,
         params.preparedMessages,
@@ -1993,7 +1994,7 @@ async function executeJobInBackground(job, params) {
           temperature: params.temperature,
           maxTokens: params.max_tokens,
           detectSearchFlag: !params.hasImages && params.enableWebSearch !== false,
-          detectSubAgentOnly: canRunSubAgent
+          detectSubAgentOnly: canRunSubAgent && !isAlternFlashJob
         },
         signal
       );
@@ -2004,6 +2005,19 @@ async function executeJobInBackground(job, params) {
 
       if (firstPass.skillTagFound) {
         runSkillName = firstPass.skillTagFound;
+      } else if (firstPass.sessionSearchTagFound) {
+        runSessionSearchQuery = firstPass.sessionSearchTagFound;
+      } else if (firstPass.memoryTagFound) {
+        runMemoryQuery = firstPass.memoryTagFound;
+      } else if (
+        isAlternFlashJob &&
+        /(tidak\s+(?:ingat|tahu|menemukan|ada\s+di\s+riwayat)|belum\s+disebutkan|maaf.*(?:riwayat|informasi|konteks))/i.test(firstPass.rawText || '') &&
+        (
+          (Array.isArray(params.preparedMessages) && params.preparedMessages.filter((m) => m?.role === 'user').length > 5) ||
+          /(tadi|sebelumnya|sesi\s+(?:lain|lalu|sebelumnya)|chat\s+(?:awal|pertama|lama)|ingat|inget|kemarin)/i.test(job.userPrompt || '')
+        )
+      ) {
+        runMemoryQuery = job.userPrompt;
       } else if (
         firstPass.subAgentTagFound &&
         canRunSubAgent &&
@@ -2016,19 +2030,6 @@ async function executeJobInBackground(job, params) {
         }
       } else if (firstPass.helpTagFound) {
         runHelpTopic = firstPass.helpTagFound;
-      } else if (firstPass.sessionSearchTagFound) {
-        runSessionSearchQuery = firstPass.sessionSearchTagFound;
-      } else if (firstPass.memoryTagFound) {
-        runMemoryQuery = firstPass.memoryTagFound;
-      } else if (
-        String(job.model || '').toLowerCase().includes('altern-flash') &&
-        /(tidak\s+(?:ingat|tahu|menemukan|ada\s+di\s+riwayat)|belum\s+disebutkan|maaf.*(?:riwayat|informasi|konteks))/i.test(firstPass.rawText || '') &&
-        (
-          (Array.isArray(params.preparedMessages) && params.preparedMessages.filter((m) => m?.role === 'user').length > 5) ||
-          /(tadi|sebelumnya|sesi\s+(?:lain|lalu|sebelumnya)|chat\s+(?:awal|pertama|lama)|ingat|inget|kemarin)/i.test(job.userPrompt || '')
-        )
-      ) {
-        runMemoryQuery = job.userPrompt;
       } else if (firstPass.browserTagFound && !params.hasImages && params.enableWebSearch !== false) {
         const tagUrls = extractUrlsFromText(firstPass.browserTagFound);
         const overrideSandbox = (!isCasualQuestion && canRunSubAgent)
