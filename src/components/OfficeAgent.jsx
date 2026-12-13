@@ -7,6 +7,7 @@ import { registerBackHandler } from '../services/mobileNavigationService';
 import { SUPPORTED_LANGUAGES, LANGUAGE_OPTIONS, detectLanguageSync, saveLanguage } from '../utils/languageDetector';
 import { officeAgentTranslations } from '../locales/officeAgentTranslations';
 import OfficeMascot, { MASCOT_STYLES, resolveMascotKind } from './OfficeMascot';
+import BillingModal from './BillingModal';
 import './OfficeAgent.css';
 
 const OFFICE_MODELS = [
@@ -478,6 +479,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
     costPerMessage: 10
   });
   const [loginGateModal, setLoginGateModal] = useState({ open: false, reason: '' });
+  const [billingOpen, setBillingOpen] = useState(false);
 
   const openLoginGate = useCallback((reason = '') => {
     setLoginGateModal({
@@ -2758,6 +2760,28 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
 
         {/* BOTTOM COMPACT GUEST CREDITS / ACCOUNT STATUS */}
         <div className="gb-drawer-footer">
+          <button
+            type="button"
+            onClick={() => setBillingOpen(true)}
+            style={{
+              width: '100%',
+              marginBottom: 8,
+              padding: '9px 12px',
+              borderRadius: 12,
+              border: '1px solid rgba(56, 189, 248, 0.45)',
+              background: 'linear-gradient(135deg, rgba(14, 165, 233, 0.2), rgba(37, 99, 235, 0.22))',
+              color: 'inherit',
+              fontSize: 12.5,
+              fontWeight: 700,
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between'
+            }}
+          >
+            <span>💎 Upgrade / Top-Up</span>
+            <span style={{ fontSize: 11, padding: '2px 7px', borderRadius: 999, background: '#0ea5e9', color: '#fff' }}>Rp 10rb</span>
+          </button>
           {!creditStatus.isAuthenticated && !creditStatus.unlimited ? (
             <div
               className={`gb-credit-card ${creditStatus.exhausted ? 'is-exhausted' : (creditStatus.remaining <= 10 ? 'is-low' : '')}`}
@@ -4946,6 +4970,16 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
               <li><CdnIcon name="check" size={14} /> Sinkronisasi file workspace, memori, dan rutinitas otomatis</li>
             </ul>
             <div className="gb-login-gate-actions">
+              <button
+                type="button"
+                className="gb-btn-blue gb-login-gate-primary"
+                onClick={() => {
+                  setLoginGateModal({ open: false, reason: '' });
+                  setBillingOpen(true);
+                }}
+              >
+                <span>💎 Upgrade QRIS (Mulai Rp 10rb)</span>
+              </button>
               <button type="button" className="gb-btn-blue gb-login-gate-primary" onClick={handleGoToLogin}>
                 <CdnIcon name="log-in" size={15} />
                 <span>Login / Daftar Sekarang</span>
@@ -4957,6 +4991,17 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
           </div>
         </div>
       )}
+
+      <BillingModal
+        open={billingOpen}
+        onClose={() => setBillingOpen(false)}
+        user={user}
+        apiHeaders={apiHeaders}
+        onPaymentSuccess={(sub, order) => {
+          notify('success', `🎉 Pembayaran ${order?.planName || order?.plan_name || 'QRIS'} berhasil! +${order?.creditsGrant || order?.credits_grant || 0} kredit aktif.`);
+          loadBootstrap(activeBotId);
+        }}
+      />
     </div>
   );
 }

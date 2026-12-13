@@ -37,6 +37,7 @@ import agentRoutes, {
   buildEnrichedSandboxFiles
 } from './routes/agentRoutes.js';
 import officeAgentRoutes from './routes/officeAgentRoutes.js';
+import billingRoutes from './routes/billingRoutes.js';
 import { startOfficeRoutineScheduler } from './services/officeAgentService.js';
 import roomWorkspaceService from './services/roomWorkspaceService.js';
 import sessionContextIndexService from './services/sessionContextIndexService.js';
@@ -1500,6 +1501,11 @@ app.use('/api/agent', agentRoutes);
 // 🏢 DEEPERNOVA OFFICE AGENT ROUTES (GROKBOT TEAM, ROUTINES, VAULT & MCP)
 // ============================================================================
 app.use('/api/office-agent', officeAgentRoutes);
+
+// ============================================================================
+// 💎 DEEPERNOVA BILLING & MIDTRANS QRIS ROUTES (/api/billing)
+// ============================================================================
+app.use('/api/billing', billingRoutes);
 
 // ============================================================================
 // DEEPERNOVA AI & SEARCH ENGINE API PROXY ROUTES (/v1 & /api/v1)
