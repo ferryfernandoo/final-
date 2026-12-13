@@ -106,6 +106,52 @@ fn init_knowledge_db(db_path: &PathBuf, frontier_path: &PathBuf) {
     }
 }
 
+fn normalize_canonical_url(raw: &str) -> String {
+    let trimmed = raw.trim().split('#').next().unwrap_or(raw).trim();
+    let (base, query_opt) = match trimmed.split_once('?') {
+        Some((b, q)) => (b, Some(q)),
+        None => (trimmed, None),
+    };
+    let mut clean_base = base.trim_end_matches('/').to_string();
+    if let Some(rest) = clean_base.strip_prefix("http://") {
+        clean_base = format!("https://{}", rest);
+    }
+    if let Some(q) = query_opt {
+        let kept: Vec<&str> = q
+            .split('&')
+            .filter(|pair| {
+                let key = pair.split('=').next().unwrap_or("").to_ascii_lowercase();
+                !key.is_empty()
+                    && !key.starts_with("utm_")
+                    && !matches!(
+                        key.as_str(),
+                        "source" | "ref" | "fbclid" | "gclid" | "oc" | "mc_cid" | "mc_eid" | "igshid"
+                    )
+            })
+            .collect();
+        if !kept.is_empty() {
+            return format!("{}?{}", clean_base, kept.join("&"));
+        }
+    }
+    clean_base
+}
+
+fn compute_content_hash(domain: &str, title: &str, snippet: &str) -> String {
+    let mut h: u64 = 0xcbf29ce484222325;
+    for b in domain
+        .to_ascii_lowercase()
+        .bytes()
+        .chain(b"|".iter().copied())
+        .chain(title.trim().to_ascii_lowercase().bytes())
+        .chain(b"|".iter().copied())
+        .chain(snippet.trim().to_ascii_lowercase().bytes().take(180))
+    {
+        h ^= b as u64;
+        h = h.wrapping_mul(0x100000001b3);
+    }
+    format!("{:016x}", h)
+}
+
 fn upsert_knowledge_pages(db_path: &PathBuf, items: &[SearchResultItem], category: &str) -> u64 {
     if items.is_empty() {
         return 0;
@@ -122,32 +168,42 @@ fn upsert_knowledge_pages(db_path: &PathBuf, items: &[SearchResultItem], categor
         return 0;
     };
     let mut saved = 0u64;
+    let mut batch_seen_urls = std::collections::HashSet::new();
+    let mut batch_seen_hashes = std::collections::HashSet::new();
+
     for item in items {
         if item.url.is_empty() || item.title.is_empty() {
             continue;
         }
-        let words = item.snippet.split_whitespace().count() as i64;
+        let canon_url = normalize_canonical_url(&item.url);
+        if !batch_seen_urls.insert(canon_url.clone()) {
+            continue;
+        }
         let desc: String = item.snippet.chars().take(280).collect();
-        let inserted = tx.execute(
-            "INSERT INTO pages (url, domain, title, description, headings, content, lang, word_count, status_code, latency_ms, pagerank, crawled_at, category, trust_score)
-             VALUES (?1, ?2, ?3, ?4, '', ?5, 'id', ?6, 200, 120, 1.0, ?7, ?8, 60.0)
-             ON CONFLICT(url) DO UPDATE SET
-               title = excluded.title,
-               description = CASE WHEN length(excluded.description) > length(COALESCE(pages.description,'')) THEN excluded.description ELSE pages.description END,
-               content = CASE WHEN length(excluded.content) > length(COALESCE(pages.content,'')) THEN excluded.content ELSE pages.content END,
-               crawled_at = excluded.crawled_at",
-            rusqlite::params![item.url, item.domain, item.title, desc, item.snippet, words, now_ms, category],
-        );
-        if inserted.is_ok() {
-            if let Ok(page_id) = tx.query_row("SELECT id FROM pages WHERE url = ?1", rusqlite::params![item.url], |r| r.get::<_, i64>(0)) {
-                let _ = tx.execute(
-                    "INSERT INTO fts_pages (rowid, title, description, headings, content) VALUES (?1, ?2, ?3, '', ?4)",
-                    rusqlite::params![page_id, item.title, desc, item.snippet],
-                );
-            }
+        let chash = compute_content_hash(&item.domain, &item.title, &desc);
+        if !batch_seen_hashes.insert(chash.clone()) {
+            continue;
+        }
+        let words = item.snippet.split_whitespace().count() as i64;
+
+        // STRICT ZERO-DUPLICATION: INSERT OR IGNORE — only brand-new canonical URLs are inserted into pages & fts_pages!
+        let rows_changed = tx
+            .execute(
+                "INSERT OR IGNORE INTO pages (url, domain, title, description, headings, content, lang, word_count, content_hash, status_code, latency_ms, pagerank, crawled_at, category, trust_score)
+                 VALUES (?1, ?2, ?3, ?4, '', ?5, 'id', ?6, ?7, 200, 120, 1.0, ?8, ?9, 60.0)",
+                rusqlite::params![canon_url, item.domain, item.title, desc, item.snippet, words, chash, now_ms, category],
+            )
+            .unwrap_or(0);
+
+        if rows_changed == 1 {
+            let page_id = tx.last_insert_rowid();
+            let _ = tx.execute(
+                "INSERT INTO fts_pages (rowid, title, description, headings, content) VALUES (?1, ?2, ?3, '', ?4)",
+                rusqlite::params![page_id, item.title, desc, item.snippet],
+            );
             let _ = tx.execute(
                 "INSERT INTO crawl_logs (url, domain, status, status_text, latency_ms, bytes, created_at) VALUES (?1, ?2, 200, 'OK', 120, ?3, ?4)",
-                rusqlite::params![item.url, item.domain, item.snippet.len() as i64, now_ms],
+                rusqlite::params![canon_url, item.domain, item.snippet.len() as i64, now_ms],
             );
             saved += 1;
         }
@@ -409,12 +465,13 @@ fn enqueue_frontier_urls(db_path: &PathBuf, urls: &[String], depth: i32) {
         return;
     }
     for u in urls {
-        if !is_crawlable_url(u) {
+        let canon = normalize_canonical_url(u);
+        if !is_crawlable_url(&canon) {
             continue;
         }
         let _ = tx.execute(
             "INSERT OR IGNORE INTO crawl_frontier (url, depth, status, discovered_at) VALUES (?1, ?2, 'pending', ?3)",
-            rusqlite::params![u, depth, now_ts],
+            rusqlite::params![canon, depth, now_ts],
         );
     }
     let _ = tx.commit();
@@ -943,11 +1000,14 @@ async fn run_hybrid_search(
     .unwrap_or_default();
 
     // 100% SOVEREIGN DEEPERNOVA SEARCH: serve ONLY from our own 145.5GB D:\deepernova-data\search_engine.db!
-    // (Zero Google News RSS / DuckDuckGo / Wikipedia API calls for DeeperNova Search!)
-    let mut seen = std::collections::HashSet::new();
+    // Strict deduplication by BOTH canonical URL AND normalized title!
+    let mut seen_urls = std::collections::HashSet::new();
+    let mut seen_titles = std::collections::HashSet::new();
     let mut merged = Vec::new();
     for item in local_fts {
-        if seen.insert(item.url.clone()) {
+        let canon_u = normalize_canonical_url(&item.url);
+        let norm_t = item.title.trim().to_ascii_lowercase();
+        if seen_urls.insert(canon_u) && seen_titles.insert(norm_t) {
             merged.push(item);
         }
     }
