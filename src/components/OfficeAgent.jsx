@@ -830,7 +830,21 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
       const Ctx = window.AudioContext || window.webkitAudioContext;
       if (!Ctx) return null;
       if (!vmAudioCtxRef.current) {
-        vmAudioCtxRef.current = new Ctx({ latencyHint: 'interactive' });
+        const ctx = new Ctx({ latencyHint: 'playback' });
+        // Studio-clear master chain: 40Hz sub-rumble highpass -> gentle anti-clipping limiter -> speakers
+        const hp = ctx.createBiquadFilter();
+        hp.type = 'highpass';
+        hp.frequency.value = 40;
+        const comp = ctx.createDynamicsCompressor();
+        comp.threshold.value = -12;
+        comp.knee.value = 18;
+        comp.ratio.value = 3;
+        comp.attack.value = 0.005;
+        comp.release.value = 0.12;
+        hp.connect(comp);
+        comp.connect(ctx.destination);
+        ctx.__dpnMasterIn = hp;
+        vmAudioCtxRef.current = ctx;
       }
       if (vmAudioCtxRef.current.state === 'suspended') {
         vmAudioCtxRef.current.resume().catch(() => { });
@@ -847,7 +861,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
       vmAudioEnabledRef.current = next;
       if (next) {
         unlockVmAudioContext();
-        notify('info', '🔊 Suara Cloud Computer aktif!');
+        notify('info', '🔊 Suara Cloud Computer Studio-Clear aktif!');
       } else {
         setVmAudioActive(false);
       }
@@ -860,8 +874,6 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
     try {
       const data = JSON.parse(ev.data || '{}');
       if (!data.pcm) return;
-      // Drop stale network-delayed audio frames (> 260ms old) so sound stays 100% locked to live video!
-      if (data.ts && Date.now() - Number(data.ts) > 260) return;
 
       const ctx = unlockVmAudioContext();
       if (!ctx || ctx.state === 'suspended') return;
@@ -873,7 +885,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
       const pcm16 = new Int16Array(bytes.buffer);
       if (pcm16.length === 0) return;
 
-      const sampleRate = Number(data.sampleRate) || 32000;
+      const sampleRate = Number(data.sampleRate) || 48000;
       const audioBuf = ctx.createBuffer(1, pcm16.length, sampleRate);
       const ch = audioBuf.getChannelData(0);
       for (let i = 0; i < pcm16.length; i++) {
@@ -881,25 +893,25 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
       }
 
       const now = ctx.currentTime;
-      const isFreshStream = vmAudioNextTimeRef.current < now - 0.015 || vmAudioNextTimeRef.current - now > 0.16;
+      // Smooth 110ms adaptive jitter buffer (eliminates Cloudflare Tunnel micro-stutter & clicks!)
+      const isFreshStream = vmAudioNextTimeRef.current < now - 0.02 || vmAudioNextTimeRef.current - now > 0.48;
       if (isFreshStream) {
-        // Ultra-tight 22ms low-latency jitter target + tiny 32-sample de-click ramp on fresh start
-        vmAudioNextTimeRef.current = now + 0.022;
-        const fadeN = Math.min(32, ch.length);
+        vmAudioNextTimeRef.current = now + 0.11;
+        const fadeN = Math.min(64, ch.length);
         for (let i = 0; i < fadeN; i++) {
-          ch[i] *= i / fadeN;
+          ch[i] *= 0.5 * (1 - Math.cos((Math.PI * i) / fadeN));
         }
       }
 
       const src = ctx.createBufferSource();
       src.buffer = audioBuf;
-      src.connect(ctx.destination);
+      src.connect(ctx.__dpnMasterIn || ctx.destination);
       src.start(vmAudioNextTimeRef.current);
       vmAudioNextTimeRef.current += audioBuf.duration;
 
       setVmAudioActive(true);
       if (vmAudioActiveTimerRef.current) clearTimeout(vmAudioActiveTimerRef.current);
-      vmAudioActiveTimerRef.current = setTimeout(() => setVmAudioActive(false), 450);
+      vmAudioActiveTimerRef.current = setTimeout(() => setVmAudioActive(false), 550);
     } catch { }
   }, [unlockVmAudioContext]);
 
