@@ -1,16 +1,16 @@
 {
-  "backend": "https://looksmart-beverly-cross-males.trycloudflare.com",
-  "search": "https://latina-analyses-ticket-singing.trycloudflare.com",
-  "orderDte": "https://municipality-term-mature-industrial.trycloudflare.com",
-  "backendUrl": "https://looksmart-beverly-cross-males.trycloudflare.com",
-  "searchEngineUrl": "https://latina-analyses-ticket-singing.trycloudflare.com",
-  "dteUrl": "https://municipality-term-mature-industrial.trycloudflare.com",
-  "aiUrl": "https://looksmart-beverly-cross-males.trycloudflare.com",
+  "backend": "https://belt-captured-olympus-kenny.trycloudflare.com",
+  "search": "https://tract-regards-environments-restructuring.trycloudflare.com",
+  "orderDte": "https://oaks-minor-moments-poll.trycloudflare.com",
+  "backendUrl": "https://belt-captured-olympus-kenny.trycloudflare.com",
+  "searchEngineUrl": "https://tract-regards-environments-restructuring.trycloudflare.com",
+  "dteUrl": "https://oaks-minor-moments-poll.trycloudflare.com",
+  "aiUrl": "https://belt-captured-olympus-kenny.trycloudflare.com",
   "backendPort": 3001,
   "aiPort": 8000,
   "searchEnginePort": 4000,
   "dtePort": 5173,
   "mode": "VERCEL_FULLSTACK_NATIVE_DUAL",
   "status": "LIVE",
-  "updatedAt": "2026-12-13T00:52:20.446Z"
+  "updatedAt": "2026-12-13T03:57:20.903Z"
 }

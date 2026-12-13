@@ -1,6 +1,6 @@
 export const config = { runtime: 'edge' };
 
-const BACKEND_ORIGIN = 'https://looksmart-beverly-cross-males.trycloudflare.com';
+const BACKEND_ORIGIN = 'https://belt-captured-olympus-kenny.trycloudflare.com';
 
 export default async function handler(req) {
   try {
