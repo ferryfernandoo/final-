@@ -5813,6 +5813,9 @@ app.delete('/api/apikeys/:id', (req, res) => {
 // ============================================================
 // GET /api/conversations - Load all conversations for user (High Performance)
 app.get('/api/conversations', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+  res.setHeader('Pragma', 'no-cache');
+  res.setHeader('Vary', 'Cookie');
   try {
     const userId = (req.isAuthenticated && req.isAuthenticated()) ? req.user.id : (req.user?.id || req.session?.userId || null);
     if (userId) {

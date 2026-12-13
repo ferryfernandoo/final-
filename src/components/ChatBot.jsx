@@ -1641,8 +1641,6 @@ const ChatBot = ({ onLogout, onLoginRequest, user, isAuthenticated, isGuest, onN
             const existingOthers = Array.isArray(prevConvs) ? prevConvs.filter(c => c.id !== convId) : [];
             const updatedList = [updatedActiveConv, ...existingOthers.map(c => ({ ...c, isLoading: false }))];
 
-            ConversationPersistenceService.saveToLocalStorage(updatedList);
-
             ConversationPersistenceService.saveConversations(updatedList, isAuthenticated, isGuest)
               .catch(saveErr => console.warn('[ChatBot] Instant save error:', saveErr));
 
@@ -1680,26 +1678,6 @@ const ChatBot = ({ onLogout, onLoginRequest, user, isAuthenticated, isGuest, onN
                 console.log('[GLOBAL_MEMORY] Auto-update completed', data);
               })
               .catch(err => console.warn('[GLOBAL_MEMORY] Auto-update failed:', err.message));
-          } else if (isGuest) {
-            // For guests, trigger AI auto-update using the same API proxy
-            const guestMemory = localStorage.getItem('guest_global_memory') || '';
-            console.log('[GLOBAL_MEMORY_LOCAL] Auto-trigger update for guest latest chat exchange', recentMessages.length);
-
-            fetch(`${API_BASE_URL}/api/memory/global/update`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ recentMessages, currentMemory: guestMemory })
-            })
-              .then(async res => {
-                const data = await res.json();
-                if (!res.ok) {
-                  throw new Error(data?.error || `Status ${res.status}`);
-                }
-                localStorage.setItem('guest_global_memory', data.globalMemory || '');
-                localStorage.setItem('guest_global_memory_updated', data.lastUpdatedAt || new Date().toISOString());
-                console.log('[GLOBAL_MEMORY_LOCAL] Guest auto-update completed', data);
-              })
-              .catch(err => console.warn('[GLOBAL_MEMORY_LOCAL] Guest auto-update failed:', err.message));
           }
         }
       }, 0);
@@ -2560,7 +2538,7 @@ const ChatBot = ({ onLogout, onLoginRequest, user, isAuthenticated, isGuest, onN
       if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', handleResumeOnReturn);
       if (typeof window !== 'undefined') window.removeEventListener('focus', handleResumeOnReturn);
     };
-  }, [isAuthenticated, isGuest]);
+  }, [isAuthenticated, isGuest, user?.id]);
 
   // Save conversations whenever they change (strictly excluding private chats)
   useEffect(() => {
@@ -7039,9 +7017,6 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
             };
           const updatedList = [updatedConv, ...prevArr.filter(c => String(c.id) !== String(resolvedSessionId))];
           conversationsRef.current = updatedList;
-          if (!ConversationPersistenceService.shouldUseBackendStorage(isAuthenticated, isGuest)) {
-            ConversationPersistenceService.saveToLocalStorage(updatedList);
-          }
           return updatedList;
         });
 
@@ -8598,7 +8573,7 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
       // 5) Execute recall memory lookup asynchronously
       (async () => {
         try {
-          const guestGlobalMemory = typeof localStorage !== 'undefined' ? (localStorage.getItem('guest_global_memory') || '') : '';
+          const guestGlobalMemory = '';
           const recallResult = memoryService.recallMemory(recallQuery, {
             currentConversationId,
             globalMemoryText: guestGlobalMemory,
@@ -9307,7 +9282,6 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
             const updatedConvs = (prevConvs || []).map((c) =>
               c.id === convId ? { ...c, messages: updatedMessages, updatedAt: new Date().toISOString() } : c
             );
-            ConversationPersistenceService.saveToLocalStorage(updatedConvs);
             ConversationPersistenceService.saveConversations(updatedConvs, authed, guest).catch(() => { });
             return updatedConvs;
           });
@@ -9420,7 +9394,6 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
                   ? { ...c, messages: updatedMessages, isLoading: false, updatedAt: new Date().toISOString() }
                   : c
               );
-              ConversationPersistenceService.saveToLocalStorage(updatedConvs);
               ConversationPersistenceService.saveConversations(updatedConvs, authed, guest).catch(() => { });
               return updatedConvs;
             });
@@ -9926,7 +9899,9 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
           {messages.length > 0 && (
             <div className="dpn-chat-winter-scenery" aria-hidden="true">
               <div className="dpn-chat-snowline" />
-              <div className="dpn-chat-pines">{Array.from({ length: 7 }).map((_, i) => <span key={i} />)}</div>
+              <div className="dpn-chat-pines">{Array.from({ length: 7 }).map((_, i) => (
+                <span key={i}><img src="/assets/winter/christmas-pine.svg" alt="" draggable="false" /></span>
+              ))}</div>
             </div>
           )}
 

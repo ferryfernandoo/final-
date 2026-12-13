@@ -33,49 +33,22 @@ class MemoryService {
   }
 
   /**
-   * Load all memories from localStorage
+   * Disabled localStorage memories: purge any stale browser-local memory so
+   * invisible local tokens NEVER pollute cloud chat context.
    */
   loadMemories() {
-    if (typeof localStorage === 'undefined') {
-      return [];
+    if (typeof localStorage !== 'undefined') {
+      try { localStorage.removeItem(MEMORY_KEY); } catch (_e) { }
     }
-
-    try {
-      const stored = localStorage.getItem(MEMORY_KEY);
-      if (!stored) return [];
-      
-      try {
-        const memories = JSON.parse(stored);
-        // Clean expired memories
-        return memories.filter(m => m && typeof m.timestamp === 'number' && Date.now() - m.timestamp < MEMORY_TTL);
-      } catch (parseError) {
-        console.error('Error parsing memory storage:', parseError);
-        localStorage.removeItem(MEMORY_KEY);
-        return [];
-      }
-    } catch (e) {
-      console.error('Error loading memories:', e);
-      return [];
-    }
+    return [];
   }
 
   /**
-   * Save all memories to localStorage
+   * Disabled localStorage memories: 100% Cloud Memory only.
    */
   saveMemories() {
-    if (typeof localStorage === 'undefined') {
-      return;
-    }
-
-    try {
-      // Keep only top memories by weight and access count to save space
-      const prioritized = this.memories
-        .sort((a, b) => (b.weight * b.accessCount) - (a.weight * a.accessCount))
-        .slice(0, MAX_MEMORIES);
-      
-      localStorage.setItem(MEMORY_KEY, JSON.stringify(prioritized));
-    } catch (e) {
-      console.error('Error saving memories:', e);
+    if (typeof localStorage !== 'undefined') {
+      try { localStorage.removeItem(MEMORY_KEY); } catch (_e) { }
     }
   }
 

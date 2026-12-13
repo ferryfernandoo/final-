@@ -9,6 +9,16 @@ import { API_BASE_URL } from '../apiConfig';
 import { getDeviceId } from './realtimeSyncService';
 
 const STORAGE_KEY = 'chatbot_conversations';
+const LEGACY_LOCAL_CHAT_KEYS = [
+  'chatbot_conversations',
+  'cached_conversations',
+  'deepernova_memory_system',
+  'guest_global_memory',
+  'guest_global_memory_updated',
+  'chat_history',
+  'conversations',
+  'deepernova_conversations'
+];
 
 let _memoryCache = null;
 let _lastSavedBackendHash = '';
@@ -16,58 +26,57 @@ let _lastSavedBackendAt = 0;
 
 class ConversationPersistenceService {
   /**
-   * Determine if should use backend storage
+   * Permanently purge all legacy browser localStorage chat & memory keys so
+   * stale local browser history NEVER pollutes AI context or wastes invisible tokens.
+   */
+  static purgeAllLocalBrowserHistory() {
+    if (typeof localStorage === 'undefined') return;
+    try {
+      for (const k of LEGACY_LOCAL_CHAT_KEYS) {
+        localStorage.removeItem(k);
+      }
+    } catch (_e) { }
+  }
+
+  /**
+   * Determine if should use backend cloud storage
    */
   static shouldUseBackendStorage(isAuthenticated, isGuest) {
-    // Use backend if authenticated (not guest)
-    const shouldUse = isAuthenticated === true && isGuest === false;
-    return shouldUse;
+    return isAuthenticated === true && isGuest === false;
   }
 
   /**
-   * Get cached conversations immediately for 0ms optimistic render
+   * Get in-memory cached cloud conversations (NEVER reads localStorage!)
    */
   static getCachedConversations(isAuthenticated, isGuest) {
-    if (_memoryCache && Array.isArray(_memoryCache) && _memoryCache.length > 0) {
+    if (this.shouldUseBackendStorage(isAuthenticated, isGuest) && _memoryCache && Array.isArray(_memoryCache)) {
       return _memoryCache;
     }
-    // If logged into account, do NOT return stale unauthenticated guest localStorage
-    if (this.shouldUseBackendStorage(isAuthenticated, isGuest)) {
-      return [];
-    }
-    return this.loadFromLocalStorage() || [];
+    return [];
   }
 
   /**
-   * Load conversations from appropriate storage:
-   * - Authenticated users: Load strictly from backend database (no localStorage merge/pollution)
-   * - Guests: Load from localStorage
+   * Load conversations STRICTLY from Cloud Backend DB (100% Cloud-Only, zero localStorage!)
    */
   static async loadConversations(isAuthenticated, isGuest) {
+    this.purgeAllLocalBrowserHistory();
     const isAuth = this.shouldUseBackendStorage(isAuthenticated, isGuest);
 
-    if (isAuth) {
-      try {
-        const backendConvs = await this.loadFromBackend();
-        if (Array.isArray(backendConvs)) {
-          _memoryCache = backendConvs;
-          // Clear any stale unauthenticated guest conversation key from localStorage
-          try {
-            localStorage.removeItem(STORAGE_KEY);
-            localStorage.removeItem('cached_conversations');
-          } catch (_e) { }
-          return backendConvs.length > 0 ? backendConvs : null;
-        }
-      } catch (err) {
-        console.warn('[ConversationPersistence] Backend load error:', err);
-      }
-      return _memoryCache && _memoryCache.length > 0 ? _memoryCache : null;
+    if (!isAuth) {
+      _memoryCache = [];
+      return null;
     }
 
-    // Guest mode only: load from localStorage
-    const localConvs = this.loadFromLocalStorage() || [];
-    _memoryCache = localConvs;
-    return localConvs.length > 0 ? localConvs : null;
+    try {
+      const backendConvs = await this.loadFromBackend();
+      if (Array.isArray(backendConvs)) {
+        _memoryCache = backendConvs;
+        return backendConvs.length > 0 ? backendConvs : null;
+      }
+    } catch (err) {
+      console.warn('[ConversationPersistence] Cloud backend load error:', err);
+    }
+    return _memoryCache && _memoryCache.length > 0 ? _memoryCache : null;
   }
 
   static isPrivateConversation(conv) {
@@ -80,26 +89,20 @@ class ConversationPersistenceService {
   }
 
   /**
-   * Save conversations to appropriate storage:
-   * - Authenticated users: Save strictly to backend cloud database (NOT in shared localStorage)
-   * - Guests: Save to browser localStorage
+   * Save conversations STRICTLY to Cloud Backend DB (NEVER writes to browser localStorage!)
    */
   static async saveConversations(conversations, isAuthenticated, isGuest) {
+    this.purgeAllLocalBrowserHistory();
     const publicConversations = this.filterPublicConversations(conversations);
     if (publicConversations.length === 0) return true;
 
-    _memoryCache = publicConversations;
-
     if (this.shouldUseBackendStorage(isAuthenticated, isGuest)) {
-      // Authenticated users: Save strictly to backend cloud database
+      _memoryCache = publicConversations;
       try {
         await this.saveToBackend(publicConversations);
       } catch (err) {
-        console.warn('[ConversationPersistence] Backend save error:', err);
+        console.warn('[ConversationPersistence] Cloud backend save error:', err);
       }
-    } else {
-      // Guest mode only: save to browser localStorage
-      this.saveToLocalStorage(publicConversations);
     }
     return true;
   }
@@ -127,202 +130,47 @@ class ConversationPersistenceService {
   }
 
   /**
-   * Load from localStorage (Guest mode)
+   * Disabled: Local browser chat history is permanently removed to prevent context/token pollution.
    */
   static loadFromLocalStorage() {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved && saved.trim()) {
-        try {
-          const convs = JSON.parse(saved);
-          const sizeInMB = (saved.length / 1024 / 1024).toFixed(2);
-          console.log(`[ConversationPersistence] 📦 Loaded ${sizeInMB}MB from localStorage`);
-
-          if (Array.isArray(convs) && convs.length > 0) {
-            const validConvs = convs.filter(c => c && c.id && c.messages !== undefined);
-            if (validConvs.length > 0) {
-              const result = validConvs.map((conv) => {
-                const rawMsgs = Array.isArray(conv.messages) ? conv.messages : [];
-                const processedMsgs = rawMsgs.map((msg) => {
-                  const processedMsg = {
-                    ...msg,
-                    timestamp: msg.timestamp ? new Date(msg.timestamp) : new Date(),
-                  };
-                  if (msg.images && Array.isArray(msg.images)) {
-                    processedMsg.images = msg.images;
-                  }
-                  return processedMsg;
-                });
-
-                // Guarantee user ask comes before bot response
-                const normalizedMsgs = this.normalizeMessageOrder(processedMsgs);
-
-                const processedConv = {
-                  ...conv,
-                  messages: normalizedMsgs,
-                };
-                const totalImages = processedConv.messages.reduce((sum, m) => sum + (m.images?.length || 0), 0);
-                console.log(`[ConversationPersistence] Loaded conv "${processedConv.title}": ${processedConv.messages.length} messages, ${totalImages} total images`);
-                return processedConv;
-              });
-              console.log(`[ConversationPersistence] ✅ Successfully loaded ${result.length} conversations with images intact`);
-              return result;
-            }
-          }
-        } catch (parseErr) {
-          console.error('JSON parse error:', parseErr);
-          return null;
-        }
-      }
-      return null;
-    } catch (err) {
-      console.error('Error loading from localStorage:', err);
-      return null;
-    }
+    this.purgeAllLocalBrowserHistory();
+    return null;
   }
 
   /**
-   * Save to localStorage (Guest mode)
+   * Disabled: Never persist chat history in browser localStorage (100% Cloud DB only).
    */
-  static saveToLocalStorage(conversations) {
-    try {
-      const publicConversations = this.filterPublicConversations(conversations);
-      if (publicConversations.length > 0) {
-        const validConversations = publicConversations
-          .map(conv => {
-            if (!conv.id || !conv.title || !Array.isArray(conv.messages)) {
-              console.warn('Invalid conversation structure:', conv);
-              return null;
-            }
-            // Preserve message structure safely for localStorage
-            const processedMessages = conv.messages.map(msg => {
-              const processedMsg = {
-                ...msg,
-              };
-              if (msg.images && Array.isArray(msg.images)) {
-                processedMsg.images = msg.images.map(img => {
-                  if (img && typeof img === 'object') {
-                    return {
-                      ...img,
-                      dataUrl: img.dataUrl || null,
-                      publicUrl: img.publicUrl || null,
-                      url: img.publicUrl || img.dataUrl || img.url || null
-                    };
-                  }
-                  return img;
-                });
-              }
-              // Preserve message structure safely for localStorage (strip empty unstarted bot placeholders)
-              const processedMessages = conv.messages
-                .filter(msg => {
-                  if (!msg || typeof msg !== 'object') return false;
-                  if (msg.sender === 'user') return true;
-                  const txt = typeof msg.text === 'string' ? msg.text.trim() : (typeof msg.content === 'string' ? msg.content.trim() : '');
-                  const hasMedia = Boolean(msg.imageUrl || (Array.isArray(msg.imageUrls) && msg.imageUrls.length > 0) || msg.downloadUrl || msg.subAgentData);
-                  const hasSearch = Array.isArray(msg.searchSources) && msg.searchSources.length > 0;
-                  return Boolean(txt || hasMedia || hasSearch);
-                })
-                .map(msg => {
-                  const processedMsg = {
-                    ...msg,
-                    isStreaming: false,
-                    isThinking: false,
-                    isSearching: false,
-                  };
-                  if (msg.images && Array.isArray(msg.images)) {
-                    processedMsg.images = msg.images.map(img => {
-                      if (img && typeof img === 'object') {
-                        return {
-                          ...img,
-                          dataUrl: img.dataUrl || null,
-                          publicUrl: img.publicUrl || null,
-                          url: img.publicUrl || img.dataUrl || img.url || null
-                        };
-                      }
-                      return img;
-                    });
-                  }
-                  return processedMsg;
-                });
-
-              const totalImageCount = processedMessages.reduce((sum, msg) => sum + (msg.images?.length || 0), 0);
-              console.log(`[ConversationPersistence] Saving conversation "${conv.title}" (${processedMessages.length} messages, ${totalImageCount} images)`);
-
-              return {
-                id: conv.id,
-                title: conv.title,
-                messages: processedMessages,
-                createdAt: conv.createdAt || new Date().toISOString(),
-                updatedAt: conv.updatedAt || new Date().toISOString(),
-                isPrivate: conv.isPrivate || false,
-              };
-            })
-              .filter(c => c !== null);
-
-            const totalImageCount = processedMessages.reduce((sum, msg) => sum + (msg.images?.length || 0), 0);
-            console.log(`[ConversationPersistence] Saving conversation "${conv.title}" (${processedMessages.length} messages, ${totalImageCount} images)`);
-
-            return {
-              id: conv.id,
-              title: conv.title,
-              messages: processedMessages,
-              createdAt: conv.createdAt || new Date().toISOString(),
-              updatedAt: conv.updatedAt || new Date().toISOString(),
-              isPrivate: conv.isPrivate || false,
-            };
-          })
-          .filter(c => c !== null);
-
-        if (validConversations.length > 0) {
-          let toSave = validConversations;
-          let saved = false;
-
-          // Try saving, if QuotaExceededError occurs, progressively trim older conversations
-          while (!saved && toSave.length > 0) {
-            try {
-              localStorage.setItem(STORAGE_KEY, JSON.stringify(toSave));
-              saved = true;
-              console.log(`[ConversationPersistence] ✅ Saved ${toSave.length} conversations to localStorage`);
-            } catch (storageErr) {
-              if (toSave.length > 1) {
-                // Keep the most recent conversations
-                const newLen = Math.max(1, Math.floor(toSave.length * 0.75));
-                console.warn(`[ConversationPersistence] QuotaExceeded, trimming to ${newLen} recent conversations`);
-                toSave = toSave.slice(-newLen);
-              } else {
-                console.warn('[ConversationPersistence] Could not fit single conversation into localStorage:', storageErr.message);
-                break;
-              }
-            }
-          }
-        }
-      }
-      return true;
-    } catch (err) {
-      console.error('Error saving to localStorage:', err);
-      return false;
-    }
+  static saveToLocalStorage() {
+    this.purgeAllLocalBrowserHistory();
+    return true;
   }
 
   /**
-   * Load from backend (Authenticated users)
+   * Load from Cloud Backend DB (Authenticated users) with no-store & transient retry
    */
   static async loadFromBackend() {
+    const attemptFetch = async () => fetch(`${API_BASE_URL}/api/conversations?_t=${Date.now()}`, {
+      method: 'GET',
+      credentials: 'include',
+      cache: 'no-store',
+      headers: {
+        'Content-Type': 'application/json',
+        'Cache-Control': 'no-cache, no-store'
+      },
+    });
     try {
-      const response = await fetch(`${API_BASE_URL}/api/conversations`, {
-        method: 'GET',
-        credentials: 'include',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-      });
+      let response = await attemptFetch();
+      if (response.status >= 500) {
+        await new Promise((r) => setTimeout(r, 700));
+        response = await attemptFetch();
+      }
 
       if (!response.ok) {
         if (response.status === 401) {
-          console.log('Not authenticated, fallback to localStorage');
+          console.log('[ConversationPersistence] Not authenticated on cloud backend (401)');
           return null;
         }
-        console.error(`Backend error: ${response.status}`);
+        console.error(`[ConversationPersistence] Cloud backend error: ${response.status}`);
         return null;
       }
 
