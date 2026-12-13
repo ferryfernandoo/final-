@@ -1,4 +1,4 @@
-const FALLBACK_BACKEND_URL = 'https://recovery-wheels-arcade-supporting.trycloudflare.com';
+const FALLBACK_BACKEND_URL = 'https://looksmart-beverly-cross-males.trycloudflare.com';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',

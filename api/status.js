@@ -1,4 +1,4 @@
-const FALLBACK_SEARCH_URL = 'https://ext-holdings-attacked-puts.trycloudflare.com';
+const FALLBACK_SEARCH_URL = 'https://latina-analyses-ticket-singing.trycloudflare.com';
 
 export const config = {
   runtime: 'edge',

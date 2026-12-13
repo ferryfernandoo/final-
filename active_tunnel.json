@@ -1,16 +1,16 @@
 {
-  "backend": "https://recovery-wheels-arcade-supporting.trycloudflare.com",
-  "search": "https://ext-holdings-attacked-puts.trycloudflare.com",
-  "orderDte": "https://jazz-completion-dimensions-tied.trycloudflare.com",
-  "backendUrl": "https://recovery-wheels-arcade-supporting.trycloudflare.com",
-  "searchEngineUrl": "https://ext-holdings-attacked-puts.trycloudflare.com",
-  "dteUrl": "https://jazz-completion-dimensions-tied.trycloudflare.com",
-  "aiUrl": "https://recovery-wheels-arcade-supporting.trycloudflare.com",
+  "backend": "https://looksmart-beverly-cross-males.trycloudflare.com",
+  "search": "https://latina-analyses-ticket-singing.trycloudflare.com",
+  "orderDte": "https://municipality-term-mature-industrial.trycloudflare.com",
+  "backendUrl": "https://looksmart-beverly-cross-males.trycloudflare.com",
+  "searchEngineUrl": "https://latina-analyses-ticket-singing.trycloudflare.com",
+  "dteUrl": "https://municipality-term-mature-industrial.trycloudflare.com",
+  "aiUrl": "https://looksmart-beverly-cross-males.trycloudflare.com",
   "backendPort": 3001,
   "aiPort": 8000,
   "searchEnginePort": 4000,
   "dtePort": 5173,
   "mode": "VERCEL_FULLSTACK_NATIVE_DUAL",
   "status": "LIVE",
-  "updatedAt": "2026-12-12T12:50:10.464Z"
+  "updatedAt": "2026-12-13T00:52:20.446Z"
 }
