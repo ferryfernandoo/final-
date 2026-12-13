@@ -3339,6 +3339,7 @@ export async function runBotTurn({
           url: latestBrowserSnapshot?.url || '',
           title: latestBrowserSnapshot?.title || '',
           screenshotUrl: latestBrowserSnapshot?.screenshotUrl || '',
+          clientMedia: latestBrowserSnapshot?.clientMedia || null,
           ts: Date.now(),
           summary: JSON.stringify(obs).slice(0, 300)
         };

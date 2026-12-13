@@ -3959,13 +3959,14 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
               >
                 {(() => {
                   const replayStep = replayStepIndex !== null ? stepHistory[replayStepIndex] : null;
-                  if (!replayStep && clientMedia?.type === 'youtube' && clientMedia?.embedUrl) {
+                  const activeClientMedia = replayStep?.clientMedia || (!replayStep ? clientMedia : null);
+                  if (activeClientMedia?.type === 'youtube' && activeClientMedia?.embedUrl) {
                     return (
                       <div className="gb-vm-screen-stage" style={{ position: 'relative', width: '100%', height: '100%', background: '#000' }}>
                         <iframe
-                          key={clientMedia.videoId}
-                          src={clientMedia.embedUrl}
-                          title={clientMedia.title || 'YouTube Player'}
+                          key={activeClientMedia.videoId}
+                          src={activeClientMedia.embedUrl}
+                          title={activeClientMedia.title || 'YouTube Player'}
                           allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
                           allowFullScreen
                           style={{ width: '100%', height: '100%', border: 'none', display: 'block' }}
@@ -4049,7 +4050,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
                     </div>
                   ) : null);
 
-                  if (!replayStep && clientMedia?.type === 'search' && Array.isArray(clientMedia?.results)) {
+                  if (activeClientMedia?.type === 'search' && Array.isArray(activeClientMedia?.results)) {
                     return (
                       <div className="gb-vm-screen-stage" style={{ position: 'relative', width: '100%', height: '100%', background: '#ffffff', color: '#202124', overflowY: 'auto' }}>
                         <div style={{ position: 'sticky', top: 0, zIndex: 10, display: 'flex', alignItems: 'center', gap: 10, padding: '10px 14px', background: '#fff', borderBottom: '1px solid #e5e7eb' }}>
@@ -4057,17 +4058,24 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
                             <span style={{ color: '#4285F4' }}>G</span><span style={{ color: '#EA4335' }}>o</span><span style={{ color: '#FBBC05' }}>o</span><span style={{ color: '#4285F4' }}>g</span><span style={{ color: '#34A853' }}>l</span><span style={{ color: '#EA4335' }}>e</span>
                           </span>
                           <div style={{ flex: 1, padding: '6px 12px', borderRadius: 999, background: '#f1f3f4', fontSize: 12.5, color: '#1f2937', fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                            {clientMedia.query}
+                            {activeClientMedia.query}
                           </div>
-                          <a href={clientMedia.url} target="_blank" rel="noopener noreferrer" style={{ fontSize: 11, color: '#1a73e8', textDecoration: 'none', fontWeight: 600, whiteSpace: 'nowrap' }}>
-                            Tab Baru ↗
-                          </a>
+                          {replayStep ? (
+                            <button type="button" onClick={() => setReplayStepIndex(null)} style={{ fontSize: 11, background: '#0890ff', color: '#fff', border: 'none', borderRadius: 999, padding: '4px 10px', cursor: 'pointer', fontWeight: 600 }}>
+                              ● LIVE
+                            </button>
+                          ) : (
+                            <a href={activeClientMedia.url} target="_blank" rel="noopener noreferrer" style={{ fontSize: 11, color: '#1a73e8', textDecoration: 'none', fontWeight: 600, whiteSpace: 'nowrap' }}>
+                              Tab Baru ↗
+                            </a>
+                          )}
                         </div>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 14, padding: '14px 16px' }}>
-                          {clientMedia.results.map((r) => (
+                          {activeClientMedia.results.map((r) => (
                             <div
                               key={r.index}
                               onClick={() => {
+                                setReplayStepIndex(null);
                                 setClientMedia({ type: 'web', title: r.title, url: r.url, offloadedToClient: true });
                                 setBrowserUrlInput(r.url);
                               }}
@@ -4083,26 +4091,31 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
                       </div>
                     );
                   }
-                  if (!replayStep && clientMedia?.type === 'web' && clientMedia?.url) {
+                  if (activeClientMedia?.type === 'web' && activeClientMedia?.url) {
                     return (
                       <div className="gb-vm-screen-stage" style={{ position: 'relative', width: '100%', height: '100%', display: 'flex', flexDirection: 'column', background: '#0f172a' }}>
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '6px 12px', background: 'rgba(15,23,42,0.95)', borderBottom: '1px solid rgba(255,255,255,0.08)', fontSize: 11, color: '#e2e8f0', gap: 8 }}>
                           <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                            🌐 {clientMedia.title || clientMedia.url} • <strong style={{ color: '#34d399' }}>Browser Perangkat Anda (0 MB RAM Server)</strong>
+                            🌐 {activeClientMedia.title || activeClientMedia.url} • <strong style={{ color: '#34d399' }}>{replayStep ? `Replay Langkah #${replayStepIndex + 1}` : 'Browser Perangkat Anda (0 MB RAM Server)'}</strong>
                           </span>
                           <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
-                            <a href={clientMedia.url} target="_blank" rel="noopener noreferrer" style={{ color: '#38bdf8', textDecoration: 'none', padding: '3px 9px', borderRadius: 999, background: 'rgba(56,189,248,0.14)' }}>
+                            {replayStep && (
+                              <button type="button" onClick={() => setReplayStepIndex(null)} style={{ color: '#fff', background: '#0890ff', border: 'none', borderRadius: 999, padding: '3px 9px', cursor: 'pointer', fontWeight: 600 }}>
+                                ● LIVE
+                              </button>
+                            )}
+                            <a href={activeClientMedia.url} target="_blank" rel="noopener noreferrer" style={{ color: '#38bdf8', textDecoration: 'none', padding: '3px 9px', borderRadius: 999, background: 'rgba(56,189,248,0.14)' }}>
                               Buka di Tab Baru ↗
                             </a>
-                            <button type="button" onClick={() => setClientMedia(null)} style={{ color: '#cbd5e1', background: 'rgba(255,255,255,0.1)', border: 'none', borderRadius: 999, padding: '3px 8px', cursor: 'pointer' }}>
+                            <button type="button" onClick={() => { setReplayStepIndex(null); setClientMedia(null); }} style={{ color: '#cbd5e1', background: 'rgba(255,255,255,0.1)', border: 'none', borderRadius: 999, padding: '3px 8px', cursor: 'pointer' }}>
                               Tutup
                             </button>
                           </div>
                         </div>
                         <iframe
-                          key={clientMedia.url}
-                          src={`${API_BASE_URL}/api/office-agent/client-proxy?url=${encodeURIComponent(clientMedia.url)}`}
-                          title={clientMedia.title || 'Client Browser'}
+                          key={activeClientMedia.url}
+                          src={`${API_BASE_URL}/api/office-agent/client-proxy?url=${encodeURIComponent(activeClientMedia.url)}`}
+                          title={activeClientMedia.title || 'Client Browser'}
                           sandbox="allow-scripts allow-forms allow-popups"
                           style={{ flex: 1, width: '100%', border: 'none', background: '#fff' }}
                         />

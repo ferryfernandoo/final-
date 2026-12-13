@@ -1444,6 +1444,7 @@ async function clientOffloadFetchPage(ownerKey, rawUrl = '', app = '') {
   const ytMatch = targetUrl.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/shorts\/)([a-zA-Z0-9_-]{11})/i);
   let title = targetUrl;
   let visibleText = '';
+  const interactive = [];
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 5000);
@@ -1460,6 +1461,31 @@ async function clientOffloadFetchPage(ownerKey, rawUrl = '', app = '') {
       const tMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
       if (tMatch && tMatch[1]) {
         title = tMatch[1].replace(/\s+/g, ' ').trim().slice(0, 140);
+      }
+      // Extract up to 12 real navigable links from the HTML so AI can multi-hop browse like Manus (0 MB Chrome!)
+      const seenHref = new Set([targetUrl]);
+      const linkMatches = [...html.matchAll(/<a\s+[^>]*href=["']([^"'#]+)["'][^>]*>([\s\S]{1,160}?)<\/a>/gi)];
+      for (const lm of linkMatches) {
+        if (interactive.length >= 12) break;
+        const rawHref = String(lm[1] || '').trim();
+        const rawLabel = String(lm[2] || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+        if (!rawHref || rawLabel.length < 4 || /^(javascript:|mailto:|tel:)/i.test(rawHref)) continue;
+        try {
+          const absUrl = new URL(rawHref, targetUrl).href;
+          if (!/^https?:\/\//i.test(absUrl) || seenHref.has(absUrl)) continue;
+          seenHref.add(absUrl);
+          const idx = interactive.length;
+          interactive.push({
+            ref: idx + 1,
+            tag: 'a',
+            type: 'link',
+            zone: 'main',
+            label: rawLabel.slice(0, 90),
+            href: absUrl,
+            x: 340 + (idx % 2) * 260,
+            y: 190 + Math.floor(idx / 2) * 78
+          });
+        } catch { }
       }
       visibleText = html
         .replace(/<script[\s\S]*?<\/script>/gi, ' ')
@@ -1495,7 +1521,7 @@ async function clientOffloadFetchPage(ownerKey, rawUrl = '', app = '') {
     url: targetUrl,
     title,
     visibleText: visibleText || `Halaman ${title} (${targetUrl}) dibuka langsung di browser perangkat user (0 MB RAM server).`,
-    interactive: [],
+    interactive,
     tabs: [{ index: 0, active: true, url: targetUrl, title }],
     clientMedia
   };
