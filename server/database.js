@@ -2332,9 +2332,10 @@ export const officeAgentDb = {
     return db.prepare(`DELETE FROM office_bot_memories WHERE id = ? AND ownerKey = ?`).run(id, ownerKey);
   },
 
-  // Bot Messages (Command Threads)
+  // Bot Messages (Command Threads) — always fetch the MOST RECENT `limit` messages in chronological order
   listMessages: (botId, ownerKey, limit = 80) => {
-    return db.prepare(`SELECT * FROM office_bot_messages WHERE botId = ? AND ownerKey = ? ORDER BY createdAt ASC LIMIT ?`).all(botId, ownerKey, limit);
+    const rows = db.prepare(`SELECT * FROM office_bot_messages WHERE botId = ? AND ownerKey = ? ORDER BY createdAt DESC LIMIT ?`).all(botId, ownerKey, limit);
+    return rows.reverse();
   },
   addMessage: (msg) => {
     const now = Date.now();
@@ -2668,7 +2669,8 @@ export const officeAgentDb = {
     return db.prepare(`DELETE FROM office_groups WHERE id = ? AND ownerKey = ?`).run(id, ownerKey);
   },
   listGroupMessages: (groupId, ownerKey, limit = 80) => {
-    return db.prepare(`SELECT * FROM office_group_messages WHERE groupId = ? AND ownerKey = ? ORDER BY createdAt ASC LIMIT ?`).all(groupId, ownerKey, limit);
+    const rows = db.prepare(`SELECT * FROM office_group_messages WHERE groupId = ? AND ownerKey = ? ORDER BY createdAt DESC LIMIT ?`).all(groupId, ownerKey, limit);
+    return rows.reverse();
   },
   addGroupMessage: (m) => {
     const now = Date.now();

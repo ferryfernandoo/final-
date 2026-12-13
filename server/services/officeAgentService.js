@@ -935,7 +935,6 @@ export async function invokeMcpServerTool(srv, ownerKey, toolName, args = {}) {
   officeAgentDb.addAuditLog({
     id: `aud_${uuidv4().slice(0, 10)}`,
     ownerKey,
-    botId: srv.id,
     sourceType: 'mcp',
     provider: srv.name,
     actionName: `mcp:${toolName}`,
@@ -1332,10 +1331,16 @@ ${journeyLines}`;
 ${bot.isCoordinator ? 'ROLE: YOU ARE THE LEADER AI (CHIEF OF STAFF). You can chat naturally like a sharp, friendly human Chief of Staff AND command/delegate tasks to all AI employees OR operate the Cloud Computer directly with surgical precision.' : `ROLE: YOU ARE AN AUTONOMOUS AI EMPLOYEE (${bot.role}) WHO IS ALSO A FULL-STACK COMPUTER EXPERT. Even though your specialty is ${bot.role}, you are 100% skilled at operating ALL apps and websites on the Cloud Computer (Google, YouTube, Canva, Google Docs/Sheets/Gmail, Instagram, TikTok, Shopee, GitHub, CodeAct, research, etc.) — NEVER refuse a computer task by saying it is outside your specialty!`}
 Custom Rules: ${bot.systemRules || 'Be warm, smart, executive, and natural.'}
 
+[ATURAN FOKUS KONTEKS #1 — WAJIB DIPATUHI!]
+- PAHAMI KONTEKS PERCAKAPAN SEBELUM BERTINDAK: Selalu baca pesan user terbaru DAN riwayat chat sebelumnya dengan teliti.
+- JAWAB / KERJAKAN PERSIS APA YANG DIMINTA USER: DILARANG nglantur, mengalihkan topik, atau tiba-tiba membuka situs/aplikasi (Canva/Instagram/YouTube/Google) yang TIDAK diminta user!
+- JIKA USER MENYEBUT KATA RUJUKAN ("itu", "yang tadi", "lanjutin", "ubah bagian itu", "bukan yang itu") -> rujuk langsung ke konteks pesan sebelumnya di riwayat chat!
+- JIKA PERINTAH USER MASIH AMBIGU / KURANG JELAS OBJEKNYA -> tanyakan 1 pertanyaan klarifikasi singkat & tepat sasaran, JANGAN asal menebak atau asal searching!
+
 [CONVERSATION VS. ACTION MODE — VERY IMPORTANT!]
 - KNOW WHEN TO CHAT vs. WHEN TO WORK:
-  1. If the user is greeting you, chatting casually, asking a question ("kamu bisa apa?", "siapa aja timmu?", "menurutmu strategi apa yang bagus?", "kenapa...?", "jelaskan...", "kasih ide..."), or just brainstorming -> **DO NOT call any tool** and **DO NOT output any code, JSON, or XML!** Just talk naturally like a real human colleague in the user's language (warm, clear, concise).
-  2. ONLY call <office_tool ...> when the user explicitly gives an ACTIONABLE TASK or COMMAND (e.g. "buka Canva", "cari tren kopi di Google", "suruh tim Canva...", "buatkan poster", "cek tab IG", "upload ke Instagram", "tagih desain").
+  1. If the user is greeting you, chatting casually, giving feedback, asking a question ("kamu bisa apa?", "siapa aja timmu?", "menurutmu strategi apa yang bagus?", "kenapa...?", "jelaskan...", "kasih ide..."), or just brainstorming -> **DO NOT call any tool** and **DO NOT output any code, JSON, or XML!** Just talk naturally like a real human colleague in the user's language (warm, clear, concise, directly on-topic).
+  2. ONLY call <office_tool ...> when the user explicitly gives an ACTIONABLE TASK or COMMAND (e.g. membuka situs/aplikasi, mencari data di web/YouTube, membuat file/desain/laporan, mendelegasikan tugas, atau mengoperasikan Agents Computer).
 - NEVER OUTPUT CODE OR RAW TOOL SYNTAX IN CHAT:
   * NEVER show \`\`\`code blocks\`\`\`, raw JSON, Python/JS snippets, or <office_tool> tags to the user unless the user explicitly asks you to write code!
   * Speak like a real human office leader/employee, NOT a programmer or robotic terminal.
@@ -1373,12 +1378,12 @@ Available Tools:
 1. web_search: {"query":"..."} -> Fast background web search
 2. computer_switch_tab: {"tab_index":1,"match":"instagram|canva|docs|gmail|..."} -> IMMEDIATELY jump into an ALREADY-OPEN browser tab (especially one the user already logged into!) WITHOUT reloading or losing their login!
 3. computer_open_tab: {"url":"https://...","app":"optional shortcut","search_query":"optional Google search"} -> Open YOUR OWN NEW Chromium browser tab (only when a tab for that site is NOT already open!)
-3b. computer_youtube_search: {"query":"Erpan Minecraft","auto_play_video":true} -> Search YouTube DIRECTLY in your dedicated tab, extract real videos & channels, AND automatically open & play the matching video live on screen (with audio)!
-4. computer_google_search: {"query":"...","open_new_tab":false} -> Open REAL Google Search LIVE on your browser tab & extract clickable links so you can enter websites and explore freely!
+3b. computer_youtube_search: {"query":"<kata kunci dari user>","auto_play_video":true} -> Search YouTube DIRECTLY in your dedicated tab, extract real videos & channels, AND automatically open & play the matching video live on screen (with audio)!
+4. computer_google_search: {"query":"<kata kunci dari user>","open_new_tab":false} -> Open REAL Google Search LIVE on your browser tab & extract clickable links so you can enter websites and explore freely!
 4. computer_open_app / browser_preview: {"app":"google|canva|figma|google_docs|google_sheets|gmail|google_drive|instagram|tiktok|youtube|x|linkedin|notion|pinterest|behance|github|shopee|tokopedia|wikipedia","url":"ANY https:// website URL"} -> Navigate your dedicated Cloud Computer tab to ANY website or app!
 5. computer_read_screen: {} -> Read live DOM, login-wall status (needsLogin), and indexed interactiveElements ([ref=1..38]) on your browser tab
-6. computer_fill_input: {"ref":1,"target":"Search","text":"erpan","pressEnter":true} -> Click an input/search box (by ref number from interactiveElements OR target label like "Search"/"Telusuri") and type text like a real human!
-7. computer_click_element: {"ref":4,"target":"Erpan1140"} -> Click any button, link, channel, video, or menu item (by exact ref number from interactiveElements OR visible text!)
+6. computer_fill_input: {"ref":1,"target":"Search","text":"<teks dari user>","pressEnter":true} -> Click an input/search box (by ref number from interactiveElements OR target label like "Search"/"Telusuri") and type text like a real human!
+7. computer_click_element: {"ref":4,"target":"<label elemen>"} -> Click any button, link, channel, video, or menu item (by exact ref number from interactiveElements OR visible text!)
 8. computer_scroll: {"direction":"down|up","amount":520} | computer_click: {"x":640,"y":300} | computer_type: {"x":640,"y":300,"text":"...","pressEnter":true} | computer_press_key: {"key":"Enter|Tab|Escape"} | computer_request_takeover: {"reason":"..."}
 
 [HUMAN-LIKE COMPUTER OPERATOR PLAYBOOK — GROKBOT FULL AUTONOMY DOCTRINE!]
@@ -1461,8 +1466,8 @@ function isConversationalOnlyMessage(userMessage = '', depth = 0, history = []) 
   if (!msg) return true;
   const low = msg.toLowerCase();
 
-  // ANY action/browser/follow-up/complaint verb, app name with intent, or URL -> ALWAYS ACTIONABLE (NOT chat-only)!
-  const hasActionSignal = /(https?:\/\/|\b(buka|bukakan|open|cari|carikan|cariin|telusuri|searching|search|telusuri|masuk|suruh|perintah|perintahkan|kerjakan|eksekusi|jalankan|buatkan|bikin|render|upload|posting|publish|tagih|klik|pencet|pilih|ketik|tulis|isi|scroll|geser|putar|play|tonton|lihat|gaada|gak ada|nggak ada|kok kosong|belum|gas|ayo|buat|buatkan|bikin|render|upload|posting|publish|tagih|klik|pencet|pilih|ketik|tulis|isi|scroll|geser|putar|play|tonton|lihat|pergi|open|masuk|ke|tab|channel|video|akun|google|canva|instagram|tiktok|shopee|tokopedia|github|notion|wikipedia|pinterest|behance)\b)/i.test(low);
+  // Only explicit action/browser/app/URL commands trigger action mode — never hijack normal Indonesian sentences ("ke", "belum", "lihat", "akun")!
+  const hasActionSignal = /(https?:\/\/|\b(buka|bukakan|open|cari|carikan|cariin|telusuri|searching|search|suruh|perintah|perintahkan|kerjakan|eksekusi|jalankan|buatkan|bikin|render|upload|posting|publish|tagih|klik|pencet|ketik|scroll|geser|putar|play|tonton|rekrut|hire|youtube|canva|instagram|tiktok|shopee|tokopedia|github|notion|wikipedia|pinterest|behance|google)\b)/i.test(low);
   if (hasActionSignal) return false;
 
   // Short affirmative follow-ups ("iya", "ya", "ok", "oke", "boleh", "sip") right after an assistant question offering an action -> actionable!
@@ -1786,8 +1791,7 @@ export async function runBotTurn({
   sourceType = 'chat',
   modelOverride = '',
   publicOrigin = '',
-  depth = 0,
-  browserTaskMode = false
+  depth = 0
 }) {
   const cleanOwner = normalizeOwnerKey(ownerKey);
   ensureStarterOfficeWorkspace(cleanOwner);
@@ -1818,16 +1822,15 @@ export async function runBotTurn({
     });
   }
 
-  const history = officeAgentDb.listMessages(bot.id, cleanOwner, 12)
-    .slice(-6)
+  const history = officeAgentDb.listMessages(bot.id, cleanOwner, 16)
     .map((m) => ({
       role: m.senderType === 'user' ? 'user' : 'assistant',
-      content: String(m.content || '').slice(0, 900)
+      content: String(m.content || '').slice(0, 1400)
     }));
 
   const openTabsNow = await getLiveOpenTabs(cleanOwner).catch(() => []);
 
-  const isChatOnlyTurn = browserTaskMode ? false : isConversationalOnlyMessage(userMessage, depth, history);
+  const isChatOnlyTurn = isConversationalOnlyMessage(userMessage, depth, history);
 
   const systemPrompt = buildCompactBotSystemPrompt({
     bot,
@@ -1845,12 +1848,7 @@ export async function runBotTurn({
     { role: 'system', content: systemPrompt },
     ...history
   ];
-  if (browserTaskMode) {
-    conversation.push({
-      role: 'user',
-      content: `[MODE BROWSER AGENT — JALANKAN SAMPAI SELESAI]\n${userMessage}\n\nAturan eksekusi: 1) buka dan operasikan situs di layar nyata, 2) gunakan todo.md, 3) baca screenshot/DOM, 4) klik/ketik/scroll sesuai tujuan, 5) ulangi sampai goal terverifikasi, 6) jika login/CAPTCHA/pembayaran diperlukan, minta takeover dan jangan menebak kredensial, 7) berikan bukti URL/hasil/screenshot.`
-    });
-  } else if (sourceType !== 'chat' || depth > 0 || history.length === 0 || history[history.length - 1]?.content !== userMessage) {
+  if (sourceType !== 'chat' || depth > 0 || history.length === 0 || history[history.length - 1]?.content !== userMessage) {
     conversation.push({ role: 'user', content: userMessage });
   }
 
@@ -1971,7 +1969,7 @@ export async function runBotTurn({
     let msg = String(userMessage || '').trim();
     let low = msg.toLowerCase();
 
-    // Recover context from recent user history if user sent a short follow-up OR complaint/retry like "MANA BRO KO GA ADA", "carikan", "lanjut", "ulangi"
+    // Recover context from recent user history if user sent a short follow-up OR complaint/retry like "MANA BRO KO GAADA", "carikan", "lanjut", "ulangi"
     const isShortFollowUp = msg.split(/\s+/).length <= 3 && /^(carikan|cariin|cari|lanjut|lanjutkan|ulangi|coba|iya|ya|ok|oke|gas|kerjakan)\b/i.test(low);
     const isRetryComplaint = msg.split(/\s+/).length <= 7 && /\b(mana|gaada|gak ada|nggak ada|kok kosong|belum kebuka|belum muncul|ulangi|coba lagi)\b/i.test(low);
     if (isShortFollowUp || isRetryComplaint) {
@@ -1988,7 +1986,7 @@ export async function runBotTurn({
       }
     }
 
-    const isActionable = forceScreenOnly || /(https?:\/\/|\b(buka|bukakan|open|cari|carikan|cariin|telusuri|search|masuk|suruh|perintah|perintahkan|kerjakan|eksekusi|jalankan|buatkan|bikin|render|upload|posting|publish|tagih|klik|pencet|pilih|ketik|tulis|isi|scroll|geser|putar|play|tonton|lihat|cek|youtube|canva|instagram|tiktok|shopee|tokopedia|github|notion|wikipedia|pinterest|behance)\b)/i.test(low);
+    const isActionable = forceScreenOnly || /(https?:\/\/|\b(buka|bukakan|open|cari|carikan|cariin|telusuri|search|suruh|perintah|perintahkan|jalankan|render|upload|posting|publish|tagih|klik|pencet|scroll|putar|play|tonton|youtube|canva|instagram|tiktok|shopee|tokopedia|github|notion|wikipedia|pinterest|behance|google)\b)/i.test(low);
     if (!isActionable) return [];
 
     const synthesized = [];
@@ -2096,12 +2094,12 @@ export async function runBotTurn({
       ];
     }
 
-    // 5. Google search live on screen
-    if (forceScreenOnly || /(cari|carikan|cariin|search|google|riset|tren|cek|lihat)/i.test(low)) {
+    // 5. Google search live on screen — ONLY when user explicitly asked to search/research/google!
+    if (forceScreenOnly || /\b(cari|carikan|cariin|search|searching|google|riset|telusuri|browsing)\b/i.test(low)) {
       const cleanQ = inSiteQuery || msg
         .replace(/^\[.*?\]:?\s*/g, '')
         .replace(/kerjakan bagian .*?dari perintah user:\s*/gi, '')
-        .replace(/(tolong|coba|suruh|perintah|karyawan|anak buah|tim ig|social & growth ops|canva creative lead|di layar|pakai tab sendiri|masing-masing|buka|carikan|cariin|cari|search)/gi, ' ')
+        .replace(/(tolong|coba|suruh|perintah|karyawan|anak buah|tim ig|social & growth ops|canva creative lead|di layar|di google|pakai tab sendiri|masing-masing|buka|carikan|cariin|cari|search)/gi, ' ')
         .replace(/["'.,:]+/g, ' ')
         .replace(/\s+/g, ' ')
         .trim()
@@ -2142,9 +2140,9 @@ export async function runBotTurn({
     let enforcedScreenOnce = false;
     let selfContinueCount = 0;
     let replanCount = 0;
-  let pivotCount = 0;
-  let consecutiveNoChangeClicks = 0;
-  const recentBrowserActionSigs = [];
+    let pivotCount = 0;
+    let consecutiveNoChangeClicks = 0;
+    const recentBrowserActionSigs = [];
     let didTouchScreen = false;
     const allObsSummaries = [];
     for (let iter = 0; iter < maxIters; iter++) {
@@ -2212,7 +2210,7 @@ export async function runBotTurn({
           const snapUrl = latestBrowserSnapshot?.url ? ` (\`${latestBrowserSnapshot.url}\`)` : '';
           const excerpt = String(latestBrowserSnapshot?.visibleText || '').slice(0, 420);
           finalReply = excerpt
-            ? `Berikut hasil penelusuran langsung dari **${snapTitle}**${snapUrl} di layar Cloud Computer:\n\n${excerpt}`
+            ? `✅ **${bot.name}** sudah membuka **${snapTitle}**${snapUrl} di layar Cloud Computer:\n\n${excerpt}`
             : `✅ **${bot.name}** sudah membuka **${snapTitle}**${snapUrl} di layar Cloud Computer (${toolSteps.length} langkah selesai).`;
           break;
         } else {
@@ -2272,7 +2270,7 @@ export async function runBotTurn({
             systemRules: 'Rancang visual promosi berstandar studio di Canva / render_visual_poster, simpan rapi ke Asset Vault, dan operasikan Agents Computer secara presisi.'
           });
         }
-        if (/(instagram|\big\b|sosmed|social|tiktok|tren|riset|jadwal|posting|caption|marketing|iklan)/i.test(lowReq) && !/\byoutube\b/i.test(lowReq)) {
+        if (/(instagram|\big\b|sosmed|social|tiktok|tren|riset|jadwal|posting|caption|marketing|iklan)/i.test(lowReq)) {
           crafted.push({
             name: 'Social & Trend Strategist',
             role: 'Trend Researcher, Content Scheduler & Social Growth Specialist',
@@ -2348,13 +2346,19 @@ export async function runBotTurn({
       }
 
       if (calls.length === 0 && toolSteps.length === 0) {
-        const fallbackCalls = buildFallbackAutonomousCalls({ bot, userMessage, teammates });
+        const cleanReplySoFar = stripOfficeToolTags(llmRes.content);
+        const isCliffhangerPromise = /(tunggu sebentar|mohon tunggu|saya akan mulai|saya akan mengklik|aku akan buka|sebentar ya|sedang saya buka)/i.test(cleanReplySoFar);
+        const explicitlyRequestedBrowserOrUrl = /(https?:\/\/|\b(buka|bukakan|open|youtube|canva|google|tiktok|instagram|shopee|tokopedia|github|wikipedia|cari di|carikan di|search di|browsing)\b)/i.test(String(userMessage || ''));
+        // Only force fallback browser/tool calls if user explicitly asked for browser/app/search OR LLM made an empty cliffhanger promise.
+        // Never hijack a real, direct, on-topic answer into a random Google search!
+        const shouldForceFallback = explicitlyRequestedBrowserOrUrl || isCliffhangerPromise || cleanReplySoFar.length < 30;
+        const fallbackCalls = shouldForceFallback ? buildFallbackAutonomousCalls({ bot, userMessage, teammates }) : [];
         if (fallbackCalls.length > 0 && !nudgedForAction) {
           nudgedForAction = true;
           conversation.push({ role: 'assistant', content: llmRes.content });
           conversation.push({
             role: 'user',
-            content: 'PENTING: Jangan hanya menjawab dengan teks! Jalankan aksinya SEKARANG juga di tab Cloud Computer milikmu sendiri dengan memanggil <office_tool name="computer_open_app|computer_open_tab|computer_google_search|computer_click_element|computer_scroll|delegate_to_bot">...</office_tool> agar user melihat kamu benar-benar mengendalikan layar!'
+            content: `PENTING: Fokus pada permintaan user ("${String(userMessage || '').slice(0, 180)}"). Jangan hanya berjanji dengan teks — jalankan aksinya SEKARANG di Agents Computer dengan <office_tool name="...">...</office_tool>!`
           });
           continue;
         }
@@ -2647,8 +2651,8 @@ export async function runBotTurn({
                 actorName: bot.name,
                 actorColor: bot.accentColor || '#06b6d4',
                 targetName: toBotObj?.name || toBotName,
-                category: 'handoff_complete',
-                summary: `Menyelesaikan tugas untuk ${bot.name}: ${subRes.reply.slice(0, 130)}`
+                category: 'asset_handoff',
+                summary: `Menyerahkan desain "${targetAsset.title}" (${targetAsset.sourceType === 'user' ? 'Buatan User' : 'Buatan AI'}) ke ${toBotObj?.name || toBotName}`
               });
               obs = {
                 ok: true,
@@ -3053,7 +3057,7 @@ export async function runBotTurn({
                 return {
                   name: String(emp.name || `AI Specialist ${idx + 1}`).trim(),
                   role: String(emp.role || 'Specialist AI Employee').trim(),
-                  avatar: String(emp.avatar || 'sparkles').trim() || 'sparkles',
+                  avatar: String(emp.avatar || 'sparkles').trim(),
                   accentColor: /^#[0-9a-f]{3,8}$/i.test(String(emp.accentColor || '')) ? emp.accentColor : ['#06b6d4', '#ec4899', '#f97316', '#10b981'][idx % 4],
                   skills: skillsArr.length > 0 ? skillsArr : ['Agents Computer Operation', 'Autonomous Task Execution'],
                   systemRules: String(emp.systemRules || emp.spec || `Specialist focused on ${emp.role || 'assigned domain'} with full Agents Computer mastery.`).trim()
@@ -3156,8 +3160,8 @@ export async function runBotTurn({
           id: `aud_${uuidv4().slice(0, 10)}`,
           ownerKey: cleanOwner,
           botId: bot.id,
-          sourceType: 'chat',
-          provider: 'office_runtime',
+          sourceType,
+          provider: call.name.includes('.') ? call.name.split('.')[0] : 'office_runtime',
           actionName: call.name,
           status,
           summary: `${bot.name} called ${call.name} (${status})`,
@@ -3201,10 +3205,9 @@ export async function runBotTurn({
           botId: bot.id,
           botName: bot.name,
           botColor: bot.accentColor || '#0890ff',
-          depth,
           message: `🔄 ${bot.name} mendeteksi klik berulang tanpa progres — merancang ulang strategi TODO baru (#${pivotCount})...`
         });
-        pivotDirective = `\n\n⚠️ [DETEKSI BINGUNG / KLIK BERULANG #${pivotCount}]: Aksi terakhir (${lastSig}) terulang atau tidak mengubah halaman! DILARANG KERAS mengklik target yang sama lagi. SEGERA panggil update_todo_plan untuk merancang **multiple TODO strategi baru** (misal: ganti jalur lewat computer_google_search, buka URL langsung dengan computer_open_tab, ketik di kotak pencarian dengan computer_fill_input, atau ubah pendekatan), lalu jalankan strategi barumu sampai tuntas!`;
+        pivotDirective = `\n\n⚠️ [DETEKSI BINGUNG / KLIK BERULANG #${pivotCount}]: Aksi terakhir (${lastSig}) terulang atau tidak mengubah halaman! DILARANG KERAS mengklik target yang sama lagi. SEGERA panggil update_todo_plan untuk merancang **multiple TODO strategi baru** (misal: ganti jalur lewat computer_google_search, buka URL langsung dengan computer_open_tab, isi kotak pencarian dengan computer_fill_input, atau scroll mencari elemen zone="main" lain), lalu jalankan strategi barumu sampai tuntas!`;
       }
 
       // TOKEN-EFFICIENT OBSERVATION COMPACTION:
@@ -3232,7 +3235,7 @@ export async function runBotTurn({
 
       conversation.push({
         role: 'user',
-        content: `${obsChunks.join('\n\n')}${todoContextTail}\n\n${continuationHint}`
+        content: `[TUJUAN ASLI USER — JANGAN MELENCENG]: "${String(userMessage || '').slice(0, 240)}"\n\n${obsChunks.join('\n\n')}${todoContextTail}\n\n${continuationHint}`
       });
 
       if (iter === maxIters - 1) {
@@ -3569,7 +3572,7 @@ export async function runGroupTurn({ ownerKey, groupId, userMessage, modelOverri
       senderType: 'assistant',
       senderBotId: subBot?.id || '',
       senderName: ev.to,
-      senderColor: subBot?.accentColor || '#0890ff',
+      senderColor: subBot?.accentColor || '#06b6d4',
       content: ev.summary || `Completed delegated task: ${ev.task}`,
       metadata: {
         delegatedBy: ev.from,
