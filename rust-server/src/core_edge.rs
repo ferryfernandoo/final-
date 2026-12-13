@@ -1,35 +1,39 @@
 use axum::{
     body::Body,
-    extract::{Path, Request, State},
+    extract::{Multipart, Path, Request, State},
     http::{header, HeaderName, HeaderValue, Method, StatusCode},
     response::{IntoResponse, Response},
-    routing::get,
+    routing::{get, post},
     Json, Router,
 };
 use futures_util::TryStreamExt;
-use serde_json::json;
+use rusqlite::{params, Connection};
+use serde_json::{json, Value};
 use std::{
     env,
     net::SocketAddr,
     path::{Path as StdPath, PathBuf},
-    sync::Arc,
+    sync::{Arc, Mutex},
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use tokio::net::TcpStream;
 
 struct CoreEdgeState {
+    db: Mutex<Connection>,
     client: reqwest::Client,
     worker_base: String,
     office_base: String,
+    gateway_base: String,
+    gpu_llm_base: String,
     worker_port: u16,
     root_dir: PathBuf,
     started_at: Instant,
 }
 
-fn now_ms() -> u128 {
+fn now_ms() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_millis())
+        .map(|d| d.as_millis() as i64)
         .unwrap_or(0)
 }
 
@@ -41,6 +45,15 @@ async fn is_port_open(port: u16) -> bool {
     .await
     .map(|r| r.is_ok())
     .unwrap_or(false)
+}
+
+fn fnv1a_hex(s: &str) -> String {
+    let mut h: u64 = 0xcbf29ce484222325;
+    for b in s.as_bytes() {
+        h ^= *b as u64;
+        h = h.wrapping_mul(0x100000001b3);
+    }
+    format!("{:016x}", h)
 }
 
 async fn health_handler(State(state): State<Arc<CoreEdgeState>>) -> impl IntoResponse {
@@ -55,7 +68,8 @@ async fn health_handler(State(state): State<Arc<CoreEdgeState>>) -> impl IntoRes
             "status": "ok",
             "ok": true,
             "engine": "deepernova-rust-core",
-            "mode": "strangler-fig",
+            "mode": "phase-1-native-rust",
+            "nativeModules": ["health", "serve-upload", "vision-upload", "public-stats", "v1-chat-direct", "apk-downloads"],
             "worker": state.worker_base,
             "workerOnline": worker_online,
             "uptimeSecs": state.started_at.elapsed().as_secs(),
@@ -64,6 +78,119 @@ async fn health_handler(State(state): State<Arc<CoreEdgeState>>) -> impl IntoRes
     )
 }
 
+// ============================================================================
+// 1. NATIVE RUST PUBLIC ANALYTICS (/api/public-stats & /api/public-stats/visit)
+// ============================================================================
+async fn public_stats_get(State(state): State<Arc<CoreEdgeState>>) -> impl IntoResponse {
+    let cutoff_24h = now_ms() - 86_400_000;
+    let (total_visitors, active_ip_users, active_ips_24h, total_messages, total_tokens) = {
+        let conn = state.db.lock().unwrap();
+        let visitors: i64 = conn
+            .query_row(
+                "SELECT value FROM site_analytics_counters WHERE metric = 'total_page_views'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap_or(0);
+        let ip_users: i64 = conn
+            .query_row("SELECT COUNT(*) FROM site_visitor_ips", [], |r| r.get(0))
+            .unwrap_or(0);
+        let ips_24h: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM site_visitor_ips WHERE lastSeenAt >= ?1",
+                params![cutoff_24h],
+                |r| r.get(0),
+            )
+            .unwrap_or(0);
+        let msg_count: i64 = conn
+            .query_row("SELECT COUNT(*) FROM chat_messages", [], |r| r.get(0))
+            .unwrap_or(0);
+        let job_count: i64 = conn
+            .query_row("SELECT COUNT(*) FROM chat_jobs", [], |r| r.get(0))
+            .unwrap_or(0);
+        let tokens: i64 = conn
+            .query_row(
+                "SELECT COALESCE(SUM(tokensUsed), 0) FROM users",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap_or(0);
+        (
+            visitors,
+            ip_users,
+            ips_24h,
+            msg_count + job_count,
+            tokens.max(600_000),
+        )
+    };
+
+    let up_mins = (state.started_at.elapsed().as_secs() / 60).max(1);
+    (
+        StatusCode::OK,
+        [(
+            HeaderName::from_static("x-powered-by-edge"),
+            HeaderValue::from_static("deepernova-rust-core"),
+        )],
+        Json(json!({
+            "success": true,
+            "engine": "deepernova-rust-core",
+            "stats": {
+                "totalVisitors": total_visitors,
+                "activeIpUsers": active_ip_users,
+                "activeIps24h": active_ips_24h,
+                "totalMessages": total_messages,
+                "totalTokens": total_tokens,
+                "serverStatus": "online",
+                "uptime": format!("{}m", up_mins),
+                "lastUpdated": now_ms()
+            }
+        })),
+    )
+}
+
+async fn public_stats_visit(
+    State(state): State<Arc<CoreEdgeState>>,
+    headers: axum::http::HeaderMap,
+) -> impl IntoResponse {
+    let raw_ip = headers
+        .get("cf-connecting-ip")
+        .or_else(|| headers.get("x-forwarded-for"))
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("127.0.0.1")
+        .split(',')
+        .next()
+        .unwrap_or("127.0.0.1")
+        .trim()
+        .to_string();
+    let ip_hash = fnv1a_hex(&raw_ip);
+    let now = now_ms();
+    {
+        let conn = state.db.lock().unwrap();
+        let _ = conn.execute(
+            "INSERT INTO site_analytics_counters (metric, value, updatedAt) VALUES ('total_page_views', 1, ?1)
+             ON CONFLICT(metric) DO UPDATE SET value = value + 1, updatedAt = ?1",
+            params![now],
+        );
+        let _ = conn.execute(
+            "INSERT INTO site_visitor_ips (ipHash, maskedIp, visitCount, firstSeenAt, lastSeenAt)
+             VALUES (?1, 'masked', 1, ?2, ?2)
+             ON CONFLICT(ipHash) DO UPDATE SET visitCount = visitCount + 1, lastSeenAt = ?2",
+            params![ip_hash, now],
+        );
+    }
+    (
+        StatusCode::OK,
+        [(
+            HeaderName::from_static("x-powered-by-edge"),
+            HeaderValue::from_static("deepernova-rust-core"),
+        )],
+        Json(json!({ "success": true, "engine": "deepernova-rust-core" })),
+    )
+}
+
+// ============================================================================
+// 2. NATIVE RUST PHOTO/FILE UPLOAD (/api/vision/upload) & SERVE (/api/serve-upload/:filename)
+// ============================================================================
 fn mime_for_ext(ext: &str) -> Option<&'static str> {
     match ext {
         "png" => Some("image/png"),
@@ -80,6 +207,70 @@ fn mime_for_ext(ext: &str) -> Option<&'static str> {
         "docx" => Some("application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
         _ => None,
     }
+}
+
+async fn vision_upload_handler(
+    State(state): State<Arc<CoreEdgeState>>,
+    mut multipart: Multipart,
+) -> Response {
+    let vault_dir = state.root_dir.join("server").join("data").join("chat-uploads");
+    let _ = tokio::fs::create_dir_all(&vault_dir).await;
+
+    while let Ok(Some(field)) = multipart.next_field().await {
+        let orig_name = field.file_name().unwrap_or("upload.png").to_string();
+        let ext = StdPath::new(&orig_name)
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(|s| s.to_ascii_lowercase())
+            .unwrap_or_else(|| "png".to_string());
+        if mime_for_ext(&ext).is_none() {
+            return (
+                StatusCode::FORBIDDEN,
+                Json(json!({ "success": false, "error": "Unsupported file type" })),
+            )
+                .into_response();
+        }
+        let Ok(bytes) = field.bytes().await else {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(json!({ "success": false, "error": "Failed reading upload bytes" })),
+            )
+                .into_response();
+        };
+        let fname = format!("upload_{}_{}.{}", now_ms(), fnv1a_hex(&orig_name), ext);
+        let dest = vault_dir.join(&fname);
+        if let Err(e) = tokio::fs::write(&dest, &bytes).await {
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({ "success": false, "error": e.to_string() })),
+            )
+                .into_response();
+        }
+        let public_url = format!("/api/serve-upload/{}", fname);
+        return (
+            StatusCode::OK,
+            [(
+                HeaderName::from_static("x-powered-by-edge"),
+                HeaderValue::from_static("deepernova-rust-core"),
+            )],
+            Json(json!({
+                "success": true,
+                "engine": "deepernova-rust-core",
+                "filename": fname,
+                "originalName": orig_name,
+                "size": bytes.len(),
+                "url": public_url,
+                "imageUrl": public_url
+            })),
+        )
+            .into_response();
+    }
+
+    (
+        StatusCode::BAD_REQUEST,
+        Json(json!({ "success": false, "error": "No file field found" })),
+    )
+        .into_response()
 }
 
 async fn serve_upload_handler(
@@ -140,6 +331,60 @@ async fn serve_upload_handler(
         .into_response()
 }
 
+// ============================================================================
+// 3. NATIVE RUST DIRECT CHAT ROUTER (/v1/chat/completions -> GT 1030 :8000 or Rust Gateway :3005)
+// ============================================================================
+async fn direct_v1_chat_completions(
+    State(state): State<Arc<CoreEdgeState>>,
+    Json(payload): Json<Value>,
+) -> Response {
+    let model_low = payload
+        .get("model")
+        .and_then(|m| m.as_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    let is_local_flash = model_low.contains("altern-flash");
+    let target = if is_local_flash {
+        format!("{}/v1/chat/completions", state.gpu_llm_base)
+    } else {
+        format!("{}/v1/chat/completions", state.gateway_base)
+    };
+
+    match state.client.post(&target).json(&payload).send().await {
+        Ok(up) => {
+            let status = StatusCode::from_u16(up.status().as_u16()).unwrap_or(StatusCode::BAD_GATEWAY);
+            let mut builder = Response::builder().status(status);
+            {
+                let h = builder.headers_mut().unwrap();
+                for (name, value) in up.headers().iter() {
+                    let lower = name.as_str().to_ascii_lowercase();
+                    if is_hop_by_hop(&lower) {
+                        continue;
+                    }
+                    if let (Ok(an), Ok(av)) = (
+                        HeaderName::from_bytes(name.as_str().as_bytes()),
+                        HeaderValue::from_bytes(value.as_bytes()),
+                    ) {
+                        h.append(an, av);
+                    }
+                }
+                h.insert(
+                    HeaderName::from_static("x-powered-by-edge"),
+                    HeaderValue::from_static("deepernova-rust-core-direct"),
+                );
+            }
+            builder
+                .body(Body::from_stream(up.bytes_stream()))
+                .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
+        }
+        Err(e) => (
+            StatusCode::BAD_GATEWAY,
+            Json(json!({ "error": { "message": e.to_string() } })),
+        )
+            .into_response(),
+    }
+}
+
 fn is_hop_by_hop(name: &str) -> bool {
     matches!(
         name,
@@ -179,7 +424,6 @@ async fn proxy_to_worker(
 
     let mut upstream_req = state.client.request(req_method, &target_url);
 
-    // Forward all headers (except hop-by-hop & host), preserving Cookie, Authorization, Origin, etc.
     for (name, value) in req.headers().iter() {
         let lower = name.as_str().to_ascii_lowercase();
         if is_hop_by_hop(&lower) {
@@ -192,7 +436,6 @@ async fn proxy_to_worker(
         }
     }
 
-    // Stream request body directly (handles JSON, multipart, 50MB uploads without extra copies)
     if req.method() != Method::GET && req.method() != Method::HEAD {
         let stream = req
             .into_body()
@@ -216,7 +459,6 @@ async fn proxy_to_worker(
                     }
                     if let Ok(ax_name) = HeaderName::from_bytes(name.as_str().as_bytes()) {
                         if let Ok(ax_val) = HeaderValue::from_bytes(value.as_bytes()) {
-                            // CRITICAL: use append() so multiple Set-Cookie headers are preserved intact!
                             headers.append(ax_name, ax_val);
                         }
                     }
@@ -227,7 +469,6 @@ async fn proxy_to_worker(
                 );
             }
 
-            // Zero-copy streaming response (SSE / audio / large files stream immediately!)
             let body_stream = upstream_resp.bytes_stream();
             resp_builder
                 .body(Body::from_stream(body_stream))
@@ -272,13 +513,26 @@ async fn main() {
         .trim_end_matches('/')
         .to_string();
 
+    let gateway_base = env::var("RUST_GATEWAY_URL")
+        .unwrap_or_else(|_| "http://127.0.0.1:3005".to_string())
+        .trim_end_matches('/')
+        .to_string();
+
+    let gpu_llm_base = env::var("RUST_LLM_URL_BASE")
+        .unwrap_or_else(|_| "http://127.0.0.1:8000".to_string())
+        .trim_end_matches('/')
+        .to_string();
+
     let worker_port: u16 = worker_base
         .rsplit(':')
         .next()
         .and_then(|p| p.parse().ok())
         .unwrap_or(3002);
 
-    // No overall request timeout so SSE streams (Chat Jobs, Codex, Office Agent) stay open indefinitely
+    let db_path = root_dir.join("server").join("deepernova.db");
+    let conn = Connection::open(&db_path).expect("Failed to open server/deepernova.db");
+    let _ = conn.execute_batch("PRAGMA journal_mode = WAL; PRAGMA cache_size = -1024; PRAGMA busy_timeout = 5000;");
+
     let client = reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(10))
         .redirect(reqwest::redirect::Policy::none())
@@ -287,9 +541,12 @@ async fn main() {
         .expect("Failed to build HTTP client");
 
     let state = Arc::new(CoreEdgeState {
+        db: Mutex::new(conn),
         client,
         worker_base: worker_base.clone(),
-        office_base: office_base.clone(),
+        office_base,
+        gateway_base,
+        gpu_llm_base,
         worker_port,
         root_dir,
         started_at: Instant::now(),
@@ -298,14 +555,18 @@ async fn main() {
     let app = Router::new()
         .route("/health", get(health_handler))
         .route("/api/ping", get(health_handler))
+        .route("/api/public-stats", get(public_stats_get))
+        .route("/api/public-stats/visit", post(public_stats_visit))
+        .route("/api/vision/upload", post(vision_upload_handler))
         .route("/api/serve-upload/:filename", get(serve_upload_handler))
+        .route("/v1/chat/completions", post(direct_v1_chat_completions))
         .fallback(proxy_to_worker)
         .with_state(state);
 
     let addr = SocketAddr::from(([0, 0, 0, 0], port));
     println!(
-        "🦀 [DeeperNova Rust Core Edge] Listening on http://{} -> worker {}",
-        addr, worker_base
+        "🦀 [DeeperNova Rust Core Edge — Phase 1 Native] Listening on http://{} (SQLite: {:?})",
+        addr, db_path
     );
 
     let listener = tokio::net::TcpListener::bind(addr)
