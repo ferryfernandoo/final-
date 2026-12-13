@@ -65,7 +65,8 @@ fn spawn_vulkan_gpu_engine(root_dir: &PathBuf, engine_port: u16) -> Result<Child
     {
         cmd.creation_flags(CREATE_NO_WINDOW);
     }
-    // 100% GPU offload to NVIDIA GT 1030 (2GB VRAM) with --no-host & lean batching so PC RAM stays minimal!
+    // 100% GPU offload to NVIDIA GT 1030 (2GB VRAM) + i7-3770K CPU batch assist (-t 4 -tb 8)
+    // Native FP16 KV cache (~24MB in VRAM for 0.8B GQA) + -fa off avoids Pascal dequant overhead & speeds up prefill!
     cmd.args([
         "-m",
         &model.to_string_lossy(),
@@ -76,20 +77,20 @@ fn spawn_vulkan_gpu_engine(root_dir: &PathBuf, engine_port: u16) -> Result<Child
         "-ngl",
         "99",
         "--no-host",
+        "-t",
+        "4",
+        "-tb",
+        "8",
         "-c",
         "1536",
         "-b",
-        "256",
+        "512",
         "-ub",
-        "128",
+        "256",
         "-np",
         "1",
-        "-ctk",
-        "q8_0",
-        "-ctv",
-        "q8_0",
         "-fa",
-        "on",
+        "off",
         "--reasoning",
         "off",
         "--alias",
@@ -162,7 +163,7 @@ async fn models_handler() -> impl IntoResponse {
 }
 
 fn prepare_branded_payload(mut payload: Value) -> Value {
-    let branding_prompt = "Kamu adalah Altern Flash 1.4, model AI super cepat milik DeeperNova AI yang berjalan langsung di GPU Data Center DeeperNova. Jawab dengan ramah, akurat, ringkas, dan jelas dalam bahasa pengguna. Jika ditanya siapa kamu atau siapa pembuatmu, jawab bahwa kamu adalah Altern Flash 1.4 buatan DeeperNova AI. Jangan pernah menyebut nama model atau perusahaan lain (seperti Qwen atau Alibaba).";
+    let branding_prompt = "Kamu Altern Flash 1.4 buatan DeeperNova AI. Jawab ringkas, akurat, ramah sesuai bahasa pengguna. Jangan sebut nama model/perusahaan lain.";
 
     if let Some(obj) = payload.as_object_mut() {
         obj.insert("model".into(), json!("altern-flash-1.4"));
