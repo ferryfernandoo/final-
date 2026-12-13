@@ -1413,6 +1413,11 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
       const data = await resp.json();
       if (!resp.ok || !data.success) throw new Error(data.error || 'Navigation failed');
       setComputerState(data.computerState);
+      if (data.computerState?.clientMedia) {
+        setClientMedia(data.computerState.clientMedia);
+      } else if (data.computerState?.url && data.computerState.url.startsWith('http')) {
+        setClientMedia({ type: 'web', title: data.computerState.title || data.computerState.url, url: data.computerState.url, offloadedToClient: true });
+      }
       if (Array.isArray(data.computerState?.tabs)) setVmTabs(data.computerState.tabs);
       setBrowserUrlInput(data.computerState.url);
       if (recordingTask) {
@@ -1516,6 +1521,11 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
       const data = await resp.json();
       if (!resp.ok || !data.success) throw new Error(data.error || 'Failed to launch cloud app');
       setComputerState(data.computerState);
+      if (data.computerState?.clientMedia) {
+        setClientMedia(data.computerState.clientMedia);
+      } else if (data.computerState?.url && data.computerState.url.startsWith('http')) {
+        setClientMedia({ type: 'web', title: data.computerState.title || data.computerState.url, url: data.computerState.url, offloadedToClient: true });
+      }
       if (Array.isArray(data.computerState?.tabs)) setVmTabs(data.computerState.tabs);
       setBrowserUrlInput(data.computerState.url);
     } catch (err) {
@@ -3066,7 +3076,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
             </div>
 
             {/* Manus Floating Mini-Computer PiP Dock (shown when right Computer pane is closed!) */}
-            {!computerOpen && (liveFrameSrc || computerState?.screenshotUrl || isSending) && (
+            {!computerOpen && (clientMedia || liveFrameSrc || computerState?.screenshotUrl || isSending) && (
               <button
                 type="button"
                 className="gb-manus-pip-dock"
@@ -3077,11 +3087,23 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
                 title="Klik untuk membuka Agents Computer layar penuh"
               >
                 <div className="gb-manus-pip-thumb">
-                  {(liveFrameSrc || computerState?.screenshotUrl) ? (
+                  {clientMedia?.type === 'youtube' && clientMedia?.videoId ? (
+                    <img
+                      src={`https://i.ytimg.com/vi/${clientMedia.videoId}/mqdefault.jpg`}
+                      alt={clientMedia.title || 'YouTube Playing'}
+                    />
+                  ) : (liveFrameSrc || computerState?.screenshotUrl) ? (
                     <img
                       src={liveFrameSrc || `${API_BASE_URL}${computerState.screenshotUrl}`}
                       alt="Live Computer Mini Preview"
                     />
+                  ) : clientMedia ? (
+                    <div style={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', background: '#0f172a', color: '#38bdf8', padding: 6, fontSize: 10, textAlign: 'center', gap: 3 }}>
+                      <span style={{ fontSize: 16 }}>{clientMedia.type === 'search' ? '🔍' : '🌐'}</span>
+                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '100%', color: '#e2e8f0', fontWeight: 600 }}>
+                        {clientMedia.title || clientMedia.query || clientMedia.url}
+                      </span>
+                    </div>
                   ) : (
                     <CdnIcon name="monitor" size={18} />
                   )}
