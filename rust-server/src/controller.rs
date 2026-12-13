@@ -4,23 +4,39 @@ use axum::{
     routing::{get, post},
     Json, Router,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::{
     collections::HashMap,
     env,
+    fs,
     net::SocketAddr,
-    path::PathBuf,
+    path::{Path as StdPath, PathBuf},
     process::Stdio,
     sync::Arc,
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use tokio::{
+    io::{AsyncBufReadExt, BufReader},
     net::TcpStream,
     process::{Child, Command},
     sync::RwLock,
 };
 use tower_http::cors::{Any, CorsLayer};
+
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x08000000;
+
+fn apply_hidden_window(cmd: &mut Command) {
+    #[cfg(windows)]
+    {
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = cmd;
+    }
+}
 
 #[derive(Clone, Debug)]
 struct ServiceSpec {
@@ -30,6 +46,7 @@ struct ServiceSpec {
     program: String,
     args: Vec<String>,
     cwd: PathBuf,
+    extra_env: Vec<(String, String)>,
     auto_start: bool,
 }
 
@@ -50,8 +67,26 @@ struct ManagedService {
     restarts: u64,
 }
 
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+struct TunnelState {
+    backend_url: String,
+    search_url: String,
+    dte_url: String,
+    adopted: bool,
+    updated_at: u64,
+}
+
+struct TunnelChildren {
+    backend: Option<Child>,
+    search: Option<Child>,
+    dte: Option<Child>,
+}
+
 struct ControllerState {
+    root_dir: PathBuf,
     services: RwLock<HashMap<String, ManagedService>>,
+    tunnels: RwLock<TunnelState>,
+    tunnel_children: RwLock<TunnelChildren>,
     started_at: Instant,
 }
 
@@ -65,69 +100,469 @@ async fn is_port_open(port: u16) -> bool {
     .unwrap_or(false)
 }
 
-fn build_service_specs(root_dir: &PathBuf) -> Vec<ServiceSpec> {
+fn now_epoch_secs() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+fn build_service_specs(root_dir: &StdPath) -> Vec<ServiceSpec> {
     let rust_release = root_dir.join("rust-server").join("target").join("release");
-    let exe = |name: &str| -> String {
+    let exe = |name: &str| -> PathBuf {
         if cfg!(windows) {
-            rust_release.join(format!("{}.exe", name)).to_string_lossy().to_string()
+            rust_release.join(format!("{}.exe", name))
         } else {
-            rust_release.join(name).to_string_lossy().to_string()
+            rust_release.join(name)
         }
     };
 
-    vec![
+    let core_edge_bin = exe("deepernova-rust-core");
+    let has_core_edge = core_edge_bin.exists();
+
+    let mut specs = vec![
         ServiceSpec {
             id: "gateway".into(),
             name: "DeeperNova Rust AI Gateway".into(),
             port: 3005,
-            program: exe("deepernova-rust-gateway"),
+            program: exe("deepernova-rust-gateway").to_string_lossy().to_string(),
             args: vec![],
             cwd: root_dir.join("rust-server"),
+            extra_env: vec![],
             auto_start: true,
         },
         ServiceSpec {
             id: "search".into(),
             name: "DeeperNova Rust Search Engine".into(),
             port: 4000,
-            program: exe("deepernova-rust-search"),
+            program: exe("deepernova-rust-search").to_string_lossy().to_string(),
             args: vec![],
             cwd: root_dir.join("rust-server"),
+            extra_env: vec![],
             auto_start: true,
         },
         ServiceSpec {
+            id: "dte".into(),
+            name: "DeeperNova Rust Order DTE Backend".into(),
+            port: 5000,
+            program: exe("deepernova-rust-dte").to_string_lossy().to_string(),
+            args: vec![],
+            cwd: PathBuf::from(r"F:\order dte\server"),
+            extra_env: vec![],
+            auto_start: true,
+        },
+        ServiceSpec {
+            id: "dte-edge".into(),
+            name: "DeeperNova Rust Order DTE Edge".into(),
+            port: 5173,
+            program: exe("deepernova-rust-dte-edge").to_string_lossy().to_string(),
+            args: vec![],
+            cwd: root_dir.join("rust-server"),
+            extra_env: vec![],
+            auto_start: true,
+        },
+    ];
+
+    if has_core_edge {
+        specs.push(ServiceSpec {
+            id: "backend-worker".into(),
+            name: "DeeperNova Node Legacy/Puppeteer Worker".into(),
+            port: 3002,
+            program: "node".into(),
+            args: vec!["server/server.js".into()],
+            cwd: root_dir.to_path_buf(),
+            extra_env: vec![("PORT".into(), "3002".into())],
+            auto_start: true,
+        });
+        specs.push(ServiceSpec {
+            id: "core".into(),
+            name: "DeeperNova Rust Core Edge (Strangler-Fig)".into(),
+            port: 3001,
+            program: core_edge_bin.to_string_lossy().to_string(),
+            args: vec![],
+            cwd: root_dir.to_path_buf(),
+            extra_env: vec![
+                ("RUST_CORE_PORT".into(), "3001".into()),
+                ("NODE_WORKER_URL".into(), "http://127.0.0.1:3002".into()),
+            ],
+            auto_start: true,
+        });
+    } else {
+        specs.push(ServiceSpec {
             id: "backend".into(),
             name: "DeeperNova Main Backend & Office Agent".into(),
             port: 3001,
             program: "node".into(),
             args: vec!["server/server.js".into()],
-            cwd: root_dir.clone(),
+            cwd: root_dir.to_path_buf(),
+            extra_env: vec![],
             auto_start: true,
-        },
-    ]
+        });
+    }
+
+    specs
 }
 
 async fn spawn_service(ms: &mut ManagedService) -> Result<u32, String> {
     if let Some(ref mut c) = ms.child {
         let _ = c.kill().await;
     }
+    let cwd = if ms.spec.cwd.exists() {
+        ms.spec.cwd.clone()
+    } else {
+        env::current_dir().unwrap_or_else(|_| PathBuf::from("."))
+    };
     let mut cmd = Command::new(&ms.spec.program);
+    apply_hidden_window(&mut cmd);
     cmd.args(&ms.spec.args)
-        .current_dir(&ms.spec.cwd)
+        .current_dir(&cwd)
         .stdout(Stdio::null())
         .stderr(Stdio::null());
+    for (k, v) in &ms.spec.extra_env {
+        cmd.env(k, v);
+    }
     match cmd.spawn() {
         Ok(child) => {
             let pid = child.id().unwrap_or(0);
             ms.child = Some(child);
             ms.restarts += 1;
             println!(
-                "🦀 [Controller] Started {} (port {}) -> PID {}",
+                "🦀 [Orchestrator] Started {} (port {}) -> PID {}",
                 ms.spec.name, ms.spec.port, pid
             );
             Ok(pid)
         }
         Err(e) => Err(format!("Failed to start {}: {}", ms.spec.id, e)),
     }
+}
+
+fn find_cloudflared(root_dir: &StdPath) -> String {
+    let candidates = [
+        root_dir.join("bin").join("cloudflared.exe"),
+        PathBuf::from(r"C:\Program Files (x86)\cloudflared\cloudflared.exe"),
+    ];
+    for c in candidates {
+        if c.exists() {
+            return c.to_string_lossy().to_string();
+        }
+    }
+    "cloudflared".into()
+}
+
+fn extract_trycloudflare_url(line: &str) -> Option<String> {
+    let marker = "https://";
+    let mut search = line;
+    while let Some(idx) = search.find(marker) {
+        let rest = &search[idx..];
+        let end = rest
+            .find(|c: char| !(c.is_ascii_alphanumeric() || c == '-' || c == '.' || c == ':' || c == '/'))
+            .unwrap_or(rest.len());
+        let candidate = rest[..end].trim_end_matches('/');
+        if candidate.ends_with(".trycloudflare.com") {
+            let host = candidate.trim_start_matches("https://").trim_end_matches(".trycloudflare.com");
+            if host != "api" && host.contains('-') {
+                return Some(candidate.to_string());
+            }
+        }
+        search = &rest[marker.len()..];
+    }
+    None
+}
+
+async fn spawn_cloudflared_tunnel(root_dir: &StdPath, port: u16, label: &str) -> Result<(String, Child), String> {
+    let bin = find_cloudflared(root_dir);
+    let mut cmd = Command::new(&bin);
+    apply_hidden_window(&mut cmd);
+    cmd.args([
+        "tunnel",
+        "--url",
+        &format!("http://127.0.0.1:{}", port),
+        "--protocol",
+        "http2",
+        "--no-autoupdate",
+    ])
+    .stdout(Stdio::piped())
+    .stderr(Stdio::piped());
+
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| format!("[{}] Failed to spawn cloudflared: {}", label, e))?;
+
+    let stderr = child.stderr.take().ok_or("No stderr on cloudflared")?;
+    let mut reader = BufReader::new(stderr).lines();
+
+    let mut found_url: Option<String> = None;
+    let deadline = Instant::now() + Duration::from_secs(28);
+
+    while Instant::now() < deadline {
+        let rem = deadline.saturating_duration_since(Instant::now());
+        match tokio::time::timeout(rem, reader.next_line()).await {
+            Ok(Ok(Some(line))) => {
+                if found_url.is_none() {
+                    if let Some(u) = extract_trycloudflare_url(&line) {
+                        found_url = Some(u);
+                    }
+                }
+                if found_url.is_some()
+                    && (line.contains("Registered tunnel connection") || line.contains("connIndex="))
+                {
+                    break;
+                }
+            }
+            Ok(Ok(None)) => break,
+            _ => break,
+        }
+    }
+
+    // Drain remaining stderr in background so cloudflared never blocks on pipe buffer
+    tokio::spawn(async move {
+        while let Ok(Some(_)) = reader.next_line().await {}
+    });
+
+    if let Some(url) = found_url {
+        println!("🦀 [Orchestrator] Tunnel [{}] ONLINE -> {}", label, url);
+        Ok((url, child))
+    } else {
+        let _ = child.kill().await;
+        Err(format!("[{}] Timed out waiting for trycloudflare URL", label))
+    }
+}
+
+fn replace_all_tunnel_urls(content: &str, new_url: &str) -> String {
+    let mut out = String::with_capacity(content.len());
+    let mut rest = content;
+    while let Some(idx) = rest.find("https://") {
+        out.push_str(&rest[..idx]);
+        let after = &rest[idx..];
+        let end = after
+            .find(|c: char| !(c.is_ascii_alphanumeric() || c == '-' || c == '.' || c == ':'))
+            .unwrap_or(after.len());
+        let token = &after[..end];
+        if token.ends_with(".trycloudflare.com") || token.ends_with(".lhr.life") {
+            out.push_str(new_url);
+        } else {
+            out.push_str(token);
+        }
+        rest = &after[end..];
+    }
+    out.push_str(rest);
+    out
+}
+
+fn sync_configs_and_push(root_dir: &StdPath, backend_url: &str, search_url: &str, dte_url: &str) {
+    // 1. active_tunnel.json
+    let active_json = json!({
+        "backend": backend_url,
+        "search": search_url,
+        "orderDte": dte_url,
+        "backendUrl": backend_url,
+        "searchEngineUrl": search_url,
+        "dteUrl": dte_url,
+        "aiUrl": backend_url,
+        "backendPort": 3001,
+        "searchEnginePort": 4000,
+        "dtePort": 5173,
+        "mode": "RUST_ORCHESTRATOR_LIVE",
+        "status": "LIVE",
+        "updatedAt": now_epoch_secs()
+    });
+    let _ = fs::write(
+        root_dir.join("active_tunnel.json"),
+        serde_json::to_string_pretty(&active_json).unwrap_or_default(),
+    );
+
+    // 2. Patch vercel.json in-place by replacing previous tunnel URLs cleanly
+    let old_active = fs::read_to_string(root_dir.join("vercel.json")).ok();
+    if let Some(v_raw) = old_active {
+        if let Ok(mut v_val) = serde_json::from_str::<serde_json::Value>(&v_raw) {
+            if let Some(rewrites) = v_val.get_mut("rewrites").and_then(|r| r.as_array_mut()) {
+                for rw in rewrites.iter_mut() {
+                    let src = rw.get("source").and_then(|s| s.as_str()).unwrap_or("");
+                    if let Some(dest) = rw.get("destination").and_then(|d| d.as_str()) {
+                        if dest.contains(".trycloudflare.com") || dest.contains(".lhr.life") {
+                            let target_base = if src.starts_with("/api/v1/images")
+                                || src.starts_with("/api/images")
+                                || src.starts_with("/api/suggestions")
+                                || src.starts_with("/api/v1/health")
+                                || src.starts_with("/api/v1/news")
+                                || src.starts_with("/api/tunnel/info")
+                                || src.starts_with("/api/ai/")
+                                || src.starts_with("/api/news")
+                                || src.starts_with("/api/tokoh")
+                                || src.starts_with("/api/geo")
+                                || src.starts_with("/api/crawl")
+                                || src.starts_with("/api/economics")
+                                || src.starts_with("/api/proxy-image")
+                            {
+                                search_url
+                            } else if src.starts_with("/api/dte")
+                                || src.starts_with("/api/items")
+                                || src.starts_with("/api/admin")
+                                || src.starts_with("/api/requests")
+                                || src.starts_with("/uploads/")
+                                || (src == "/api/ping" && dest.contains("/api/ping"))
+                            {
+                                dte_url
+                            } else {
+                                backend_url
+                            };
+                            let updated = replace_all_tunnel_urls(dest, target_base);
+                            rw["destination"] = json!(updated);
+                        }
+                    }
+                }
+            }
+            if let Ok(pretty) = serde_json::to_string_pretty(&v_val) {
+                let _ = fs::write(root_dir.join("vercel.json"), pretty);
+            }
+        }
+    }
+
+    // 3. Patch Edge proxy files & src/apiConfig.js
+    let backend_files = [
+        "src/apiConfig.js",
+        "api/chat.js",
+        "api/agent/_proxy.js",
+        "api/chat/jobs/_proxy.js",
+        "api/subagent/orchestrate.js",
+        "api/auth/me.js",
+        "api/chat/stop.js",
+    ];
+    for rel in backend_files {
+        let p = root_dir.join(rel);
+        if let Ok(raw) = fs::read_to_string(&p) {
+            let next = replace_all_tunnel_urls(&raw, backend_url);
+            if next != raw {
+                let _ = fs::write(&p, next);
+            }
+        }
+    }
+    let status_p = root_dir.join("api/status.js");
+    if let Ok(raw) = fs::read_to_string(&status_p) {
+        let next = replace_all_tunnel_urls(&raw, search_url);
+        if next != raw {
+            let _ = fs::write(&status_p, next);
+        }
+    }
+
+    // 4. Git commit & push to origin/main (triggers Vercel Auto-Deploy)
+    let root_str = root_dir.to_string_lossy().to_string();
+    let _ = std::process::Command::new("git")
+        .args([
+            "add",
+            "vercel.json",
+            "active_tunnel.json",
+            "src/apiConfig.js",
+            "api/chat.js",
+            "api/agent/_proxy.js",
+            "api/chat/jobs/_proxy.js",
+            "api/subagent/orchestrate.js",
+            "api/status.js",
+            "api/auth/me.js",
+            "api/chat/stop.js",
+        ])
+        .current_dir(&root_str)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+
+    let _ = std::process::Command::new("git")
+        .args([
+            "commit",
+            "-m",
+            "chore(rust-orchestrator): auto-sync live Cloudflare tunnels to Vercel",
+        ])
+        .current_dir(&root_str)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+
+    let push = std::process::Command::new("git")
+        .args(["push", "origin", "main"])
+        .current_dir(&root_str)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+
+    if push.map(|s| s.success()).unwrap_or(false) {
+        println!("🦀 [Orchestrator] Synced live tunnels & pushed to origin/main (Vercel deploying)!");
+    }
+}
+
+fn load_existing_tunnels(root_dir: &StdPath) -> Option<TunnelState> {
+    let raw = fs::read_to_string(root_dir.join("active_tunnel.json")).ok()?;
+    let v: serde_json::Value = serde_json::from_str(&raw).ok()?;
+    let b = v.get("backendUrl").or_else(|| v.get("backend")).and_then(|s| s.as_str())?.to_string();
+    let s = v.get("searchEngineUrl").or_else(|| v.get("search")).and_then(|s| s.as_str())?.to_string();
+    let d = v.get("dteUrl").or_else(|| v.get("orderDte")).and_then(|s| s.as_str())?.to_string();
+    if b.starts_with("https://") && s.starts_with("https://") && d.starts_with("https://") {
+        Some(TunnelState {
+            backend_url: b,
+            search_url: s,
+            dte_url: d,
+            adopted: true,
+            updated_at: now_epoch_secs(),
+        })
+    } else {
+        None
+    }
+}
+
+async fn check_url_alive(client: &reqwest::Client, url: &str) -> bool {
+    if !url.starts_with("https://") {
+        return false;
+    }
+    match tokio::time::timeout(Duration::from_secs(6), client.get(url).send()).await {
+        Ok(Ok(resp)) => resp.status().as_u16() < 520,
+        _ => false,
+    }
+}
+
+async fn refresh_all_tunnels(state: &Arc<ControllerState>) -> Result<TunnelState, String> {
+    // Kill any previously managed tunnel children
+    {
+        let mut tc = state.tunnel_children.write().await;
+        if let Some(ref mut c) = tc.backend { let _ = c.kill().await; }
+        if let Some(ref mut c) = tc.search { let _ = c.kill().await; }
+        if let Some(ref mut c) = tc.dte { let _ = c.kill().await; }
+        tc.backend = None;
+        tc.search = None;
+        tc.dte = None;
+    }
+
+    let root = state.root_dir.clone();
+    let (b_res, s_res, d_res) = tokio::join!(
+        spawn_cloudflared_tunnel(&root, 3001, "Backend"),
+        spawn_cloudflared_tunnel(&root, 4000, "Search"),
+        spawn_cloudflared_tunnel(&root, 5173, "OrderDTE"),
+    );
+
+    let (b_url, b_child) = b_res?;
+    let (s_url, s_child) = s_res?;
+    let (d_url, d_child) = d_res?;
+
+    {
+        let mut tc = state.tunnel_children.write().await;
+        tc.backend = Some(b_child);
+        tc.search = Some(s_child);
+        tc.dte = Some(d_child);
+    }
+
+    let next_state = TunnelState {
+        backend_url: b_url.clone(),
+        search_url: s_url.clone(),
+        dte_url: d_url.clone(),
+        adopted: false,
+        updated_at: now_epoch_secs(),
+    };
+    *state.tunnels.write().await = next_state.clone();
+
+    let root_sync = state.root_dir.clone();
+    tokio::task::spawn_blocking(move || {
+        sync_configs_and_push(&root_sync, &b_url, &s_url, &d_url);
+    });
+
+    Ok(next_state)
 }
 
 async fn status_handler(State(state): State<Arc<ControllerState>>) -> impl IntoResponse {
@@ -161,13 +596,15 @@ async fn status_handler(State(state): State<Arc<ControllerState>>) -> impl IntoR
         });
     }
     list.sort_by_key(|s| s.port);
+    let tunnels = state.tunnels.read().await.clone();
 
     Json(json!({
         "status": "ok",
         "engine": "deepernova-rust-controller",
-        "version": "1.0.0",
+        "version": "2.0.0",
         "uptime_secs": state.started_at.elapsed().as_secs(),
-        "services": list
+        "services": list,
+        "tunnels": tunnels
     }))
 }
 
@@ -215,6 +652,13 @@ async fn restart_one_handler(
     }
 }
 
+async fn refresh_tunnels_handler(State(state): State<Arc<ControllerState>>) -> impl IntoResponse {
+    match refresh_all_tunnels(&state).await {
+        Ok(t) => Json(json!({ "success": true, "tunnels": t })),
+        Err(e) => Json(json!({ "success": false, "error": e })),
+    }
+}
+
 #[tokio::main]
 async fn main() {
     let root_dir = env::current_dir()
@@ -227,7 +671,9 @@ async fn main() {
         })
         .unwrap_or_else(|_| PathBuf::from("."));
 
-    let supervised = env::args().any(|a| a == "--supervised");
+    let no_watchdog = env::args().any(|a| a == "--no-watchdog");
+    let fresh_tunnels = env::args().any(|a| a == "--fresh-tunnels");
+    let manage_tunnels = !env::args().any(|a| a == "--no-tunnels");
     let port: u16 = env::var("RUST_CONTROLLER_PORT")
         .ok()
         .and_then(|s| s.parse().ok())
@@ -245,15 +691,83 @@ async fn main() {
         );
     }
 
+    let initial_tunnels = load_existing_tunnels(&root_dir).unwrap_or_default();
     let state = Arc::new(ControllerState {
+        root_dir: root_dir.clone(),
         services: RwLock::new(map),
+        tunnels: RwLock::new(initial_tunnels),
+        tunnel_children: RwLock::new(TunnelChildren {
+            backend: None,
+            search: None,
+            dte: None,
+        }),
         started_at: Instant::now(),
     });
 
-    if supervised {
+    // Ensure all local services are online on boot
+    {
+        let mut map = state.services.write().await;
+        for ms in map.values_mut() {
+            if ms.spec.auto_start && !is_port_open(ms.spec.port).await {
+                let _ = spawn_service(ms).await;
+            }
+        }
+    }
+
+    // Adopt or spawn Cloudflare Tunnels in background
+    if manage_tunnels {
+        let tunnel_state = Arc::clone(&state);
+        tokio::spawn(async move {
+            let client = reqwest::Client::builder()
+                .timeout(Duration::from_secs(6))
+                .build()
+                .unwrap_or_default();
+
+            let mut need_fresh = fresh_tunnels;
+            if !need_fresh {
+                let cur = tunnel_state.tunnels.read().await.clone();
+                let b_ok = check_url_alive(&client, &format!("{}/health", cur.backend_url)).await;
+                let s_ok = check_url_alive(&client, &format!("{}/api/v1/health", cur.search_url)).await;
+                let d_ok = check_url_alive(&client, &format!("{}/api/ping", cur.dte_url)).await;
+                if b_ok && s_ok && d_ok {
+                    println!(
+                        "🦀 [Orchestrator] Adopted live tunnels (zero downtime): Backend={}, Search={}, DTE={}",
+                        cur.backend_url, cur.search_url, cur.dte_url
+                    );
+                } else {
+                    need_fresh = true;
+                }
+            }
+
+            if need_fresh {
+                if let Err(e) = refresh_all_tunnels(&tunnel_state).await {
+                    eprintln!("🦀 [Orchestrator] Initial tunnel spawn warning: {}", e);
+                }
+            }
+
+            // Tunnel health watchdog every 45s
+            let mut ticker = tokio::time::interval(Duration::from_secs(45));
+            ticker.tick().await;
+            loop {
+                ticker.tick().await;
+                let cur = tunnel_state.tunnels.read().await.clone();
+                let b_ok = check_url_alive(&client, &format!("{}/health", cur.backend_url)).await;
+                let s_ok = check_url_alive(&client, &format!("{}/api/v1/health", cur.search_url)).await;
+                let d_ok = check_url_alive(&client, &format!("{}/api/ping", cur.dte_url)).await;
+                if !(b_ok && s_ok && d_ok) {
+                    println!("🦀 [Orchestrator] Tunnel health drop detected (b={}, s={}, d={}) -> refreshing...", b_ok, s_ok, d_ok);
+                    let _ = refresh_all_tunnels(&tunnel_state).await;
+                }
+            }
+        });
+    }
+
+    // Local services watchdog every 15s
+    if !no_watchdog {
         let watchdog_state = Arc::clone(&state);
         tokio::spawn(async move {
             let mut ticker = tokio::time::interval(Duration::from_secs(15));
+            ticker.tick().await;
             loop {
                 ticker.tick().await;
                 let mut map = watchdog_state.services.write().await;
@@ -280,13 +794,14 @@ async fn main() {
         .route("/api/datacenter/start-all", post(start_all_handler))
         .route("/api/datacenter/stop-all", post(stop_all_handler))
         .route("/api/datacenter/restart/:id", post(restart_one_handler))
+        .route("/api/datacenter/tunnels/refresh", post(refresh_tunnels_handler))
         .layer(cors)
         .with_state(state);
 
     let addr = SocketAddr::from(([127, 0, 0, 1], port));
     println!(
-        "🦀 [DeeperNova Rust Master Controller] Listening on http://{} (supervised={})",
-        addr, supervised
+        "🦀 [DeeperNova Rust Master Orchestrator v2] Listening on http://{} (watchdog={}, tunnels={})",
+        addr, !no_watchdog, manage_tunnels
     );
     let listener = tokio::net::TcpListener::bind(addr)
         .await

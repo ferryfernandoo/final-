@@ -24,9 +24,13 @@ path = "src/dte_edge.rs"
 name = "deepernova-rust-dte"
 path = "src/dte_backend.rs"
 
+[[bin]]
+name = "deepernova-rust-core"
+path = "src/core_edge.rs"
+
 [dependencies]
 axum = { version = "0.7", features = ["json", "multipart"] }
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "signal", "process"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "signal", "process", "io-util"] }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "stream", "gzip"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
