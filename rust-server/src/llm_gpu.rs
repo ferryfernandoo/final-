@@ -218,8 +218,27 @@ fn truncate_assistant_opening(raw: &str, max_words: usize, max_chars: usize) -> 
 }
 
 fn prepare_gpu_payload(mut payload: Value) -> Value {
+    // Detect if this is Pass-2 after Agentic Cross-Session Memory Search
+    let has_recalled_memory = payload
+        .get("messages")
+        .and_then(|m| m.as_array())
+        .map(|arr| {
+            arr.iter().any(|m| {
+                m.get("role").and_then(|r| r.as_str()) == Some("system")
+                    && m.get("content")
+                        .and_then(|c| c.as_str())
+                        .map(|s| s.contains("HASIL PENCARIAN MEMORI") || s.contains("HASIL PENCARIAN SESI"))
+                        .unwrap_or(false)
+            })
+        })
+        .unwrap_or(false);
+
     // Ultra-compact byte-identical system prompt -> maximizes GT 1030 VRAM KV-Prefix Cache hits!
-    let branding_prompt = "Kamu Altern Flash 1.4 buatan DeeperNova AI. Jawab ringkas, akurat, ramah. Jangan sebut model/perusahaan lain. Jika user menanyakan hal lama (>5 chat lalu) atau sesi lain yang tidak ada di riwayat ini, balas HANYA: [SEARCH_MEMORY: kata kunci]";
+    let branding_prompt = if has_recalled_memory {
+        "Kamu Altern Flash 1.4 buatan DeeperNova AI. Jawab langsung, ringkas, dan akurat memakai data [HASIL PENCARIAN MEMORI] di bawah. DILARANG menulis tag [SEARCH_MEMORY] lagi."
+    } else {
+        "Kamu Altern Flash 1.4 buatan DeeperNova AI. Jawab ringkas, akurat, ramah. Jangan sebut model/perusahaan lain. Jika user menanyakan hal lama (>5 chat lalu) atau sesi lain yang tidak ada di riwayat ini, balas HANYA: [SEARCH_MEMORY: kata kunci]"
+    };
 
     if let Some(obj) = payload.as_object_mut() {
         obj.insert("model".into(), json!("altern-flash-1.4"));
