@@ -9714,17 +9714,24 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
                 type="button"
                 className="header-switch-agent-btn header-switch-office-agent-btn"
                 onClick={() => onNavigate?.('office-agent')}
-                title={userLanguage === 'zh' ? '打开 DeeperNova Office Agent (多智能体团队、定时任务、Canva & Instagram、MCP)' : userLanguage === 'id' ? 'Buka Office Agent (Tim Multi-Bot, Routines, Canva & Instagram, MCP)' : 'Open Office Agent (Multi-Bot Team, Routines, Canva & IG, MCP)'}
+                title={userLanguage === 'zh' ? '打开 DeeperNova Office Agent — 自主 AI 团队与实时云电脑' : userLanguage === 'id' ? 'Buka Office Agent — Karyawan AI Otonom & Cloud Computer Live' : 'Open Office Agent — Autonomous AI Team & Live Cloud Computer'}
               >
                 <span className="header-codex-icon-tile header-office-icon-tile" aria-hidden="true">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                    <rect x="2" y="7" width="20" height="14" rx="2" ry="2"></rect>
-                    <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path>
+                  <svg width="20" height="20" viewBox="0 0 32 32" fill="none">
+                    <circle cx="16" cy="16" r="13" fill="currentColor" fillOpacity="0.18" />
+                    <circle cx="16" cy="16" r="11" stroke="currentColor" strokeWidth="2.2" />
+                    <rect x="11" y="12.2" width="3.2" height="6.2" rx="1.6" fill="currentColor" />
+                    <rect x="17.8" y="12.2" width="3.2" height="6.2" rx="1.6" fill="currentColor" />
                   </svg>
                 </span>
-                <span className="header-codex-label">Office Agent</span>
+                <span className="header-switch-text-col">
+                  <span className="header-codex-label">Office Agent</span>
+                  <span className="header-switch-desc">
+                    {userLanguage === 'zh' ? 'AI 团队与云电脑' : userLanguage === 'id' ? 'Tim AI & Cloud Computer' : 'AI Team & Cloud VM'}
+                  </span>
+                </span>
                 <span className="header-codex-arrow" aria-hidden="true">
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
                     <line x1="7" y1="17" x2="17" y2="7"></line>
                     <polyline points="7 7 17 7 17 17"></polyline>
                   </svg>
@@ -9734,17 +9741,22 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
                 type="button"
                 className="header-switch-agent-btn"
                 onClick={() => onNavigate?.('agent')}
-                title={userLanguage === 'zh' ? '进入 DeeperNova Codex 模式 (异步代码执行与文件操作)' : userLanguage === 'id' ? 'Buka DeeperNova Codex (Async Agent & Sandbox)' : 'Open DeeperNova Codex'}
+                title={userLanguage === 'zh' ? '进入 DeeperNova Codex — 自主编程与文件沙盒' : userLanguage === 'id' ? 'Buka DeeperNova Codex — Coding, Riset & Sandbox Otonom' : 'Open DeeperNova Codex — Autonomous Coding & File Sandbox'}
               >
                 <span className="header-codex-icon-tile" aria-hidden="true">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
                     <polyline points="4 17 10 11 4 5"></polyline>
                     <line x1="12" y1="19" x2="20" y2="19"></line>
                   </svg>
                 </span>
-                <span className="header-codex-label">Codex</span>
+                <span className="header-switch-text-col">
+                  <span className="header-codex-label">Codex</span>
+                  <span className="header-switch-desc">
+                    {userLanguage === 'zh' ? '自主代码沙盒' : userLanguage === 'id' ? 'Coding & Sandbox AI' : 'Autonomous Code AI'}
+                  </span>
+                </span>
                 <span className="header-codex-arrow" aria-hidden="true">
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
                     <line x1="7" y1="17" x2="17" y2="7"></line>
                     <polyline points="7 7 17 7 17 17"></polyline>
                   </svg>

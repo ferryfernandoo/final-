@@ -5711,3 +5711,97 @@ body.dark-mode .header-switch-office-agent-btn .header-office-icon-tile {
   background: rgba(96, 165, 250, 0.12);
   color: #93c5fd;
 }
+
+
+/* ============================================================================
+   LARGER, INFORMATIVE CODEX & OFFICE AGENT HEADER LAUNCHER CARDS
+   ============================================================================ */
+.header-switch-agent-btn,
+.header-switch-office-agent-btn {
+  height: 52px !important;
+  padding: 0 16px 0 9px !important;
+  gap: 11px !important;
+  border-radius: 15px !important;
+}
+
+.header-switch-agent-btn .header-codex-icon-tile {
+  width: 34px !important;
+  height: 34px !important;
+  border-radius: 11px !important;
+}
+
+.header-switch-office-agent-btn .header-office-icon-tile {
+  background: linear-gradient(135deg, #0890ff 0%, #06b6d4 100%) !important;
+  color: #ffffff !important;
+  box-shadow: 0 4px 12px rgba(8, 144, 255, 0.28) !important;
+}
+
+.header-switch-text-col {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+  text-align: left;
+  min-width: 0;
+}
+
+.header-switch-agent-btn .header-codex-label {
+  font-size: 14px !important;
+  font-weight: 700 !important;
+  line-height: 1.15 !important;
+  letter-spacing: -0.01em;
+}
+
+.header-switch-desc {
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.15;
+  color: #64748b;
+  white-space: nowrap;
+  transition: color 0.18s ease;
+}
+
+.header-switch-agent-btn:hover .header-switch-desc {
+  color: rgba(255, 255, 255, 0.78) !important;
+}
+
+body.dark-mode .header-switch-desc,
+[data-theme="dark"] .header-switch-desc {
+  color: #94a3b8;
+}
+
+@media (max-width: 600px) {
+  .header-switch-agent-btn,
+  .header-switch-office-agent-btn {
+    height: 44px !important;
+    padding: 0 11px 0 7px !important;
+    gap: 8px !important;
+    border-radius: 13px !important;
+  }
+
+  .header-switch-agent-btn .header-codex-icon-tile {
+    width: 28px !important;
+    height: 28px !important;
+    border-radius: 9px !important;
+  }
+
+  .header-switch-agent-btn .header-codex-label,
+  .header-switch-office-agent-btn .header-codex-label {
+    font-size: 12.5px !important;
+  }
+
+  .header-switch-desc {
+    font-size: 9.5px;
+    max-width: 108px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+@media (max-width: 390px) {
+  .header-switch-desc {
+    max-width: 84px;
+    font-size: 9px;
+  }
+}
