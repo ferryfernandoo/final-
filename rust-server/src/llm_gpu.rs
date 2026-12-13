@@ -65,7 +65,7 @@ fn spawn_vulkan_gpu_engine(root_dir: &PathBuf, engine_port: u16) -> Result<Child
     {
         cmd.creation_flags(CREATE_NO_WINDOW);
     }
-    // 100% GPU offload to NVIDIA GT 1030 (2GB VRAM) with quantized KV cache so PC RAM stays ultra-low!
+    // 100% GPU offload to NVIDIA GT 1030 (2GB VRAM) with --no-host & lean batching so PC RAM stays minimal!
     cmd.args([
         "-m",
         &model.to_string_lossy(),
@@ -75,8 +75,13 @@ fn spawn_vulkan_gpu_engine(root_dir: &PathBuf, engine_port: u16) -> Result<Child
         &engine_port.to_string(),
         "-ngl",
         "99",
+        "--no-host",
         "-c",
-        "2048",
+        "1536",
+        "-b",
+        "256",
+        "-ub",
+        "128",
         "-np",
         "1",
         "-ctk",
