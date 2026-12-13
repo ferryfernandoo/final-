@@ -152,6 +152,214 @@ fn compute_content_hash(domain: &str, title: &str, snippet: &str) -> String {
     format!("{:016x}", h)
 }
 
+#[derive(Clone, Debug)]
+struct CrawledImage {
+    image_url: String,
+    alt_text: String,
+}
+
+#[derive(Clone, Debug)]
+struct CrawledPageRich {
+    item: SearchResultItem,
+    description: String,
+    headings: String,
+    content: String,
+    lead_image_url: String,
+    logo_url: String,
+    author: String,
+    category: String,
+    images: Vec<CrawledImage>,
+    links: Vec<(String, String)>,
+}
+
+fn detect_category_from_url(url_str: &str, domain: &str) -> String {
+    let low = format!("{} {}", domain, url_str).to_ascii_lowercase();
+    if low.contains("tekno") || low.contains("inet") || low.contains("tech") || low.contains("github") || low.contains("mozilla") || low.contains("arxiv") || low.contains("ycombinator") {
+        "tech".into()
+    } else if low.contains("ekonomi") || low.contains("cnbc") || low.contains("bisnis") || low.contains("money") || low.contains("finance") {
+        "economy".into()
+    } else if low.contains("bola") || low.contains("sport") || low.contains("olahraga") {
+        "sports".into()
+    } else if low.contains("wikipedia") || low.contains("kemdikbud") || low.contains("bps.go.id") {
+        "knowledge".into()
+    } else if low.contains("kompas") || low.contains("detik") || low.contains("cnn") || low.contains("tempo") || low.contains("antara") || low.contains("bbc") {
+        "news".into()
+    } else {
+        "general".into()
+    }
+}
+
+fn upsert_rich_crawled_pages(db_path: &PathBuf, rich_pages: &[CrawledPageRich]) -> (u64, u64) {
+    if rich_pages.is_empty() {
+        return (0, 0);
+    }
+    let Ok(mut conn) = rusqlite::Connection::open(db_path) else {
+        return (0, 0);
+    };
+    let _ = conn.execute_batch("PRAGMA busy_timeout = 5000; PRAGMA cache_size = -8000;");
+    let now_ms = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0);
+    let Ok(tx) = conn.transaction() else {
+        return (0, 0);
+    };
+    let mut saved_pages = 0u64;
+    let mut saved_images = 0u64;
+    let mut seen_urls = std::collections::HashSet::new();
+    let mut seen_hashes = std::collections::HashSet::new();
+
+    for rp in rich_pages {
+        if rp.item.url.is_empty() || rp.item.title.is_empty() {
+            continue;
+        }
+        let canon_url = normalize_canonical_url(&rp.item.url);
+        if !seen_urls.insert(canon_url.clone()) {
+            continue;
+        }
+        let chash = compute_content_hash(&rp.item.domain, &rp.item.title, &rp.description);
+        if !seen_hashes.insert(chash.clone()) {
+            continue;
+        }
+        let words = rp.content.split_whitespace().count() as i64;
+        let read_min = (words / 200).max(1);
+        let out_links_cnt = rp.links.len() as i64;
+
+        let rows_changed = tx
+            .execute(
+                "INSERT OR IGNORE INTO pages (url, domain, title, description, headings, content, lang, word_count, content_hash, status_code, latency_ms, pagerank, out_links_count, crawled_at, logo_url, lead_image_url, trust_score, category, author, reading_time_min)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'id', ?7, ?8, 200, 95, 1.0, ?9, ?10, ?11, ?12, 65.0, ?13, ?14, ?15)",
+                rusqlite::params![
+                    canon_url,
+                    rp.item.domain,
+                    rp.item.title,
+                    rp.description,
+                    rp.headings,
+                    rp.content,
+                    words,
+                    chash,
+                    out_links_cnt,
+                    now_ms,
+                    rp.logo_url,
+                    rp.lead_image_url,
+                    rp.category,
+                    rp.author,
+                    read_min
+                ],
+            )
+            .unwrap_or(0);
+
+        if rows_changed == 1 {
+            let page_id = tx.last_insert_rowid();
+            let _ = tx.execute(
+                "INSERT INTO fts_pages (rowid, title, description, headings, content) VALUES (?1, ?2, ?3, ?4, ?5)",
+                rusqlite::params![page_id, rp.item.title, rp.description, rp.headings, rp.content],
+            );
+            let _ = tx.execute(
+                "INSERT INTO crawl_logs (url, domain, status, status_text, latency_ms, bytes, created_at) VALUES (?1, ?2, 200, 'OK', 95, ?3, ?4)",
+                rusqlite::params![canon_url, rp.item.domain, rp.content.len() as i64, now_ms],
+            );
+
+            for img in &rp.images {
+                let img_rows = tx
+                    .execute(
+                        "INSERT OR IGNORE INTO images (page_id, page_url, domain, image_url, alt_text, title, context_text, is_logo, created_at)
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 0, ?8)",
+                        rusqlite::params![
+                            page_id,
+                            canon_url,
+                            rp.item.domain,
+                            img.image_url,
+                            img.alt_text,
+                            rp.item.title,
+                            rp.description,
+                            now_ms
+                        ],
+                    )
+                    .unwrap_or(0);
+                if img_rows == 1 {
+                    let img_id = tx.last_insert_rowid();
+                    let _ = tx.execute(
+                        "INSERT INTO fts_images (rowid, alt_text, title, context_text, domain) VALUES (?1, ?2, ?3, ?4, ?5)",
+                        rusqlite::params![img_id, img.alt_text, rp.item.title, rp.description, rp.item.domain],
+                    );
+                    saved_images += 1;
+                }
+            }
+
+            for (to_url, anchor) in rp.links.iter().take(12) {
+                let _ = tx.execute(
+                    "INSERT INTO links (from_url, to_url, anchor_text, is_nofollow, created_at) VALUES (?1, ?2, ?3, 0, ?4)",
+                    rusqlite::params![canon_url, to_url, anchor, now_ms],
+                );
+            }
+
+            saved_pages += 1;
+        }
+    }
+    let _ = tx.commit();
+    (saved_pages, saved_images)
+}
+
+fn query_knowledge_panel(db_path: &PathBuf, query: &str) -> Option<Value> {
+    let key = query.trim().to_ascii_lowercase();
+    if key.len() < 2 {
+        return None;
+    }
+    let Ok(conn) = rusqlite::Connection::open_with_flags(
+        db_path,
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    ) else {
+        return None;
+    };
+    let _ = conn.execute_batch("PRAGMA busy_timeout = 2000;");
+
+    if let Ok(geo) = conn.query_row(
+        "SELECT name, COALESCE(subtitle,''), COALESCE(description,''), COALESCE(capital,''), COALESCE(population,''), COALESCE(area,''), COALESCE(currency,''), COALESCE(flag,''), lat, lng
+         FROM geo_entities WHERE keyword_key = ?1 LIMIT 1",
+        rusqlite::params![key],
+        |r| {
+            Ok(json!({
+                "type": "geo",
+                "title": r.get::<_, String>(0)?,
+                "subtitle": r.get::<_, String>(1)?,
+                "description": r.get::<_, String>(2)?,
+                "capital": r.get::<_, String>(3)?,
+                "population": r.get::<_, String>(4)?,
+                "area": r.get::<_, String>(5)?,
+                "currency": r.get::<_, String>(6)?,
+                "flag": r.get::<_, String>(7)?,
+                "lat": r.get::<_, f64>(8)?,
+                "lng": r.get::<_, f64>(9)?
+            }))
+        },
+    ) {
+        return Some(geo);
+    }
+
+    if let Ok(celeb) = conn.query_row(
+        "SELECT name, COALESCE(profession,''), COALESCE(subtitle,''), COALESCE(biography,''), COALESCE(photo_url,''), COALESCE(born_info,''), COALESCE(nationality,''), COALESCE(famous_works,'')
+         FROM celebrity_entities WHERE keyword_key = ?1 LIMIT 1",
+        rusqlite::params![key],
+        |r| {
+            Ok(json!({
+                "type": "person",
+                "title": r.get::<_, String>(0)?,
+                "profession": r.get::<_, String>(1)?,
+                "subtitle": r.get::<_, String>(2)?,
+                "description": r.get::<_, String>(3)?,
+                "image": r.get::<_, String>(4)?,
+                "born": r.get::<_, String>(5)?,
+                "nationality": r.get::<_, String>(6)?,
+                "famousWorks": r.get::<_, String>(7)?
+            }))
+        },
+    ) {
+        return Some(celeb);
+    }
+    None
+}
+
 fn upsert_knowledge_pages(db_path: &PathBuf, items: &[SearchResultItem], category: &str) -> u64 {
     if items.is_empty() {
         return 0;
@@ -503,10 +711,10 @@ fn pop_frontier_batch(db_path: &PathBuf, count: usize) -> Vec<(String, i32)> {
     picked
 }
 
-async fn crawl_page_with_links(client: &Client, target_url: &str) -> Option<(SearchResultItem, Vec<String>)> {
+async fn crawl_page_rich(client: &Client, target_url: &str) -> Option<CrawledPageRich> {
     let resp = client
         .get(target_url)
-        .timeout(Duration::from_secs(7))
+        .timeout(Duration::from_secs(6))
         .header(header::USER_AGENT, "DeeperNovaKnowledgeBot/2.0 (Rust; +https://www.deepernova.com)")
         .header(header::ACCEPT_LANGUAGE, "id-ID,id;q=0.9,en-US;q=0.8")
         .send()
@@ -515,7 +723,7 @@ async fn crawl_page_with_links(client: &Client, target_url: &str) -> Option<(Sea
     if !resp.status().is_success() {
         return None;
     }
-    let final_url = resp.url().to_string();
+    let final_url = normalize_canonical_url(resp.url().as_str());
     let ct = resp
         .headers()
         .get(header::CONTENT_TYPE)
@@ -526,11 +734,16 @@ async fn crawl_page_with_links(client: &Client, target_url: &str) -> Option<(Sea
         return None;
     }
     let raw_bytes = resp.bytes().await.ok()?;
-    let slice = &raw_bytes[..raw_bytes.len().min(280_000)];
+    let slice = &raw_bytes[..raw_bytes.len().min(260_000)];
     let html = String::from_utf8_lossy(slice);
     let doc = Html::parse_document(&html);
+
     let title_sel = Selector::parse("title").ok()?;
+    let meta_sel = Selector::parse("meta").ok()?;
+    let link_icon_sel = Selector::parse("link[rel*='icon']").ok()?;
+    let heading_sel = Selector::parse("h1, h2, h3").ok()?;
     let p_sel = Selector::parse("p").ok()?;
+    let img_sel = Selector::parse("img[src]").ok()?;
     let a_sel = Selector::parse("a[href]").ok()?;
 
     let title = doc
@@ -538,74 +751,163 @@ async fn crawl_page_with_links(client: &Client, target_url: &str) -> Option<(Sea
         .next()
         .map(|el| el.text().collect::<String>().split_whitespace().collect::<Vec<_>>().join(" "))
         .unwrap_or_else(|| final_url.clone());
+    if title.trim().is_empty() {
+        return None;
+    }
 
-    let mut snippet_parts = Vec::new();
-    for p in doc.select(&p_sel).take(14) {
-        let t = p.text().collect::<String>().split_whitespace().collect::<Vec<_>>().join(" ");
-        if t.len() >= 35 {
-            snippet_parts.push(t);
+    let mut meta_desc = String::new();
+    let mut lead_image_url = String::new();
+    let mut author = String::new();
+    for m in doc.select(&meta_sel) {
+        let name = m.value().attr("name").unwrap_or("").to_ascii_lowercase();
+        let prop = m.value().attr("property").unwrap_or("").to_ascii_lowercase();
+        let content_val = m.value().attr("content").unwrap_or("").trim();
+        if content_val.is_empty() {
+            continue;
+        }
+        if meta_desc.is_empty() && (name == "description" || prop == "og:description") {
+            meta_desc = content_val.chars().take(320).collect();
+        } else if lead_image_url.is_empty() && (prop == "og:image" || name == "twitter:image") {
+            if let Some(res_img) = resolve_href(&final_url, content_val) {
+                lead_image_url = res_img;
+            }
+        } else if author.is_empty() && (name == "author" || prop == "article:author") {
+            author = content_val.chars().take(80).collect();
         }
     }
-    let snippet: String = snippet_parts.join(" ").chars().take(1200).collect();
 
-    let mut out_links = Vec::new();
+    let logo_url = doc
+        .select(&link_icon_sel)
+        .next()
+        .and_then(|el| el.value().attr("href"))
+        .and_then(|h| resolve_href(&final_url, h))
+        .unwrap_or_default();
+
+    let mut heading_parts = Vec::new();
+    for h in doc.select(&heading_sel).take(8) {
+        let t = h.text().collect::<String>().split_whitespace().collect::<Vec<_>>().join(" ");
+        if t.len() >= 4 {
+            heading_parts.push(t);
+        }
+    }
+    let headings: String = heading_parts.join(" | ").chars().take(400).collect();
+
+    let mut content_parts = Vec::new();
+    for p in doc.select(&p_sel).take(16) {
+        let t = p.text().collect::<String>().split_whitespace().collect::<Vec<_>>().join(" ");
+        if t.len() >= 30 {
+            content_parts.push(t);
+        }
+    }
+    let content: String = content_parts.join(" ").chars().take(1800).collect();
+    let description = if !meta_desc.is_empty() {
+        meta_desc
+    } else if !content.is_empty() {
+        content.chars().take(280).collect()
+    } else {
+        title.clone()
+    };
+
+    let mut images = Vec::new();
+    let mut seen_imgs = std::collections::HashSet::new();
+    if !lead_image_url.is_empty() && seen_imgs.insert(lead_image_url.clone()) {
+        images.push(CrawledImage {
+            image_url: lead_image_url.clone(),
+            alt_text: title.chars().take(120).collect(),
+        });
+    }
+    for img in doc.select(&img_sel) {
+        if images.len() >= 8 {
+            break;
+        }
+        let raw_src = img.value().attr("src").or_else(|| img.value().attr("data-src")).unwrap_or("");
+        if raw_src.starts_with("data:") || raw_src.contains("pixel") || raw_src.contains("spacer") || raw_src.ends_with(".svg") {
+            continue;
+        }
+        if let Some(resolved_img) = resolve_href(&final_url, raw_src) {
+            if seen_imgs.insert(resolved_img.clone()) {
+                let alt = img.value().attr("alt").unwrap_or("").trim().chars().take(120).collect::<String>();
+                if lead_image_url.is_empty() {
+                    lead_image_url = resolved_img.clone();
+                }
+                images.push(CrawledImage {
+                    image_url: resolved_img,
+                    alt_text: if alt.is_empty() { title.chars().take(100).collect() } else { alt },
+                });
+            }
+        }
+    }
+
+    let mut links = Vec::new();
     let mut seen_links = std::collections::HashSet::new();
     for a in doc.select(&a_sel) {
-        if out_links.len() >= 25 {
+        if links.len() >= 30 {
             break;
         }
         if let Some(href) = a.value().attr("href") {
             if let Some(resolved) = resolve_href(&final_url, href) {
-                if is_crawlable_url(&resolved) && seen_links.insert(resolved.clone()) {
-                    out_links.push(resolved);
+                let canon = normalize_canonical_url(&resolved);
+                if is_crawlable_url(&canon) && seen_links.insert(canon.clone()) {
+                    let anchor = a.text().collect::<String>().split_whitespace().collect::<Vec<_>>().join(" ");
+                    links.push((canon, anchor.chars().take(80).collect()));
                 }
             }
         }
     }
 
-    if title.trim().is_empty() {
-        return None;
-    }
+    let domain = extract_domain(&final_url);
+    let category = detect_category_from_url(&final_url, &domain);
     let item = SearchResultItem {
         title: title.chars().take(180).collect(),
         url: final_url.clone(),
-        link: final_url.clone(),
-        snippet: if snippet.is_empty() { title.clone() } else { snippet },
-        domain: extract_domain(&final_url),
+        link: final_url,
+        snippet: description.clone(),
+        domain,
         source_engine: "DeeperNova Knowledge Crawler".into(),
-        thumbnail: None,
+        thumbnail: if lead_image_url.is_empty() { None } else { Some(lead_image_url.clone()) },
         date: None,
     };
-    Some((item, out_links))
+
+    Some(CrawledPageRich {
+        item,
+        description,
+        headings,
+        content: if content.is_empty() { title.chars().take(180).collect() } else { content },
+        lead_image_url,
+        logo_url,
+        author,
+        category,
+        images,
+        links,
+    })
 }
 
 async fn crawl_single_url_rust(client: &Client, target_url: &str) -> Option<SearchResultItem> {
-    crawl_page_with_links(client, target_url).await.map(|(item, _)| item)
+    crawl_page_rich(client, target_url).await.map(|rp| rp.item)
 }
 
 fn spawn_autonomous_rust_crawler(state: Arc<SearchState>) {
     tokio::spawn(async move {
         let portal_seeds: Vec<String> = vec![
-            "https://www.kompas.com/".into(),
-            "https://tekno.kompas.com/".into(),
-            "https://www.detik.com/".into(),
-            "https://inet.detik.com/".into(),
+            "https://www.kompas.com".into(),
+            "https://tekno.kompas.com".into(),
+            "https://www.detik.com".into(),
+            "https://inet.detik.com".into(),
             "https://www.cnnindonesia.com/teknologi".into(),
             "https://www.cnnindonesia.com/ekonomi".into(),
-            "https://www.tempo.co/".into(),
-            "https://www.antaranews.com/".into(),
+            "https://www.tempo.co".into(),
+            "https://www.antaranews.com".into(),
             "https://www.cnbcindonesia.com/tech".into(),
             "https://www.bbc.com/indonesia".into(),
             "https://id.wikipedia.org/wiki/Halaman_Utama".into(),
             "https://id.wikipedia.org/wiki/Indonesia".into(),
             "https://id.wikipedia.org/wiki/Kecerdasan_buatan".into(),
             "https://en.wikipedia.org/wiki/Artificial_intelligence".into(),
-            "https://news.ycombinator.com/".into(),
+            "https://news.ycombinator.com".into(),
             "https://arxiv.org/list/cs.AI/recent".into(),
             "https://developer.mozilla.org/en-US/docs/Web".into(),
         ];
 
-        // Seed initial frontier immediately on boot (stored on Drive D:\)
         let db_seed = state.frontier_db_path.clone();
         let seeds_clone = portal_seeds.clone();
         let _ = tokio::task::spawn_blocking(move || {
@@ -613,17 +915,16 @@ fn spawn_autonomous_rust_crawler(state: Arc<SearchState>) {
         })
         .await;
 
-        tokio::time::sleep(Duration::from_secs(2)).await;
+        tokio::time::sleep(Duration::from_secs(1)).await;
         let mut cycle: u64 = 0;
 
         loop {
             cycle = cycle.wrapping_add(1);
             let db_pop = state.frontier_db_path.clone();
-            let mut batch_urls = tokio::task::spawn_blocking(move || pop_frontier_batch(&db_pop, 3))
+            let mut batch_urls = tokio::task::spawn_blocking(move || pop_frontier_batch(&db_pop, 8))
                 .await
                 .unwrap_or_default();
 
-            // If frontier ever empties, inject fresh random Wikipedia articles & re-seed portals
             if batch_urls.is_empty() {
                 batch_urls.push(("https://id.wikipedia.org/wiki/Istimewa:Halaman_sembarang".into(), 0));
                 batch_urls.push(("https://en.wikipedia.org/wiki/Special:Random".into(), 0));
@@ -631,45 +932,44 @@ fn spawn_autonomous_rust_crawler(state: Arc<SearchState>) {
                 batch_urls.push((portal, 0));
             }
 
-            // Crawl 3 web pages concurrently in ultra-lightweight Rust async tasks!
             let futs = batch_urls.into_iter().map(|(url, depth)| {
                 let c = state.client.clone();
-                async move { (depth, crawl_page_with_links(&c, &url).await) }
+                async move { (depth, crawl_page_rich(&c, &url).await) }
             });
             let results = futures_util::future::join_all(futs).await;
 
-            let mut crawled_items = Vec::new();
+            let mut rich_batch = Vec::new();
             let mut discovered_links: Vec<(Vec<String>, i32)> = Vec::new();
             for (depth, res_opt) in results {
-                if let Some((item, links)) = res_opt {
-                    crawled_items.push(item);
-                    if depth < 4 && !links.is_empty() {
-                        discovered_links.push((links, depth + 1));
+                if let Some(rp) = res_opt {
+                    if depth < 4 && !rp.links.is_empty() {
+                        let urls_only: Vec<String> = rp.links.iter().map(|(u, _)| u.clone()).collect();
+                        discovered_links.push((urls_only, depth + 1));
                     }
+                    rich_batch.push(rp);
                 }
             }
 
-            if !crawled_items.is_empty() {
-                if let Some(last_item) = crawled_items.last() {
+            if !rich_batch.is_empty() {
+                if let Some(last_rp) = rich_batch.last() {
                     let mut last = state.last_crawled_url.write().await;
-                    *last = last_item.url.clone();
+                    *last = last_rp.item.url.clone();
                 }
                 let db_save = state.knowledge_db_path.clone();
                 let frontier_save = state.frontier_db_path.clone();
-                let saved = tokio::task::spawn_blocking(move || {
-                    let n = upsert_knowledge_pages(&db_save, &crawled_items, "web_crawl");
+                let (saved_p, _saved_i) = tokio::task::spawn_blocking(move || {
+                    let res = upsert_rich_crawled_pages(&db_save, &rich_batch);
                     for (links, next_depth) in discovered_links {
                         enqueue_frontier_urls(&frontier_save, &links, next_depth);
                     }
-                    n
+                    res
                 })
                 .await
-                .unwrap_or(0);
-                state.crawled_this_session.fetch_add(saved, Ordering::Relaxed);
+                .unwrap_or((0, 0));
+                state.crawled_this_session.fetch_add(saved_p, Ordering::Relaxed);
             }
 
-            // Steady 2-second pace writing straight into D:\deepernova-data\search_engine.db!
-            tokio::time::sleep(Duration::from_secs(2)).await;
+            tokio::time::sleep(Duration::from_millis(400)).await;
         }
     });
 }
@@ -1053,6 +1353,12 @@ async fn v1_search_get(
     }
 
     let results = run_hybrid_search(&state, &q, &lang, limit).await;
+    let db_kp = state.knowledge_db_path.clone();
+    let q_kp = q.clone();
+    let knowledge_panel = tokio::task::spawn_blocking(move || query_knowledge_panel(&db_kp, &q_kp))
+        .await
+        .ok()
+        .flatten();
     Json(json!({
         "status": "success",
         "api_version": "v1",
@@ -1061,6 +1367,7 @@ async fn v1_search_get(
         "total_results": results.len(),
         "page": page,
         "limit": limit,
+        "knowledgePanel": knowledge_panel,
         "results": results
     }))
 }
