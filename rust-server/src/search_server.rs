@@ -65,6 +65,7 @@ struct CachedImages {
 struct SearchState {
     client: Client,
     knowledge_db_path: PathBuf,
+    frontier_db_path: PathBuf,
     search_cache: RwLock<HashMap<String, CachedSearch>>,
     image_cache: RwLock<HashMap<String, CachedImages>>,
     last_crawled_url: RwLock<String>,
@@ -74,7 +75,24 @@ struct SearchState {
     crawled_this_session: AtomicU64,
 }
 
-fn init_knowledge_db(db_path: &PathBuf) {
+fn init_knowledge_db(db_path: &PathBuf, frontier_path: &PathBuf) {
+    if let Some(parent) = frontier_path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    if let Ok(fconn) = rusqlite::Connection::open(frontier_path) {
+        let _ = fconn.execute_batch(
+            "PRAGMA journal_mode = WAL;
+             PRAGMA synchronous = NORMAL;
+             PRAGMA busy_timeout = 5000;
+             CREATE TABLE IF NOT EXISTS crawl_frontier (
+                 url TEXT PRIMARY KEY,
+                 depth INTEGER NOT NULL DEFAULT 0,
+                 status TEXT NOT NULL DEFAULT 'pending',
+                 discovered_at INTEGER NOT NULL
+             );
+             CREATE INDEX IF NOT EXISTS idx_frontier_status ON crawl_frontier(status, depth, discovered_at);",
+        );
+    }
     if let Some(parent) = db_path.parent() {
         let _ = std::fs::create_dir_all(parent);
     }
@@ -82,27 +100,8 @@ fn init_knowledge_db(db_path: &PathBuf) {
         let _ = conn.execute_batch(
             "PRAGMA journal_mode = WAL;
              PRAGMA synchronous = NORMAL;
-             CREATE TABLE IF NOT EXISTS crawled_pages (
-                 url TEXT PRIMARY KEY,
-                 domain TEXT NOT NULL,
-                 title TEXT NOT NULL,
-                 snippet TEXT NOT NULL,
-                 category TEXT NOT NULL DEFAULT 'general',
-                 crawled_at INTEGER NOT NULL
-             );
-             CREATE TABLE IF NOT EXISTS crawl_frontier (
-                 url TEXT PRIMARY KEY,
-                 depth INTEGER NOT NULL DEFAULT 0,
-                 status TEXT NOT NULL DEFAULT 'pending',
-                 discovered_at INTEGER NOT NULL
-             );
-             CREATE INDEX IF NOT EXISTS idx_frontier_status ON crawl_frontier(status, depth, discovered_at);
-             CREATE VIRTUAL TABLE IF NOT EXISTS crawled_pages_fts USING fts5(
-                 url UNINDEXED,
-                 domain,
-                 title,
-                 snippet
-             );",
+             PRAGMA busy_timeout = 5000;
+             PRAGMA cache_size = -16000;",
         );
     }
 }
@@ -114,9 +113,10 @@ fn upsert_knowledge_pages(db_path: &PathBuf, items: &[SearchResultItem], categor
     let Ok(mut conn) = rusqlite::Connection::open(db_path) else {
         return 0;
     };
-    let now_ts = SystemTime::now()
+    let _ = conn.execute_batch("PRAGMA busy_timeout = 5000; PRAGMA cache_size = -8000;");
+    let now_ms = SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs() as i64)
+        .map(|d| d.as_millis() as i64)
         .unwrap_or(0);
     let Ok(tx) = conn.transaction() else {
         return 0;
@@ -126,20 +126,28 @@ fn upsert_knowledge_pages(db_path: &PathBuf, items: &[SearchResultItem], categor
         if item.url.is_empty() || item.title.is_empty() {
             continue;
         }
-        let ok = tx.execute(
-            "INSERT INTO crawled_pages (url, domain, title, snippet, category, crawled_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+        let words = item.snippet.split_whitespace().count() as i64;
+        let desc: String = item.snippet.chars().take(280).collect();
+        let inserted = tx.execute(
+            "INSERT INTO pages (url, domain, title, description, headings, content, lang, word_count, status_code, latency_ms, pagerank, crawled_at, category, trust_score)
+             VALUES (?1, ?2, ?3, ?4, '', ?5, 'id', ?6, 200, 120, 1.0, ?7, ?8, 60.0)
              ON CONFLICT(url) DO UPDATE SET
                title = excluded.title,
-               snippet = CASE WHEN length(excluded.snippet) > length(crawled_pages.snippet) THEN excluded.snippet ELSE crawled_pages.snippet END,
+               description = CASE WHEN length(excluded.description) > length(COALESCE(pages.description,'')) THEN excluded.description ELSE pages.description END,
+               content = CASE WHEN length(excluded.content) > length(COALESCE(pages.content,'')) THEN excluded.content ELSE pages.content END,
                crawled_at = excluded.crawled_at",
-            rusqlite::params![item.url, item.domain, item.title, item.snippet, category, now_ts],
+            rusqlite::params![item.url, item.domain, item.title, desc, item.snippet, words, now_ms, category],
         );
-        if ok.is_ok() {
-            let _ = tx.execute("DELETE FROM crawled_pages_fts WHERE url = ?1", rusqlite::params![item.url]);
+        if inserted.is_ok() {
+            if let Ok(page_id) = tx.query_row("SELECT id FROM pages WHERE url = ?1", rusqlite::params![item.url], |r| r.get::<_, i64>(0)) {
+                let _ = tx.execute(
+                    "INSERT INTO fts_pages (rowid, title, description, headings, content) VALUES (?1, ?2, ?3, '', ?4)",
+                    rusqlite::params![page_id, item.title, desc, item.snippet],
+                );
+            }
             let _ = tx.execute(
-                "INSERT INTO crawled_pages_fts (url, domain, title, snippet) VALUES (?1, ?2, ?3, ?4)",
-                rusqlite::params![item.url, item.domain, item.title, item.snippet],
+                "INSERT INTO crawl_logs (url, domain, status, status_text, latency_ms, bytes, created_at) VALUES (?1, ?2, 200, 'OK', 120, ?3, ?4)",
+                rusqlite::params![item.url, item.domain, item.snippet.len() as i64, now_ms],
             );
             saved += 1;
         }
@@ -152,38 +160,145 @@ fn query_knowledge_fts(db_path: &PathBuf, query: &str, limit: usize) -> Vec<Sear
     let tokens: Vec<String> = query
         .split(|c: char| !c.is_alphanumeric())
         .filter(|w| w.len() >= 2)
-        .take(6)
-        .map(|w| format!("\"{}\"*", w.to_lowercase()))
+        .take(5)
+        .map(|w| format!("\"{}\"", w.to_lowercase()))
         .collect();
     if tokens.is_empty() {
         return Vec::new();
     }
-    let fts_expr = tokens.join(" OR ");
-    let Ok(conn) = rusqlite::Connection::open(db_path) else {
+    let fts_and = tokens.join(" AND ");
+    let fts_or = tokens.join(" OR ");
+    let Ok(conn) = rusqlite::Connection::open_with_flags(
+        db_path,
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    ) else {
         return Vec::new();
     };
+    let _ = conn.execute_batch("PRAGMA busy_timeout = 3000; PRAGMA cache_size = -16000;");
+
+    let run_query = |expr: &str| -> Vec<SearchResultItem> {
+        let Ok(mut stmt) = conn.prepare(
+            "SELECT p.url, p.domain, COALESCE(p.title, p.url), COALESCE(NULLIF(p.description, ''), substr(COALESCE(p.content, ''), 1, 280)), p.lead_image_url
+             FROM fts_pages f
+             JOIN pages p ON p.id = f.rowid
+             WHERE fts_pages MATCH ?1
+             LIMIT ?2",
+        ) else {
+            return Vec::new();
+        };
+        let rows = stmt.query_map(rusqlite::params![expr, limit as i64], |r| {
+            let url: String = r.get(0)?;
+            let domain: String = r.get(1)?;
+            let title: String = r.get(2)?;
+            let snippet: String = r.get(3)?;
+            let thumb: Option<String> = r.get(4).ok().flatten();
+            Ok(SearchResultItem {
+                title,
+                url: url.clone(),
+                link: url,
+                snippet,
+                domain,
+                source_engine: "DeeperNova Search Index (Disk D)".into(),
+                thumbnail: thumb,
+                date: None,
+            })
+        });
+        match rows {
+            Ok(iter) => iter.filter_map(|x| x.ok()).collect(),
+            Err(_) => Vec::new(),
+        }
+    };
+
+    let primary = run_query(&fts_and);
+    if !primary.is_empty() || tokens.len() <= 1 {
+        primary
+    } else {
+        run_query(&fts_or)
+    }
+}
+
+fn query_local_images_fts(db_path: &PathBuf, query: &str, limit: usize) -> Vec<ImageResultItem> {
+    let tokens: Vec<String> = query
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| w.len() >= 2)
+        .take(4)
+        .map(|w| format!("\"{}\"", w.to_lowercase()))
+        .collect();
+    if tokens.is_empty() {
+        return Vec::new();
+    }
+    let fts_expr = tokens.join(" AND ");
+    let Ok(conn) = rusqlite::Connection::open_with_flags(
+        db_path,
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    ) else {
+        return Vec::new();
+    };
+    let _ = conn.execute_batch("PRAGMA busy_timeout = 3000; PRAGMA cache_size = -8000;");
     let Ok(mut stmt) = conn.prepare(
-        "SELECT url, domain, title, snippet
-         FROM crawled_pages_fts
-         WHERE crawled_pages_fts MATCH ?1
-         ORDER BY bm25(crawled_pages_fts)
+        "SELECT i.image_url, i.page_url, i.domain, COALESCE(NULLIF(i.title,''), NULLIF(i.alt_text,''), i.domain)
+         FROM fts_images f
+         JOIN images i ON i.id = f.rowid
+         WHERE fts_images MATCH ?1
          LIMIT ?2",
     ) else {
         return Vec::new();
     };
     let rows = stmt.query_map(rusqlite::params![fts_expr, limit as i64], |r| {
+        let img_url: String = r.get(0)?;
+        let page_url: String = r.get(1)?;
+        let domain: String = r.get(2)?;
+        let title: String = r.get(3)?;
+        Ok(ImageResultItem {
+            title,
+            url: img_url.clone(),
+            thumbnail: img_url,
+            domain,
+            source: page_url,
+        })
+    });
+    match rows {
+        Ok(iter) => iter.filter_map(|x| x.ok()).collect(),
+        Err(_) => Vec::new(),
+    }
+}
+
+fn query_local_latest_news(db_path: &PathBuf, query: &str, limit: usize) -> Vec<SearchResultItem> {
+    if !query.trim().is_empty() {
+        let hits = query_knowledge_fts(db_path, query, limit);
+        if !hits.is_empty() {
+            return hits;
+        }
+    }
+    let Ok(conn) = rusqlite::Connection::open_with_flags(
+        db_path,
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    ) else {
+        return Vec::new();
+    };
+    let _ = conn.execute_batch("PRAGMA busy_timeout = 3000;");
+    let Ok(mut stmt) = conn.prepare(
+        "SELECT url, domain, COALESCE(title, url), COALESCE(NULLIF(description,''), substr(COALESCE(content,''), 1, 260)), lead_image_url
+         FROM pages
+         ORDER BY crawled_at DESC
+         LIMIT ?1",
+    ) else {
+        return Vec::new();
+    };
+    let rows = stmt.query_map(rusqlite::params![limit as i64], |r| {
         let url: String = r.get(0)?;
         let domain: String = r.get(1)?;
         let title: String = r.get(2)?;
         let snippet: String = r.get(3)?;
+        let thumb: Option<String> = r.get(4).ok().flatten();
         Ok(SearchResultItem {
             title,
             url: url.clone(),
             link: url,
             snippet,
             domain,
-            source_engine: "DeeperNova Knowledge Index".into(),
-            thumbnail: None,
+            source_engine: "DeeperNova Search Index (Disk D)".into(),
+            thumbnail: thumb,
             date: None,
         })
     });
@@ -194,18 +309,23 @@ fn query_knowledge_fts(db_path: &PathBuf, query: &str, limit: usize) -> Vec<Sear
 }
 
 fn get_knowledge_stats(db_path: &PathBuf) -> (u64, u64, Vec<Value>) {
-    let Ok(conn) = rusqlite::Connection::open(db_path) else {
+    let Ok(conn) = rusqlite::Connection::open_with_flags(
+        db_path,
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    ) else {
         return (0, 0, Vec::new());
     };
+    let _ = conn.execute_batch("PRAGMA busy_timeout = 3000;");
+    // Instant O(1) sequence read (NEVER full-scan 145.5 GB table!)
     let total_pages: i64 = conn
-        .query_row("SELECT COUNT(*) FROM crawled_pages", [], |r| r.get(0))
+        .query_row("SELECT seq FROM sqlite_sequence WHERE name = 'pages'", [], |r| r.get(0))
         .unwrap_or(0);
-    let total_domains: i64 = conn
-        .query_row("SELECT COUNT(DISTINCT domain) FROM crawled_pages", [], |r| r.get(0))
+    let total_images: i64 = conn
+        .query_row("SELECT seq FROM sqlite_sequence WHERE name = 'images'", [], |r| r.get(0))
         .unwrap_or(0);
     let mut recent = Vec::new();
     if let Ok(mut stmt) = conn.prepare(
-        "SELECT url, domain, title, category, crawled_at FROM crawled_pages ORDER BY crawled_at DESC LIMIT 8",
+        "SELECT url, domain, COALESCE(title, url), COALESCE(category, 'general'), crawled_at FROM pages ORDER BY crawled_at DESC LIMIT 8",
     ) {
         if let Ok(rows) = stmt.query_map([], |r| {
             Ok(json!({
@@ -221,7 +341,7 @@ fn get_knowledge_stats(db_path: &PathBuf) -> (u64, u64, Vec<Value>) {
             }
         }
     }
-    (total_pages.max(0) as u64, total_domains.max(0) as u64, recent)
+    (total_pages.max(0) as u64, total_images.max(0) as u64, recent)
 }
 
 fn is_crawlable_url(url_str: &str) -> bool {
@@ -290,12 +410,6 @@ fn enqueue_frontier_urls(db_path: &PathBuf, urls: &[String], depth: i32) {
     }
     for u in urls {
         if !is_crawlable_url(u) {
-            continue;
-        }
-        let already_crawled: i64 = tx
-            .query_row("SELECT COUNT(*) FROM crawled_pages WHERE url = ?1", rusqlite::params![u], |r| r.get(0))
-            .unwrap_or(0);
-        if already_crawled > 0 {
             continue;
         }
         let _ = tx.execute(
@@ -434,8 +548,8 @@ fn spawn_autonomous_rust_crawler(state: Arc<SearchState>) {
             "https://developer.mozilla.org/en-US/docs/Web".into(),
         ];
 
-        // Seed initial frontier immediately on boot
-        let db_seed = state.knowledge_db_path.clone();
+        // Seed initial frontier immediately on boot (stored on Drive D:\)
+        let db_seed = state.frontier_db_path.clone();
         let seeds_clone = portal_seeds.clone();
         let _ = tokio::task::spawn_blocking(move || {
             enqueue_frontier_urls(&db_seed, &seeds_clone, 0);
@@ -447,7 +561,7 @@ fn spawn_autonomous_rust_crawler(state: Arc<SearchState>) {
 
         loop {
             cycle = cycle.wrapping_add(1);
-            let db_pop = state.knowledge_db_path.clone();
+            let db_pop = state.frontier_db_path.clone();
             let mut batch_urls = tokio::task::spawn_blocking(move || pop_frontier_batch(&db_pop, 3))
                 .await
                 .unwrap_or_default();
@@ -484,10 +598,11 @@ fn spawn_autonomous_rust_crawler(state: Arc<SearchState>) {
                     *last = last_item.url.clone();
                 }
                 let db_save = state.knowledge_db_path.clone();
+                let frontier_save = state.frontier_db_path.clone();
                 let saved = tokio::task::spawn_blocking(move || {
                     let n = upsert_knowledge_pages(&db_save, &crawled_items, "web_crawl");
                     for (links, next_depth) in discovered_links {
-                        enqueue_frontier_urls(&db_save, &links, next_depth);
+                        enqueue_frontier_urls(&frontier_save, &links, next_depth);
                     }
                     n
                 })
@@ -496,8 +611,8 @@ fn spawn_autonomous_rust_crawler(state: Arc<SearchState>) {
                 state.crawled_this_session.fetch_add(saved, Ordering::Relaxed);
             }
 
-            // Steady 3-second pace: ~45-60 brand new web pages/minute on SSD, <15 MB RAM!
-            tokio::time::sleep(Duration::from_secs(3)).await;
+            // Steady 2-second pace writing straight into D:\deepernova-data\search_engine.db!
+            tokio::time::sleep(Duration::from_secs(2)).await;
         }
     });
 }
@@ -821,43 +936,20 @@ async fn run_hybrid_search(
 
     let db_path_for_fts = state.knowledge_db_path.clone();
     let q_for_fts = query.to_string();
-    let local_fts_future = tokio::task::spawn_blocking(move || {
-        query_knowledge_fts(&db_path_for_fts, &q_for_fts, 4)
-    });
+    let local_fts = tokio::task::spawn_blocking(move || {
+        query_knowledge_fts(&db_path_for_fts, &q_for_fts, limit)
+    })
+    .await
+    .unwrap_or_default();
 
-    let (local_fts_res, ddg, wiki, news) = tokio::join!(
-        local_fts_future,
-        search_duckduckgo_html(&state.client, query, limit),
-        search_wikipedia(&state.client, query, lang, 3),
-        search_google_news_rss(&state.client, query, lang, 4)
-    );
-    let local_fts = local_fts_res.unwrap_or_default();
-
+    // 100% SOVEREIGN DEEPERNOVA SEARCH: serve ONLY from our own 145.5GB D:\deepernova-data\search_engine.db!
+    // (Zero Google News RSS / DuckDuckGo / Wikipedia API calls for DeeperNova Search!)
     let mut seen = std::collections::HashSet::new();
     let mut merged = Vec::new();
-    let mut fresh_to_index = Vec::new();
-    // DeeperNova Knowledge Index first + live web results merged cleanly
-    for item in local_fts.into_iter().chain(ddg.into_iter()).chain(news.into_iter()).chain(wiki.into_iter()) {
+    for item in local_fts {
         if seen.insert(item.url.clone()) {
-            if item.source_engine != "DeeperNova Knowledge Index" {
-                fresh_to_index.push(item.clone());
-            }
             merged.push(item);
         }
-    }
-
-    // Permanently index newly discovered search results into DeeperNova's Knowledge Base (non-blocking!)
-    if !fresh_to_index.is_empty() {
-        let db_path = state.knowledge_db_path.clone();
-        let st_clone = state.clone();
-        tokio::spawn(async move {
-            let saved = tokio::task::spawn_blocking(move || {
-                upsert_knowledge_pages(&db_path, &fresh_to_index, "search_discovered")
-            })
-            .await
-            .unwrap_or(0);
-            st_clone.crawled_this_session.fetch_add(saved, Ordering::Relaxed);
-        });
     }
 
     {
@@ -950,7 +1042,11 @@ async fn v1_images_get(
         }
     }
 
-    let images = search_wikimedia_images(&state.client, &q, limit).await;
+    let db_path = state.knowledge_db_path.clone();
+    let q_clone = q.clone();
+    let images = tokio::task::spawn_blocking(move || query_local_images_fts(&db_path, &q_clone, limit))
+        .await
+        .unwrap_or_default();
     {
         let mut cache = state.image_cache.write().await;
         if cache.len() >= 128 {
@@ -980,7 +1076,11 @@ async fn v1_news_get(
     let q = params.q.or(params.query).unwrap_or_default();
     let lang = params.lang.unwrap_or_else(|| "id".into());
     let limit = params.limit.unwrap_or(10).clamp(1, 20);
-    let articles = search_google_news_rss(&state.client, &q, &lang, limit).await;
+    let db_path = state.knowledge_db_path.clone();
+    let q_clone = q.clone();
+    let articles = tokio::task::spawn_blocking(move || query_local_latest_news(&db_path, &q_clone, limit))
+        .await
+        .unwrap_or_default();
     Json(json!({
         "status": "success",
         "engine": "deepernova-rust-search",
@@ -1343,12 +1443,18 @@ async fn main() {
         .build()
         .expect("Failed to build HTTP client");
 
-    let knowledge_db_path = PathBuf::from("../search-engine/data/deepernova_knowledge.db");
-    init_knowledge_db(&knowledge_db_path);
+    let knowledge_db_path = PathBuf::from(
+        env::var("SEARCH_DB_PATH").unwrap_or_else(|_| "D:\\deepernova-data\\search_engine.db".to_string()),
+    );
+    let frontier_db_path = PathBuf::from(
+        env::var("SEARCH_FRONTIER_PATH").unwrap_or_else(|_| "D:\\deepernova-data\\rust_crawler_frontier.db".to_string()),
+    );
+    init_knowledge_db(&knowledge_db_path, &frontier_db_path);
 
     let state = Arc::new(SearchState {
         client,
         knowledge_db_path,
+        frontier_db_path,
         search_cache: RwLock::new(HashMap::new()),
         image_cache: RwLock::new(HashMap::new()),
         last_crawled_url: RwLock::new(String::new()),
