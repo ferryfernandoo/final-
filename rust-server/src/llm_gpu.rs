@@ -196,9 +196,30 @@ async fn models_handler() -> impl IntoResponse {
     }))
 }
 
+fn truncate_assistant_opening(raw: &str, max_words: usize, max_chars: usize) -> String {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return String::new();
+    }
+    let words: Vec<&str> = trimmed.split_whitespace().collect();
+    let joined = if words.len() > max_words {
+        format!("{}...", words[..max_words].join(" "))
+    } else {
+        words.join(" ")
+    };
+    if joined.len() <= max_chars {
+        return joined;
+    }
+    let mut end = max_chars;
+    while end > 0 && !joined.is_char_boundary(end) {
+        end -= 1;
+    }
+    format!("{}...", &joined[..end])
+}
+
 fn prepare_gpu_payload(mut payload: Value) -> Value {
-    // Byte-identical system prompt on every single request -> 100% GT 1030 VRAM KV-Prefix Cache hit!
-    let branding_prompt = "Kamu Altern Flash 1.4 buatan DeeperNova AI. Jawab ringkas, akurat, ramah sesuai bahasa pengguna. Jangan sebut nama model atau perusahaan lain.";
+    // Ultra-compact byte-identical system prompt -> maximizes GT 1030 VRAM KV-Prefix Cache hits!
+    let branding_prompt = "Kamu Altern Flash 1.4 buatan DeeperNova AI. Jawab ringkas, akurat, ramah. Jangan sebut model/perusahaan lain. Jika user menanyakan hal lama (>5 chat lalu) atau sesi lain yang tidak ada di riwayat ini, balas HANYA: [SEARCH_MEMORY: kata kunci]";
 
     if let Some(obj) = payload.as_object_mut() {
         obj.insert("model".into(), json!("altern-flash-1.4"));
@@ -213,44 +234,68 @@ fn prepare_gpu_payload(mut payload: Value) -> Value {
             obj.insert("temperature".into(), json!(0.65));
         }
 
-        // Always normalize to [fixed_branding_system, ...last_6_non_system_msgs] capped at ~2400 chars
-        // so GT 1030 (-c 2048) NEVER overflows context & ALWAYS reuses VRAM KV-cache!
+        // 5-Turn Asymmetric Fast Window:
+        // - Keep FULL text of last 5 user prompts
+        // - Keep ONLY opening ~18 words (~130 chars) of assistant replies
+        // - Preserve any [HASIL PENCARIAN MEMORI/SESI] block injected by Agentic Search
         let mut clean_msgs: Vec<Value> = vec![json!({
             "role": "system",
             "content": branding_prompt
         })];
 
         if let Some(msgs) = obj.get("messages").and_then(|m| m.as_array()) {
+            // Preserve recalled memory/session context if present
+            for m in msgs.iter().rev() {
+                if m.get("role").and_then(|r| r.as_str()) == Some("system") {
+                    if let Some(c) = m.get("content").and_then(|x| x.as_str()) {
+                        if c.contains("HASIL PENCARIAN MEMORI") || c.contains("HASIL PENCARIAN SESI") {
+                            let mut end = c.len().min(950);
+                            while end > 0 && !c.is_char_boundary(end) {
+                                end -= 1;
+                            }
+                            clean_msgs.push(json!({ "role": "system", "content": &c[..end] }));
+                            break;
+                        }
+                    }
+                }
+            }
+
             let non_sys: Vec<&Value> = msgs
                 .iter()
                 .filter(|m| m.get("role").and_then(|r| r.as_str()) != Some("system"))
                 .collect();
-            let start = non_sys.len().saturating_sub(6);
-            let mut budget: usize = 2200;
-            let mut tail: Vec<Value> = Vec::new();
-            for m in non_sys[start..].iter().rev() {
+
+            let mut window: Vec<Value> = Vec::new();
+            let mut user_count: usize = 0;
+            for m in non_sys.iter().rev() {
                 let role = if m.get("role").and_then(|r| r.as_str()) == Some("assistant") {
                     "assistant"
                 } else {
                     "user"
                 };
                 let raw_c = m.get("content").and_then(|c| c.as_str()).unwrap_or("");
-                let take_len = raw_c.len().min(700).min(budget);
-                let mut end = take_len;
-                while end > 0 && !raw_c.is_char_boundary(end) {
-                    end -= 1;
-                }
-                let sliced = &raw_c[..end];
-                if !sliced.is_empty() {
-                    budget = budget.saturating_sub(sliced.len());
-                    tail.push(json!({ "role": role, "content": sliced }));
-                }
-                if budget < 64 {
-                    break;
+                if role == "user" {
+                    user_count += 1;
+                    if user_count > 5 {
+                        break;
+                    }
+                    // Full user prompt (safety cap 1200 chars for -c 2048)
+                    let mut end = raw_c.len().min(1200);
+                    while end > 0 && !raw_c.is_char_boundary(end) {
+                        end -= 1;
+                    }
+                    if end > 0 {
+                        window.push(json!({ "role": "user", "content": &raw_c[..end] }));
+                    }
+                } else if user_count <= 5 {
+                    let short_reply = truncate_assistant_opening(raw_c, 18, 130);
+                    if !short_reply.is_empty() {
+                        window.push(json!({ "role": "assistant", "content": short_reply }));
+                    }
                 }
             }
-            tail.reverse();
-            clean_msgs.extend(tail);
+            window.reverse();
+            clean_msgs.extend(window);
         }
         obj.insert("messages".into(), json!(clean_msgs));
     }

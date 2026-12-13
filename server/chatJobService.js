@@ -455,9 +455,11 @@ function buildSecondRoundQuery(firstQuery = '', userPrompt = '') {
   return buildIterativeRetryQueries(firstQuery, userPrompt)[0] || null;
 }
 
-function searchCrossSessionMemory(job, rawQuery = '') {
+function searchCrossSessionMemory(job, rawQuery = '', preparedMessages = []) {
   const db = deps.db;
-  if (!db) return { memories: [], globalFacts: [], totalMatches: 0 };
+  if (!db && (!Array.isArray(preparedMessages) || preparedMessages.length === 0)) {
+    return { memories: [], globalFacts: [], totalMatches: 0 };
+  }
 
   const tokens = extractMeaningfulTokens(rawQuery || job.userPrompt || '');
   const searchTerms = tokens.length > 0
@@ -479,9 +481,33 @@ function searchCrossSessionMemory(job, rawQuery = '') {
     return score;
   };
 
+  // 0. Scan ALL older turns in the CURRENT session (including >5 turns up that were trimmed from the fast window!)
+  if (Array.isArray(preparedMessages) && preparedMessages.length > 0) {
+    const nonSys = preparedMessages.filter((m) => m && m.role !== 'system');
+    // Skip the very latest user message (index length - 1) so we don't just match the current question itself
+    for (let i = 0; i < Math.max(0, nonSys.length - 1); i++) {
+      const m = nonSys[i];
+      const txt = typeof m.content === 'string' ? m.content : '';
+      if (!txt || txt.length < 3) continue;
+      const sc = scoreText(txt);
+      if (sc > 0) {
+        const key = `cur_${i}_${txt.slice(0, 24)}`;
+        if (seenKeys.has(key)) continue;
+        seenKeys.add(key);
+        memories.push({
+          source: `Sesi Ini (Chat #${i + 1})`,
+          role: m.role,
+          content: txt.slice(0, 420),
+          createdAt: '',
+          score: sc + 1.0
+        });
+      }
+    }
+  }
+
   try {
     // 1. Search past chat_messages across ALL sessions of this user
-    if (userId) {
+    if (db && userId) {
       const rows = db.prepare(`
         SELECT m.id, m.sessionId, m.role, m.content, m.createdAt, s.title AS sessionTitle
         FROM chat_messages m
@@ -1994,6 +2020,15 @@ async function executeJobInBackground(job, params) {
         runSessionSearchQuery = firstPass.sessionSearchTagFound;
       } else if (firstPass.memoryTagFound) {
         runMemoryQuery = firstPass.memoryTagFound;
+      } else if (
+        String(job.model || '').toLowerCase().includes('altern-flash') &&
+        /(tidak\s+(?:ingat|tahu|menemukan|ada\s+di\s+riwayat)|belum\s+disebutkan|maaf.*(?:riwayat|informasi|konteks))/i.test(firstPass.rawText || '') &&
+        (
+          (Array.isArray(params.preparedMessages) && params.preparedMessages.filter((m) => m?.role === 'user').length > 5) ||
+          /(tadi|sebelumnya|sesi\s+(?:lain|lalu|sebelumnya)|chat\s+(?:awal|pertama|lama)|ingat|inget|kemarin)/i.test(job.userPrompt || '')
+        )
+      ) {
+        runMemoryQuery = job.userPrompt;
       } else if (firstPass.browserTagFound && !params.hasImages && params.enableWebSearch !== false) {
         const tagUrls = extractUrlsFromText(firstPass.browserTagFound);
         const overrideSandbox = (!isCasualQuestion && canRunSubAgent)
@@ -2327,9 +2362,9 @@ async function executeJobInBackground(job, params) {
       broadcastJobEvent(job, 'status', { status: 'thinking', phaseDetail: job.phaseDetail });
       flushJobToDb(job, true);
 
-      let memRes = searchCrossSessionMemory(job, runMemoryQuery);
+      let memRes = searchCrossSessionMemory(job, runMemoryQuery, params.preparedMessages || []);
       if (memRes.totalMatches === 0 && job.userPrompt && job.userPrompt !== runMemoryQuery) {
-        memRes = searchCrossSessionMemory(job, job.userPrompt);
+        memRes = searchCrossSessionMemory(job, job.userPrompt, params.preparedMessages || []);
       }
 
       const memoryBlock = memRes.totalMatches > 0

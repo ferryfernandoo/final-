@@ -943,21 +943,46 @@ export async function dispatchFreeLlmRequest({
   if ((reqModelLow === 'altern-flash-1.4' || reqModelLow.includes('altern-flash')) && !hasImages && !detectedImagesFast) {
     const localGpuUrl = process.env.RUST_LLM_URL || 'http://127.0.0.1:8000/v1/chat/completions';
     try {
-      // Strip the giant cloud-agent system prompt so GT 1030 local GPU NEVER hits context-length HTTP 400
-      // and gets 100% VRAM KV-prefix cache hits across turns!
-      const nonSystemMsgs = (Array.isArray(messages) ? messages : [])
-        .filter((m) => m && m.role !== 'system')
-        .slice(-6)
-        .map((m) => ({
-          role: m.role === 'assistant' ? 'assistant' : 'user',
-          content: String(typeof m.content === 'string' ? m.content : JSON.stringify(m.content || '')).slice(0, 800)
-        }));
+      // Altern Flash 1.4 Asymmetric 5-Turn Fast Window:
+      // - Keep FULL text of the last 5 user prompts
+      // - Keep ONLY the opening ~18 words (~120 chars) of each assistant reply in those 5 turns
+      // - Preserve any recalled [HASIL PENCARIAN MEMORI / SESI] context block from Agentic Memory Search!
+      const rawMsgs = Array.isArray(messages) ? messages : [];
+      const recalledSystemBlocks = rawMsgs
+        .filter((m) => m && m.role === 'system' && typeof m.content === 'string' && /HASIL PENCARIAN (?:MEMORI|SESI)/i.test(m.content))
+        .slice(-1)
+        .map((m) => ({ role: 'system', content: m.content.slice(0, 950) }));
+
+      const nonSystem = rawMsgs.filter((m) => m && m.role !== 'system');
+      // Collect last 5 user prompts + their interleaved assistant replies
+      const windowMsgs = [];
+      let userCount = 0;
+      for (let i = nonSystem.length - 1; i >= 0; i--) {
+        const m = nonSystem[i];
+        const role = m.role === 'assistant' ? 'assistant' : 'user';
+        const rawText = typeof m.content === 'string' ? m.content : JSON.stringify(m.content || '');
+        if (role === 'user') {
+          userCount++;
+          if (userCount > 5) break;
+          windowMsgs.unshift({ role: 'user', content: rawText });
+        } else if (userCount <= 5) {
+          // Trim assistant reply to opening ~18 words (~120 chars) so GT 1030 prefill stays ultra-fast!
+          const words = rawText.trim().split(/\s+/);
+          const snippet = words.length > 18
+            ? `${words.slice(0, 18).join(' ').slice(0, 130)}...`
+            : rawText.trim().slice(0, 130);
+          if (snippet) {
+            windowMsgs.unshift({ role: 'assistant', content: snippet });
+          }
+        }
+      }
+
       const localResp = await fetch(localGpuUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           model: 'altern-flash-1.4',
-          messages: nonSystemMsgs,
+          messages: [...recalledSystemBlocks, ...windowMsgs],
           temperature: Number.isFinite(Number(temperature)) ? Number(temperature) : 0.65,
           max_tokens: Math.min(Number(max_tokens) || 512, 640),
           stream: Boolean(stream)
