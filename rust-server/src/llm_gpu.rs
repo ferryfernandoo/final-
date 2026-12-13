@@ -234,33 +234,36 @@ fn prepare_gpu_payload(mut payload: Value) -> Value {
         })
         .unwrap_or(false);
 
-    // Ultra-compact byte-identical system prompt -> maximizes GT 1030 VRAM KV-Prefix Cache hits!
+    // Ultra-compact byte-identical system prompt -> maximizes GT 1030 VRAM KV-Prefix Cache hits & prevents 0.8B rambling!
     let branding_prompt = if has_recalled_memory {
-        "Kamu Altern Flash 1.4 buatan DeeperNova AI. Jawab langsung, ringkas, akurat memakai [HASIL PENCARIAN MEMORI] di bawah. Dilarang menulis [SEARCH_MEMORY] lagi dan dilarang mengulang kalimat."
+        "Kamu Altern Flash 1.4 buatan DeeperNova AI. Jawab langsung, tepat sasaran, dan akurat memakai [HASIL PENCARIAN MEMORI] di bawah. Jangan nglantur, jangan mengulang kalimat, dan jangan tulis [SEARCH_MEMORY] lagi."
     } else {
-        "Kamu Altern Flash 1.4 buatan DeeperNova AI. Jawab ringkas, akurat, ramah, lalu langsung berhenti. DILARANG mengulang kata/kalimat. Jika user menanyakan hal lama (>5 chat lalu) atau sesi lain yang tidak ada di riwayat, balas HANYA: [SEARCH_MEMORY: kata kunci]"
+        "Kamu Altern Flash 1.4 buatan DeeperNova AI. Jawab HANYA yang ditanyakan user secara akurat, jelas, ringkas, dan natural. Jangan nglantur, jangan mengarang fakta, dan jangan mengulang kalimat. Jika user menanyakan hal lama (>5 chat lalu) atau sesi lain yang tidak ada di riwayat, balas HANYA: [SEARCH_MEMORY: kata kunci]"
     };
 
     if let Some(obj) = payload.as_object_mut() {
         obj.insert("model".into(), json!("altern-flash-1.4"));
         obj.insert("cache_prompt".into(), json!(true));
-        // Hard token cap + DRY & repeat penalties -> stops GPU repetition loops & saves electricity!
+        // Sweet-Spot Qwen3.5 0.8B Instruct Sampling:
+        // - temp 0.35 + min_p 0.08 + top_k 20 + top_p 0.85 -> crisp, factual, ZERO nglantur
+        // - gentle repeat_penalty 1.08 + DRY 0.6 -> zero repetition loops WITHOUT distorting Indonesian grammar
         let max_tok = obj
             .get("max_tokens")
             .and_then(|v| v.as_u64())
             .unwrap_or(320)
             .min(384);
         obj.insert("max_tokens".into(), json!(max_tok));
-        if !obj.contains_key("temperature") {
-            obj.insert("temperature".into(), json!(0.6));
-        }
-        obj.insert("repeat_penalty".into(), json!(1.18));
-        obj.insert("repeat_last_n".into(), json!(128));
-        obj.insert("frequency_penalty".into(), json!(0.35));
-        obj.insert("presence_penalty".into(), json!(0.25));
-        obj.insert("dry_multiplier".into(), json!(0.8));
+        obj.insert("temperature".into(), json!(0.35));
+        obj.insert("top_p".into(), json!(0.85));
+        obj.insert("top_k".into(), json!(20));
+        obj.insert("min_p".into(), json!(0.08));
+        obj.insert("repeat_penalty".into(), json!(1.08));
+        obj.insert("repeat_last_n".into(), json!(96));
+        obj.insert("frequency_penalty".into(), json!(0.10));
+        obj.insert("presence_penalty".into(), json!(0.10));
+        obj.insert("dry_multiplier".into(), json!(0.6));
         obj.insert("dry_base".into(), json!(1.75));
-        obj.insert("dry_allowed_length".into(), json!(2));
+        obj.insert("dry_allowed_length".into(), json!(3));
 
         // 5-Turn Asymmetric Fast Window:
         // - Keep FULL text of last 5 user prompts
