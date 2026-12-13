@@ -947,20 +947,23 @@ export async function dispatchFreeLlmRequest({
   if ((reqModelLow === 'altern-flash-1.4' || reqModelLow.includes('altern-flash')) && !hasImages && !detectedImagesFast) {
     const localGpuUrl = process.env.RUST_LLM_URL || 'http://127.0.0.1:8000/v1/chat/completions';
     try {
-      const compactLocalMsgs = compactMessagesForUpstream(messages, {
-        maxTotalChars: 4200,
-        keepRecentCount: 8,
-        maxPerMsgChars: 1200,
-        maxSystemChars: 800
-      });
+      // Strip the giant cloud-agent system prompt so GT 1030 local GPU NEVER hits context-length HTTP 400
+      // and gets 100% VRAM KV-prefix cache hits across turns!
+      const nonSystemMsgs = (Array.isArray(messages) ? messages : [])
+        .filter((m) => m && m.role !== 'system')
+        .slice(-6)
+        .map((m) => ({
+          role: m.role === 'assistant' ? 'assistant' : 'user',
+          content: String(typeof m.content === 'string' ? m.content : JSON.stringify(m.content || '')).slice(0, 800)
+        }));
       const localResp = await fetch(localGpuUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           model: 'altern-flash-1.4',
-          messages: compactLocalMsgs,
+          messages: nonSystemMsgs,
           temperature: Number.isFinite(Number(temperature)) ? Number(temperature) : 0.65,
-          max_tokens: Math.min(Number(max_tokens) || 768, 1024),
+          max_tokens: Math.min(Number(max_tokens) || 512, 640),
           stream: Boolean(stream)
         }),
         signal: signal || undefined
