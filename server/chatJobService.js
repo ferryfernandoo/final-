@@ -2011,7 +2011,7 @@ async function executeJobInBackground(job, params) {
         runMemoryQuery = firstPass.memoryTagFound;
       } else if (
         isAlternFlashJob &&
-        /(?:^\s*kata\s+kunci\s*:|tidak\s+(?:ingat|tahu|menemukan|ada\s+di\s+riwayat)|belum\s+disebutkan|maaf.*(?:riwayat|informasi|konteks))/i.test(firstPass.rawText || '') &&
+        /(?:^\s*kata\s+kunci\s*:|tidak\s+(?:pernah\s+)?(?:ingat|tahu|menemukan|memiliki|punya|ada\s+di\s+riwayat)|belum\s+disebutkan|maaf.*(?:riwayat|informasi|konteks))/i.test(firstPass.rawText || '') &&
         (
           (Array.isArray(params.preparedMessages) && params.preparedMessages.filter((m) => m?.role === 'user').length > 5) ||
           /(tadi|sebelumnya|sesi\s+(?:lain|lalu|sebelumnya)|chat\s+(?:awal|pertama|lama)|ingat|inget|kemarin)/i.test(job.userPrompt || '')
