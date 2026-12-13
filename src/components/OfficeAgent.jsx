@@ -4154,24 +4154,25 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
                     return (
                       <div style={{ position: 'relative', width: '100%', height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12, padding: 24, textAlign: 'center', color: '#94a3b8' }}>
                         {renderLiveAiCursorOverlay()}
-                        <div style={{ fontSize: 14, fontWeight: 700, color: '#e2e8f0' }}>🌐 Agents Browser — Mode Ringan di Perangkat Anda</div>
-                        <div style={{ fontSize: 12, maxWidth: 360, lineHeight: 1.5 }}>
-                          Server Browser VM dimatikan (0 MB RAM server). YouTube, pencarian, dan halaman web dijalankan langsung di browser perangkat Anda dengan suara HD tanpa delay.
+                        <div style={{ fontSize: 14, fontWeight: 700, color: '#e2e8f0' }}>
+                          {vmStreamStatus === 'reconnecting'
+                            ? '🔄 Menyambungkan ulang Agents Computer VM...'
+                            : '🖥️ Menyalakan Agents Computer VM (Mode Hemat RAM)...'}
+                        </div>
+                        <div style={{ fontSize: 12, maxWidth: 380, lineHeight: 1.5 }}>
+                          Cloud Chromium VM aktif dengan YouTube Eco Saver (240p/360p) &amp; Auto-Sleep 60 detik. AI akan menggerakkan kursor, klik, ketik, dan scroll langsung di layar ini.
                         </div>
                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'center', marginTop: 4 }}>
                           {[
-                            { label: 'Wikipedia', url: 'https://id.wikipedia.org' },
-                            { label: 'YouTube', url: 'https://www.youtube.com' },
-                            { label: 'Canva', url: 'https://www.canva.com' },
-                            { label: 'GitHub', url: 'https://github.com' }
+                            { label: 'Google', app: 'google' },
+                            { label: 'YouTube (Eco)', app: 'youtube' },
+                            { label: 'Canva', app: 'canva' },
+                            { label: 'Wikipedia', app: 'wikipedia' }
                           ].map((q) => (
                             <button
                               key={q.label}
                               type="button"
-                              onClick={() => {
-                                setClientMedia({ type: 'web', title: q.label, url: q.url, offloadedToClient: true });
-                                setBrowserUrlInput(q.url);
-                              }}
+                              onClick={() => handleOpenCloudApp(q.app)}
                               style={{ padding: '6px 12px', borderRadius: 999, border: '1px solid rgba(148,163,184,0.28)', background: 'rgba(255,255,255,0.06)', color: '#e2e8f0', fontSize: 12, cursor: 'pointer' }}
                             >
                               {q.label}

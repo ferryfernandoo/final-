@@ -2867,87 +2867,16 @@ export async function runBotTurn({
             const ytQuery = String(call.args?.query || extractYoutubeQuery(userMessage) || userMessage).trim();
             const wantAutoPlay = call.args?.auto_play_video !== false;
             // ZERO-SERVER-CHROME CLIENT OFFLOAD:
-            // Resolve real YouTube videoId via lightweight HTTP (~300ms, 0 MB Chrome RAM on server!)
-            // and hand off native 60fps HD video + zero-delay audio directly to the user's phone/browser!
-            let ytRes = null;
-            try {
-              const ytPageResp = await fetch(`https://www.youtube.com/results?search_query=${encodeURIComponent(ytQuery)}`, {
-                headers: {
-                  'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-                  'Accept-Language': 'id-ID,id;q=0.9,en-US;q=0.8'
-                }
-              });
-              if (ytPageResp.ok) {
-                const html = await ytPageResp.text();
-                const matches = [...html.matchAll(/"videoRenderer":\{"videoId":"([a-zA-Z0-9_-]{11})"[\s\S]{0,1800}?"title":\{"runs":\[\{"text":"([^"]{1,140})"/g)];
-                const seenIds = new Set();
-                const videos = [];
-                for (const m of matches) {
-                  const vid = m[1];
-                  if (seenIds.has(vid)) continue;
-                  seenIds.add(vid);
-                  const cleanTitle = m[2].replace(/\\u0026/g, '&').replace(/\\"/g, '"');
-                  videos.push({
-                    videoId: vid,
-                    title: cleanTitle,
-                    url: `https://www.youtube.com/watch?v=${vid}`
-                  });
-                  if (videos.length >= 6) break;
-                }
-                if (videos.length > 0) {
-                  const top = videos[0];
-                  const clientMedia = {
-                    type: 'youtube',
-                    videoId: top.videoId,
-                    title: top.title,
-                    url: top.url,
-                    embedUrl: `https://www.youtube.com/embed/${top.videoId}?autoplay=${wantAutoPlay ? 1 : 0}&rel=0&playsinline=1`,
-                    offloadedToClient: true
-                  };
-                  ytRes = {
-                    ok: true,
-                    mode: 'client_native',
-                    query: ytQuery,
-                    url: top.url,
-                    title: `${top.title} - YouTube`,
-                    visibleText: `Memutar native di perangkat pengguna (0 MB RAM server): ${top.title} (${top.url}). Video lain ditemukan: ${videos.slice(1, 4).map((v) => v.title).join(' | ')}`,
-                    openedVideo: wantAutoPlay ? top : null,
-                    videos,
-                    channels: [],
-                    clientMedia
-                  };
-                  broadcastOfficeActivity(cleanOwner, {
-                    kind: 'ai_cursor',
-                    botId: bot.id,
-                    botName: bot.name,
-                    botColor: bot.accentColor || '#0890ff',
-                    x: 520,
-                    y: 260,
-                    action: 'click',
-                    label: `Putar YouTube: ${top.title.slice(0, 32)}`
-                  });
-                  broadcastOfficeActivity(cleanOwner, {
-                    kind: 'client_media',
-                    botId: bot.id,
-                    botName: bot.name,
-                    clientMedia,
-                    ts: Date.now()
-                  });
-                }
-              }
-            } catch (liteErr) {
-              console.warn('[OfficeAgent] Lightweight YouTube HTTP resolve failed, falling back to Puppeteer:', liteErr.message);
-            }
-            if (!ytRes) {
-              ytRes = await persistentBrowserYoutubeSearch({
-                ownerKey: cleanOwner,
-                query: ytQuery,
-                autoPlayVideo: wantAutoPlay,
-                botId: bot.id,
-                botName: bot.name,
-                botColor: bot.accentColor || '#0890ff'
-              });
-            }
+            // Always run YouTube search & playback directly inside the real Cloud Chromium VM
+            // (with 240p/360p Anti-HD Eco Saver, real gliding AI cursor, live screencast & PCM16 audio!)
+            const ytRes = await persistentBrowserYoutubeSearch({
+              ownerKey: cleanOwner,
+              query: ytQuery,
+              autoPlayVideo: wantAutoPlay,
+              botId: bot.id,
+              botName: bot.name,
+              botColor: bot.accentColor || '#0890ff'
+            });
             latestBrowserSnapshot = ytRes;
             officeAgentDb.addJourneyLog({
               id: `jrn_${uuidv4().slice(0, 10)}`,
@@ -2957,7 +2886,7 @@ export async function runBotTurn({
               actorColor: bot.accentColor || '#0890ff',
               category: 'youtube_play',
               summary: ytRes.openedVideo
-                ? `Mencari "${ytRes.query}" di YouTube & langsung memutar native di perangkat user: "${ytRes.openedVideo.title}"`
+                ? `Mencari "${ytRes.query}" di YouTube VM (Eco 240p/360p) & memutar: "${ytRes.openedVideo.title}"`
                 : `Mencari "${ytRes.query}" di YouTube (${ytRes.videos?.length || 0} video ditemukan)`
             });
             obs = formatScreenObs(ytRes, {
