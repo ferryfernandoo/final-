@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 120" preserveAspectRatio="none" fill="none">
+  <defs>
+    <filter id="bulbGlow" x="-80%" y="-80%" width="260%" height="260%">
+      <feGaussianBlur stdDeviation="4" result="blur" />
+      <feMerge>
+        <feMergeNode in="blur" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+    <linearGradient id="wireGrad" x1="0" y1="0" x2="1200" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1e4d3b" stop-opacity="0.55" />
+      <stop offset="50%" stop-color="#2c6e55" stop-opacity="0.45" />
+      <stop offset="100%" stop-color="#1e4d3b" stop-opacity="0.55" />
+    </linearGradient>
+  </defs>
+
+  <!-- Graceful Swag Wire -->
+  <path d="M-10 12 Q150 66 310 22 Q460 64 600 24 Q740 64 890 22 Q1050 66 1210 12" stroke="url(#wireGrad)" stroke-width="2" fill="none" />
+
+  <!-- Subtle Hanging Fairy Light Bulbs -->
+  <g filter="url(#bulbGlow)">
+    <circle cx="80" cy="36" r="4" fill="#fde68a" />
+    <circle cx="155" cy="46" r="4.5" fill="#fbbf24" />
+    <circle cx="235" cy="36" r="3.8" fill="#fef3c7" />
+    <circle cx="385" cy="38" r="4.2" fill="#fda4af" />
+    <circle cx="460" cy="45" r="4.5" fill="#fde047" />
+    <circle cx="535" cy="36" r="3.8" fill="#fffbeb" />
+    <circle cx="665" cy="36" r="4" fill="#fde68a" />
+    <circle cx="740" cy="45" r="4.5" fill="#fbbf24" />
+    <circle cx="815" cy="38" r="4" fill="#fda4af" />
+    <circle cx="965" cy="36" r="3.8" fill="#fffbeb" />
+    <circle cx="1045" cy="46" r="4.5" fill="#fde047" />
+    <circle cx="1120" cy="36" r="4" fill="#fef3c7" />
+  </g>
+</svg>

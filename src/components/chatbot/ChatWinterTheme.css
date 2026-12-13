@@ -1,38 +1,224 @@
-/* DeeperNova Christmas Ice & Pine theme */
+/* ============================================================================
+ * DeeperNova Modern Nordic Christmas Theme (Studio SVG Pine, Fairy Lights & Soft Snow)
+ * Clean, calm, non-distracting in both Light & Dark Mode
+ * ============================================================================ */
+
 .messages-container.empty-hero-active {
   background:
-    radial-gradient(circle at 12% 16%, rgba(255,255,255,.95) 0 1px, transparent 2px),
-    radial-gradient(circle at 82% 10%, rgba(255,255,255,.9) 0 1.5px, transparent 2.5px),
-    linear-gradient(180deg,#edf8ff 0%,#f9fcff 54%,#eef7fb 100%) !important;
-  background-size:56px 56px,74px 74px,100% 100% !important;
+    radial-gradient(620px 320px at 50% 8%, rgba(254, 240, 138, 0.14), transparent 70%),
+    radial-gradient(460px 260px at 14% 88%, rgba(16, 185, 129, 0.08), transparent 70%),
+    radial-gradient(460px 260px at 86% 88%, rgba(56, 189, 248, 0.09), transparent 70%),
+    linear-gradient(180deg, #f3f8ff 0%, #fbfdff 55%, #eef5fb 100%) !important;
 }
-.dpn-winter-greeting { overflow:hidden; }
-.dpn-winter-greeting::before,.dpn-winter-greeting::after {
-  content:'';position:absolute;pointer-events:none;z-index:-1;opacity:.48;
-  background:linear-gradient(35deg,transparent 48%,rgba(112,168,199,.7) 49%,transparent 51%),
-             linear-gradient(125deg,transparent 49%,rgba(170,208,226,.75) 50%,transparent 52%);
+
+.dpn-winter-greeting {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
 }
-.dpn-winter-greeting::before { width:300px;height:210px;left:-150px;bottom:-78px;clip-path:polygon(0 20%,100% 0,82% 100%,12% 86%); }
-.dpn-winter-greeting::after { width:150px;height:150px;right:-76px;top:10px;transform:rotate(12deg);clip-path:polygon(45% 0,100% 28%,72% 100%,4% 76%); }
-.dpn-winter-snow { position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:-1; }
-.dpn-winter-snow i { position:absolute;top:-15%;width:4px;height:4px;border-radius:50%;background:#fff;box-shadow:0 0 8px rgba(113,178,211,.7);animation:dpnSnowFall 7s linear infinite; }
-.dpn-winter-snow i:nth-child(3n){width:7px;height:7px}.dpn-winter-snow i:nth-child(1){left:7%;animation-delay:-1s}.dpn-winter-snow i:nth-child(2){left:15%;animation-delay:-4s}.dpn-winter-snow i:nth-child(3){left:24%;animation-delay:-2s}.dpn-winter-snow i:nth-child(4){left:34%;animation-delay:-6s}.dpn-winter-snow i:nth-child(5){left:43%;animation-delay:-3s}.dpn-winter-snow i:nth-child(6){left:52%;animation-delay:-5s}.dpn-winter-snow i:nth-child(7){left:61%;animation-delay:-1.7s}.dpn-winter-snow i:nth-child(8){left:69%;animation-delay:-4.8s}.dpn-winter-snow i:nth-child(9){left:77%;animation-delay:-2.6s}.dpn-winter-snow i:nth-child(10){left:85%;animation-delay:-6.3s}.dpn-winter-snow i:nth-child(11){left:92%;animation-delay:-3.4s}.dpn-winter-snow i:nth-child(n+12){left:calc(8% * var(--n,1));animation-delay:-5.5s}
-@keyframes dpnSnowFall {0%{transform:translate3d(0,-10px,0) rotate(0);opacity:0}12%{opacity:.95}100%{transform:translate3d(24px,560px,0) rotate(360deg);opacity:.12}}
-.dpn-winter-forest { position:absolute;z-index:-1;left:50%;bottom:92px;width:620px;height:145px;transform:translateX(-50%);opacity:.38;pointer-events:none;mask-image:linear-gradient(to bottom,transparent 0,#000 35%,#000 100%); }
-.dpn-winter-forest span { position:absolute;bottom:0;width:0;height:0;border-left:23px solid transparent;border-right:23px solid transparent;border-bottom:118px solid #4b7569;filter:drop-shadow(0 7px 7px rgba(54,103,115,.12)); }
-.dpn-winter-forest span::before { content:'';position:absolute;left:-29px;top:23px;width:0;height:0;border-left:29px solid transparent;border-right:29px solid transparent;border-bottom:62px solid rgba(248,252,253,.88); }
-.dpn-winter-forest span::after { content:'';position:absolute;left:-20px;top:72px;width:0;height:0;border-left:20px solid transparent;border-right:20px solid transparent;border-bottom:42px solid #5d8178; }
-.dpn-winter-forest span:nth-child(1){left:8%;transform:scale(.72)}.dpn-winter-forest span:nth-child(2){left:20%;transform:scale(.92)}.dpn-winter-forest span:nth-child(3){left:34%;transform:scale(.64)}.dpn-winter-forest span:nth-child(4){left:48%;transform:scale(.78)}.dpn-winter-forest span:nth-child(5){left:61%;transform:scale(.58)}.dpn-winter-forest span:nth-child(6){left:74%;transform:scale(.88)}.dpn-winter-forest span:nth-child(7){left:88%;transform:scale(.66)}
-.dpn-ice-crack { position:absolute;width:115px;height:82px;pointer-events:none;z-index:1;opacity:.48;background:linear-gradient(31deg,transparent 48%,rgba(89,144,174,.72) 49%,transparent 51%),linear-gradient(142deg,transparent 48%,rgba(132,180,204,.58) 49%,transparent 51%),linear-gradient(82deg,transparent 49%,rgba(174,205,220,.75) 50%,transparent 51%); }
-.ice-crack-left{left:0;bottom:0;clip-path:polygon(0 32%,48% 25%,100% 48%,58% 100%,18% 78%)}.ice-crack-right{right:0;top:0;transform:scaleX(-1) rotate(12deg);clip-path:polygon(0 32%,48% 25%,100% 48%,58% 100%,18% 78%)}
-.messages-container:not(.empty-hero-active){background:linear-gradient(180deg,rgba(238,248,252,.74) 0,rgba(255,255,255,0) 210px),#fff!important}
-.dpn-chat-winter-scenery{position:absolute;z-index:0;top:0;left:0;width:100%;height:150px;pointer-events:none;overflow:hidden;opacity:.32;mask-image:linear-gradient(to bottom,#000 0,#000 60%,transparent 100%)}
-.dpn-chat-snowline{position:absolute;left:-5%;right:-5%;bottom:0;height:44px;border-radius:50% 50% 0 0;background:linear-gradient(180deg,rgba(255,255,255,.96),rgba(230,244,249,.8));box-shadow:0 -4px 18px rgba(149,190,208,.12)}
-.dpn-chat-pines{position:absolute;left:0;right:0;bottom:22px;height:112px}.dpn-chat-pines span{position:absolute;bottom:0;width:0;height:0;border-left:18px solid transparent;border-right:18px solid transparent;border-bottom:90px solid #668b82}.dpn-chat-pines span::after{content:'';position:absolute;left:-22px;top:18px;width:0;height:0;border-left:22px solid transparent;border-right:22px solid transparent;border-bottom:48px solid rgba(247,252,253,.92)}
-.dpn-chat-pines span:nth-child(1){left:3%;transform:scale(.68)}.dpn-chat-pines span:nth-child(2){left:14%;transform:scale(.92)}.dpn-chat-pines span:nth-child(3){left:29%;transform:scale(.58)}.dpn-chat-pines span:nth-child(4){left:72%;transform:scale(.58)}.dpn-chat-pines span:nth-child(5){left:83%;transform:scale(.82)}.dpn-chat-pines span:nth-child(6){left:92%;transform:scale(.66)}.dpn-chat-pines span:nth-child(7){left:56%;transform:scale(.48)}
-.message.user .message-content { background:linear-gradient(135deg,rgba(255,255,255,.96),rgba(224,242,249,.92))!important;border:1px solid rgba(164,199,216,.72)!important;box-shadow:0 7px 18px rgba(92,145,171,.10),inset 2px 2px 3px rgba(255,255,255,.95),inset -2px -2px 4px rgba(139,187,210,.18)!important;backdrop-filter:blur(14px) saturate(145%);position:relative;overflow:visible }
-.message.user .message-content::after { content:'';position:absolute;right:-7px;bottom:-1px;width:12px;height:12px;background:linear-gradient(135deg,rgba(224,242,249,.92),rgba(255,255,255,.96));border-right:1px solid rgba(164,199,216,.72);border-bottom:1px solid rgba(164,199,216,.72);transform:rotate(-18deg) skewY(-25deg);clip-path:polygon(0 0,100% 100%,0 78%) }
-[data-theme='dark'] .messages-container.empty-hero-active { background:radial-gradient(circle at 18% 12%,rgba(119,170,195,.14),transparent 28%),linear-gradient(180deg,#0d1a22 0%,#101922 58%,#0b151c 100%)!important }
-[data-theme='dark'] .message.user .message-content { background:linear-gradient(135deg,rgba(38,60,69,.96),rgba(24,43,52,.96))!important;border-color:rgba(144,190,210,.34)!important;color:#edf7fa!important }
-@media(max-width:920px){.dpn-winter-forest{width:520px;bottom:82px;opacity:.34}.dpn-chat-winter-scenery{height:118px;opacity:.25}.dpn-chat-pines{transform:scale(.82);transform-origin:bottom center}}
-@media(prefers-reduced-motion:reduce){.dpn-winter-snow i{animation:none}}
+
+/* Delicate Top Twinkling Fairy-Light Garland */
+.dpn-winter-garland {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 76px;
+  object-fit: cover;
+  object-position: top center;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.72;
+  animation: dpnGarlandTwinkle 4.5s ease-in-out infinite;
+}
+
+@keyframes dpnGarlandTwinkle {
+  0%, 100% { opacity: 0.68; filter: brightness(1); }
+  50% { opacity: 0.92; filter: brightness(1.16); }
+}
+
+/* Soft Drifting Snowflakes */
+.dpn-winter-snow {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.dpn-winter-snow i {
+  position: absolute;
+  top: -12px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 0 6px rgba(148, 197, 232, 0.65);
+  animation: dpnSnowDrift 11s linear infinite;
+}
+
+.dpn-winter-snow i:nth-child(3n) { width: 6px; height: 6px; opacity: 0.85; animation-duration: 14s; }
+.dpn-winter-snow i:nth-child(4n) { width: 3px; height: 3px; opacity: 0.6; animation-duration: 9s; }
+.dpn-winter-snow i:nth-child(1) { left: 6%; animation-delay: -1.2s; }
+.dpn-winter-snow i:nth-child(2) { left: 13%; animation-delay: -5.4s; }
+.dpn-winter-snow i:nth-child(3) { left: 21%; animation-delay: -2.8s; }
+.dpn-winter-snow i:nth-child(4) { left: 29%; animation-delay: -8.1s; }
+.dpn-winter-snow i:nth-child(5) { left: 37%; animation-delay: -4.2s; }
+.dpn-winter-snow i:nth-child(6) { left: 45%; animation-delay: -6.9s; }
+.dpn-winter-snow i:nth-child(7) { left: 53%; animation-delay: -1.9s; }
+.dpn-winter-snow i:nth-child(8) { left: 61%; animation-delay: -7.5s; }
+.dpn-winter-snow i:nth-child(9) { left: 69%; animation-delay: -3.3s; }
+.dpn-winter-snow i:nth-child(10) { left: 77%; animation-delay: -9.4s; }
+.dpn-winter-snow i:nth-child(11) { left: 84%; animation-delay: -4.8s; }
+.dpn-winter-snow i:nth-child(12) { left: 91%; animation-delay: -2.1s; }
+.dpn-winter-snow i:nth-child(13) { left: 17%; animation-delay: -10.2s; }
+.dpn-winter-snow i:nth-child(14) { left: 41%; animation-delay: -11.5s; }
+.dpn-winter-snow i:nth-child(15) { left: 58%; animation-delay: -8.8s; }
+.dpn-winter-snow i:nth-child(16) { left: 73%; animation-delay: -6.1s; }
+.dpn-winter-snow i:nth-child(17) { left: 88%; animation-delay: -9.9s; }
+.dpn-winter-snow i:nth-child(18) { left: 95%; animation-delay: -3.9s; }
+
+@keyframes dpnSnowDrift {
+  0% { transform: translate3d(0, -10px, 0); opacity: 0; }
+  12% { opacity: 0.88; }
+  88% { opacity: 0.7; }
+  100% { transform: translate3d(28px, 540px, 0); opacity: 0; }
+}
+
+/* Soft Rolling Snow Horizon at Bottom */
+.dpn-winter-snowdrift {
+  position: absolute;
+  left: -8%;
+  right: -8%;
+  bottom: -24px;
+  height: 92px;
+  border-radius: 50% 50% 0 0 / 100% 100% 0 0;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.94) 0%, rgba(235, 245, 252, 0.85) 100%);
+  box-shadow: 0 -10px 32px rgba(148, 184, 212, 0.14);
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* Studio Layered Christmas Pine Grove (Balanced Left & Right Framing, Never Blocking Center Text!) */
+.dpn-winter-forest {
+  position: absolute;
+  z-index: 0;
+  left: 0;
+  right: 0;
+  bottom: 12px;
+  height: 195px;
+  pointer-events: none;
+  opacity: 0.88;
+}
+
+.dpn-winter-forest span.dpn-svg-pine-wrap {
+  position: absolute;
+  bottom: 0;
+  width: 118px;
+  height: 162px;
+  transform-origin: bottom center;
+  filter: drop-shadow(0 12px 18px rgba(15, 62, 52, 0.16));
+}
+
+.dpn-winter-forest span.dpn-svg-pine-wrap img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: bottom;
+}
+
+/* Asymmetric natural composition framing the sides cleanly */
+.dpn-winter-forest span.dpn-svg-pine-wrap:nth-child(1) { left: 2%; transform: scale(0.95); opacity: 0.92; }
+.dpn-winter-forest span.dpn-svg-pine-wrap:nth-child(2) { left: 10%; transform: scale(0.68); opacity: 0.72; }
+.dpn-winter-forest span.dpn-svg-pine-wrap:nth-child(3) { right: 11%; transform: scale(0.66); opacity: 0.72; }
+.dpn-winter-forest span.dpn-svg-pine-wrap:nth-child(4) { right: 2%; transform: scale(1.0); opacity: 0.95; }
+.dpn-winter-forest span.dpn-svg-pine-wrap:nth-child(5) { left: 18%; transform: scale(0.46); opacity: 0.45; }
+
+/* Active Chat View: Subtle Top Festive Mist (Zero Distraction While Reading!) */
+.messages-container:not(.empty-hero-active) {
+  background: linear-gradient(180deg, rgba(240, 248, 255, 0.55) 0, rgba(255, 255, 255, 0) 140px), #ffffff !important;
+}
+
+.dpn-chat-winter-scenery {
+  position: absolute;
+  z-index: 0;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 74px;
+  pointer-events: none;
+  overflow: hidden;
+  opacity: 0.42;
+}
+
+.dpn-chat-snowline {
+  display: none;
+}
+
+.dpn-chat-pines {
+  position: absolute;
+  inset: 0;
+  background: url('/assets/winter/christmas-garland.svg') top center / 100% 68px no-repeat;
+}
+
+.dpn-chat-pines span {
+  display: none;
+}
+
+/* Clean Frosted Winter User Message Bubble (Zero Weird Skewed Triangle Tail!) */
+.message.user .message-content {
+  background: linear-gradient(135deg, rgba(246, 251, 255, 0.98), rgba(232, 244, 253, 0.94)) !important;
+  border: 1px solid rgba(186, 214, 236, 0.65) !important;
+  box-shadow: 0 4px 14px rgba(59, 130, 246, 0.07), inset 0 1px 0 rgba(255, 255, 255, 0.95) !important;
+  backdrop-filter: blur(10px);
+}
+
+/* Dark Mode: Magical Nordic Twilight with Glowing Gold Fairy Lights */
+[data-theme='dark'] .messages-container.empty-hero-active {
+  background:
+    radial-gradient(560px 300px at 50% 6%, rgba(250, 204, 21, 0.11), transparent 70%),
+    radial-gradient(480px 260px at 14% 90%, rgba(16, 185, 129, 0.12), transparent 70%),
+    radial-gradient(480px 260px at 86% 90%, rgba(56, 189, 248, 0.1), transparent 70%),
+    linear-gradient(180deg, #0b1222 0%, #10192b 58%, #0c1424 100%) !important;
+}
+
+[data-theme='dark'] .dpn-winter-snowdrift {
+  background: linear-gradient(180deg, rgba(30, 48, 72, 0.65) 0%, rgba(15, 24, 42, 0.92) 100%);
+  box-shadow: 0 -10px 32px rgba(56, 189, 248, 0.08);
+}
+
+[data-theme='dark'] .dpn-winter-forest span.dpn-svg-pine-wrap {
+  filter: drop-shadow(0 10px 22px rgba(0, 0, 0, 0.45));
+}
+
+[data-theme='dark'] .dpn-winter-garland {
+  opacity: 0.9;
+}
+
+[data-theme='dark'] .messages-container:not(.empty-hero-active) {
+  background: linear-gradient(180deg, rgba(16, 28, 48, 0.72) 0, rgba(15, 23, 42, 0) 150px), var(--bg-primary, #0f172a) !important;
+}
+
+[data-theme='dark'] .message.user .message-content {
+  background: linear-gradient(135deg, rgba(30, 48, 68, 0.96), rgba(20, 35, 52, 0.96)) !important;
+  border-color: rgba(125, 180, 220, 0.28) !important;
+  color: #f1f5f9 !important;
+}
+
+/* Mobile Responsive Framing */
+@media (max-width: 920px) {
+  .dpn-winter-garland { height: 54px; opacity: 0.65; }
+  .dpn-winter-forest { height: 130px; opacity: 0.75; }
+  .dpn-winter-forest span.dpn-svg-pine-wrap { width: 82px; height: 112px; }
+  .dpn-winter-forest span.dpn-svg-pine-wrap:nth-child(2),
+  .dpn-winter-forest span.dpn-svg-pine-wrap:nth-child(3),
+  .dpn-winter-forest span.dpn-svg-pine-wrap:nth-child(5) { display: none; }
+  .dpn-winter-snowdrift { height: 58px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dpn-winter-snow i,
+  .dpn-winter-garland {
+    animation: none;
+  }
+}

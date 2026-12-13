@@ -59,14 +59,24 @@ export const ChatEmptyHero = React.memo(({
 
   return (
     <div className="meta-hero-empty-state dpn-winter-greeting">
+      <img
+        src="/assets/winter/christmas-garland.svg"
+        className="dpn-winter-garland"
+        alt=""
+        aria-hidden="true"
+        draggable="false"
+      />
       <div className="dpn-winter-snow" aria-hidden="true">
-        {Array.from({ length: 16 }).map((_, i) => <i key={i} />)}
+        {Array.from({ length: 18 }).map((_, i) => <i key={i} />)}
       </div>
+      <div className="dpn-winter-snowdrift" aria-hidden="true" />
       <div className="dpn-winter-forest" aria-hidden="true">
-        {Array.from({ length: 7 }).map((_, i) => <span key={i} />)}
+        {Array.from({ length: 5 }).map((_, i) => (
+          <span className="dpn-svg-pine-wrap" key={i}>
+            <img src="/assets/winter/christmas-pine.svg" alt="" draggable="false" />
+          </span>
+        ))}
       </div>
-      <div className="dpn-ice-crack ice-crack-left" aria-hidden="true" />
-      <div className="dpn-ice-crack ice-crack-right" aria-hidden="true" />
       <div className="meta-hero-header-wrap">
         {isPrivateChat && (
           <div className="meta-hero-private-pill">

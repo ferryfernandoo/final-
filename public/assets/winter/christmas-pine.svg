@@ -1,0 +1,136 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 300" fill="none">
+  <defs>
+    <!-- Rich Nordic Pine Tier Gradients -->
+    <linearGradient id="tierTop" x1="110" y1="36" x2="110" y2="122" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2da57a" />
+      <stop offset="100%" stop-color="#136f52" />
+    </linearGradient>
+    <linearGradient id="tierMid1" x1="110" y1="86" x2="110" y2="178" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#228b67" />
+      <stop offset="100%" stop-color="#0f5c44" />
+    </linearGradient>
+    <linearGradient id="tierMid2" x1="110" y1="142" x2="110" y2="232" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1a7858" />
+      <stop offset="100%" stop-color="#0c4a37" />
+    </linearGradient>
+    <linearGradient id="tierBase" x1="110" y1="194" x2="110" y2="266" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#146348" />
+      <stop offset="100%" stop-color="#083628" />
+    </linearGradient>
+
+    <!-- Soft Fresh Snow Gradient -->
+    <linearGradient id="snowCap" x1="110" y1="0" x2="110" y2="1" gradientUnits="objectBoundingBox">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.98" />
+      <stop offset="100%" stop-color="#dbeeff" stop-opacity="0.92" />
+    </linearGradient>
+
+    <!-- Warm Wood Trunk -->
+    <linearGradient id="trunkWood" x1="94" y1="252" x2="126" y2="252" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#5c3317" />
+      <stop offset="45%" stop-color="#8b4d24" />
+      <stop offset="100%" stop-color="#4a260f" />
+    </linearGradient>
+
+    <!-- Ornaments & Star -->
+    <radialGradient id="goldBall" cx="35%" cy="30%" r="65%">
+      <stop offset="0%" stop-color="#fffbeb" />
+      <stop offset="40%" stop-color="#fbbf24" />
+      <stop offset="100%" stop-color="#b45309" />
+    </radialGradient>
+    <radialGradient id="crimsonBall" cx="35%" cy="30%" r="65%">
+      <stop offset="0%" stop-color="#ffe4e6" />
+      <stop offset="40%" stop-color="#f43f5e" />
+      <stop offset="100%" stop-color="#9f1239" />
+    </radialGradient>
+    <radialGradient id="pearlBall" cx="35%" cy="30%" r="65%">
+      <stop offset="0%" stop-color="#ffffff" />
+      <stop offset="55%" stop-color="#e2e8f0" />
+      <stop offset="100%" stop-color="#94a3b8" />
+    </radialGradient>
+    <linearGradient id="starGold" x1="110" y1="8" x2="110" y2="48" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fef9c3" />
+      <stop offset="55%" stop-color="#facc15" />
+      <stop offset="100%" stop-color="#d97706" />
+    </linearGradient>
+
+    <!-- Warm Glow Filters -->
+    <filter id="starGlow" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="5" result="blur" />
+      <feMerge>
+        <feMergeNode in="blur" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+    <filter id="fairyGlow" x="-80%" y="-80%" width="260%" height="260%">
+      <feGaussianBlur stdDeviation="2.8" result="blur" />
+      <feMerge>
+        <feMergeNode in="blur" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+  </defs>
+
+  <!-- Soft Snow Shadow Base -->
+  <ellipse cx="110" cy="288" rx="68" ry="8" fill="#648ca6" opacity="0.22" />
+
+  <!-- Wooden Trunk -->
+  <path d="M97 254 H123 L127 286 C127 289 124 291 120 291 H100 C96 291 93 289 93 286 Z" fill="url(#trunkWood)" />
+
+  <!-- Tier 4 (Base Boughs - Organic Curved Pine) -->
+  <path d="M110 184 C88 214 54 242 20 256 C44 266 74 266 95 259 C104 264 116 264 125 259 C146 266 176 266 200 256 C166 242 132 214 110 184 Z" fill="url(#tierBase)" />
+  <path d="M26 254 C46 259 68 256 84 247 C74 243 60 236 46 242 C37 246 31 250 26 254 Z" fill="url(#snowCap)" opacity="0.88" />
+  <path d="M194 254 C174 259 152 256 136 247 C146 243 160 236 174 242 C183 246 189 250 194 254 Z" fill="url(#snowCap)" opacity="0.88" />
+
+  <!-- Tier 3 (Lower-Mid Boughs) -->
+  <path d="M110 132 C90 162 62 192 34 210 C56 220 82 219 99 212 C106 216 114 216 121 212 C138 219 164 220 186 210 C158 192 130 162 110 132 Z" fill="url(#tierMid2)" />
+  <path d="M40 208 C59 214 78 210 92 201 C82 197 68 192 56 198 C49 201 44 205 40 208 Z" fill="url(#snowCap)" opacity="0.92" />
+  <path d="M180 208 C161 214 142 210 128 201 C138 197 152 192 164 198 C171 201 176 205 180 208 Z" fill="url(#snowCap)" opacity="0.92" />
+
+  <!-- Tier 2 (Upper-Mid Boughs) -->
+  <path d="M110 82 C92 110 70 140 48 160 C68 169 88 168 102 161 C107 164 113 164 118 161 C132 168 152 169 172 160 C150 140 128 110 110 82 Z" fill="url(#tierMid1)" />
+  <path d="M54 157 C70 162 85 159 96 151 C88 147 77 143 66 148 C60 151 57 154 54 157 Z" fill="url(#snowCap)" opacity="0.94" />
+  <path d="M166 157 C150 162 135 159 124 151 C132 147 143 143 154 148 C160 151 163 154 166 157 Z" fill="url(#snowCap)" opacity="0.94" />
+
+  <!-- Tier 1 (Crown Boughs) -->
+  <path d="M110 38 C96 64 80 90 64 110 C80 118 96 118 110 112 C124 118 140 118 156 110 C140 90 124 64 110 38 Z" fill="url(#tierTop)" />
+  <path d="M110 38 C103 52 95 65 87 77 C96 81 103 79 110 74 C117 79 124 81 133 77 C125 65 117 52 110 38 Z" fill="url(#snowCap)" opacity="0.95" />
+
+  <!-- Delicate Golden Garland Ribbons -->
+  <path d="M74 108 Q110 124 146 108" stroke="#fde68a" stroke-width="1.6" stroke-linecap="round" opacity="0.65" />
+  <path d="M58 156 Q110 178 162 156" stroke="#fde68a" stroke-width="1.8" stroke-linecap="round" opacity="0.65" />
+  <path d="M44 206 Q110 232 176 206" stroke="#fde68a" stroke-width="2" stroke-linecap="round" opacity="0.65" />
+
+  <!-- Glowing Warm Fairy Lights -->
+  <g filter="url(#fairyGlow)">
+    <circle cx="92" cy="96" r="2.7" fill="#fef08a" />
+    <circle cx="126" cy="100" r="2.5" fill="#fffbeb" />
+    <circle cx="80" cy="144" r="3" fill="#fffbeb" />
+    <circle cx="110" cy="152" r="3.2" fill="#fde047" />
+    <circle cx="142" cy="145" r="2.8" fill="#fef08a" />
+    <circle cx="68" cy="196" r="3" fill="#fde047" />
+    <circle cx="96" cy="204" r="2.8" fill="#fffbeb" />
+    <circle cx="130" cy="202" r="3.2" fill="#fef08a" />
+    <circle cx="156" cy="194" r="2.8" fill="#fffbeb" />
+    <circle cx="56" cy="240" r="3.1" fill="#fef08a" />
+    <circle cx="104" cy="244" r="3.3" fill="#fde047" />
+    <circle cx="148" cy="238" r="3" fill="#fffbeb" />
+  </g>
+
+  <!-- Modern Bauble Ornaments -->
+  <circle cx="118" cy="90" r="5" fill="url(#crimsonBall)" />
+  <circle cx="94" cy="134" r="5.8" fill="url(#goldBall)" />
+  <circle cx="132" cy="138" r="5.2" fill="url(#pearlBall)" />
+  <circle cx="78" cy="184" r="6.2" fill="url(#crimsonBall)" />
+  <circle cx="116" cy="182" r="6" fill="url(#goldBall)" />
+  <circle cx="146" cy="188" r="5.5" fill="url(#crimsonBall)" />
+  <circle cx="72" cy="232" r="6.5" fill="url(#goldBall)" />
+  <circle cx="122" cy="234" r="6.8" fill="url(#crimsonBall)" />
+  <circle cx="160" cy="234" r="5.8" fill="url(#pearlBall)" />
+
+  <!-- Glowing 8-Point Golden Star Topper -->
+  <circle cx="110" cy="26" r="16" fill="#fde047" opacity="0.28" filter="url(#starGlow)" />
+  <g filter="url(#starGlow)">
+    <path d="M110 8 C111.8 19.5 116.5 24.2 128 26 C116.5 27.8 111.8 32.5 110 44 C108.2 32.5 103.5 27.8 92 26 C103.5 24.2 108.2 19.5 110 8 Z" fill="url(#starGold)" />
+    <path d="M110 15 C111 21.5 114.5 25 121 26 C114.5 27 111 30.5 110 37 C109 30.5 105.5 27 99 26 C105.5 25 109 21.5 110 15 Z" fill="#ffffff" opacity="0.88" />
+  </g>
+</svg>
