@@ -37,7 +37,7 @@ name = "deepernova-rust-llm"
 path = "src/llm_gpu.rs"
 
 [dependencies]
-axum = { version = "0.7", features = ["json", "multipart"] }
+axum = { version = "0.7", features = ["json", "multipart", "ws"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "signal", "process", "io-util"] }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "stream", "gzip"] }
 serde = { version = "1", features = ["derive"] }
