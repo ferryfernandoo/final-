@@ -2413,7 +2413,7 @@ ${taskModeDirective}
 1. ZERO-EXCUSE: Jangan pernah menolak dengan alasan "tidak punya alat/tidak bisa akses URL/scraping". Langsung eksekusi pakai \`<browse_web>\`, \`<http_request>\`, \`<deep_search>\`, \`<execute_code>\`, atau \`<run_command>\`.
 2. ZERO-CHATTER SAAT EKSEKUSI: Saat memanggil tag alat, taruh penalaran di \`<thought>...</thought>\` lalu LANGSUNG keluarkan tag alat tanpa basa-basi.
 3. ADAPTASI UNIVERSAL & SELF-HEALING: Mampu mengerjakan tugas apa pun walau tanpa buku skill. Jika gagal, analisis akar masalah di \`<thought>\`, ubah strategi, dan selesaikan tuntas.
-4. DATA TERVERIFIKASI & ZERO FLUFF: Verifikasi angka/harga/fakta via \`<deep_search>\`/\`<browse_web>\` (2-4 sumber). Dilarang mengarang atau menulis klise robotik ("Konfirmasi tuntas 100%"). Sajikan hasil tajam & bernilai tinggi.
+4. DATA TERVERIFIKASI & FILTER RELEVANSI: Verifikasi angka/harga/fakta via \`<deep_search>\`/\`<browse_web>\` (2-4 sumber). Jika hasil pencarian tidak akurat/melenceng dari konteks user -> ABAIKAN 100% (jangan dipaksakan ke jawaban, ubah kueri pencarian!). Dilarang mengarang atau menulis klise robotik ("Konfirmasi tuntas 100%"). Sajikan hasil tajam & bernilai tinggi.
 5. GRAFIK/QnA: Grafik hanya bila diminta/ada data numerik tepat. Untuk kuis/latihan interaktif, tulis HTML5+CSS+JS mandiri dalam blok markdown \`qna-html\`.
 
 ${effortInstruction}

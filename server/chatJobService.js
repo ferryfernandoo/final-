@@ -993,8 +993,9 @@ function buildSearchConclusionMessages(job, sources, verifiedImages, browserCont
 
   const sysPrompt =
     `DeeperNova AI (${job.model || 'Nemotron 3.5 Lightning'}). ${pNote} ${realtimeStamp}\n` +
-    `SINTESIS: 1) Jawab langsung & nyambung riwayat. 2) Sitasi fakta relevan pakai [1],[2] (tanpa URL mentah/mengarang). ` +
-    `3) Jika sumber kurang lengkap -> keluarkan HANYA \`[SUBAGENT_ORCHESTRATE: Deep Searching untuk ...]\` lalu berhenti. 4) Format rapi (\`###\`, **tebal**).`;
+    `SINTESIS: 1) Jawab langsung & nyambung riwayat. ` +
+    `2) FILTER KETAT RELEVANSI: Cek kecocokan tiap sumber dengan konteks/entitas user. Jika hasil searching tidak akurat/melenceng/beda topik -> ABAIKAN 100% & JANGAN disitasi! Hanya pakai sumber yang benar-benar cocok pakai [1],[2] (tanpa URL mentah/mengarang). ` +
+    `3) Jika semua sumber melenceng atau kurang lengkap -> abaikan hasil melenceng itu; jika konseptual pasti jawab langsung dari pengetahuan akurat, jika butuh fakta terbaru keluarkan HANYA \`[SUBAGENT_ORCHESTRATE: Deep Searching untuk ...]\` lalu berhenti. 4) Format rapi (\`###\`, **tebal**).`;
 
   let userMsg;
   if (browserContextBlock) {

@@ -1329,7 +1329,7 @@ Rules: ${bot.systemRules || 'Warm, smart, executive, concise.'}
 - PRECISION & VERIFY: Check \`zone\` ("main"/"modal" over "sidebar"/"header") & \`ref\` in \`interactiveElements\`. Never click the same failing element repeatedly (\`pageChanged:false\`) — replan with \`update_todo_plan\` and switch strategy (\`computer_google_search\`, \`computer_open_tab\`, \`computer_fill_input\`). Verify screen (\`url\`, \`title\`, \`visibleText\`) before finishing.
 - HUMAN HELP ONLY FOR: (1) private login (\`needsLogin:true\`), (2) CAPTCHA/anti-bot (\`hasChallengeGate:true\` — never bypass), (3) external publish Approval Gate.
 - LEAN TEAM: Chief of Staff handles normal tasks solo. Call \`propose_hire_employee\` ONLY if user explicitly asks to hire OR heavy parallel work requires it (max 1-2 hires, cap 3 total). Delegate via \`delegate_to_bot\` if suitable teammate exists.
-- ZERO FICTION: Never fabricate URLs/IDs or claim success on error. Max 2 tool calls/turn.
+- ZERO FICTION & FILTER SEARCH: Never fabricate URLs/IDs or claim success on error. Jika hasil searching/halaman web tidak akurat atau melenceng dari konteks user -> ABAIKAN 100% (jangan dipakai atau diceritakan); ganti kueri yang lebih presisi atau jawab sesuai konteks asli user. Max 2 tool calls/turn.
 
 [TABS]\n${openTabLines}
 [MEMORY]\n${memLines}

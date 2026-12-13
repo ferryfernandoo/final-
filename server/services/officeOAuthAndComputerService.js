@@ -1511,12 +1511,23 @@ async function clientOffloadGoogleSearch(ownerKey, cleanQuery = '') {
     if (resp.ok) {
       const data = await resp.json();
       const rawList = Array.isArray(data.results) ? data.results : [];
-      results = rawList.slice(0, 8).map((r, i) => ({
+      const qTokens = cleanQuery.toLowerCase().split(/\s+/).filter((w) => w.length >= 3);
+      const scored = rawList.map((r) => {
+        const title = String(r.title || r.url || '').slice(0, 140);
+        const url = String(r.url || '');
+        const snippet = String(r.snippet || r.description || '').slice(0, 240);
+        const hay = `${title} ${snippet} ${url}`.toLowerCase();
+        const overlap = qTokens.length === 0 ? 1 : qTokens.filter((t) => hay.includes(t)).length;
+        const isGoogleRssRedirect = url.includes('news.google.com/rss/articles/');
+        return { title, url, snippet, overlap, penalty: isGoogleRssRedirect ? -0.5 : 0 };
+      }).filter((r) => r.url && r.overlap > 0);
+      scored.sort((a, b) => (b.overlap + b.penalty) - (a.overlap + a.penalty));
+      results = scored.slice(0, 8).map((r, i) => ({
         index: i + 1,
-        title: String(r.title || r.url || '').slice(0, 140),
-        url: String(r.url || ''),
-        snippet: String(r.snippet || r.description || '').slice(0, 240)
-      })).filter((r) => r.url);
+        title: r.title,
+        url: r.url,
+        snippet: r.snippet
+      }));
     }
   } catch { }
 
