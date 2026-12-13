@@ -331,19 +331,21 @@ async fn spawn_cloudflared_tunnel(root_dir: &StdPath, port: u16, label: &str) ->
 fn replace_all_tunnel_urls(content: &str, new_url: &str) -> String {
     let mut out = String::with_capacity(content.len());
     let mut rest = content;
-    while let Some(idx) = rest.find("https://") {
+    let prefix = "https://";
+    while let Some(idx) = rest.find(prefix) {
         out.push_str(&rest[..idx]);
-        let after = &rest[idx..];
-        let end = after
-            .find(|c: char| !(c.is_ascii_alphanumeric() || c == '-' || c == '.' || c == ':'))
-            .unwrap_or(after.len());
-        let token = &after[..end];
-        if token.ends_with(".trycloudflare.com") || token.ends_with(".lhr.life") {
+        let after_prefix = &rest[idx + prefix.len()..];
+        let host_end = after_prefix
+            .find(|c: char| !(c.is_ascii_alphanumeric() || c == '-' || c == '.'))
+            .unwrap_or(after_prefix.len());
+        let host = &after_prefix[..host_end];
+        if host.ends_with(".trycloudflare.com") || host.ends_with(".lhr.life") {
             out.push_str(new_url);
         } else {
-            out.push_str(token);
+            out.push_str(prefix);
+            out.push_str(host);
         }
-        rest = &after[end..];
+        rest = &after_prefix[host_end..];
     }
     out.push_str(rest);
     out

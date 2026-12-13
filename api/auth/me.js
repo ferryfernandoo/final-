@@ -1,6 +1,6 @@
 export const config = { runtime: 'edge' };
 
-const BACKEND_ORIGIN = 'https://additions-either-marina-exists.trycloudflare.com';
+const BACKEND_ORIGIN = 'https://favorites-detected-yesterday-squad.trycloudflare.com';
 
 export default async function handler(req) {
   try {

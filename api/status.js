@@ -1,4 +1,4 @@
-const FALLBACK_SEARCH_URL = 'https://commented-davis-oriented-secrets.trycloudflare.com';
+const FALLBACK_SEARCH_URL = 'https://anything-voters-swim-task.trycloudflare.com';
 
 export const config = {
   runtime: 'edge',

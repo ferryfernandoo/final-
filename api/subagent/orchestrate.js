@@ -1,4 +1,4 @@
-const FALLBACK_BACKEND_URL = 'https://additions-either-marina-exists.trycloudflare.com';
+const FALLBACK_BACKEND_URL = 'https://favorites-detected-yesterday-squad.trycloudflare.com';
 
 export const config = {
   runtime: 'edge',
