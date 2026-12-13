@@ -4,6 +4,8 @@
  * ============================================================================ */
 
 .messages-container.empty-hero-active {
+  padding: 0 !important;
+  overflow: hidden !important;
   background:
     radial-gradient(640px 320px at 50% 8%, rgba(254, 240, 138, 0.14), transparent 70%),
     radial-gradient(500px 280px at 14% 84%, rgba(56, 189, 248, 0.11), transparent 70%),
@@ -11,10 +13,31 @@
     linear-gradient(180deg, #e9f4ff 0%, #f7fbff 54%, #e8f3fb 100%) !important;
 }
 
-.dpn-winter-greeting {
-  position: relative;
-  overflow: hidden;
+.meta-hero-empty-state.dpn-winter-greeting {
+  position: relative !important;
+  width: 100% !important;
+  max-width: none !important;
+  margin: 0 !important;
+  padding: 20px 20px 40px 20px !important;
+  overflow: hidden !important;
   isolation: isolate;
+}
+
+/* Keep foreground greeting heading, composer, and chips neatly centered at 740px
+   while the panoramic winter mountains, forest, snow & garland span 100% edge-to-edge! */
+.meta-hero-empty-state.dpn-winter-greeting > .meta-hero-header-wrap,
+.meta-hero-empty-state.dpn-winter-greeting > .meta-hero-input-container,
+.meta-hero-empty-state.dpn-winter-greeting > .dpn-photo-queue-row,
+.meta-hero-empty-state.dpn-winter-greeting > .uploaded-attachments-container,
+.meta-hero-empty-state.dpn-winter-greeting > .dpn-paste-strip,
+.meta-hero-empty-state.dpn-winter-greeting > .meta-prompt-chips-row,
+.meta-hero-empty-state.dpn-winter-greeting > .meta-suggestion-cards-grid {
+  position: relative;
+  z-index: 4;
+  width: 100%;
+  max-width: 740px;
+  margin-left: auto;
+  margin-right: auto;
 }
 
 /* Delicate Top Twinkling Fairy-Light Garland */
