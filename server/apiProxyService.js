@@ -473,19 +473,24 @@ export function markFreeLlmTargetError(target, status = 500, retryAfterHeader = 
   const k = targetCooldownKey(target);
   if (!k) return;
   const retrySec = Number.parseInt(String(retryAfterHeader || ''), 10);
-  let durationMs = 12000;
+  let durationMs = 45000;
   if (status === 429) {
     const isSharedKeyless = Boolean(target?.keyless) && (target?.platform === 'ovh' || target?.platform === 'kilo' || target?.platform === 'pollinations');
-    const baseMs = isSharedKeyless ? 22000 : 45000;
+    const baseMs = isSharedKeyless ? 60000 : 45000;
     durationMs = Number.isFinite(retrySec) && retrySec > 0
-      ? Math.min(120000, Math.max(10000, retrySec * 1000))
+      ? Math.min(120000, Math.max(15000, retrySec * 1000))
       : baseMs;
   } else if (status === 401 || status === 402 || status === 403) {
-    durationMs = 120000;
+    durationMs = 180000;
+  } else if (status === 408 || status === 504) {
+    durationMs = 60000;
   } else if (status >= 500) {
-    durationMs = 12000;
+    durationMs = 45000;
   }
   keyCooldownUntilMap.set(k, Date.now() + durationMs);
+  // Penalize EMA latency so flaky/slow providers never jump back to #1 right after cooldown expires
+  const prevEma = targetEmaMsMap.get(k) ?? defaultTargetBaselineMs(target);
+  targetEmaMsMap.set(k, Math.min(12000, Math.round(prevEma * 0.5 + 6500 * 0.5)));
 }
 
 export function clearFreeLlmTargetCooldown(target) {
@@ -497,15 +502,16 @@ const targetEmaMsMap = new Map();
 
 function defaultTargetBaselineMs(target) {
   if (!target) return 1500;
-  // Direct keyed cloud providers (groq/gemini/cerebras/openrouter/mistral/cohere/nvidia/pollinations) have zero gateway hop
-  if (!target.keyless && target.platform !== 'freellmapi') return 520;
-  if (target.platform === 'pollinations') return 620;
-  // Direct Kilo Nemotron 3.5 Lightning & LLM7 Fast beat double-hop local gateway
-  if (target.platform === 'kilo') return 680;
-  if (target.platform === 'llm7') return 840;
-  if (target.platform === 'freellmapi') return 1100;
-  if (target.platform === 'ovh') return 1850;
-  return 1300;
+  // Direct keyed cloud providers (groq/gemini/cerebras/openrouter/mistral/cohere/nvidia)
+  if (!target.keyless && target.platform !== 'freellmapi') return 450;
+  // Local Rust AI Gateway (port 3005, ~700ms) & Direct Kilo (~850ms) are empirically the fastest & most stable
+  if (target.platform === 'freellmapi') return 520;
+  if (target.platform === 'kilo') return 620;
+  if (target.platform === 'llm7') return 980;
+  // Anonymous Pollinations (~1650ms+) & OVH often throttle on Turn 2+ -> keep strictly as fallback tier
+  if (target.platform === 'pollinations') return 1750;
+  if (target.platform === 'ovh') return 2200;
+  return 1400;
 }
 
 function recordTargetLatencyMs(target, sampleMs) {
@@ -1001,8 +1007,8 @@ export async function dispatchFreeLlmRequest({
 
     const baseAttemptTimeout = timeoutMs || (
       (plan.isGrok || enableReasoning || modelToTry.includes('smart') || modelToTry.includes('550b') || modelToTry.includes('120b') || modelToTry.includes('397b'))
-        ? (isLongPayload ? 14000 : 10500)
-        : (isLongPayload ? (stream ? 9500 : 11500) : (stream ? 6200 : 7800))
+        ? (isLongPayload ? 11000 : 8000)
+        : (isLongPayload ? (stream ? 7500 : 9000) : (stream ? 4500 : 6000))
     );
     const effectiveTimeout = timeoutMs
       ? timeoutMs
