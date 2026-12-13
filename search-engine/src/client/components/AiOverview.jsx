@@ -165,7 +165,7 @@ export default function AiOverview({ query, results = [], currentLang: propLang 
   const [summary, setSummary] = useState('');
   const [thinking, setThinking] = useState('');
   const [showThinking, setShowThinking] = useState(false);
-  const [engineName, setEngineName] = useState('DeepSeek v4 Pro');
+  const [engineName, setEngineName] = useState('Altern Flash 1.4');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [sources, setSources] = useState([]);
@@ -217,15 +217,15 @@ export default function AiOverview({ query, results = [], currentLang: propLang 
 
   const loadingPhrases = currentLang === 'zh' ? [
     `正在阅读并分析前 15 个网页来源： "${query}"...`,
-    `DeepSeek 正在综合提炼快速精简摘要...`,
+    `Altern Flash 1.4 正在综合提炼快速精简摘要...`,
     `正在为您呈现带权威引用标记的即时解答...`
   ] : currentLang === 'en' ? [
     `Reading & analyzing top 15 web sources for "${query}"...`,
-    `DeepSeek is synthesizing a concise summary...`,
+    `Altern Flash 1.4 is synthesizing a concise summary...`,
     `Presenting direct answers with verified citations...`
   ] : [
-    `Membaca & menganalisis 15 sumber web untuk "${query}"...`,
-    `DeepSeek sedang menyusun ringkasan cepat & padat...`,
+    `Membaca & menganalisis sumber web untuk "${query}"...`,
+    `Altern Flash 1.4 sedang menyusun ringkasan cepat & padat...`,
     `Menyajikan jawaban langsung dengan sitasi terverifikasi...`
   ];
 
