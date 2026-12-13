@@ -19,30 +19,24 @@ const CloudSyncModal = lazy(() => import('./components/CloudSyncModal'));
 
 const PageLoaderFallback = () => (
   <div style={{
-    display: 'flex',
-    flexDirection: 'column',
-    justifyContent: 'center',
-    alignItems: 'center',
-    height: '100dvh',
-    width: '100%',
-    background: '#ffffff',
-    color: '#0f172a',
-    fontFamily: 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
-    gap: '12px',
-    userSelect: 'none'
+    position: 'fixed',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: '3px',
+    zIndex: 9999,
+    overflow: 'hidden',
+    background: 'rgba(14, 165, 233, 0.14)',
+    pointerEvents: 'none'
   }}>
     <div style={{
-      width: '28px',
-      height: '28px',
-      border: '2.5px solid #e2e8f0',
-      borderTopColor: '#ea580c',
-      borderRadius: '50%',
-      animation: 'deeperSpinLoader 0.7s linear infinite'
+      width: '40%',
+      height: '100%',
+      background: 'linear-gradient(90deg, #0ea5e9, #3b82f6, #06b6d4)',
+      borderRadius: '999px',
+      animation: 'dpnTopLoadBar 0.85s ease-in-out infinite'
     }} />
-    <span style={{ fontSize: '13px', color: '#64748b', fontWeight: 500 }}>
-      Memuat Deepernova...
-    </span>
-    <style>{`@keyframes deeperSpinLoader { to { transform: rotate(360deg); } }`}</style>
+    <style>{`@keyframes dpnTopLoadBar { 0% { transform: translateX(-100%); } 100% { transform: translateX(320%); } }`}</style>
   </div>
 );
 import { ConversationPersistenceService } from './services/conversationPersistenceService'
@@ -227,7 +221,9 @@ function App() {
     } catch (_) {}
     return null;
   });
-  const [loading, setLoading] = useState(true);
+  // Zero blocking splash screen on entry: render active view immediately from cached state
+  // while /auth/me verifies silently in the background!
+  const [loading, setLoading] = useState(false);
   const [modelReady, setModelReady] = useState(true);
   const getInitialView = () => {
     if (typeof window !== 'undefined') {
@@ -458,9 +454,12 @@ function App() {
       };
 
       try {
+        const authCtrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const authTimeout = authCtrl ? setTimeout(() => authCtrl.abort(), 4500) : null;
         const response = await fetch(`${API_BASE_URL}/auth/me`, {
-          credentials: 'include'
-        });
+          credentials: 'include',
+          signal: authCtrl?.signal
+        }).finally(() => { if (authTimeout) clearTimeout(authTimeout); });
 
         if (response.ok) {
           const data = await parseResponse(response);

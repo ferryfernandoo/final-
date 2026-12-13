@@ -12,7 +12,8 @@
 import { API_BASE_URL } from '../apiConfig.js';
 import { getDeviceId } from './realtimeSyncService.js';
 import { downloadBlob, downloadFromUrl, showDownloadToast } from './universalDownloadService.js';
-import { buildDeliverableBlob } from '../utils/subAgentOfficeBuilder.js';
+// subAgentOfficeBuilder (xlsx, pptxgen, jszip, docx) is dynamically imported on demand
+// so initial /chat load stays ultra-lightweight!
 import { getSmoothTypingStep, isSubAgentForbiddenModel } from '../components/chatbot/chatConstants.js';
 import { stripActionPillTags } from '../components/AgentExecutionTree.jsx';
 
@@ -322,6 +323,7 @@ export async function downloadSingleSubAgentFile(file) {
   }
 
   const meta = getSubAgentFileMeta(fileName);
+  const { buildDeliverableBlob } = await import('../utils/subAgentOfficeBuilder.js');
   const { blob, mimeType } = await buildDeliverableBlob(file, `${meta.mime};charset=utf-8`);
   return downloadBlob(blob, fileName, { mimeType });
 }
@@ -362,6 +364,7 @@ export async function downloadAllSubAgentFilesAsZip(files = [], taskTitle = 'dee
     const ext = (fileName.split('.').pop() || '').toLowerCase();
     if (['docx', 'doc', 'xlsx', 'xls', 'pptx', 'ppt'].includes(ext) && f.content && !f.isServerFile) {
       const meta = getSubAgentFileMeta(fileName);
+      const { buildDeliverableBlob } = await import('../utils/subAgentOfficeBuilder.js');
       const { blob } = await buildDeliverableBlob(f, `${meta.mime};charset=utf-8`);
       zip.file(fileName, blob);
     } else if (f.isServerFile && (f.downloadUrl || f.url) && f.content == null) {
