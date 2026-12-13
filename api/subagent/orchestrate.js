@@ -1,4 +1,4 @@
-const FALLBACK_BACKEND_URL = 'https://favorites-detected-yesterday-squad.trycloudflare.com';
+const FALLBACK_BACKEND_URL = 'https://miami-prefers-intersection-reflections.trycloudflare.com';
 
 export const config = {
   runtime: 'edge',

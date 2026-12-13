@@ -1,4 +1,4 @@
-const FALLBACK_SEARCH_URL = 'https://anything-voters-swim-task.trycloudflare.com';
+const FALLBACK_SEARCH_URL = 'https://arrived-handed-lamb-closest.trycloudflare.com';
 
 export const config = {
   runtime: 'edge',
