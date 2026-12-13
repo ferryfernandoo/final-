@@ -4003,35 +4003,57 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
                       </div>
                     );
                   }
+                  const renderLiveAiCursorOverlay = () => (!replayStep && aiCursor ? (
+                    <div
+                      className={`gb-vm-ai-cursor is-${aiCursor.action || 'move'}`}
+                      style={{
+                        left: `${Math.min(92, Math.max(4, (aiCursor.x / 1280) * 100))}%`,
+                        top: `${Math.min(90, Math.max(6, (aiCursor.y / 800) * 100))}%`,
+                        '--cursor-color': aiCursor.botColor || '#0890ff',
+                        pointerEvents: 'none',
+                        zIndex: 40
+                      }}
+                    >
+                      <svg className="gb-ai-cursor-svg" width="22" height="22" viewBox="0 0 24 24" fill="none">
+                        <path d="M4 3L19.5 11.2L12.6 13.4L9.8 20.5L4 3Z" fill="var(--cursor-color, #0890ff)" stroke="#ffffff" strokeWidth="1.6" strokeLinejoin="round" />
+                      </svg>
+                      <span className="gb-ai-cursor-tag">
+                        {aiCursor.botName || 'AI'}{aiCursor.label ? ` • ${aiCursor.label}` : ''}
+                      </span>
+                    </div>
+                  ) : null);
+
                   if (!replayStep && clientMedia?.type === 'search' && Array.isArray(clientMedia?.results)) {
                     return (
-                      <div className="gb-vm-screen-stage" style={{ position: 'relative', width: '100%', height: '100%', background: '#0f172a', color: '#e2e8f0', overflowY: 'auto', padding: 16 }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, gap: 8 }}>
-                          <div style={{ fontSize: 13, fontWeight: 700 }}>Hasil Pencarian: &ldquo;{clientMedia.query}&rdquo;</div>
-                          <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                            <a href={clientMedia.url} target="_blank" rel="noopener noreferrer" style={{ fontSize: 11, color: '#38bdf8', textDecoration: 'none', padding: '4px 10px', borderRadius: 999, background: 'rgba(56,189,248,0.12)' }}>
-                              Buka di Google ↗
-                            </a>
-                            <button type="button" onClick={() => setClientMedia(null)} style={{ fontSize: 11, color: '#cbd5e1', background: 'rgba(255,255,255,0.08)', border: 'none', borderRadius: 999, padding: '4px 9px', cursor: 'pointer' }}>
-                              Tutup
-                            </button>
+                      <div className="gb-vm-screen-stage" style={{ position: 'relative', width: '100%', height: '100%', background: '#ffffff', color: '#202124', overflowY: 'auto' }}>
+                        <div style={{ position: 'sticky', top: 0, zIndex: 10, display: 'flex', alignItems: 'center', gap: 10, padding: '10px 14px', background: '#fff', borderBottom: '1px solid #e5e7eb' }}>
+                          <span style={{ fontWeight: 800, fontSize: 16, letterSpacing: '-0.03em' }}>
+                            <span style={{ color: '#4285F4' }}>G</span><span style={{ color: '#EA4335' }}>o</span><span style={{ color: '#FBBC05' }}>o</span><span style={{ color: '#4285F4' }}>g</span><span style={{ color: '#34A853' }}>l</span><span style={{ color: '#EA4335' }}>e</span>
+                          </span>
+                          <div style={{ flex: 1, padding: '6px 12px', borderRadius: 999, background: '#f1f3f4', fontSize: 12.5, color: '#1f2937', fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            {clientMedia.query}
                           </div>
+                          <a href={clientMedia.url} target="_blank" rel="noopener noreferrer" style={{ fontSize: 11, color: '#1a73e8', textDecoration: 'none', fontWeight: 600, whiteSpace: 'nowrap' }}>
+                            Tab Baru ↗
+                          </a>
                         </div>
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 14, padding: '14px 16px' }}>
                           {clientMedia.results.map((r) => (
-                            <a
+                            <div
                               key={r.index}
-                              href={r.url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              style={{ display: 'block', padding: '10px 12px', borderRadius: 10, background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.08)', textDecoration: 'none', color: 'inherit' }}
+                              onClick={() => {
+                                setClientMedia({ type: 'web', title: r.title, url: r.url, offloadedToClient: true });
+                                setBrowserUrlInput(r.url);
+                              }}
+                              style={{ cursor: 'pointer', padding: '6px 8px', borderRadius: 8, transition: 'background 0.15s' }}
                             >
-                              <div style={{ fontSize: 13, fontWeight: 600, color: '#60a5fa', marginBottom: 3 }}>{r.title}</div>
-                              <div style={{ fontSize: 11, color: '#94a3b8', marginBottom: 4, wordBreak: 'break-all' }}>{r.url}</div>
-                              {r.snippet && <div style={{ fontSize: 12, color: '#cbd5e1', lineHeight: 1.45 }}>{r.snippet}</div>}
-                            </a>
+                              <div style={{ fontSize: 11, color: '#4d5156', marginBottom: 2, wordBreak: 'break-all' }}>{r.url}</div>
+                              <div style={{ fontSize: 14.5, fontWeight: 600, color: '#1a0dab', marginBottom: 3 }}>{r.title}</div>
+                              {r.snippet && <div style={{ fontSize: 12.5, color: '#4d5156', lineHeight: 1.45 }}>{r.snippet}</div>}
+                            </div>
                           ))}
                         </div>
+                        {renderLiveAiCursorOverlay()}
                       </div>
                     );
                   }
@@ -4058,6 +4080,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
                           sandbox="allow-scripts allow-forms allow-popups"
                           style={{ flex: 1, width: '100%', border: 'none', background: '#fff' }}
                         />
+                        {renderLiveAiCursorOverlay()}
                       </div>
                     );
                   }

@@ -2831,6 +2831,18 @@ export async function runBotTurn({
               botColor: bot.accentColor || '#0890ff'
             });
             latestBrowserSnapshot = snap;
+            if (snap?.clickedElement) {
+              broadcastOfficeActivity(cleanOwner, {
+                kind: 'ai_cursor',
+                botId: bot.id,
+                botName: bot.name,
+                botColor: bot.accentColor || '#0890ff',
+                x: snap.clickedElement.x || 360,
+                y: snap.clickedElement.y || 240,
+                action: 'click',
+                label: `Klik: ${String(snap.clickedElement.label || '').slice(0, 32)}`
+              });
+            }
             if (snap?.clientMedia) {
               broadcastOfficeActivity(cleanOwner, {
                 kind: 'client_media',
@@ -2954,6 +2966,16 @@ export async function runBotTurn({
               openNewTab: Boolean(call.args?.open_new_tab)
             });
             latestBrowserSnapshot = searchRes;
+            broadcastOfficeActivity(cleanOwner, {
+              kind: 'ai_cursor',
+              botId: bot.id,
+              botName: bot.name,
+              botColor: bot.accentColor || '#0890ff',
+              x: 480,
+              y: 120,
+              action: 'type',
+              label: `Google: "${searchRes.query}"`
+            });
             if (searchRes?.clientMedia) {
               broadcastOfficeActivity(cleanOwner, {
                 kind: 'client_media',
@@ -2987,6 +3009,18 @@ export async function runBotTurn({
               botColor: bot.accentColor || '#0890ff'
             });
             latestBrowserSnapshot = snap;
+            if (snap?.clickedElement) {
+              broadcastOfficeActivity(cleanOwner, {
+                kind: 'ai_cursor',
+                botId: bot.id,
+                botName: bot.name,
+                botColor: bot.accentColor || '#0890ff',
+                x: snap.clickedElement.x || 360,
+                y: snap.clickedElement.y || 240,
+                action: 'click',
+                label: `Klik: ${String(snap.clickedElement.label || '').slice(0, 32)}`
+              });
+            }
             if (snap?.clientMedia) {
               broadcastOfficeActivity(cleanOwner, {
                 kind: 'client_media',
@@ -3029,6 +3063,18 @@ export async function runBotTurn({
               botColor: bot.accentColor || '#0890ff'
             });
             latestBrowserSnapshot = snap;
+            if (snap?.clickedElement) {
+              broadcastOfficeActivity(cleanOwner, {
+                kind: 'ai_cursor',
+                botId: bot.id,
+                botName: bot.name,
+                botColor: bot.accentColor || '#0890ff',
+                x: snap.clickedElement.x || 360,
+                y: snap.clickedElement.y || 240,
+                action: 'click',
+                label: `Klik: ${String(snap.clickedElement.label || '').slice(0, 32)}`
+              });
+            }
             if (snap?.clientMedia) {
               broadcastOfficeActivity(cleanOwner, {
                 kind: 'client_media',
@@ -3056,6 +3102,18 @@ export async function runBotTurn({
               botColor: bot.accentColor || '#0890ff'
             });
             latestBrowserSnapshot = snap;
+            if (snap?.clickedElement) {
+              broadcastOfficeActivity(cleanOwner, {
+                kind: 'ai_cursor',
+                botId: bot.id,
+                botName: bot.name,
+                botColor: bot.accentColor || '#0890ff',
+                x: snap.clickedElement.x || 360,
+                y: snap.clickedElement.y || 240,
+                action: 'click',
+                label: `Klik: ${String(snap.clickedElement.label || '').slice(0, 32)}`
+              });
+            }
             if (snap?.clientMedia) {
               broadcastOfficeActivity(cleanOwner, {
                 kind: 'client_media',
@@ -3081,6 +3139,18 @@ export async function runBotTurn({
               botColor: bot.accentColor || '#0890ff'
             });
             latestBrowserSnapshot = snap;
+            if (snap?.clickedElement) {
+              broadcastOfficeActivity(cleanOwner, {
+                kind: 'ai_cursor',
+                botId: bot.id,
+                botName: bot.name,
+                botColor: bot.accentColor || '#0890ff',
+                x: snap.clickedElement.x || 360,
+                y: snap.clickedElement.y || 240,
+                action: 'click',
+                label: `Klik: ${String(snap.clickedElement.label || '').slice(0, 32)}`
+              });
+            }
             if (snap?.clientMedia) {
               broadcastOfficeActivity(cleanOwner, {
                 kind: 'client_media',

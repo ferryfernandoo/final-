@@ -1473,24 +1473,25 @@ async function clientOffloadFetchPage(ownerKey, rawUrl = '', app = '') {
 
   const clientMedia = ytMatch
     ? {
-        type: 'youtube',
-        videoId: ytMatch[1],
-        title,
-        url: targetUrl,
-        embedUrl: `https://www.youtube.com/embed/${ytMatch[1]}?autoplay=1&rel=0&playsinline=1`,
-        offloadedToClient: true
-      }
+      type: 'youtube',
+      videoId: ytMatch[1],
+      title,
+      url: targetUrl,
+      embedUrl: `https://www.youtube.com/embed/${ytMatch[1]}?autoplay=1&rel=0&playsinline=1`,
+      offloadedToClient: true
+    }
     : {
-        type: 'web',
-        title,
-        url: targetUrl,
-        visibleText: visibleText.slice(0, 1200),
-        offloadedToClient: true
-      };
+      type: 'web',
+      title,
+      url: targetUrl,
+      visibleText: visibleText.slice(0, 1200),
+      offloadedToClient: true
+    };
 
   const snap = {
     ok: true,
     mode: 'client_native',
+    pageChanged: true,
     url: targetUrl,
     title,
     visibleText: visibleText || `Halaman ${title} (${targetUrl}) dibuka langsung di browser perangkat user (0 MB RAM server).`,
@@ -1523,10 +1524,22 @@ async function clientOffloadGoogleSearch(ownerKey, cleanQuery = '') {
     ? results.map((r) => `[${r.index}] ${r.title} (${r.url}): ${r.snippet}`).join('\n')
     : `Pencarian "${cleanQuery}" dibuka langsung di perangkat pengguna (${searchUrl}).`;
 
+  // Real interactive links so the AI clicks into the top matching website like a human!
+  const interactive = results.map((r, i) => ({
+    ref: i + 1,
+    tag: 'a',
+    type: 'link',
+    zone: 'main',
+    label: r.title,
+    href: r.url,
+    x: 340,
+    y: 175 + i * 74
+  }));
+
   const clientMedia = {
     type: 'search',
     query: cleanQuery,
-    title: `Cari: ${cleanQuery}`,
+    title: `Google: ${cleanQuery}`,
     url: searchUrl,
     results,
     offloadedToClient: true
@@ -1534,13 +1547,14 @@ async function clientOffloadGoogleSearch(ownerKey, cleanQuery = '') {
   const snap = {
     ok: true,
     mode: 'client_native',
+    pageChanged: true,
     query: cleanQuery,
     url: searchUrl,
-    title: `Cari: ${cleanQuery}`,
+    title: `Google: ${cleanQuery}`,
     visibleText,
     results,
-    interactive: [],
-    tabs: [{ index: 0, active: true, url: searchUrl, title: `Cari: ${cleanQuery}` }],
+    interactive,
+    tabs: [{ index: 0, active: true, url: searchUrl, title: `Google: ${cleanQuery}` }],
     clientMedia
   };
   clientOffloadSessions.set(ownerKey, snap);
@@ -2511,7 +2525,24 @@ export async function persistentBrowserSemanticAction({
   botColor = ''
 }) {
   if (!SERVER_BROWSER_VM_ENABLED) {
-    return clientOffloadSessions.get(ownerKey) || clientOffloadFetchPage(ownerKey, 'desktop://home', '');
+    const cur = clientOffloadSessions.get(ownerKey);
+    if (mode === 'fill_input' && text) {
+      return clientOffloadGoogleSearch(ownerKey, text);
+    }
+    const items = Array.isArray(cur?.interactive) ? cur.interactive : [];
+    const refNum = ref !== null && ref !== undefined && ref !== '' && !Number.isNaN(Number(ref)) ? Number(ref) : null;
+    const tLow = String(target || '').toLowerCase();
+    const matched = (refNum ? items.find((it) => it.ref === refNum) : null)
+      || (tLow ? items.find((it) => String(it.label || '').toLowerCase().includes(tLow)) : null)
+      || items[0];
+    if (matched && matched.href) {
+      const nextSnap = await clientOffloadFetchPage(ownerKey, matched.href, '');
+      return {
+        ...nextSnap,
+        clickedElement: { ref: matched.ref, label: matched.label, x: matched.x || 340, y: matched.y || 220 }
+      };
+    }
+    return cur || clientOffloadFetchPage(ownerKey, 'desktop://home', '');
   }
   const sess = await ensurePersistentSession(ownerKey);
   sess.busy = true;
