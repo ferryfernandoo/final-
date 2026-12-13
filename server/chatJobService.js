@@ -1290,6 +1290,40 @@ async function streamLlmToJob(job, messages, options = {}, externalSignal) {
     }
 
     committedToVisibleAnswer = true;
+
+    // UNIVERSAL ANTI-REPETITION CIRCUIT BREAKER (protects ALL models & stops endless GPU/token loops!)
+    if (rawText.length >= 48) {
+      let loopDetected = false;
+      let cutLen = rawText.length;
+      const maxL = Math.min(160, Math.floor(rawText.length / 3));
+      for (let l = 12; l <= maxL; l++) {
+        const a = rawText.slice(rawText.length - l);
+        const b = rawText.slice(rawText.length - 2 * l, rawText.length - l);
+        const c = rawText.slice(rawText.length - 3 * l, rawText.length - 2 * l);
+        if (a === b && b === c) {
+          loopDetected = true;
+          cutLen = rawText.length - 2 * l;
+          break;
+        }
+      }
+      if (!loopDetected) {
+        const tailWords = rawText.trim().split(/\s+/).slice(-6);
+        if (tailWords.length === 6 && tailWords[0].length >= 2 && tailWords.every((w) => w.toLowerCase() === tailWords[0].toLowerCase())) {
+          loopDetected = true;
+          cutLen = Math.max(16, rawText.length - tailWords.join(' ').length);
+        }
+      }
+      if (loopDetected) {
+        rawText = rawText.slice(0, cutLen).trimEnd();
+        const trimmedClean = cleanAssistantStreamingText(rawText, options.model || job.model);
+        job.text = trimmedClean;
+        broadcastJobEvent(job, 'content_delta', { text: trimmedClean });
+        flushJobToDb(job, true);
+        localController.abort();
+        return;
+      }
+    }
+
     job.status = 'streaming';
     const prevText = job.text || '';
     const nextText = cleanAssistantStreamingText(rawText, options.model || job.model);

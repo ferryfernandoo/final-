@@ -6,6 +6,7 @@ use axum::{
     routing::{get, post},
     Json, Router,
 };
+use futures_util::StreamExt;
 use serde_json::{json, Value};
 use std::{
     env,
@@ -235,23 +236,31 @@ fn prepare_gpu_payload(mut payload: Value) -> Value {
 
     // Ultra-compact byte-identical system prompt -> maximizes GT 1030 VRAM KV-Prefix Cache hits!
     let branding_prompt = if has_recalled_memory {
-        "Kamu Altern Flash 1.4 buatan DeeperNova AI. Jawab langsung, ringkas, dan akurat memakai data [HASIL PENCARIAN MEMORI] di bawah. DILARANG menulis tag [SEARCH_MEMORY] lagi."
+        "Kamu Altern Flash 1.4 buatan DeeperNova AI. Jawab langsung, ringkas, akurat memakai [HASIL PENCARIAN MEMORI] di bawah. Dilarang menulis [SEARCH_MEMORY] lagi dan dilarang mengulang kalimat."
     } else {
-        "Kamu Altern Flash 1.4 buatan DeeperNova AI. Jawab ringkas, akurat, ramah. Jangan sebut model/perusahaan lain. Jika user menanyakan hal lama (>5 chat lalu) atau sesi lain yang tidak ada di riwayat ini, balas HANYA: [SEARCH_MEMORY: kata kunci]"
+        "Kamu Altern Flash 1.4 buatan DeeperNova AI. Jawab ringkas, akurat, ramah, lalu langsung berhenti. DILARANG mengulang kata/kalimat. Jika user menanyakan hal lama (>5 chat lalu) atau sesi lain yang tidak ada di riwayat, balas HANYA: [SEARCH_MEMORY: kata kunci]"
     };
 
     if let Some(obj) = payload.as_object_mut() {
         obj.insert("model".into(), json!("altern-flash-1.4"));
         obj.insert("cache_prompt".into(), json!(true));
+        // Hard token cap + DRY & repeat penalties -> stops GPU repetition loops & saves electricity!
         let max_tok = obj
             .get("max_tokens")
             .and_then(|v| v.as_u64())
-            .unwrap_or(512)
-            .min(640);
+            .unwrap_or(320)
+            .min(384);
         obj.insert("max_tokens".into(), json!(max_tok));
         if !obj.contains_key("temperature") {
-            obj.insert("temperature".into(), json!(0.65));
+            obj.insert("temperature".into(), json!(0.6));
         }
+        obj.insert("repeat_penalty".into(), json!(1.18));
+        obj.insert("repeat_last_n".into(), json!(128));
+        obj.insert("frequency_penalty".into(), json!(0.35));
+        obj.insert("presence_penalty".into(), json!(0.25));
+        obj.insert("dry_multiplier".into(), json!(0.8));
+        obj.insert("dry_base".into(), json!(1.75));
+        obj.insert("dry_allowed_length".into(), json!(2));
 
         // 5-Turn Asymmetric Fast Window:
         // - Keep FULL text of last 5 user prompts
@@ -321,6 +330,87 @@ fn prepare_gpu_payload(mut payload: Value) -> Value {
     payload
 }
 
+/// Detects degenerate repetition loops (e.g. same 10-140 char phrase repeated 3x consecutively
+/// or same short word repeated 6x in a row) so we can IMMEDIATELY halt GT 1030 GPU compute!
+fn has_repetition_loop(text: &str) -> bool {
+    let chars: Vec<char> = text.chars().collect();
+    let n = chars.len();
+    if n < 36 {
+        return false;
+    }
+    // Check repeating suffix pattern of length L occurring 3 times back-to-back
+    let max_l = (n / 3).min(140);
+    for l in 10..=max_l {
+        let a = &chars[n - l..n];
+        let b = &chars[n - 2 * l..n - l];
+        let c = &chars[n - 3 * l..n - 2 * l];
+        if a == b && b == c {
+            return true;
+        }
+    }
+    // Check single-word spam (same word repeated 6 times at the tail)
+    let words: Vec<&str> = text.split_whitespace().collect();
+    if words.len() >= 6 {
+        let tail = &words[words.len() - 6..];
+        let w0 = tail[0].to_lowercase();
+        if w0.len() >= 2 && tail.iter().all(|w| w.to_lowercase() == w0) {
+            return true;
+        }
+    }
+    false
+}
+
+fn stream_with_loop_breaker<S>(
+    upstream: S,
+) -> impl futures_util::Stream<Item = Result<axum::body::Bytes, reqwest::Error>>
+where
+    S: futures_util::Stream<Item = Result<axum::body::Bytes, reqwest::Error>> + Unpin + Send + 'static,
+{
+    let deadline = Instant::now() + Duration::from_secs(25);
+    futures_util::stream::unfold(
+        (upstream, String::new(), String::new(), false),
+        move |(mut stream, mut line_buf, mut collected, done)| async move {
+            if done {
+                return None;
+            }
+            let rem = deadline.saturating_duration_since(Instant::now());
+            if rem.is_zero() {
+                let stop = axum::body::Bytes::from_static(b"data: [DONE]\n\n");
+                return Some((Ok(stop), (stream, line_buf, collected, true)));
+            }
+            match tokio::time::timeout(rem, stream.next()).await {
+                Ok(Some(Ok(bytes))) => {
+                    if let Ok(text) = std::str::from_utf8(&bytes) {
+                        line_buf.push_str(text);
+                        while let Some(pos) = line_buf.find('\n') {
+                            let line = line_buf[..pos].trim().to_string();
+                            line_buf.drain(..=pos);
+                            if let Some(data) = line.strip_prefix("data: ") {
+                                let d = data.trim();
+                                if !d.is_empty() && d != "[DONE]" {
+                                    if let Ok(v) = serde_json::from_str::<Value>(d) {
+                                        if let Some(tok) = v.pointer("/choices/0/delta/content").and_then(|c| c.as_str()) {
+                                            collected.push_str(tok);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if collected.len() > 1800 || has_repetition_loop(&collected) {
+                        // Drop upstream stream immediately -> halts GT 1030 GPU compute right now!
+                        let stop = axum::body::Bytes::from_static(b"\ndata: [DONE]\n\n");
+                        return Some((Ok(stop), (stream, line_buf, collected, true)));
+                    }
+                    Some((Ok(bytes), (stream, line_buf, collected, false)))
+                }
+                Ok(Some(Err(e))) => Some((Err(e), (stream, line_buf, collected, true))),
+                _ => None,
+            }
+        },
+    )
+}
+
 async fn chat_completions_handler(
     State(state): State<Arc<LlmGpuState>>,
     Json(raw_payload): Json<Value>,
@@ -360,7 +450,7 @@ async fn chat_completions_handler(
                     );
                 }
                 builder
-                    .body(Body::from_stream(resp.bytes_stream()))
+                    .body(Body::from_stream(stream_with_loop_breaker(resp.bytes_stream())))
                     .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
             } else {
                 match resp.json::<Value>().await {
