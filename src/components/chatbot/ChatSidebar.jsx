@@ -74,11 +74,14 @@ export const ChatSidebar = React.memo(({
     };
   }, [user?.id]);
 
-  const proTierBadge = billingSub?.planId === 'pro_max_29k'
-    ? 'PRO MAX'
-    : (billingSub?.planId === 'pro_10k' || billingSub?.planId === 'starter_10k')
-      ? 'PRO'
-      : '';
+  const proTierBadge = billingSub?.badgeLabel
+    || (billingSub?.planId === 'pro_max_29k'
+      ? 'PRO MAX'
+      : (billingSub?.planId === 'pro_10k' || billingSub?.planId === 'starter_10k')
+        ? 'PRO'
+        : (billingSub?.isActivePaid || Number(billingSub?.creditsBalance || 0) > 0)
+          ? 'VIP'
+          : '');
 
   const sortedPublicConversations = useMemo(() => {
     const publicConvs = conversations.filter(c => !c.isPrivate);

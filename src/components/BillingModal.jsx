@@ -13,10 +13,41 @@ function formatCountdown(msLeft) {
   return `${m}:${s}`;
 }
 
-function getTierBadgeLabel(planId = '') {
-  if (planId === 'pro_max_29k') return 'PRO MAX';
-  if (planId === 'pro_10k' || planId === 'starter_10k') return 'PRO';
+function getTierBadgeLabel(subOrPlanId = '') {
+  if (subOrPlanId && typeof subOrPlanId === 'object') {
+    if (subOrPlanId.badgeLabel) return subOrPlanId.badgeLabel;
+    if (subOrPlanId.planId === 'pro_max_29k') return 'PRO MAX';
+    if (subOrPlanId.planId === 'pro_10k' || subOrPlanId.planId === 'starter_10k') return 'PRO';
+    if (subOrPlanId.isActivePaid || Number(subOrPlanId.creditsBalance || 0) > 0) return 'VIP';
+    return '';
+  }
+  if (subOrPlanId === 'pro_max_29k') return 'PRO MAX';
+  if (subOrPlanId === 'pro_10k' || subOrPlanId === 'starter_10k') return 'PRO';
+  if (subOrPlanId === 'topup_5k' || subOrPlanId === 'vip_topup') return 'VIP';
   return '';
+}
+
+function playCelebrationChime() {
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    const ctx = new Ctx();
+    const notes = [523.25, 659.25, 783.99, 1046.5];
+    notes.forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.value = freq;
+      const t0 = ctx.currentTime + i * 0.11;
+      g.gain.setValueAtTime(0.001, t0);
+      g.gain.exponentialRampToValueAtTime(0.22, t0 + 0.03);
+      g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.42);
+      osc.connect(g);
+      g.connect(ctx.destination);
+      osc.start(t0);
+      osc.stop(t0 + 0.45);
+    });
+  } catch { }
 }
 
 const CONFETTI_PIECES = Array.from({ length: 24 }, (_, idx) => ({
@@ -112,6 +143,7 @@ export default function BillingModal({
           setSubscription(data.subscription || null);
           if (data.subscription) syncGlobalSubscription(data.subscription);
           setPaidSuccess(true);
+          playCelebrationChime();
           onPaymentSuccess?.(data.subscription, data.order);
         } else if (data?.order?.status === 'expired') {
           clearInterval(pollRef.current);
@@ -172,8 +204,8 @@ export default function BillingModal({
 
   if (!open) return null;
 
-  const activeTierBadge = getTierBadgeLabel(subscription?.planId);
-  const celebBadge = getTierBadgeLabel(activeOrder?.planId || activeOrder?.plan_id || subscription?.planId) || 'PRO';
+  const activeTierBadge = getTierBadgeLabel(subscription);
+  const celebBadge = getTierBadgeLabel(activeOrder?.planId || activeOrder?.plan_id) || getTierBadgeLabel(subscription) || 'PRO';
 
   return (
     <div className="dpn-pay-backdrop" onClick={onClose}>

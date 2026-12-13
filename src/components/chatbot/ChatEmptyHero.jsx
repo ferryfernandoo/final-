@@ -53,8 +53,10 @@ export const ChatEmptyHero = React.memo(({
   const [tierLabel, setTierLabel] = React.useState(() => {
     try {
       const s = JSON.parse(localStorage.getItem('dpn_billing_sub') || 'null');
+      if (s?.badgeLabel) return s.badgeLabel;
       if (s?.planId === 'pro_max_29k') return 'PRO MAX';
       if (s?.planId === 'pro_10k' || s?.planId === 'starter_10k') return 'PRO';
+      if (s?.isActivePaid || Number(s?.creditsBalance || 0) > 0) return 'VIP';
     } catch { }
     return '';
   });
@@ -62,8 +64,10 @@ export const ChatEmptyHero = React.memo(({
   React.useEffect(() => {
     const onUpd = (e) => {
       const s = e?.detail;
-      if (s?.planId === 'pro_max_29k') setTierLabel('PRO MAX');
+      if (s?.badgeLabel) setTierLabel(s.badgeLabel);
+      else if (s?.planId === 'pro_max_29k') setTierLabel('PRO MAX');
       else if (s?.planId === 'pro_10k' || s?.planId === 'starter_10k') setTierLabel('PRO');
+      else if (s?.isActivePaid || Number(s?.creditsBalance || 0) > 0) setTierLabel('VIP');
       else setTierLabel('');
     };
     window.addEventListener('dpn-billing-updated', onUpd);

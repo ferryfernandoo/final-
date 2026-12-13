@@ -512,11 +512,14 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
     };
   }, [user?.id]);
 
-  const proBadgeLabel = billingSub?.planId === 'pro_max_29k'
-    ? 'PRO MAX'
-    : (billingSub?.planId === 'pro_10k' || billingSub?.planId === 'starter_10k')
-      ? 'PRO'
-      : '';
+  const proBadgeLabel = billingSub?.badgeLabel
+    || (billingSub?.planId === 'pro_max_29k'
+      ? 'PRO MAX'
+      : (billingSub?.planId === 'pro_10k' || billingSub?.planId === 'starter_10k')
+        ? 'PRO'
+        : (billingSub?.isActivePaid || Number(billingSub?.creditsBalance || 0) > 0)
+          ? 'VIP'
+          : '');
 
   const openLoginGate = useCallback((reason = '') => {
     setLoginGateModal({

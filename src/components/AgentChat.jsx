@@ -8,6 +8,8 @@ import AgentExecutionTree, { extractExecutionStepsAndCleanContent, stripActionPi
 import { detectLanguageSync, saveLanguage, LANGUAGE_OPTIONS } from '../utils/languageDetector';
 import { getSmoothTypingStep } from './chatbot/chatConstants';
 import FileViewer from './FileViewer';
+import { API_BASE_URL } from '../apiConfig';
+import { getDeviceId } from '../services/realtimeSyncService';
 import './AgentChat.css';
 
 const CODEX_MODELS = [
@@ -382,6 +384,44 @@ export default function AgentChat({ user, isAuthenticated: _isAuthenticated, isG
     }
   });
   const [showCodexSettings, setShowCodexSettings] = useState(false);
+  const [codexBillingSub, setCodexBillingSub] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('dpn_billing_sub') || 'null'); } catch { return null; }
+  });
+
+  useEffect(() => {
+    let alive = true;
+    fetch(`${API_BASE_URL}/api/billing/plans`, {
+      credentials: 'include',
+      headers: {
+        'x-device-id': getDeviceId(),
+        ...(user?.id ? { 'x-office-owner': String(user.id) } : {})
+      }
+    })
+      .then((r) => r.text())
+      .then((raw) => {
+        const d = raw ? JSON.parse(raw) : {};
+        if (alive && d?.subscription) {
+          setCodexBillingSub(d.subscription);
+          try { localStorage.setItem('dpn_billing_sub', JSON.stringify(d.subscription)); } catch { }
+        }
+      })
+      .catch(() => { });
+    const onUpd = (e) => { if (e?.detail) setCodexBillingSub(e.detail); };
+    window.addEventListener('dpn-billing-updated', onUpd);
+    return () => {
+      alive = false;
+      window.removeEventListener('dpn-billing-updated', onUpd);
+    };
+  }, [user?.id]);
+
+  const codexTierBadge = codexBillingSub?.badgeLabel
+    || (codexBillingSub?.planId === 'pro_max_29k'
+      ? 'PRO MAX'
+      : (codexBillingSub?.planId === 'pro_10k' || codexBillingSub?.planId === 'starter_10k')
+        ? 'PRO'
+        : (codexBillingSub?.isActivePaid || Number(codexBillingSub?.creditsBalance || 0) > 0)
+          ? 'VIP'
+          : '');
 
   const handleSetEffort = (lvl) => {
     setAgentEffort(lvl);
@@ -1218,14 +1258,48 @@ export default function AgentChat({ user, isAuthenticated: _isAuthenticated, isG
         <div className="agent-sidebar-footer">
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <div style={{
-              width: 32, height: 32, borderRadius: 8, background: '#0f172a', color: '#ffffff',
-              display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 13
+              width: 34,
+              height: 34,
+              borderRadius: '50%',
+              padding: codexTierBadge ? 2 : 0,
+              background: codexTierBadge ? 'linear-gradient(135deg, #fde047, #f59e0b, #d97706, #fef08a)' : '#0f172a',
+              boxShadow: codexTierBadge ? '0 0 14px rgba(245, 158, 11, 0.55)' : 'none',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexShrink: 0
             }}>
-              {(user?.name || user?.email || 'D')[0].toUpperCase()}
+              {user?.picture ? (
+                <img src={user.picture} alt={user.name || 'Developer'} style={{ width: '100%', height: '100%', borderRadius: '50%', objectFit: 'cover' }} />
+              ) : (
+                <div style={{
+                  width: '100%', height: '100%', borderRadius: '50%', background: '#0f172a', color: '#ffffff',
+                  display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 13
+                }}>
+                  {(user?.name || user?.email || 'D')[0].toUpperCase()}
+                </div>
+              )}
             </div>
-            <div style={{ overflow: 'hidden', maxWidth: 125 }}>
-              <div style={{ fontSize: 13, fontWeight: 600, color: '#0f172a', whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden' }}>
-                {user?.name || 'Developer'}
+            <div style={{ overflow: 'hidden', maxWidth: 135 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <span style={{ fontSize: 13, fontWeight: 600, color: '#0f172a', whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden' }}>
+                  {user?.name || 'Developer'}
+                </span>
+                {codexTierBadge && (
+                  <span style={{
+                    padding: '1px 6px',
+                    borderRadius: 999,
+                    fontSize: 9,
+                    fontWeight: 900,
+                    letterSpacing: '0.07em',
+                    background: 'linear-gradient(135deg, #fef08a 0%, #f59e0b 60%, #d97706 100%)',
+                    color: '#451a03',
+                    boxShadow: '0 2px 8px rgba(245, 158, 11, 0.4)',
+                    flexShrink: 0
+                  }}>
+                    {codexTierBadge}
+                  </span>
+                )}
               </div>
               <div style={{ fontSize: 10.5, color: '#64748b', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace' }}>DeeperNova Codex</div>
             </div>

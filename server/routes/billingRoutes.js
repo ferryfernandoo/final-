@@ -137,13 +137,22 @@ export function getSubscriptionStatus(ownerKey) {
     };
   }
   const activePlan = row.plan_id !== 'free' && Number(row.expires_at || 0) > now;
+  const creditsBalance = Number(row.credits_balance || 0);
+  const resolvedPlanId = activePlan ? row.plan_id : (creditsBalance > 0 ? 'vip_topup' : 'free');
+  const resolvedPlanName = activePlan ? row.plan_name : (creditsBalance > 0 ? 'VIP Member' : 'Free');
+  const badgeLabel = resolvedPlanId === 'pro_max_29k'
+    ? 'PRO MAX'
+    : (resolvedPlanId === 'pro_10k' || resolvedPlanId === 'starter_10k')
+      ? 'PRO'
+      : (creditsBalance > 0 ? 'VIP' : '');
   return {
     ownerKey: cleanKey,
-    planId: activePlan ? row.plan_id : 'free',
-    planName: activePlan ? row.plan_name : 'Free',
-    creditsBalance: Number(row.credits_balance || 0),
+    planId: resolvedPlanId,
+    planName: resolvedPlanName,
+    badgeLabel,
+    creditsBalance,
     expiresAt: Number(row.expires_at || 0),
-    isActivePaid: activePlan || Number(row.credits_balance || 0) > 0
+    isActivePaid: activePlan || creditsBalance > 0
   };
 }
 
