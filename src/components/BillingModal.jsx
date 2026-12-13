@@ -67,6 +67,7 @@ export default function BillingModal({
 }) {
   const [plans, setPlans] = useState([]);
   const [subscription, setSubscription] = useState(null);
+  const [usage, setUsage] = useState(null);
   const [loading, setLoading] = useState(false);
   const [creatingPlanId, setCreatingPlanId] = useState('');
   const [activeOrder, setActiveOrder] = useState(null);
@@ -97,6 +98,7 @@ export default function BillingModal({
       if (!resp.ok || !data.success) throw new Error(data.error || 'Gagal memuat paket');
       setPlans(data.plans || []);
       setSubscription(data.subscription || null);
+      if (data.usage) setUsage(data.usage);
       if (data.subscription) syncGlobalSubscription(data.subscription);
     } catch (err) {
       setErrorMsg(err.message || 'Gagal memuat paket');
@@ -221,7 +223,11 @@ export default function BillingModal({
                 {activeTierBadge && <span className="dpn-gold-pill">{activeTierBadge}</span>}
               </div>
               <p className="dpn-pay-subtitle">
-                Saldo aktif: <strong>{subscription?.creditsBalance || 0} Kredit</strong>
+                Saldo VM: <strong>{subscription?.creditsBalance || 0} Kredit</strong>
+                {' · '}
+                Model Pro hari ini: <strong>{usage?.proMessagesUsed ?? 0}/{usage?.proMessagesLimit ?? 15}</strong>
+                {' · '}
+                Altern Flash: <strong style={{ color: '#059669' }}>Unlimited</strong>
               </p>
             </div>
           </div>

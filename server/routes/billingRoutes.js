@@ -44,7 +44,29 @@ db.exec(`
     expires_at INTEGER DEFAULT 0,
     updated_at INTEGER NOT NULL
   );
+
+  CREATE TABLE IF NOT EXISTS daily_usage_limits (
+    owner_key TEXT NOT NULL,
+    usage_date TEXT NOT NULL,
+    pro_messages_used INTEGER NOT NULL DEFAULT 0,
+    codex_runs_used INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (owner_key, usage_date)
+  );
 `);
+
+export const TIER_LIMITS = {
+  free: { proMessagesDaily: 15, codexRunsDaily: 5 },
+  vip_topup: { proMessagesDaily: 35, codexRunsDaily: 15 },
+  starter_10k: { proMessagesDaily: 60, codexRunsDaily: 40 },
+  pro_10k: { proMessagesDaily: 60, codexRunsDaily: 40 },
+  pro_max_29k: { proMessagesDaily: 200, codexRunsDaily: 150 }
+};
+
+function getTodayWibDate() {
+  const wib = new Date(Date.now() + 7 * 60 * 60 * 1000);
+  return wib.toISOString().slice(0, 10);
+}
 
 export const BILLING_PLANS = [
   {
@@ -208,11 +230,83 @@ function fulfillPaidOrder(orderId) {
   return tx();
 }
 
+export function getUserUsageSummary(ownerKey) {
+  const sub = getSubscriptionStatus(ownerKey);
+  const today = getTodayWibDate();
+  const row = db.prepare(`SELECT pro_messages_used, codex_runs_used FROM daily_usage_limits WHERE owner_key = ? AND usage_date = ?`).get(sub.ownerKey, today);
+  const limits = TIER_LIMITS[sub.planId] || TIER_LIMITS.free;
+  const proUsed = Number(row?.pro_messages_used || 0);
+  const codexUsed = Number(row?.codex_runs_used || 0);
+  const now = Date.now();
+  const daysRemaining = sub.expiresAt > now ? Math.ceil((sub.expiresAt - now) / (24 * 60 * 60 * 1000)) : 0;
+
+  return {
+    planId: sub.planId,
+    planName: sub.planName,
+    badgeLabel: sub.badgeLabel || '',
+    isActivePaid: sub.isActivePaid,
+    daysRemaining,
+    vmCreditsBalance: sub.creditsBalance,
+    proMessagesUsed: proUsed,
+    proMessagesLimit: limits.proMessagesDaily,
+    proMessagesRemaining: Math.max(0, limits.proMessagesDaily - proUsed),
+    codexRunsUsed: codexUsed,
+    codexRunsLimit: limits.codexRunsDaily,
+    codexRunsRemaining: Math.max(0, limits.codexRunsDaily - codexUsed),
+    alternFlashUnlimited: true,
+    usageDate: today
+  };
+}
+
+export function consumeCloudProMessage(ownerKey, modelId = '') {
+  const cleanModel = String(modelId || '').toLowerCase().trim();
+  // Local GT 1030 GPU model (Altern Flash 1.4) is ALWAYS 100% UNLIMITED (Rp 0 API cost!)
+  if (cleanModel === 'altern-flash-1.4' || cleanModel.includes('altern-flash')) {
+    return { allowed: true, unlimited: true };
+  }
+  const usage = getUserUsageSummary(ownerKey);
+  if (usage.proMessagesUsed >= usage.proMessagesLimit) {
+    return {
+      allowed: false,
+      code: 'DAILY_PRO_LIMIT',
+      requireUpgrade: true,
+      usage,
+      error: `Kuota harian model Cloud Pro Anda sudah habis (${usage.proMessagesUsed}/${usage.proMessagesLimit} pesan hari ini untuk paket ${usage.planName}). Lanjut chat GRATIS tanpa batas di Altern Flash 1.4, atau upgrade DeeperNova Pro Rp 10.000/bulan!`
+    };
+  }
+  const now = Date.now();
+  db.prepare(`
+    INSERT INTO daily_usage_limits (owner_key, usage_date, pro_messages_used, codex_runs_used, updated_at)
+    VALUES (?, ?, 1, 0, ?)
+    ON CONFLICT(owner_key, usage_date) DO UPDATE SET
+      pro_messages_used = pro_messages_used + 1,
+      updated_at = excluded.updated_at
+  `).run(usage.ownerKey || String(ownerKey || 'guest_default').replace(/[^a-zA-Z0-9_@.-]/g, '_').slice(0, 64), usage.usageDate, now);
+
+  return {
+    allowed: true,
+    unlimited: false,
+    used: usage.proMessagesUsed + 1,
+    limit: usage.proMessagesLimit
+  };
+}
+
+// GET /api/billing/usage
+router.get('/usage', (req, res) => {
+  const ownerKey = resolveBillingOwner(req);
+  res.json({
+    success: true,
+    subscription: getSubscriptionStatus(ownerKey),
+    usage: getUserUsageSummary(ownerKey)
+  });
+});
+
 // GET /api/billing/plans
 router.get('/plans', (req, res) => {
   const ownerKey = resolveBillingOwner(req);
   const cfg = getMidtransConfig();
   const subscription = getSubscriptionStatus(ownerKey);
+  const usage = getUserUsageSummary(ownerKey);
   const recentOrders = db.prepare(`
     SELECT id, plan_id, plan_name, amount_idr, credits_grant, status, provider, paid_at, created_at
     FROM billing_orders
@@ -225,6 +319,7 @@ router.get('/plans', (req, res) => {
     success: true,
     plans: BILLING_PLANS,
     subscription,
+    usage,
     recentOrders,
     gateway: {
       provider: 'midtrans_qris',

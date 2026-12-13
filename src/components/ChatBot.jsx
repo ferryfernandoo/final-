@@ -523,6 +523,12 @@ const ChatBot = ({ onLogout, onLoginRequest, user, isAuthenticated, isGuest, onN
   }, [isAutoVoiceEnabled]);
   const [aiGreeting, setAiGreeting] = useState(null); // AI-generated greeting
   const [showBillingModal, setShowBillingModal] = useState(false);
+
+  useEffect(() => {
+    const openBill = () => setShowBillingModal(true);
+    window.addEventListener('dpn-open-billing', openBill);
+    return () => window.removeEventListener('dpn-open-billing', openBill);
+  }, []);
   const [aiHint, setAiHint] = useState(null); // AI-generated hint for empty chat
   const [generatingGreeting, setGeneratingGreeting] = useState(false); // Loading state for AI greeting
   const [sessionMessageCount, setSessionMessageCount] = useState(0); // Track total messages in current session for memory extraction trigger (every 3)

@@ -37,7 +37,7 @@ import agentRoutes, {
   buildEnrichedSandboxFiles
 } from './routes/agentRoutes.js';
 import officeAgentRoutes from './routes/officeAgentRoutes.js';
-import billingRoutes from './routes/billingRoutes.js';
+import billingRoutes, { consumeCloudProMessage } from './routes/billingRoutes.js';
 import { startOfficeRoutineScheduler } from './services/officeAgentService.js';
 import roomWorkspaceService from './services/roomWorkspaceService.js';
 import sessionContextIndexService from './services/sessionContextIndexService.js';
@@ -3785,6 +3785,19 @@ app.post('/api/chat/jobs/start', express.json({ limit: '50mb' }), (req, res) => 
 
     if (!Array.isArray(body.messages) || body.messages.length === 0) {
       return res.status(400).json({ success: false, error: 'messages array is required' });
+    }
+
+    // Fair-use daily Cloud Pro quota (Altern Flash 1.4 remains 100% UNLIMITED for everyone!)
+    const quotaOwnerKey = callerUserId || (deviceId ? `guest_${deviceId}` : `ip_${clientIp}`);
+    const quotaCheck = consumeCloudProMessage(quotaOwnerKey, body.model || '');
+    if (!quotaCheck.allowed) {
+      return res.status(429).json({
+        success: false,
+        code: quotaCheck.code,
+        requireUpgrade: true,
+        usage: quotaCheck.usage,
+        error: quotaCheck.error
+      });
     }
 
     const prep = prepareServerChatMessages(body, body.messages);

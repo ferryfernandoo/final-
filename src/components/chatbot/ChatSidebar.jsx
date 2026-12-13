@@ -47,32 +47,42 @@ export const ChatSidebar = React.memo(({
   const [billingSub, setBillingSub] = useState(() => {
     try { return JSON.parse(localStorage.getItem('dpn_billing_sub') || 'null'); } catch { return null; }
   });
+  const [billingUsage, setBillingUsage] = useState(null);
 
   useEffect(() => {
     let alive = true;
-    fetch(`${API_BASE_URL}/api/billing/plans`, {
-      credentials: 'include',
-      headers: {
-        'x-device-id': getDeviceId(),
-        ...(user?.id ? { 'x-office-owner': String(user.id) } : {})
-      }
-    })
-      .then((r) => r.text())
-      .then((raw) => {
-        const d = raw ? JSON.parse(raw) : {};
-        if (alive && d?.subscription) {
-          setBillingSub(d.subscription);
-          try { localStorage.setItem('dpn_billing_sub', JSON.stringify(d.subscription)); } catch { }
+    const loadQuota = () => {
+      fetch(`${API_BASE_URL}/api/billing/plans`, {
+        credentials: 'include',
+        headers: {
+          'x-device-id': getDeviceId(),
+          ...(user?.id ? { 'x-office-owner': String(user.id) } : {})
         }
       })
-      .catch(() => { });
-    const onUpd = (e) => { if (e?.detail) setBillingSub(e.detail); };
+        .then((r) => r.text())
+        .then((raw) => {
+          const d = raw ? JSON.parse(raw) : {};
+          if (alive) {
+            if (d?.subscription) {
+              setBillingSub(d.subscription);
+              try { localStorage.setItem('dpn_billing_sub', JSON.stringify(d.subscription)); } catch { }
+            }
+            if (d?.usage) setBillingUsage(d.usage);
+          }
+        })
+        .catch(() => { });
+    };
+    loadQuota();
+    const onUpd = (e) => {
+      if (e?.detail) setBillingSub(e.detail);
+      loadQuota();
+    };
     window.addEventListener('dpn-billing-updated', onUpd);
     return () => {
       alive = false;
       window.removeEventListener('dpn-billing-updated', onUpd);
     };
-  }, [user?.id]);
+  }, [user?.id, showSidebarProfileMenu]);
 
   const proTierBadge = billingSub?.badgeLabel
     || (billingSub?.planId === 'pro_max_29k'
@@ -566,6 +576,66 @@ export const ChatSidebar = React.memo(({
                     ? (userLanguage === 'zh' ? '登录以同步历史会话与云端文件' : userLanguage === 'id' ? 'Login untuk sinkronisasi riwayat & cloud' : 'Sign in to sync chats & cloud files')
                     : (user?.email || 'user@deepernova.com')}
                 </span>
+              </div>
+              <div className="meta-popover-divider"></div>
+              <div style={{
+                margin: '6px 10px 8px',
+                padding: '10px 12px',
+                borderRadius: 12,
+                background: proTierBadge ? 'linear-gradient(135deg, rgba(254,249,195,0.22), rgba(245,158,11,0.10))' : 'rgba(148,163,184,0.10)',
+                border: proTierBadge ? '1px solid rgba(245,158,11,0.42)' : '1px solid rgba(148,163,184,0.18)',
+                fontSize: 11.5
+              }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+                  <span style={{ fontWeight: 800 }}>
+                    {proTierBadge ? `👑 ${billingUsage?.planName || billingSub?.planName || proTierBadge}` : 'Paket Free'}
+                  </span>
+                  {billingUsage?.daysRemaining > 0 && (
+                    <span style={{ fontSize: 10.5, opacity: 0.8 }}>{billingUsage.daysRemaining} hari lagi</span>
+                  )}
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
+                  <span style={{ opacity: 0.78 }}>Saldo Kredit VM</span>
+                  <strong>{billingUsage?.vmCreditsBalance ?? billingSub?.creditsBalance ?? 0} kredit</strong>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 3 }}>
+                  <span style={{ opacity: 0.78 }}>Model Pro Hari Ini</span>
+                  <strong>{billingUsage?.proMessagesUsed ?? 0} / {billingUsage?.proMessagesLimit ?? 15}</strong>
+                </div>
+                <div style={{ width: '100%', height: 5, borderRadius: 999, background: 'rgba(148,163,184,0.22)', overflow: 'hidden', marginBottom: 6 }}>
+                  <div style={{
+                    width: `${Math.min(100, Math.round(((billingUsage?.proMessagesUsed ?? 0) / Math.max(1, billingUsage?.proMessagesLimit ?? 15)) * 100))}%`,
+                    height: '100%',
+                    borderRadius: 999,
+                    background: ((billingUsage?.proMessagesUsed ?? 0) >= (billingUsage?.proMessagesLimit ?? 15))
+                      ? '#ef4444'
+                      : 'linear-gradient(90deg, #0ea5e9, #f59e0b)'
+                  }} />
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
+                  <span style={{ opacity: 0.78 }}>Altern Flash 1.4</span>
+                  <strong style={{ color: '#10b981' }}>∞ Unlimited</strong>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowSidebarProfileMenu(false);
+                    window.dispatchEvent(new Event('dpn-open-billing'));
+                  }}
+                  style={{
+                    width: '100%',
+                    padding: '7px 10px',
+                    borderRadius: 9,
+                    border: 'none',
+                    background: 'linear-gradient(135deg, #0f172a, #1e293b)',
+                    color: '#ffffff',
+                    fontSize: 11.5,
+                    fontWeight: 700,
+                    cursor: 'pointer'
+                  }}
+                >
+                  {proTierBadge ? '💎 Kelola Paket / Top-Up Kredit' : '👑 Upgrade Pro (Rp 10rb/bln)'}
+                </button>
               </div>
               <div className="meta-popover-divider"></div>
               {(isGuest || !isAuthenticated || user?.guest) && onLoginRequest && (
