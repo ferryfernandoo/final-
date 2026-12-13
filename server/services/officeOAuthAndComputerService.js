@@ -10,8 +10,7 @@ import path from 'path';
 import crypto from 'crypto';
 import { fileURLToPath } from 'url';
 import fetch from 'node-fetch';
-// Server Browser VM (puppeteer-core) removed completely — 100% client-side browser offload (0 MB server VM RAM/disk bloat!)
-const puppeteer = null;
+import puppeteer from 'puppeteer-core';
 import { v4 as uuidv4 } from 'uuid';
 import db, { officeAgentDb } from '../database.js';
 import { verifySafeExternalUrlWithDns } from '../aiCyberSecurityShield.js';
@@ -929,18 +928,38 @@ function findChromiumExe() {
   return candidates.find((p) => p && fs.existsSync(p)) || null;
 }
 
-// Auto-sleep idle persistent Chromium processes after 2 minutes (cookies remain safely on disk!)
-// Keeps Data Center RAM ultra-low & prevents idle Chrome processes from starving the 8GB server.
+// Auto-clean Chromium cache bloat while preserving Cookies/Login Data (prevents multi-GB disk bloat!)
+function pruneProfileCache(profileDir) {
+  if (!profileDir || !fs.existsSync(profileDir)) return;
+  const bloatDirs = [
+    path.join(profileDir, 'Default', 'Cache'),
+    path.join(profileDir, 'Default', 'Code Cache'),
+    path.join(profileDir, 'Default', 'GPUCache'),
+    path.join(profileDir, 'Default', 'Service Worker', 'CacheStorage'),
+    path.join(profileDir, 'GrShaderCache'),
+    path.join(profileDir, 'ShaderCache'),
+    path.join(profileDir, 'GraphiteDawnCache')
+  ];
+  for (const dir of bloatDirs) {
+    try {
+      if (fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    } catch { }
+  }
+}
+
+// Auto-sleep idle persistent Chromium processes after 60 seconds (cookies remain safely on disk!)
+// Keeps Data Center RAM at 0 MB when Office Agent VM is not actively watched or used.
 setInterval(async () => {
-  const cutoff = Date.now() - 2 * 60 * 1000;
+  const cutoff = Date.now() - 60 * 1000;
   for (const [key, sess] of persistentBrowsers.entries()) {
     if (sess.updatedAt < cutoff && !sess.busy && (!sess.subscribers || sess.subscribers.size === 0)) {
       persistentBrowsers.delete(key);
       try { await stopScreencast(sess); } catch { }
       try { await sess.browser.close(); } catch { }
+      if (sess.profileDir) pruneProfileCache(sess.profileDir);
     }
   }
-}, 45 * 1000).unref?.();
+}, 25 * 1000).unref?.();
 
 function isBrowserAlive(browser) {
   if (!browser) return false;
@@ -1027,8 +1046,8 @@ async function ensureBotTab(sess, { botId = '', botName = '', botColor = '', for
   const pages = (await sess.browser.pages()).filter((p) => !p.isClosed());
 
   const createFreshTab = async () => {
-    // Keep max 12 tabs per workspace so memory stays crisp
-    if (pages.length >= 12) {
+    // Keep max 3 tabs per workspace so VM RAM stays ultra-low!
+    if (pages.length >= 3) {
       const oldestOther = pages.find((p) => p !== sess.page) || pages[0];
       if (oldestOther) await oldestOther.close().catch(() => { });
     }
@@ -1156,7 +1175,7 @@ async function ensureScreencastRunning(sess) {
       sess.updatedAt = now;
 
       if (!sess.subscribers || sess.subscribers.size === 0) return;
-      if (now - (sess.lastBroadcastAt || 0) < 110) return; // ~9 FPS cap for crisp responsiveness over Tunnel
+      if (now - (sess.lastBroadcastAt || 0) < 140) return; // ~7 FPS cap: crisp & ultra-low CPU/RAM
       sess.lastBroadcastAt = now;
 
       const rawUrl = sess.page && !sess.page.isClosed() ? sess.page.url() : sess.url;
@@ -1175,10 +1194,10 @@ async function ensureScreencastRunning(sess) {
 
     await cdp.send('Page.startScreencast', {
       format: 'jpeg',
-      quality: 68,
-      maxWidth: 1280,
-      maxHeight: 800,
-      everyNthFrame: 1
+      quality: 54,
+      maxWidth: 1024,
+      maxHeight: 640,
+      everyNthFrame: 2
     });
   } catch (err) {
     sess.screencastActive = false;
@@ -1192,6 +1211,8 @@ function attachPageMetadataHooks(sess, page) {
 
   // Install real-time Web Audio + <video>/<audio> PCM16 capture tap for live VM sound streaming!
   installPageAudioTap(sess, page).catch(() => { });
+  // Install YouTube Eco Saver (locks playback to 240p/max 360p — prevents HD/1080p/4K RAM & CPU spikes!)
+  installYouTubeEcoSaver(page).catch(() => { });
 
   page.on('framenavigated', async (frame) => {
     if (frame !== page.mainFrame()) return;
@@ -1414,7 +1435,82 @@ async function installPageAudioTap(sess, page) {
   } catch { }
 }
 
-const SERVER_BROWSER_VM_ENABLED = process.env.ENABLE_SERVER_BROWSER_VM === '1';
+// ============================================================================
+// YOUTUBE ULTRA-ECO SAVER: LOCK PLAYBACK TO 240p (MAX 360p), NEVER HD/1080p!
+// Saves massive RAM, CPU decode, and Cloudflare Tunnel bandwidth on the VM.
+// ============================================================================
+async function installYouTubeEcoSaver(page) {
+  if (!page || page.__dpnYtEcoInstalled) return;
+  page.__dpnYtEcoInstalled = true;
+
+  const ytEcoScript = () => {
+    if (window.__dpnYtEcoActive) return;
+    window.__dpnYtEcoActive = true;
+
+    const host = String(location.hostname || '').toLowerCase();
+    if (!host.includes('youtube.com') && !host.includes('youtu.be')) return;
+
+    // 1. Pre-seed YouTube's localStorage quality preference to 240p & low bandwidth estimate
+    try {
+      const now = Date.now();
+      const exp = now + 30 * 24 * 60 * 60 * 1000;
+      localStorage.setItem('yt-player-quality', JSON.stringify({
+        data: JSON.stringify({ quality: 240, previousQuality: 240 }),
+        expiration: exp,
+        creation: now
+      }));
+      localStorage.setItem('yt-player-bandwidth', JSON.stringify({
+        data: JSON.stringify({ bandwidth: 250000, bps: 250000 }),
+        expiration: exp,
+        creation: now
+      }));
+      sessionStorage.setItem('yt-player-quality', JSON.stringify({
+        data: JSON.stringify({ quality: 240, previousQuality: 240 }),
+        expiration: exp,
+        creation: now
+      }));
+    } catch { }
+
+    // 2. Disable heavy GPU/RAM visual bloat on YouTube (ambient blur glow & hover inline previews)
+    try {
+      const style = document.createElement('style');
+      style.id = 'dpn-yt-eco-css';
+      style.textContent = `
+        #cinematics, #cinematics-container, .ytp-ambient-mode-canvas { display: none !important; }
+        ytd-video-preview, #video-preview { display: none !important; }
+      `;
+      (document.head || document.documentElement).appendChild(style);
+    } catch { }
+
+    // 3. Actively enforce 240p ('small') / max 360p ('medium') on the HTML5 player
+    const ALLOWED_ECO = new Set(['tiny', 'small', 'medium']);
+    const enforceEcoQuality = () => {
+      try {
+        const player = document.getElementById('movie_player') || document.querySelector('.html5-video-player');
+        if (!player) return;
+        if (typeof player.setPlaybackQualityRange === 'function') {
+          player.setPlaybackQualityRange('small', 'medium');
+        }
+        if (typeof player.getPlaybackQuality === 'function' && typeof player.setPlaybackQuality === 'function') {
+          const cur = String(player.getPlaybackQuality() || '');
+          if (!cur || !ALLOWED_ECO.has(cur)) {
+            player.setPlaybackQuality('small');
+          }
+        }
+      } catch { }
+    };
+
+    enforceEcoQuality();
+    setInterval(enforceEcoQuality, 2500);
+  };
+
+  try {
+    await page.evaluateOnNewDocument(ytEcoScript);
+    await page.evaluate(ytEcoScript).catch(() => { });
+  } catch { }
+}
+
+const SERVER_BROWSER_VM_ENABLED = process.env.ENABLE_SERVER_BROWSER_VM !== '0';
 const clientOffloadSessions = new Map();
 
 async function clientOffloadFetchPage(ownerKey, rawUrl = '', app = '') {
@@ -1635,8 +1731,19 @@ async function ensurePersistentSession(ownerKey) {
     const exe = findChromiumExe();
     if (!exe) throw new Error('Chromium/Edge executable not found on Cloud Computer.');
 
+    // Enforce max 1 concurrent Chromium VM globally so server RAM NEVER multiplies!
+    for (const [otherKey, otherSess] of persistentBrowsers.entries()) {
+      if (otherKey !== safeOwner && !otherSess.busy) {
+        persistentBrowsers.delete(otherKey);
+        try { await stopScreencast(otherSess); } catch { }
+        try { await otherSess.browser.close(); } catch { }
+        if (otherSess.profileDir) pruneProfileCache(otherSess.profileDir);
+      }
+    }
+
     const profileDir = path.join(OFFICE_PROFILES_DIR, safeOwner);
     if (!fs.existsSync(profileDir)) fs.mkdirSync(profileDir, { recursive: true });
+    pruneProfileCache(profileDir);
 
     const browser = await puppeteer.launch({
       executablePath: exe,
@@ -1647,10 +1754,28 @@ async function ensurePersistentSession(ownerKey) {
         '--no-sandbox',
         '--disable-setuid-sandbox',
         '--disable-gpu',
+        '--disable-gpu-compositing',
+        '--disable-software-rasterizer',
         '--disable-dev-shm-usage',
         '--disable-blink-features=AutomationControlled',
         '--autoplay-policy=no-user-gesture-required',
-        '--window-size=1280,800'
+        '--window-size=1280,800',
+        '--renderer-process-limit=1',
+        '--process-per-site',
+        '--disable-extensions',
+        '--disable-background-networking',
+        '--disable-sync',
+        '--disable-translate',
+        '--disable-default-apps',
+        '--disable-component-update',
+        '--disable-domain-reliability',
+        '--disable-client-side-phishing-detection',
+        '--no-first-run',
+        '--no-default-browser-check',
+        '--disk-cache-size=8388608',
+        '--media-cache-size=4194304',
+        '--aggressive-cache-discard',
+        '--js-flags=--max-old-space-size=128'
       ]
     });
 
@@ -1661,6 +1786,7 @@ async function ensurePersistentSession(ownerKey) {
 
     const sess = {
       ownerKey: safeOwner,
+      profileDir,
       browser,
       page,
       url: 'desktop://home',

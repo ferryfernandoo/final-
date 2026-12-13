@@ -1002,14 +1002,8 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
   }, [ownerKey, handleIncomingAgentActivity]);
 
   // Server Browser VM is disabled to preserve Data Center RAM — browser runs 100% on user's device!
+  // Live Real Cloud VM Screencast SSE (Ultra-Low-RAM Chromium + YouTube Eco 240p/360p)
   useEffect(() => {
-    if (!computerOpen || computerTab !== 'browser') return;
-    setVmStreamStatus('live');
-  }, [computerOpen, computerTab]);
-
-  // Legacy screencast hook disabled (zero server Chrome/Puppeteer)
-  useEffect(() => {
-    if (true) return;
     if (!computerOpen || computerTab !== 'browser' || !ownerKey) return;
     setVmStreamStatus((prev) => (liveFrameSrc ? prev : 'booting'));
     const streamUrl = `${API_BASE_URL}/api/office-agent/computer/stream?ownerKey=${encodeURIComponent(ownerKey)}`;
@@ -1026,6 +1020,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
       try {
         const data = JSON.parse(ev.data || '{}');
         if (data.frame) {
+          setClientMedia(null);
           setLiveFrameSrc(`data:image/jpeg;base64,${data.frame}`);
           setVmStreamStatus('live');
         }
@@ -1445,8 +1440,8 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
       setComputerState(data.computerState);
       if (data.computerState?.clientMedia) {
         setClientMedia(data.computerState.clientMedia);
-      } else if (data.computerState?.url && data.computerState.url.startsWith('http')) {
-        setClientMedia({ type: 'web', title: data.computerState.title || data.computerState.url, url: data.computerState.url, offloadedToClient: true });
+      } else {
+        setClientMedia(null);
       }
       if (Array.isArray(data.computerState?.tabs)) setVmTabs(data.computerState.tabs);
       setBrowserUrlInput(data.computerState.url);
@@ -1553,8 +1548,8 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
       setComputerState(data.computerState);
       if (data.computerState?.clientMedia) {
         setClientMedia(data.computerState.clientMedia);
-      } else if (data.computerState?.url && data.computerState.url.startsWith('http')) {
-        setClientMedia({ type: 'web', title: data.computerState.title || data.computerState.url, url: data.computerState.url, offloadedToClient: true });
+      } else {
+        setClientMedia(null);
       }
       if (Array.isArray(data.computerState?.tabs)) setVmTabs(data.computerState.tabs);
       setBrowserUrlInput(data.computerState.url);
