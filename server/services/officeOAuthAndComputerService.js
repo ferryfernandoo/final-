@@ -928,9 +928,10 @@ function findChromiumExe() {
   return candidates.find((p) => p && fs.existsSync(p)) || null;
 }
 
-// Auto-sleep idle persistent Chromium processes after 20 minutes (cookies remain safely on disk!)
+// Auto-sleep idle persistent Chromium processes after 2 minutes (cookies remain safely on disk!)
+// Keeps Data Center RAM ultra-low & prevents idle Chrome processes from starving the 8GB server.
 setInterval(async () => {
-  const cutoff = Date.now() - 20 * 60 * 1000;
+  const cutoff = Date.now() - 2 * 60 * 1000;
   for (const [key, sess] of persistentBrowsers.entries()) {
     if (sess.updatedAt < cutoff && !sess.busy && (!sess.subscribers || sess.subscribers.size === 0)) {
       persistentBrowsers.delete(key);
@@ -938,7 +939,7 @@ setInterval(async () => {
       try { await sess.browser.close(); } catch { }
     }
   }
-}, 3 * 60 * 1000).unref?.();
+}, 45 * 1000).unref?.();
 
 function isBrowserAlive(browser) {
   if (!browser) return false;
@@ -1539,8 +1540,9 @@ async function ensurePersistentSession(ownerKey) {
   }
 }
 
-export function prewarmCloudDesktop(ownerKey) {
-  ensurePersistentSession(ownerKey).catch(() => { });
+export function prewarmCloudDesktop(_ownerKey) {
+  // Zero-RAM On-Demand Policy: do NOT pre-launch 400MB Chromium on page open;
+  // spawn Puppeteer strictly on-demand when an interactive server-browser task runs!
 }
 
 export async function subscribeCloudScreencast(ownerKey, req, res) {

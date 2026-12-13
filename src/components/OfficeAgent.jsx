@@ -445,6 +445,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
   const [takeoverActive, setTakeoverActive] = useState(true);
   const [takeoverTextInput, setTakeoverTextInput] = useState('');
   const [liveFrameSrc, setLiveFrameSrc] = useState('');
+  const [clientMedia, setClientMedia] = useState(null);
   const [vmStreamStatus, setVmStreamStatus] = useState('booting'); // booting | live | reconnecting
   const [vmTabs, setVmTabs] = useState([]);
   const [vmAudioEnabled, setVmAudioEnabled] = useState(true);
@@ -896,6 +897,13 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
         setLiveTaskPlan(data.steps);
         return;
       }
+      if (data.kind === 'client_media' && data.clientMedia) {
+        setClientMedia(data.clientMedia);
+        setComputerOpen(true);
+        setComputerTab('browser');
+        setBrowserUrlInput(data.clientMedia.url || '');
+        return;
+      }
       if (data.kind === 'step_snapshot' && data.step) {
         setStepHistory((prev) => {
           if (prev.some((s) => s.id === data.step.id)) return prev;
@@ -1263,7 +1271,14 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
             return merged.slice(-30);
           });
         }
-        if (data.result?.browserSnapshot?.screenshotUrl || data.result?.browserSnapshot?.requestTakeover) {
+        if (data.result?.browserSnapshot?.clientMedia) {
+          setClientMedia(data.result.browserSnapshot.clientMedia);
+          setComputerState(data.result.browserSnapshot);
+          setBrowserUrlInput(data.result.browserSnapshot.url || '');
+          setComputerOpen(true);
+          setComputerTab('browser');
+        } else if (data.result?.browserSnapshot?.screenshotUrl || data.result?.browserSnapshot?.requestTakeover) {
+          setClientMedia(null);
           setComputerState(data.result.browserSnapshot);
           setComputerOpen(true);
           setComputerTab('browser');
@@ -3893,6 +3908,57 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
               >
                 {(() => {
                   const replayStep = replayStepIndex !== null ? stepHistory[replayStepIndex] : null;
+                  if (!replayStep && clientMedia?.type === 'youtube' && clientMedia?.embedUrl) {
+                    return (
+                      <div className="gb-vm-screen-stage" style={{ position: 'relative', width: '100%', height: '100%', background: '#000' }}>
+                        <iframe
+                          key={clientMedia.videoId}
+                          src={clientMedia.embedUrl}
+                          title={clientMedia.title || 'YouTube Player'}
+                          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                          allowFullScreen
+                          style={{ width: '100%', height: '100%', border: 'none', display: 'block' }}
+                        />
+                        <div
+                          style={{
+                            position: 'absolute',
+                            top: 10,
+                            right: 10,
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 6,
+                            background: 'rgba(15, 23, 42, 0.82)',
+                            backdropFilter: 'blur(8px)',
+                            color: '#e2e8f0',
+                            padding: '5px 10px',
+                            borderRadius: 999,
+                            fontSize: 11,
+                            fontWeight: 600,
+                            border: '1px solid rgba(52, 211, 153, 0.35)'
+                          }}
+                        >
+                          <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#34d399', display: 'inline-block' }} />
+                          <span>Native HD di Perangkat Anda • 0 MB RAM Server</span>
+                          <button
+                            type="button"
+                            onClick={() => setClientMedia(null)}
+                            style={{
+                              marginLeft: 4,
+                              background: 'rgba(255,255,255,0.12)',
+                              color: '#fff',
+                              border: 'none',
+                              borderRadius: 999,
+                              padding: '2px 7px',
+                              fontSize: 10,
+                              cursor: 'pointer'
+                            }}
+                          >
+                            Tutup
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  }
                   const activeImgSrc = replayStep?.screenshotUrl
                     ? `${API_BASE_URL}${replayStep.screenshotUrl}`
                     : (liveFrameSrc || (computerState?.screenshotUrl ? `${API_BASE_URL}${computerState.screenshotUrl}` : ''));
