@@ -16,6 +16,10 @@ path = "src/search_server.rs"
 name = "deepernova-rust-controller"
 path = "src/controller.rs"
 
+[[bin]]
+name = "deepernova-rust-dte-edge"
+path = "src/dte_edge.rs"
+
 [dependencies]
 axum = { version = "0.7", features = ["json"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "signal", "process"] }

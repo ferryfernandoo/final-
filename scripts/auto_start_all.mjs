@@ -95,7 +95,7 @@ function startBackgroundService(key, command, args, cwd, logFileName, extraEnv =
     const logDir = path.join(PROD_ROOT_DIR, 'scratch');
     try {
       if (!fs.existsSync(logDir)) fs.mkdirSync(logDir, { recursive: true });
-    } catch {}
+    } catch { }
     let stdioConfig = 'ignore';
     try {
       const logPath = path.join(logDir, logFileName);
@@ -137,7 +137,7 @@ function createResilientTunnel(port, label) {
       if (resolved) return;
       log.warn(`[${label}] Cloudflare fallback (${reason}) -> beralih ke localhost.run SSH...`);
       if (cfProc) {
-        try { cfProc.kill(); } catch {}
+        try { cfProc.kill(); } catch { }
       }
       const sshProc = spawn('ssh', [
         '-o', 'StrictHostKeyChecking=no',
@@ -511,7 +511,7 @@ function updateAllConfigs(backendUrl, searchEngineUrl, dteUrl, aiUrl = null) {
           if (rw) rw.destination = `${searchEngineUrl}/api/:path*`;
           fs.writeFileSync(seVercelPath, JSON.stringify(seV, null, 2), 'utf8');
         }
-      } catch {}
+      } catch { }
     }
 
     log.success(`Konfigurasi diperbarui di: ${dir}`);
@@ -567,7 +567,7 @@ function buildAndDeployToVercel(reasonLabel = 'sync live tunnels') {
           const ageMs = Date.now() - fs.statSync(lockFile).mtimeMs;
           if (ageMs > 15000) fs.unlinkSync(lockFile);
         }
-      } catch {}
+      } catch { }
 
       const filesToStage = [
         'vercel.json',
@@ -694,7 +694,7 @@ async function ensureAllLocalServicesUp() {
       PROD_ROOT_DIR,
       'backend-3001.log'
     );
-    if (await waitForPort(3001, 30000)) {
+    if (await waitForPort(3001, 65000)) {
       log.success('DeeperNova Backend AI & AI Agent ONLINE di port 3001.');
     } else {
       log.warn('Backend AI belum merespons di port 3001, periksa scratch/backend-3001.log');
@@ -703,18 +703,24 @@ async function ensureAllLocalServicesUp() {
     log.success('DeeperNova Backend AI & AI Agent sudah ONLINE di port 3001.');
   }
 
-  // 5. Order DTE Backend (Port 5000) & Fast Frontend (Port 5173)
+  // 5. Order DTE Backend (Port 5000) & Rust Fast Edge (Port 5173 — ~5 MB RAM!)
   if (fs.existsSync(ORDER_DTE_SERVER_DIR) && !(await checkPortOpen(5000))) {
     startBackgroundService('Order DTE Backend (5000)', process.execPath, ['server.js'], ORDER_DTE_SERVER_DIR, 'dte-5000.log');
     await waitForPort(5000, 12000);
   }
-  if (fs.existsSync(ORDER_DTE_USER_DIR) && !(await checkPortOpen(5173))) {
-    startBackgroundService('Order DTE Frontend (5173)', process.execPath, ['fast-server.mjs'], ORDER_DTE_USER_DIR, 'dte-5173.log');
-    await waitForPort(5173, 12000);
+  if (!(await checkPortOpen(5173))) {
+    const rustDteEdgeBin = path.join(ROOT_DIR, 'rust-server', 'target', 'release', process.platform === 'win32' ? 'deepernova-rust-dte-edge.exe' : 'deepernova-rust-dte-edge');
+    if (fs.existsSync(rustDteEdgeBin)) {
+      startBackgroundService('DeeperNova Rust DTE Edge (5173)', rustDteEdgeBin, [], path.join(ROOT_DIR, 'rust-server'), 'dte-5173.log');
+      await waitForPort(5173, 8000);
+    } else if (fs.existsSync(ORDER_DTE_USER_DIR)) {
+      startBackgroundService('Order DTE Frontend (5173)', process.execPath, ['fast-server.mjs'], ORDER_DTE_USER_DIR, 'dte-5173.log');
+      await waitForPort(5173, 12000);
+    }
   }
 
-  // 6. DeeperNova Frontend Vite Dev (Port 5174)
-  if (!(await checkPortOpen(5174))) {
+  // 6. Vite Dev Server (Port 5174) — OFF by default since Vercel serves production frontend (saves ~220 MB RAM! Set ENABLE_VITE_DEV=1 for local dev)
+  if (process.env.ENABLE_VITE_DEV === '1' && !(await checkPortOpen(5174))) {
     const viteBin = path.join(PROD_ROOT_DIR, 'node_modules', 'vite', 'bin', 'vite.js');
     if (fs.existsSync(viteBin)) {
       startBackgroundService('DeeperNova Vite Frontend (5174)', process.execPath, [viteBin, '--port', '5174'], PROD_ROOT_DIR, 'vite-5174.log');
@@ -730,14 +736,14 @@ async function main() {
   for (const d of ['C:\\deepernova-data', 'D:\\deepernova-data', 'D:\\deepernova-data\\temp']) {
     try {
       if (!fs.existsSync(d)) fs.mkdirSync(d, { recursive: true });
-    } catch {}
+    } catch { }
   }
 
   // Bersihkan cloudflared yatim sebelumnya
   try {
     execSync('taskkill /f /im cloudflared.exe', { stdio: 'ignore' });
     await sleep(1000);
-  } catch {}
+  } catch { }
 
   // Step 1: Nyalakan seluruh server lokal
   log.title('STEP 1: MENYALAKAN SERVER AI, FREELLM, AI AGENT & SEARCH ENGINE');
@@ -766,7 +772,7 @@ async function main() {
     if (PROD_ROOT_DIR !== WORKTREE_DIR) {
       fs.copyFileSync(__filename, prodScriptPath);
     }
-  } catch {}
+  } catch { }
 
   buildAndDeployToVercel('activate all servers & sync live tunnels');
 
@@ -799,7 +805,7 @@ async function main() {
         for (const t of activeTunnels) {
           try {
             if (t?.process?.pid) execSync(`taskkill /F /T /PID ${t.process.pid}`, { stdio: 'ignore' });
-          } catch {}
+          } catch { }
         }
         await sleep(1500);
         const [bNew, sNew, dNew] = await Promise.all([
