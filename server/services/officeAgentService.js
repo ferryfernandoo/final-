@@ -2831,6 +2831,15 @@ export async function runBotTurn({
               botColor: bot.accentColor || '#0890ff'
             });
             latestBrowserSnapshot = snap;
+            if (snap?.clientMedia) {
+              broadcastOfficeActivity(cleanOwner, {
+                kind: 'client_media',
+                botId: bot.id,
+                botName: bot.name,
+                clientMedia: snap.clientMedia,
+                ts: Date.now()
+              });
+            }
             officeAgentDb.addJourneyLog({
               id: `jrn_${uuidv4().slice(0, 10)}`,
               ownerKey: cleanOwner,
@@ -2945,6 +2954,15 @@ export async function runBotTurn({
               openNewTab: Boolean(call.args?.open_new_tab)
             });
             latestBrowserSnapshot = searchRes;
+            if (searchRes?.clientMedia) {
+              broadcastOfficeActivity(cleanOwner, {
+                kind: 'client_media',
+                botId: bot.id,
+                botName: bot.name,
+                clientMedia: searchRes.clientMedia,
+                ts: Date.now()
+              });
+            }
             officeAgentDb.addJourneyLog({
               id: `jrn_${uuidv4().slice(0, 10)}`,
               ownerKey: cleanOwner,
@@ -2969,6 +2987,15 @@ export async function runBotTurn({
               botColor: bot.accentColor || '#0890ff'
             });
             latestBrowserSnapshot = snap;
+            if (snap?.clientMedia) {
+              broadcastOfficeActivity(cleanOwner, {
+                kind: 'client_media',
+                botId: bot.id,
+                botName: bot.name,
+                clientMedia: snap.clientMedia,
+                ts: Date.now()
+              });
+            }
             officeAgentDb.addJourneyLog({
               id: `jrn_${uuidv4().slice(0, 10)}`,
               ownerKey: cleanOwner,
@@ -3002,6 +3029,15 @@ export async function runBotTurn({
               botColor: bot.accentColor || '#0890ff'
             });
             latestBrowserSnapshot = snap;
+            if (snap?.clientMedia) {
+              broadcastOfficeActivity(cleanOwner, {
+                kind: 'client_media',
+                botId: bot.id,
+                botName: bot.name,
+                clientMedia: snap.clientMedia,
+                ts: Date.now()
+              });
+            }
             obs = formatScreenObs(snap, {
               ok: snap.ok,
               matchedElement: snap.matchedElement || null,
@@ -3020,6 +3056,15 @@ export async function runBotTurn({
               botColor: bot.accentColor || '#0890ff'
             });
             latestBrowserSnapshot = snap;
+            if (snap?.clientMedia) {
+              broadcastOfficeActivity(cleanOwner, {
+                kind: 'client_media',
+                botId: bot.id,
+                botName: bot.name,
+                clientMedia: snap.clientMedia,
+                ts: Date.now()
+              });
+            }
             obs = formatScreenObs(snap, { step: snap.stepRecorded });
           } else if (call.name === 'computer_click' || call.name === 'computer_type' || call.name === 'computer_press_key') {
             const actionType = call.name === 'computer_click' ? 'click' : call.name === 'computer_type' ? 'type' : 'key';
@@ -3036,6 +3081,15 @@ export async function runBotTurn({
               botColor: bot.accentColor || '#0890ff'
             });
             latestBrowserSnapshot = snap;
+            if (snap?.clientMedia) {
+              broadcastOfficeActivity(cleanOwner, {
+                kind: 'client_media',
+                botId: bot.id,
+                botName: bot.name,
+                clientMedia: snap.clientMedia,
+                ts: Date.now()
+              });
+            }
             obs = { ok: snap.ok, url: snap.url, title: snap.title, step: snap.stepRecorded };
           } else if (call.name === 'computer_request_takeover') {
             const cur = getPersistentBrowserState(cleanOwner);

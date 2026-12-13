@@ -1413,6 +1413,139 @@ async function installPageAudioTap(sess, page) {
   } catch { }
 }
 
+const SERVER_BROWSER_VM_ENABLED = process.env.ENABLE_SERVER_BROWSER_VM === '1';
+const clientOffloadSessions = new Map();
+
+async function clientOffloadFetchPage(ownerKey, rawUrl = '', app = '') {
+  let targetUrl = String(rawUrl || '').trim();
+  const appLower = String(app || '').toLowerCase();
+  if (!targetUrl && appLower && CLOUD_APP_SHORTCUTS[appLower]) {
+    targetUrl = CLOUD_APP_SHORTCUTS[appLower];
+  }
+  if (!targetUrl || targetUrl === 'desktop://home' || targetUrl === 'home') {
+    const homeSnap = {
+      ok: true,
+      mode: 'client_native',
+      url: 'desktop://home',
+      title: 'Agents Browser (Client-Side • 0 MB Server RAM)',
+      visibleText: 'Client-side browser ready on user device.',
+      clientMedia: null
+    };
+    clientOffloadSessions.set(ownerKey, homeSnap);
+    return homeSnap;
+  }
+  if (!/^https?:\/\//i.test(targetUrl)) {
+    targetUrl = (/^[a-z0-9-]+(\.[a-z0-9-]+)+(\/.*)?$/i.test(targetUrl) && !targetUrl.includes(' '))
+      ? `https://${targetUrl}`
+      : `https://www.google.com/search?q=${encodeURIComponent(targetUrl)}`;
+  }
+
+  const ytMatch = targetUrl.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/shorts\/)([a-zA-Z0-9_-]{11})/i);
+  let title = targetUrl;
+  let visibleText = '';
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    const resp = await fetch(targetUrl, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+        'Accept-Language': 'id-ID,id;q=0.9,en-US;q=0.8'
+      },
+      signal: controller.signal
+    });
+    clearTimeout(timer);
+    if (resp.ok) {
+      const html = await resp.text();
+      const tMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+      if (tMatch && tMatch[1]) {
+        title = tMatch[1].replace(/\s+/g, ' ').trim().slice(0, 140);
+      }
+      visibleText = html
+        .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+        .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+        .replace(/<[^>]+>/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 2200);
+    }
+  } catch { }
+
+  const clientMedia = ytMatch
+    ? {
+        type: 'youtube',
+        videoId: ytMatch[1],
+        title,
+        url: targetUrl,
+        embedUrl: `https://www.youtube.com/embed/${ytMatch[1]}?autoplay=1&rel=0&playsinline=1`,
+        offloadedToClient: true
+      }
+    : {
+        type: 'web',
+        title,
+        url: targetUrl,
+        visibleText: visibleText.slice(0, 1200),
+        offloadedToClient: true
+      };
+
+  const snap = {
+    ok: true,
+    mode: 'client_native',
+    url: targetUrl,
+    title,
+    visibleText: visibleText || `Halaman ${title} (${targetUrl}) dibuka langsung di browser perangkat user (0 MB RAM server).`,
+    interactive: [],
+    tabs: [{ index: 0, active: true, url: targetUrl, title }],
+    clientMedia
+  };
+  clientOffloadSessions.set(ownerKey, snap);
+  return snap;
+}
+
+async function clientOffloadGoogleSearch(ownerKey, cleanQuery = '') {
+  const searchUrl = `https://www.google.com/search?q=${encodeURIComponent(cleanQuery)}&hl=id`;
+  let results = [];
+  try {
+    const resp = await fetch(`http://127.0.0.1:4000/api/v1/search?q=${encodeURIComponent(cleanQuery)}&limit=8`);
+    if (resp.ok) {
+      const data = await resp.json();
+      const rawList = Array.isArray(data.results) ? data.results : [];
+      results = rawList.slice(0, 8).map((r, i) => ({
+        index: i + 1,
+        title: String(r.title || r.url || '').slice(0, 140),
+        url: String(r.url || ''),
+        snippet: String(r.snippet || r.description || '').slice(0, 240)
+      })).filter((r) => r.url);
+    }
+  } catch { }
+
+  const visibleText = results.length > 0
+    ? results.map((r) => `[${r.index}] ${r.title} (${r.url}): ${r.snippet}`).join('\n')
+    : `Pencarian "${cleanQuery}" dibuka langsung di perangkat pengguna (${searchUrl}).`;
+
+  const clientMedia = {
+    type: 'search',
+    query: cleanQuery,
+    title: `Cari: ${cleanQuery}`,
+    url: searchUrl,
+    results,
+    offloadedToClient: true
+  };
+  const snap = {
+    ok: true,
+    mode: 'client_native',
+    query: cleanQuery,
+    url: searchUrl,
+    title: `Cari: ${cleanQuery}`,
+    visibleText,
+    results,
+    interactive: [],
+    tabs: [{ index: 0, active: true, url: searchUrl, title: `Cari: ${cleanQuery}` }],
+    clientMedia
+  };
+  clientOffloadSessions.set(ownerKey, snap);
+  return snap;
+}
+
 async function ensurePersistentSession(ownerKey) {
   const safeOwner = String(ownerKey || 'guest_office').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 48);
   const existing = persistentBrowsers.get(safeOwner);
@@ -1444,6 +1577,9 @@ async function ensurePersistentSession(ownerKey) {
   }
 
   const launchPromise = (async () => {
+    if (!SERVER_BROWSER_VM_ENABLED) {
+      throw new Error('Server Browser VM dimatikan untuk menghemat RAM Data Center; browser berjalan 100% di perangkat user.');
+    }
     const exe = findChromiumExe();
     if (!exe) throw new Error('Chromium/Edge executable not found on Cloud Computer.');
 
@@ -1551,6 +1687,15 @@ export async function subscribeCloudScreencast(ownerKey, req, res) {
   res.setHeader('Connection', 'keep-alive');
   res.setHeader('X-Accel-Buffering', 'no');
   res.flushHeaders?.();
+
+  if (!SERVER_BROWSER_VM_ENABLED) {
+    writeSseEvent(res, 'status', {
+      state: 'client_offload',
+      message: 'Browser berjalan 100% di perangkat Anda (0 MB RAM Server)'
+    });
+    res.end();
+    return;
+  }
 
   writeSseEvent(res, 'status', { state: 'booting', message: 'Starting Live Cloud Desktop...' });
 
@@ -1971,6 +2116,9 @@ export async function getLiveOpenTabs(ownerKey) {
  * WITHOUT reloading or losing the user's logged-in session!
  */
 export async function persistentBrowserSwitchTab({ ownerKey, tabIndex = null, match = '', botId = '', botName = '', botColor = '' }) {
+  if (!SERVER_BROWSER_VM_ENABLED) {
+    return clientOffloadSessions.get(ownerKey) || clientOffloadFetchPage(ownerKey, 'desktop://home', '');
+  }
   const sess = await ensurePersistentSession(ownerKey);
   sess.busy = true;
   try {
@@ -2029,6 +2177,9 @@ export async function persistentBrowserNavigate({
   botColor = '',
   forceNewTab = false
 }) {
+  if (!SERVER_BROWSER_VM_ENABLED) {
+    return clientOffloadFetchPage(ownerKey, url, app);
+  }
   let targetUrl = String(url || '').trim();
   const appLower = String(app || '').toLowerCase();
   if (!targetUrl && appLower && CLOUD_APP_SHORTCUTS[appLower]) {
@@ -2280,6 +2431,9 @@ export async function persistentBrowserGoogleSearch({
 }) {
   const cleanQuery = String(query || '').trim();
   if (!cleanQuery) throw new Error('Search query is required');
+  if (!SERVER_BROWSER_VM_ENABLED) {
+    return clientOffloadGoogleSearch(ownerKey, cleanQuery);
+  }
   const searchUrl = `https://www.google.com/search?q=${encodeURIComponent(cleanQuery)}&hl=id`;
 
   const sess = await ensurePersistentSession(ownerKey);
@@ -2326,6 +2480,9 @@ export async function persistentBrowserGoogleSearch({
 }
 
 export async function persistentBrowserReadDom({ ownerKey, botId = '', botName = '', botColor = '' }) {
+  if (!SERVER_BROWSER_VM_ENABLED) {
+    return clientOffloadSessions.get(ownerKey) || clientOffloadFetchPage(ownerKey, 'desktop://home', '');
+  }
   const sess = await ensurePersistentSession(ownerKey);
   sess.busy = true;
   try {
@@ -2352,6 +2509,9 @@ export async function persistentBrowserSemanticAction({
   botName = '',
   botColor = ''
 }) {
+  if (!SERVER_BROWSER_VM_ENABLED) {
+    return clientOffloadSessions.get(ownerKey) || clientOffloadFetchPage(ownerKey, 'desktop://home', '');
+  }
   const sess = await ensurePersistentSession(ownerKey);
   sess.busy = true;
   try {
@@ -2608,6 +2768,9 @@ export async function getCloudBrowserAppSessions(ownerKey) {
 }
 
 export async function persistentBrowserInteract({ ownerKey, url = '', action = 'click', x = 640, y = 400, text = '', key = '', deltaY = 480, pressEnter = false, botId = '', botName = '', botColor = '' }) {
+  if (!SERVER_BROWSER_VM_ENABLED) {
+    return url ? clientOffloadFetchPage(ownerKey, url, '') : (clientOffloadSessions.get(ownerKey) || clientOffloadFetchPage(ownerKey, 'desktop://home', ''));
+  }
   const sess = await ensurePersistentSession(ownerKey);
   sess.busy = true;
   try {

@@ -971,8 +971,15 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
     };
   }, [ownerKey, handleIncomingAgentActivity]);
 
-  // Auto-connect Live CDP Screencast Stream (SSE) whenever Cloud Computer Browser is open
+  // Server Browser VM is disabled to preserve Data Center RAM — browser runs 100% on user's device!
   useEffect(() => {
+    if (!computerOpen || computerTab !== 'browser') return;
+    setVmStreamStatus('live');
+  }, [computerOpen, computerTab]);
+
+  // Legacy screencast hook disabled (zero server Chrome/Puppeteer)
+  useEffect(() => {
+    if (true) return;
     if (!computerOpen || computerTab !== 'browser' || !ownerKey) return;
     setVmStreamStatus((prev) => (liveFrameSrc ? prev : 'booting'));
     const streamUrl = `${API_BASE_URL}/api/office-agent/computer/stream?ownerKey=${encodeURIComponent(ownerKey)}`;
@@ -2032,7 +2039,11 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
       if (Array.isArray(data.result?.toolSteps)) {
         setStepHistory((prev) => [...prev, ...data.result.toolSteps].slice(-30));
       }
-      if (data.result?.browserSnapshot?.screenshotUrl) {
+      if (data.result?.browserSnapshot?.clientMedia) {
+        setClientMedia(data.result.browserSnapshot.clientMedia);
+        setComputerState(data.result.browserSnapshot);
+        setBrowserUrlInput(data.result.browserSnapshot.url || targetUrl);
+      } else if (data.result?.browserSnapshot?.screenshotUrl) {
         setComputerState(data.result.browserSnapshot);
         setBrowserUrlInput(data.result.browserSnapshot.url || targetUrl);
       }
@@ -3955,6 +3966,94 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
                           >
                             Tutup
                           </button>
+                        </div>
+                      </div>
+                    );
+                  }
+                  if (!replayStep && clientMedia?.type === 'search' && Array.isArray(clientMedia?.results)) {
+                    return (
+                      <div className="gb-vm-screen-stage" style={{ position: 'relative', width: '100%', height: '100%', background: '#0f172a', color: '#e2e8f0', overflowY: 'auto', padding: 16 }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, gap: 8 }}>
+                          <div style={{ fontSize: 13, fontWeight: 700 }}>Hasil Pencarian: &ldquo;{clientMedia.query}&rdquo;</div>
+                          <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                            <a href={clientMedia.url} target="_blank" rel="noopener noreferrer" style={{ fontSize: 11, color: '#38bdf8', textDecoration: 'none', padding: '4px 10px', borderRadius: 999, background: 'rgba(56,189,248,0.12)' }}>
+                              Buka di Google ↗
+                            </a>
+                            <button type="button" onClick={() => setClientMedia(null)} style={{ fontSize: 11, color: '#cbd5e1', background: 'rgba(255,255,255,0.08)', border: 'none', borderRadius: 999, padding: '4px 9px', cursor: 'pointer' }}>
+                              Tutup
+                            </button>
+                          </div>
+                        </div>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                          {clientMedia.results.map((r) => (
+                            <a
+                              key={r.index}
+                              href={r.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              style={{ display: 'block', padding: '10px 12px', borderRadius: 10, background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.08)', textDecoration: 'none', color: 'inherit' }}
+                            >
+                              <div style={{ fontSize: 13, fontWeight: 600, color: '#60a5fa', marginBottom: 3 }}>{r.title}</div>
+                              <div style={{ fontSize: 11, color: '#94a3b8', marginBottom: 4, wordBreak: 'break-all' }}>{r.url}</div>
+                              {r.snippet && <div style={{ fontSize: 12, color: '#cbd5e1', lineHeight: 1.45 }}>{r.snippet}</div>}
+                            </a>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  }
+                  if (!replayStep && clientMedia?.type === 'web' && clientMedia?.url) {
+                    return (
+                      <div className="gb-vm-screen-stage" style={{ position: 'relative', width: '100%', height: '100%', display: 'flex', flexDirection: 'column', background: '#0f172a' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '6px 12px', background: 'rgba(15,23,42,0.95)', borderBottom: '1px solid rgba(255,255,255,0.08)', fontSize: 11, color: '#e2e8f0', gap: 8 }}>
+                          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            🌐 {clientMedia.title || clientMedia.url} • <strong style={{ color: '#34d399' }}>Browser Perangkat Anda (0 MB RAM Server)</strong>
+                          </span>
+                          <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
+                            <a href={clientMedia.url} target="_blank" rel="noopener noreferrer" style={{ color: '#38bdf8', textDecoration: 'none', padding: '3px 9px', borderRadius: 999, background: 'rgba(56,189,248,0.14)' }}>
+                              Buka di Tab Baru ↗
+                            </a>
+                            <button type="button" onClick={() => setClientMedia(null)} style={{ color: '#cbd5e1', background: 'rgba(255,255,255,0.1)', border: 'none', borderRadius: 999, padding: '3px 8px', cursor: 'pointer' }}>
+                              Tutup
+                            </button>
+                          </div>
+                        </div>
+                        <iframe
+                          key={clientMedia.url}
+                          src={clientMedia.url}
+                          title={clientMedia.title || 'Client Browser'}
+                          sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+                          style={{ flex: 1, width: '100%', border: 'none', background: '#fff' }}
+                        />
+                      </div>
+                    );
+                  }
+                  if (!replayStep && !clientMedia && !liveFrameSrc && !computerState?.screenshotUrl) {
+                    return (
+                      <div style={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12, padding: 24, textAlign: 'center', color: '#94a3b8' }}>
+                        <div style={{ fontSize: 14, fontWeight: 700, color: '#e2e8f0' }}>🌐 Agents Browser — Mode Ringan di Perangkat Anda</div>
+                        <div style={{ fontSize: 12, maxWidth: 360, lineHeight: 1.5 }}>
+                          Server Browser VM dimatikan (0 MB RAM server). YouTube, pencarian, dan halaman web dijalankan langsung di browser perangkat Anda dengan suara HD tanpa delay.
+                        </div>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'center', marginTop: 4 }}>
+                          {[
+                            { label: 'Wikipedia', url: 'https://id.wikipedia.org' },
+                            { label: 'YouTube', url: 'https://www.youtube.com' },
+                            { label: 'Canva', url: 'https://www.canva.com' },
+                            { label: 'GitHub', url: 'https://github.com' }
+                          ].map((q) => (
+                            <button
+                              key={q.label}
+                              type="button"
+                              onClick={() => {
+                                setClientMedia({ type: 'web', title: q.label, url: q.url, offloadedToClient: true });
+                                setBrowserUrlInput(q.url);
+                              }}
+                              style={{ padding: '6px 12px', borderRadius: 999, border: '1px solid rgba(148,163,184,0.28)', background: 'rgba(255,255,255,0.06)', color: '#e2e8f0', fontSize: 12, cursor: 'pointer' }}
+                            >
+                              {q.label}
+                            </button>
+                          ))}
                         </div>
                       </div>
                     );
