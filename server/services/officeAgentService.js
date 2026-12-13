@@ -2842,6 +2842,7 @@ export async function runBotTurn({
                 action: 'click',
                 label: `Klik: ${String(snap.clickedElement.label || '').slice(0, 32)}`
               });
+              await new Promise((r) => setTimeout(r, 500));
             }
             if (snap?.clientMedia) {
               broadcastOfficeActivity(cleanOwner, {
@@ -2916,6 +2917,16 @@ export async function runBotTurn({
                     clientMedia
                   };
                   broadcastOfficeActivity(cleanOwner, {
+                    kind: 'ai_cursor',
+                    botId: bot.id,
+                    botName: bot.name,
+                    botColor: bot.accentColor || '#0890ff',
+                    x: 520,
+                    y: 260,
+                    action: 'click',
+                    label: `Putar YouTube: ${top.title.slice(0, 32)}`
+                  });
+                  broadcastOfficeActivity(cleanOwner, {
                     kind: 'client_media',
                     botId: bot.id,
                     botName: bot.name,
@@ -2966,16 +2977,6 @@ export async function runBotTurn({
               openNewTab: Boolean(call.args?.open_new_tab)
             });
             latestBrowserSnapshot = searchRes;
-            broadcastOfficeActivity(cleanOwner, {
-              kind: 'ai_cursor',
-              botId: bot.id,
-              botName: bot.name,
-              botColor: bot.accentColor || '#0890ff',
-              x: 480,
-              y: 120,
-              action: 'type',
-              label: `Google: "${searchRes.query}"`
-            });
             if (searchRes?.clientMedia) {
               broadcastOfficeActivity(cleanOwner, {
                 kind: 'client_media',
@@ -2985,6 +2986,17 @@ export async function runBotTurn({
                 ts: Date.now()
               });
             }
+            broadcastOfficeActivity(cleanOwner, {
+              kind: 'ai_cursor',
+              botId: bot.id,
+              botName: bot.name,
+              botColor: bot.accentColor || '#0890ff',
+              x: 480,
+              y: 95,
+              action: 'type',
+              label: `Google: "${searchRes.query}"`
+            });
+            await new Promise((r) => setTimeout(r, 550));
             officeAgentDb.addJourneyLog({
               id: `jrn_${uuidv4().slice(0, 10)}`,
               ownerKey: cleanOwner,
@@ -3020,6 +3032,7 @@ export async function runBotTurn({
                 action: 'click',
                 label: `Klik: ${String(snap.clickedElement.label || '').slice(0, 32)}`
               });
+              await new Promise((r) => setTimeout(r, 500));
             }
             if (snap?.clientMedia) {
               broadcastOfficeActivity(cleanOwner, {
@@ -3074,6 +3087,7 @@ export async function runBotTurn({
                 action: 'click',
                 label: `Klik: ${String(snap.clickedElement.label || '').slice(0, 32)}`
               });
+              await new Promise((r) => setTimeout(r, 500));
             }
             if (snap?.clientMedia) {
               broadcastOfficeActivity(cleanOwner, {
@@ -3091,6 +3105,17 @@ export async function runBotTurn({
               error: snap.error || undefined
             });
           } else if (call.name === 'computer_scroll') {
+            broadcastOfficeActivity(cleanOwner, {
+              kind: 'ai_cursor',
+              botId: bot.id,
+              botName: bot.name,
+              botColor: bot.accentColor || '#0890ff',
+              x: 620,
+              y: String(call.args?.direction || 'down') === 'up' ? 220 : 560,
+              action: 'scroll',
+              label: `Scroll ${String(call.args?.direction || 'down')} & teliti isi...`
+            });
+            await new Promise((r) => setTimeout(r, 400));
             const dir = String(call.args?.direction || 'down').toLowerCase();
             const amt = Math.abs(Number(call.args?.amount || 600));
             const snap = await persistentBrowserInteract({
@@ -3113,6 +3138,7 @@ export async function runBotTurn({
                 action: 'click',
                 label: `Klik: ${String(snap.clickedElement.label || '').slice(0, 32)}`
               });
+              await new Promise((r) => setTimeout(r, 500));
             }
             if (snap?.clientMedia) {
               broadcastOfficeActivity(cleanOwner, {
@@ -3150,6 +3176,7 @@ export async function runBotTurn({
                 action: 'click',
                 label: `Klik: ${String(snap.clickedElement.label || '').slice(0, 32)}`
               });
+              await new Promise((r) => setTimeout(r, 500));
             }
             if (snap?.clientMedia) {
               broadcastOfficeActivity(cleanOwner, {

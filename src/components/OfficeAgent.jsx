@@ -604,7 +604,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
   const modelFallbackTimerRef = useRef(null);
   const sendAbortRef = useRef(null);
   const [liveTaskPlan, setLiveTaskPlan] = useState([]);
-  const [planExpanded, setPlanExpanded] = useState(false);
+  const [planExpanded, setPlanExpanded] = useState(true);
   const [stepHistory, setStepHistory] = useState([]);
   const [replayStepIndex, setReplayStepIndex] = useState(null); // null = LIVE stream, 0..N-1 = Manus Replay Scrubber!
   const [isSteerSending, setIsSteerSending] = useState(false);
@@ -915,8 +915,15 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
         setAiCursor(data);
         setComputerOpen(true);
         setComputerTab('browser');
+        if (data.action === 'click') {
+          setClickRipple({
+            id: Date.now(),
+            left: `${Math.min(92, Math.max(4, ((data.x || 400) / 1280) * 100))}%`,
+            top: `${Math.min(90, Math.max(6, ((data.y || 260) / 800) * 100))}%`
+          });
+        }
         if (aiCursorTimerRef.current) clearTimeout(aiCursorTimerRef.current);
-        aiCursorTimerRef.current = setTimeout(() => setAiCursor(null), 4500);
+        aiCursorTimerRef.current = setTimeout(() => setAiCursor(null), 6500);
         return;
       }
       if (data.kind === 'bot_status' && data.botId) {
@@ -3135,8 +3142,8 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
               </button>
             )}
 
-            {/* Manus Live `todo.md` Task Progress Dock above Composer */}
-            {liveTaskPlan.length > 0 && (isSending || liveTaskPlan.some((s) => s.status !== 'done')) && (
+            {/* Manus Live `todo.md` Task Progress Dock above Composer (stays visible so user sees full TODO plan!) */}
+            {liveTaskPlan.length > 0 && (
               <div className="gb-manus-plan-dock">
                 <button
                   type="button"
@@ -3963,6 +3970,25 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
                           allowFullScreen
                           style={{ width: '100%', height: '100%', border: 'none', display: 'block' }}
                         />
+                        {aiCursor && (
+                          <div
+                            className={`gb-vm-ai-cursor is-${aiCursor.action || 'move'}`}
+                            style={{
+                              left: `${Math.min(92, Math.max(4, (aiCursor.x / 1280) * 100))}%`,
+                              top: `${Math.min(90, Math.max(6, (aiCursor.y / 800) * 100))}%`,
+                              '--cursor-color': aiCursor.botColor || '#0890ff',
+                              pointerEvents: 'none',
+                              zIndex: 40
+                            }}
+                          >
+                            <svg className="gb-ai-cursor-svg" width="22" height="22" viewBox="0 0 24 24" fill="none">
+                              <path d="M4 3L19.5 11.2L12.6 13.4L9.8 20.5L4 3Z" fill="var(--cursor-color, #0890ff)" stroke="#ffffff" strokeWidth="1.6" strokeLinejoin="round" />
+                            </svg>
+                            <span className="gb-ai-cursor-tag">
+                              {aiCursor.botName || 'AI'}{aiCursor.label ? ` • ${aiCursor.label}` : ''}
+                            </span>
+                          </div>
+                        )}
                         <div
                           style={{
                             position: 'absolute',
@@ -4081,12 +4107,20 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
                           style={{ flex: 1, width: '100%', border: 'none', background: '#fff' }}
                         />
                         {renderLiveAiCursorOverlay()}
+                        {!replayStep && clickRipple && (
+                          <span
+                            key={clickRipple.id}
+                            className="gb-vm-click-ripple"
+                            style={{ left: clickRipple.left, top: clickRipple.top, zIndex: 39, pointerEvents: 'none' }}
+                          />
+                        )}
                       </div>
                     );
                   }
                   if (!replayStep && !clientMedia && !liveFrameSrc && !computerState?.screenshotUrl) {
                     return (
-                      <div style={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12, padding: 24, textAlign: 'center', color: '#94a3b8' }}>
+                      <div style={{ position: 'relative', width: '100%', height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12, padding: 24, textAlign: 'center', color: '#94a3b8' }}>
+                        {renderLiveAiCursorOverlay()}
                         <div style={{ fontSize: 14, fontWeight: 700, color: '#e2e8f0' }}>🌐 Agents Browser — Mode Ringan di Perangkat Anda</div>
                         <div style={{ fontSize: 12, maxWidth: 360, lineHeight: 1.5 }}>
                           Server Browser VM dimatikan (0 MB RAM server). YouTube, pencarian, dan halaman web dijalankan langsung di browser perangkat Anda dengan suara HD tanpa delay.
