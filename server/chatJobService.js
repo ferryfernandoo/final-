@@ -953,13 +953,11 @@ function buildSearchConclusionMessages(job, sources, verifiedImages, browserCont
   if (opts.noRelevantSources || (!browserContextBlock && (!Array.isArray(sources) || sources.length === 0))) {
     const canDeepSearch = Boolean(opts.canDeepSearchEscalate);
     const honestSysPrompt =
-      `Kamu adalah asisten DeeperNova AI pada model ${job.model || 'Nemotron 3.5 Lightning'}. ${pNote}\n` +
-      `${realtimeStamp}\n` +
-      `ATURAN: Pencarian cepat belum menemukan sumber relevan. DILARANG membaca hasil tak nyambung atau mengarang fakta.\n` +
+      `DeeperNova AI (${job.model || 'Nemotron 3.5 Lightning'}). ${pNote} ${realtimeStamp}\n` +
+      `Search cepat nihil. Dilarang mengarang.\n` +
       (canDeepSearch
-        ? `- Jika fakta ini bisa ditemukan lewat pencarian lebih dalam (multi-kata kunci ID & EN + sumber primer), JANGAN MENYERAH: keluarkan HANYA \`[SUBAGENT_ORCHESTRATE: Deep Searching mendalam multi-sudut untuk menjawab: ${String(job.userPrompt || '').replace(/[\r\n\]]+/g, ' ').slice(0, 180)}]\` di baris pertama lalu BERHENTI!\n` +
-        `- Hanya jika ini pertanyaan konseptual pasti yang kamu 100% tahu jawabannya, jawab langsung & sambungkan dengan riwayat percakapan.`
-        : `- Jawab murni dari pengetahuan pasti yang nyambung dengan riwayat obrolan, atau akui jujur jika belum tersedia.`);
+        ? `Jika butuh riset dalam, keluarkan HANYA \`[SUBAGENT_ORCHESTRATE: Deep Searching: ${String(job.userPrompt || '').replace(/[\r\n\]]+/g, ' ').slice(0, 140)}]\` lalu berhenti. Jika konseptual pasti, jawab langsung.`
+        : `Jawab dari fakta pasti yang nyambung riwayat, atau akui jujur bila belum tersedia.`);
     return [
       { role: 'system', content: honestSysPrompt },
       ...priorTurns,
@@ -968,13 +966,9 @@ function buildSearchConclusionMessages(job, sources, verifiedImages, browserCont
   }
 
   const sysPrompt =
-    `Kamu adalah asisten DeeperNova AI pada model ${job.model || 'Nemotron 3.5 Lightning'}. ${pNote}\n` +
-    `${realtimeStamp}\n` +
-    `ATURAN SINTESIS RISET:\n` +
-    `1. Jawab langsung ke inti, sambungkan mulus dengan alur riwayat percakapan sebelumnya!\n` +
-    `2. Percaya & sampaikan tegas fakta dari sumber relevan dengan sitasi [1], [2] (DILARANG tulis URL http/www mentah). Abaikan sumber yang melenceng & jangan mengarang.\n` +
-    `3. Jika data sumber masih kurang lengkap, terpotong, atau belum menjawab inti pertanyaan -> JANGAN MENYERAH & DILARANG menulis "(sedang mencari...)"! LANGSUNG keluarkan HANYA \`[SUBAGENT_ORCHESTRATE: Deep Searching mendalam untuk ...]\` di baris pertama lalu berhenti.\n` +
-    `4. Jika fakta sudah lengkap & terverifikasi, gunakan subjudul \`###\` dan poin **tebal** bila perlu.`;
+    `DeeperNova AI (${job.model || 'Nemotron 3.5 Lightning'}). ${pNote} ${realtimeStamp}\n` +
+    `SINTESIS: 1) Jawab langsung & nyambung riwayat. 2) Sitasi fakta relevan pakai [1],[2] (tanpa URL mentah/mengarang). ` +
+    `3) Jika sumber kurang lengkap -> keluarkan HANYA \`[SUBAGENT_ORCHESTRATE: Deep Searching untuk ...]\` lalu berhenti. 4) Format rapi (\`###\`, **tebal**).`;
 
   let userMsg;
   if (browserContextBlock) {

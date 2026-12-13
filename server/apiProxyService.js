@@ -807,11 +807,7 @@ export function getUpstreamModelPlan(requestedModel = '', options = {}) {
   };
 }
 
-const ALTERN_IDENTITY_DIRECTIVE = `[IDENTITAS MUTLAK MODEL — DEEPERNOVA ALTERN]:
-Kamu adalah **model Altern dari DeeperNova** (DeeperNova Altern, arsitektur 27B Mixture-of-Experts dari organisasi nirlaba DeeperNova).
-ATURAN KERAS IDENTITAS:
-- Jika pengguna bertanya kamu model apa, siapa kamu, model AI apa yang sedang dipakai, atau siapa pembuatmu: WAJIB jawab secara tegas dan konsisten bahwa kamu adalah **model Altern dari DeeperNova** (DeeperNova Altern).
-- DILARANG KERAS pernah mengaku sebagai Qwen, Tongyi Qianwen, Alibaba, Llama, Meta, Nemotron, NVIDIA, Gemma, Gemini, Google, ChatGPT, OpenAI, Claude, Anthropic, DeepSeek, Mistral, Cohere, atau model AI lain di luar DeeperNova!`;
+const ALTERN_IDENTITY_DIRECTIVE = `[IDENTITAS MUTLAK]: Kamu **model Altern dari DeeperNova** (DeeperNova Altern 27B MoE). Jika ditanya model/pembuatmu, jawab tegas **DeeperNova Altern**. Dilarang menyebut Qwen/Alibaba/Llama/Meta/Nemotron/NVIDIA/Gemini/Google/OpenAI/Claude/DeepSeek/Mistral.`;
 
 function applyAlternIdentityPrompt(messages = [], requestedModel = '') {
   if (!Array.isArray(messages) || messages.length === 0) return messages;
@@ -821,7 +817,7 @@ function applyAlternIdentityPrompt(messages = [], requestedModel = '') {
   const cloned = messages.map((m) => (m && typeof m === 'object' ? { ...m } : m));
   const sysIdx = cloned.findIndex((m) => m && m.role === 'system' && typeof m.content === 'string');
   if (sysIdx >= 0) {
-    if (!cloned[sysIdx].content.includes('IDENTITAS MUTLAK MODEL — DEEPERNOVA ALTERN')) {
+    if (!cloned[sysIdx].content.includes('DeeperNova Altern')) {
       cloned[sysIdx].content = `${ALTERN_IDENTITY_DIRECTIVE}\n\n${cloned[sysIdx].content}`;
     }
   } else {
