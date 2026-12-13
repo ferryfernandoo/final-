@@ -132,6 +132,19 @@ fn build_service_specs(root_dir: &StdPath) -> Vec<ServiceSpec> {
             auto_start: true,
         },
         ServiceSpec {
+            id: "office".into(),
+            name: "DeeperNova Rust Office Agent Backend".into(),
+            port: 3006,
+            program: exe("deepernova-rust-office").to_string_lossy().to_string(),
+            args: vec![],
+            cwd: root_dir.to_path_buf(),
+            extra_env: vec![
+                ("RUST_OFFICE_PORT".into(), "3006".into()),
+                ("NODE_WORKER_URL".into(), "http://127.0.0.1:3002".into()),
+            ],
+            auto_start: true,
+        },
+        ServiceSpec {
             id: "search".into(),
             name: "DeeperNova Rust Search Engine".into(),
             port: 4000,

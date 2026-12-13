@@ -1421,12 +1421,62 @@ CRITICAL OFFICE COLLABORATION, LEAN EFFICIENCY & ANTI-CONFUSION RULES:
 - Emit at most 2 tool calls per turn, then wait for TOOL OBSERVATION. Respond concisely in the user's language without raw XML tags.`;
 }
 
+const CANONICAL_OFFICE_TOOLS = [
+  'computer_open_app',
+  'computer_open_tab',
+  'computer_youtube_search',
+  'computer_click_element',
+  'computer_click',
+  'computer_type',
+  'computer_press_key',
+  'computer_scroll',
+  'computer_read_screen',
+  'computer_list_tabs',
+  'computer_switch_tab',
+  'computer_close_tab',
+  'computer_navigate',
+  'browser_preview',
+  'web_search',
+  'delegate_to_bot',
+  'request_from_teammate',
+  'propose_hire_employee',
+  'workspace_write_file',
+  'workspace_read_file',
+  'workspace_list_files',
+  'workspace_run_command',
+  'memory_save'
+];
+
+function normalizeOfficeToolName(rawName = '') {
+  const clean = String(rawName || '').trim().replace(/^["']|["']$/g, '');
+  if (!clean) return clean;
+  const low = clean.toLowerCase().replace(/[\s-]+/g, '_');
+  if (CANONICAL_OFFICE_TOOLS.includes(low)) return low;
+  // Exact prefix match for truncated LLM tool names (e.g. "computer_open_a" -> "computer_open_app")
+  if (low.length >= 8) {
+    const prefixMatches = CANONICAL_OFFICE_TOOLS.filter((t) => t.startsWith(low));
+    if (prefixMatches.length === 1) return prefixMatches[0];
+  }
+  // Common LLM aliases
+  if (/^(open_app|computer_open_ap|browser_open_app|open_browser|launch_app)/.test(low)) return 'computer_open_app';
+  if (/^(open_tab|computer_open_ta|new_tab)/.test(low)) return 'computer_open_tab';
+  if (/^(youtube_search|computer_youtube|play_youtube|search_youtube)/.test(low)) return 'computer_youtube_search';
+  if (/^(click_element|computer_click_el)/.test(low)) return 'computer_click_element';
+  if (/^(click|computer_clic)$/.test(low)) return 'computer_click';
+  if (/^(type|type_text|computer_typ)/.test(low)) return 'computer_type';
+  if (/^(press_key|computer_press)/.test(low)) return 'computer_press_key';
+  if (/^(scroll|computer_scrol)/.test(low)) return 'computer_scroll';
+  if (/^(read_screen|screenshot|computer_read|inspect_screen)/.test(low)) return 'computer_read_screen';
+  if (/^(navigate|goto|computer_nav)/.test(low)) return 'computer_open_app';
+  return clean;
+}
+
 function parseOfficeToolCalls(text = '') {
   const calls = [];
   const regex = /<office_tool\s+name=["']([^"']+)["']\s*>([\s\S]*?)<\/office_tool>/gi;
   let m;
   while ((m = regex.exec(String(text))) !== null) {
-    const toolName = m[1].trim();
+    const toolName = normalizeOfficeToolName(m[1]);
     const rawBody = m[2].trim();
     let args = {};
     try {
@@ -2368,9 +2418,10 @@ export async function runBotTurn({
       }
 
       // REAL SCREEN-WORK ENFORCER (FOR ALL BOTS, INCLUDING CHIEF OF STAFF WHEN NOT DELEGATING!):
-      // Never allow an AI to reply "Oke aku cari ya!" with 0 real Cloud Computer actions!
+      // Never allow an AI to reply "Oke aku cari ya!" or loop on failing tool calls with 0 real Cloud Computer actions!
       const hasDelegated = toolSteps.some((s) => s.name === 'delegate_to_bot' || s.name === 'request_from_teammate');
-      if (calls.length === 0 && !didTouchScreen && !hasDelegated && !enforcedScreenOnce) {
+      const allPreviousStepsFailed = toolSteps.length >= 2 && toolSteps.every((s) => s.status === 'error');
+      if ((calls.length === 0 || allPreviousStepsFailed) && !didTouchScreen && !hasDelegated && !enforcedScreenOnce) {
         const screenCalls = buildFallbackAutonomousCalls({ bot, userMessage, teammates, forceScreenOnly: !bot.isCoordinator });
         if (screenCalls.length > 0) {
           enforcedScreenOnce = true;

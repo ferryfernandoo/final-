@@ -28,6 +28,10 @@ path = "src/dte_backend.rs"
 name = "deepernova-rust-core"
 path = "src/core_edge.rs"
 
+[[bin]]
+name = "deepernova-rust-office"
+path = "src/office_backend.rs"
+
 [dependencies]
 axum = { version = "0.7", features = ["json", "multipart"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "signal", "process", "io-util"] }

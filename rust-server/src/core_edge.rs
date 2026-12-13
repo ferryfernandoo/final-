@@ -20,6 +20,7 @@ use tokio::net::TcpStream;
 struct CoreEdgeState {
     client: reqwest::Client,
     worker_base: String,
+    office_base: String,
     worker_port: u16,
     root_dir: PathBuf,
     started_at: Instant,
@@ -169,7 +170,12 @@ async fn proxy_to_worker(
         .path_and_query()
         .map(|pq| pq.as_str())
         .unwrap_or("/");
-    let target_url = format!("{}{}", state.worker_base, path_and_query);
+    let upstream_base = if path_and_query.starts_with("/api/office-agent") {
+        &state.office_base
+    } else {
+        &state.worker_base
+    };
+    let target_url = format!("{}{}", upstream_base, path_and_query);
 
     let mut upstream_req = state.client.request(req_method, &target_url);
 
@@ -261,6 +267,11 @@ async fn main() {
         .trim_end_matches('/')
         .to_string();
 
+    let office_base = env::var("RUST_OFFICE_URL")
+        .unwrap_or_else(|_| "http://127.0.0.1:3006".to_string())
+        .trim_end_matches('/')
+        .to_string();
+
     let worker_port: u16 = worker_base
         .rsplit(':')
         .next()
@@ -278,6 +289,7 @@ async fn main() {
     let state = Arc::new(CoreEdgeState {
         client,
         worker_base: worker_base.clone(),
+        office_base: office_base.clone(),
         worker_port,
         root_dir,
         started_at: Instant::now(),
