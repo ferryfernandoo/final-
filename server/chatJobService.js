@@ -2011,13 +2011,14 @@ async function executeJobInBackground(job, params) {
         runMemoryQuery = firstPass.memoryTagFound;
       } else if (
         isAlternFlashJob &&
-        /(tidak\s+(?:ingat|tahu|menemukan|ada\s+di\s+riwayat)|belum\s+disebutkan|maaf.*(?:riwayat|informasi|konteks))/i.test(firstPass.rawText || '') &&
+        /(?:^\s*kata\s+kunci\s*:|tidak\s+(?:ingat|tahu|menemukan|ada\s+di\s+riwayat)|belum\s+disebutkan|maaf.*(?:riwayat|informasi|konteks))/i.test(firstPass.rawText || '') &&
         (
           (Array.isArray(params.preparedMessages) && params.preparedMessages.filter((m) => m?.role === 'user').length > 5) ||
           /(tadi|sebelumnya|sesi\s+(?:lain|lalu|sebelumnya)|chat\s+(?:awal|pertama|lama)|ingat|inget|kemarin)/i.test(job.userPrompt || '')
         )
       ) {
-        runMemoryQuery = job.userPrompt;
+        const kwMatch = String(firstPass.rawText || '').match(/kata\s+kunci\s*:\s*["']?([^"'\n]+)["']?/i);
+        runMemoryQuery = (kwMatch && kwMatch[1]?.trim()) || job.userPrompt;
       } else if (
         firstPass.subAgentTagFound &&
         canRunSubAgent &&
