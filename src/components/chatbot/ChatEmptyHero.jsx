@@ -47,8 +47,28 @@ export const ChatEmptyHero = React.memo(({
   isAutoVoiceEnabled = false,
   handleToggleAutoVoice,
   handleOpenCamera,
-  setShowGlobalMemorySettings
+  setShowGlobalMemorySettings,
+  onOpenBilling
 }) => {
+  const [tierLabel, setTierLabel] = React.useState(() => {
+    try {
+      const s = JSON.parse(localStorage.getItem('dpn_billing_sub') || 'null');
+      if (s?.planId === 'pro_max_29k') return 'PRO MAX';
+      if (s?.planId === 'pro_10k' || s?.planId === 'starter_10k') return 'PRO';
+    } catch { }
+    return '';
+  });
+
+  React.useEffect(() => {
+    const onUpd = (e) => {
+      const s = e?.detail;
+      if (s?.planId === 'pro_max_29k') setTierLabel('PRO MAX');
+      else if (s?.planId === 'pro_10k' || s?.planId === 'starter_10k') setTierLabel('PRO');
+      else setTierLabel('');
+    };
+    window.addEventListener('dpn-billing-updated', onUpd);
+    return () => window.removeEventListener('dpn-billing-updated', onUpd);
+  }, []);
   const defaultGreeting =
     userLanguage === 'zh'
       ? '现在想聊些什么？'
@@ -85,6 +105,52 @@ export const ChatEmptyHero = React.memo(({
         ))}
       </div>
       <div className="meta-hero-header-wrap">
+        {onOpenBilling && (
+          <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 14, position: 'relative', zIndex: 5 }}>
+            <button
+              type="button"
+              onClick={onOpenBilling}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 8,
+                padding: '7px 16px',
+                borderRadius: 999,
+                border: tierLabel
+                  ? '1.5px solid rgba(245, 158, 11, 0.7)'
+                  : '1px solid rgba(15, 23, 42, 0.12)',
+                background: tierLabel
+                  ? 'linear-gradient(135deg, #fef9c3 0%, #fde047 45%, #f59e0b 100%)'
+                  : 'rgba(255, 255, 255, 0.94)',
+                color: tierLabel ? '#451a03' : '#0f172a',
+                fontSize: 12.5,
+                fontWeight: 800,
+                letterSpacing: '-0.01em',
+                boxShadow: tierLabel
+                  ? '0 8px 24px rgba(245, 158, 11, 0.35)'
+                  : '0 6px 20px rgba(15, 23, 42, 0.10)',
+                cursor: 'pointer',
+                backdropFilter: 'blur(10px)',
+                transition: 'transform 0.14s ease, box-shadow 0.14s ease'
+              }}
+            >
+              <span style={{ fontSize: 14 }}>👑</span>
+              <span>{tierLabel ? `Member DeeperNova ${tierLabel}` : 'DeeperNova Premium'}</span>
+              {!tierLabel && (
+                <span style={{
+                  padding: '2px 8px',
+                  borderRadius: 999,
+                  background: 'linear-gradient(135deg, #fde047, #f59e0b)',
+                  color: '#451a03',
+                  fontSize: 10.5,
+                  fontWeight: 900
+                }}>
+                  PRO Rp 10rb
+                </span>
+              )}
+            </button>
+          </div>
+        )}
         {isPrivateChat && (
           <div className="meta-hero-private-pill">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

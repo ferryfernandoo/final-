@@ -13,6 +13,7 @@ import { ragService } from '../services/ragService';
 import { ConversationPersistenceService } from '../services/conversationPersistenceService';
 import ImageGenerationService from '../services/imageGenerationService';
 const FileViewer = lazy(() => import('./FileViewer'));
+import BillingModal from './BillingModal';
 import { deepernovaTtsService } from '../services/deepernovaTtsService';
 import { saveImageToGallery, downloadImageDirectly } from '../services/imageStorageService';
 import { downloadText } from '../services/universalDownloadService';
@@ -521,6 +522,7 @@ const ChatBot = ({ onLogout, onLoginRequest, user, isAuthenticated, isGuest, onN
     } catch (_) { }
   }, [isAutoVoiceEnabled]);
   const [aiGreeting, setAiGreeting] = useState(null); // AI-generated greeting
+  const [showBillingModal, setShowBillingModal] = useState(false);
   const [aiHint, setAiHint] = useState(null); // AI-generated hint for empty chat
   const [generatingGreeting, setGeneratingGreeting] = useState(false); // Loading state for AI greeting
   const [sessionMessageCount, setSessionMessageCount] = useState(0); // Track total messages in current session for memory extraction trigger (every 3)
@@ -9354,6 +9356,7 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
       handleToggleAutoVoice={handleToggleAutoVoice}
       handleOpenCamera={handleOpenCamera}
       setShowGlobalMemorySettings={setShowGlobalMemorySettings}
+      onOpenBilling={() => setShowBillingModal(true)}
     />
   );
 
@@ -10032,6 +10035,15 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
           </div>
         </div>
       )}
+      <BillingModal
+        open={showBillingModal}
+        onClose={() => setShowBillingModal(false)}
+        user={user}
+        apiHeaders={{
+          'x-device-id': getDeviceId(),
+          ...(user?.id ? { 'x-office-owner': String(user.id) } : {})
+        }}
+      />
     </div>
   );
 };
