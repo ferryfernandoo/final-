@@ -613,9 +613,9 @@ function buildAndDeployToVercel(reasonLabel = 'sync live tunnels') {
 async function ensureAllLocalServicesUp() {
   // 1. DeeperNova Rust AI Gateway (Port 3005 — ~6.6 MB RAM, 30x lighter than Node.js!)
   if (!(await checkPortOpen(3005))) {
-    const rustGatewayBin = path.join(ROOT_DIR, 'rust-server', 'target', 'release', process.platform === 'win32' ? 'deepernova-rust-gateway.exe' : 'deepernova-rust-gateway');
+    const rustGatewayBin = path.join(PROD_ROOT_DIR, 'rust-server', 'target', 'release', process.platform === 'win32' ? 'deepernova-rust-gateway.exe' : 'deepernova-rust-gateway');
     if (fs.existsSync(rustGatewayBin)) {
-      startBackgroundService('DeeperNova Rust AI Gateway (3005)', rustGatewayBin, [], path.join(ROOT_DIR, 'rust-server'), 'freellm-3005.log');
+      startBackgroundService('DeeperNova Rust AI Gateway (3005)', rustGatewayBin, [], path.join(PROD_ROOT_DIR, 'rust-server'), 'freellm-3005.log');
       if (await waitForPort(3005, 8000)) {
         log.success('DeeperNova Rust AI Gateway ONLINE di port 3005 (~6.6 MB RAM).');
       } else {
@@ -658,9 +658,9 @@ async function ensureAllLocalServicesUp() {
 
   // 3. DeeperNova Rust Search Engine & Crawler (Port 4000 — ~7.68 MB RAM, 51x lighter than Node.js!)
   if (!(await checkPortOpen(4000))) {
-    const rustSearchBin = path.join(ROOT_DIR, 'rust-server', 'target', 'release', process.platform === 'win32' ? 'deepernova-rust-search.exe' : 'deepernova-rust-search');
+    const rustSearchBin = path.join(PROD_ROOT_DIR, 'rust-server', 'target', 'release', process.platform === 'win32' ? 'deepernova-rust-search.exe' : 'deepernova-rust-search');
     if (fs.existsSync(rustSearchBin)) {
-      startBackgroundService('DeeperNova Rust Search Engine (4000)', rustSearchBin, [], path.join(ROOT_DIR, 'rust-server'), 'search-4000.log');
+      startBackgroundService('DeeperNova Rust Search Engine (4000)', rustSearchBin, [], path.join(PROD_ROOT_DIR, 'rust-server'), 'search-4000.log');
       if (await waitForPort(4000, 8000)) {
         log.success('DeeperNova Rust Search Engine ONLINE di port 4000 (~7.68 MB RAM).');
       } else {
@@ -709,9 +709,9 @@ async function ensureAllLocalServicesUp() {
     await waitForPort(5000, 12000);
   }
   if (!(await checkPortOpen(5173))) {
-    const rustDteEdgeBin = path.join(ROOT_DIR, 'rust-server', 'target', 'release', process.platform === 'win32' ? 'deepernova-rust-dte-edge.exe' : 'deepernova-rust-dte-edge');
+    const rustDteEdgeBin = path.join(PROD_ROOT_DIR, 'rust-server', 'target', 'release', process.platform === 'win32' ? 'deepernova-rust-dte-edge.exe' : 'deepernova-rust-dte-edge');
     if (fs.existsSync(rustDteEdgeBin)) {
-      startBackgroundService('DeeperNova Rust DTE Edge (5173)', rustDteEdgeBin, [], path.join(ROOT_DIR, 'rust-server'), 'dte-5173.log');
+      startBackgroundService('DeeperNova Rust DTE Edge (5173)', rustDteEdgeBin, [], path.join(PROD_ROOT_DIR, 'rust-server'), 'dte-5173.log');
       await waitForPort(5173, 8000);
     } else if (fs.existsSync(ORDER_DTE_USER_DIR)) {
       startBackgroundService('Order DTE Frontend (5173)', process.execPath, ['fast-server.mjs'], ORDER_DTE_USER_DIR, 'dte-5173.log');

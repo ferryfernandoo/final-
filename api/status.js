@@ -1,4 +1,4 @@
-const FALLBACK_SEARCH_URL = 'https://tract-regards-environments-restructuring.trycloudflare.com';
+const FALLBACK_SEARCH_URL = 'https://commented-davis-oriented-secrets.trycloudflare.com';
 
 export const config = {
   runtime: 'edge',

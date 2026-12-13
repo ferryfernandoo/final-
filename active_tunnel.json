@@ -1,16 +1,16 @@
 {
-  "backend": "https://belt-captured-olympus-kenny.trycloudflare.com",
-  "search": "https://tract-regards-environments-restructuring.trycloudflare.com",
-  "orderDte": "https://oaks-minor-moments-poll.trycloudflare.com",
-  "backendUrl": "https://belt-captured-olympus-kenny.trycloudflare.com",
-  "searchEngineUrl": "https://tract-regards-environments-restructuring.trycloudflare.com",
-  "dteUrl": "https://oaks-minor-moments-poll.trycloudflare.com",
-  "aiUrl": "https://belt-captured-olympus-kenny.trycloudflare.com",
+  "backend": "https://additions-either-marina-exists.trycloudflare.com",
+  "search": "https://commented-davis-oriented-secrets.trycloudflare.com",
+  "orderDte": "https://executed-chrome-sugar-turbo.trycloudflare.com",
+  "backendUrl": "https://additions-either-marina-exists.trycloudflare.com",
+  "searchEngineUrl": "https://commented-davis-oriented-secrets.trycloudflare.com",
+  "dteUrl": "https://executed-chrome-sugar-turbo.trycloudflare.com",
+  "aiUrl": "https://additions-either-marina-exists.trycloudflare.com",
   "backendPort": 3001,
   "aiPort": 8000,
   "searchEnginePort": 4000,
   "dtePort": 5173,
   "mode": "VERCEL_FULLSTACK_NATIVE_DUAL",
   "status": "LIVE",
-  "updatedAt": "2026-12-13T03:57:20.903Z"
+  "updatedAt": "2026-12-13T05:33:01.711Z"
 }

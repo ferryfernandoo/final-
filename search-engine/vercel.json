@@ -6,7 +6,7 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://tract-regards-environments-restructuring.trycloudflare.com/api/:path*"
+      "destination": "https://commented-davis-oriented-secrets.trycloudflare.com/api/:path*"
     },
     {
       "source": "/(.*)",
