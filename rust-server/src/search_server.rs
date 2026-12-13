@@ -64,11 +64,249 @@ struct CachedImages {
 
 struct SearchState {
     client: Client,
+    knowledge_db_path: PathBuf,
     search_cache: RwLock<HashMap<String, CachedSearch>>,
     image_cache: RwLock<HashMap<String, CachedImages>>,
+    last_crawled_url: RwLock<String>,
     started_at: Instant,
     total_searches: AtomicU64,
     cache_hits: AtomicU64,
+    crawled_this_session: AtomicU64,
+}
+
+fn init_knowledge_db(db_path: &PathBuf) {
+    if let Some(parent) = db_path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    if let Ok(conn) = rusqlite::Connection::open(db_path) {
+        let _ = conn.execute_batch(
+            "PRAGMA journal_mode = WAL;
+             PRAGMA synchronous = NORMAL;
+             CREATE TABLE IF NOT EXISTS crawled_pages (
+                 url TEXT PRIMARY KEY,
+                 domain TEXT NOT NULL,
+                 title TEXT NOT NULL,
+                 snippet TEXT NOT NULL,
+                 category TEXT NOT NULL DEFAULT 'general',
+                 crawled_at INTEGER NOT NULL
+             );
+             CREATE VIRTUAL TABLE IF NOT EXISTS crawled_pages_fts USING fts5(
+                 url UNINDEXED,
+                 domain,
+                 title,
+                 snippet
+             );",
+        );
+    }
+}
+
+fn upsert_knowledge_pages(db_path: &PathBuf, items: &[SearchResultItem], category: &str) -> u64 {
+    if items.is_empty() {
+        return 0;
+    }
+    let Ok(mut conn) = rusqlite::Connection::open(db_path) else {
+        return 0;
+    };
+    let now_ts = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
+    let Ok(tx) = conn.transaction() else {
+        return 0;
+    };
+    let mut saved = 0u64;
+    for item in items {
+        if item.url.is_empty() || item.title.is_empty() {
+            continue;
+        }
+        let ok = tx.execute(
+            "INSERT INTO crawled_pages (url, domain, title, snippet, category, crawled_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+             ON CONFLICT(url) DO UPDATE SET
+               title = excluded.title,
+               snippet = CASE WHEN length(excluded.snippet) > length(crawled_pages.snippet) THEN excluded.snippet ELSE crawled_pages.snippet END,
+               crawled_at = excluded.crawled_at",
+            rusqlite::params![item.url, item.domain, item.title, item.snippet, category, now_ts],
+        );
+        if ok.is_ok() {
+            let _ = tx.execute("DELETE FROM crawled_pages_fts WHERE url = ?1", rusqlite::params![item.url]);
+            let _ = tx.execute(
+                "INSERT INTO crawled_pages_fts (url, domain, title, snippet) VALUES (?1, ?2, ?3, ?4)",
+                rusqlite::params![item.url, item.domain, item.title, item.snippet],
+            );
+            saved += 1;
+        }
+    }
+    let _ = tx.commit();
+    saved
+}
+
+fn query_knowledge_fts(db_path: &PathBuf, query: &str, limit: usize) -> Vec<SearchResultItem> {
+    let tokens: Vec<String> = query
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| w.len() >= 2)
+        .take(6)
+        .map(|w| format!("\"{}\"*", w.to_lowercase()))
+        .collect();
+    if tokens.is_empty() {
+        return Vec::new();
+    }
+    let fts_expr = tokens.join(" OR ");
+    let Ok(conn) = rusqlite::Connection::open(db_path) else {
+        return Vec::new();
+    };
+    let Ok(mut stmt) = conn.prepare(
+        "SELECT url, domain, title, snippet
+         FROM crawled_pages_fts
+         WHERE crawled_pages_fts MATCH ?1
+         ORDER BY bm25(crawled_pages_fts)
+         LIMIT ?2",
+    ) else {
+        return Vec::new();
+    };
+    let rows = stmt.query_map(rusqlite::params![fts_expr, limit as i64], |r| {
+        let url: String = r.get(0)?;
+        let domain: String = r.get(1)?;
+        let title: String = r.get(2)?;
+        let snippet: String = r.get(3)?;
+        Ok(SearchResultItem {
+            title,
+            url: url.clone(),
+            link: url,
+            snippet,
+            domain,
+            source_engine: "DeeperNova Knowledge Index".into(),
+            thumbnail: None,
+            date: None,
+        })
+    });
+    match rows {
+        Ok(iter) => iter.filter_map(|x| x.ok()).collect(),
+        Err(_) => Vec::new(),
+    }
+}
+
+fn get_knowledge_stats(db_path: &PathBuf) -> (u64, u64, Vec<Value>) {
+    let Ok(conn) = rusqlite::Connection::open(db_path) else {
+        return (0, 0, Vec::new());
+    };
+    let total_pages: i64 = conn
+        .query_row("SELECT COUNT(*) FROM crawled_pages", [], |r| r.get(0))
+        .unwrap_or(0);
+    let total_domains: i64 = conn
+        .query_row("SELECT COUNT(DISTINCT domain) FROM crawled_pages", [], |r| r.get(0))
+        .unwrap_or(0);
+    let mut recent = Vec::new();
+    if let Ok(mut stmt) = conn.prepare(
+        "SELECT url, domain, title, category, crawled_at FROM crawled_pages ORDER BY crawled_at DESC LIMIT 8",
+    ) {
+        if let Ok(rows) = stmt.query_map([], |r| {
+            Ok(json!({
+                "url": r.get::<_, String>(0)?,
+                "domain": r.get::<_, String>(1)?,
+                "title": r.get::<_, String>(2)?,
+                "category": r.get::<_, String>(3)?,
+                "crawledAt": r.get::<_, i64>(4)?
+            }))
+        }) {
+            for row in rows.flatten() {
+                recent.push(row);
+            }
+        }
+    }
+    (total_pages.max(0) as u64, total_domains.max(0) as u64, recent)
+}
+
+async fn crawl_single_url_rust(client: &Client, target_url: &str) -> Option<SearchResultItem> {
+    let resp = client
+        .get(target_url)
+        .timeout(Duration::from_secs(7))
+        .header(header::USER_AGENT, "DeeperNovaKnowledgeBot/2.0 (Rust; +https://www.deepernova.com)")
+        .send()
+        .await
+        .ok()?;
+    if !resp.status().is_success() {
+        return None;
+    }
+    let html = resp.text().await.ok()?;
+    let doc = Html::parse_document(&html);
+    let title_sel = Selector::parse("title").ok()?;
+    let p_sel = Selector::parse("p").ok()?;
+    let title = doc
+        .select(&title_sel)
+        .next()
+        .map(|el| el.text().collect::<String>().split_whitespace().collect::<Vec<_>>().join(" "))
+        .unwrap_or_else(|| target_url.to_string());
+    let mut snippet_parts = Vec::new();
+    for p in doc.select(&p_sel).take(6) {
+        let t = p.text().collect::<String>().split_whitespace().collect::<Vec<_>>().join(" ");
+        if t.len() >= 30 {
+            snippet_parts.push(t);
+        }
+    }
+    let snippet: String = snippet_parts.join(" ").chars().take(420).collect();
+    if title.is_empty() {
+        return None;
+    }
+    Some(SearchResultItem {
+        title: title.chars().take(160).collect(),
+        url: target_url.to_string(),
+        link: target_url.to_string(),
+        snippet: if snippet.is_empty() { title.clone() } else { snippet },
+        domain: extract_domain(target_url),
+        source_engine: "DeeperNova Knowledge Crawler".into(),
+        thumbnail: None,
+        date: None,
+    })
+}
+
+fn spawn_autonomous_rust_crawler(state: Arc<SearchState>) {
+    tokio::spawn(async move {
+        let seeds: &[(&str, &str)] = &[
+            ("Kecerdasan buatan", "tech"),
+            ("Teknologi Indonesia terbaru", "news"),
+            ("Ekonomi Indonesia hari ini", "economy"),
+            ("Bahasa pemrograman Rust", "tech"),
+            ("Sains dan antariksa terbaru", "science"),
+            ("Sejarah Indonesia", "knowledge"),
+            ("Startup dan inovasi digital Indonesia", "tech"),
+            ("Kesehatan dan nutrisi", "health"),
+            ("Energi terbarukan dunia", "science"),
+            ("Matematika dan fisika modern", "knowledge"),
+        ];
+        let mut idx: usize = 0;
+        // Initial fast seed burst after 3s startup so knowledge index immediately grows!
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        loop {
+            let (topic, cat) = seeds[idx % seeds.len()];
+            idx = idx.wrapping_add(1);
+
+            let (wiki, news) = tokio::join!(
+                search_wikipedia(&state.client, topic, "id", 4),
+                search_google_news_rss(&state.client, topic, "id", 4)
+            );
+            let mut batch = Vec::new();
+            batch.extend(wiki);
+            batch.extend(news);
+            if !batch.is_empty() {
+                if let Some(first) = batch.first() {
+                    let mut last = state.last_crawled_url.write().await;
+                    *last = first.url.clone();
+                }
+                let db_path = state.knowledge_db_path.clone();
+                let cat_owned = cat.to_string();
+                let saved = tokio::task::spawn_blocking(move || {
+                    upsert_knowledge_pages(&db_path, &batch, &cat_owned)
+                })
+                .await
+                .unwrap_or(0);
+                state.crawled_this_session.fetch_add(saved, Ordering::Relaxed);
+            }
+
+            // Gentle 20s interval: zero CPU/RAM spike while steadily building DeeperNova's knowledge base!
+            tokio::time::sleep(Duration::from_secs(20)).await;
+        }
+    });
 }
 
 #[derive(Deserialize)]
@@ -388,18 +626,45 @@ async fn run_hybrid_search(
         }
     }
 
-    let (ddg, wiki, news) = tokio::join!(
+    let db_path_for_fts = state.knowledge_db_path.clone();
+    let q_for_fts = query.to_string();
+    let local_fts_future = tokio::task::spawn_blocking(move || {
+        query_knowledge_fts(&db_path_for_fts, &q_for_fts, 4)
+    });
+
+    let (local_fts_res, ddg, wiki, news) = tokio::join!(
+        local_fts_future,
         search_duckduckgo_html(&state.client, query, limit),
         search_wikipedia(&state.client, query, lang, 3),
         search_google_news_rss(&state.client, query, lang, 4)
     );
+    let local_fts = local_fts_res.unwrap_or_default();
 
     let mut seen = std::collections::HashSet::new();
     let mut merged = Vec::new();
-    for item in ddg.into_iter().chain(news.into_iter()).chain(wiki.into_iter()) {
+    let mut fresh_to_index = Vec::new();
+    // DeeperNova Knowledge Index first + live web results merged cleanly
+    for item in local_fts.into_iter().chain(ddg.into_iter()).chain(news.into_iter()).chain(wiki.into_iter()) {
         if seen.insert(item.url.clone()) {
+            if item.source_engine != "DeeperNova Knowledge Index" {
+                fresh_to_index.push(item.clone());
+            }
             merged.push(item);
         }
+    }
+
+    // Permanently index newly discovered search results into DeeperNova's Knowledge Base (non-blocking!)
+    if !fresh_to_index.is_empty() {
+        let db_path = state.knowledge_db_path.clone();
+        let st_clone = state.clone();
+        tokio::spawn(async move {
+            let saved = tokio::task::spawn_blocking(move || {
+                upsert_knowledge_pages(&db_path, &fresh_to_index, "search_discovered")
+            })
+            .await
+            .unwrap_or(0);
+            st_clone.crawled_this_session.fetch_add(saved, Ordering::Relaxed);
+        });
     }
 
     {
@@ -790,15 +1055,80 @@ async fn ai_summary_stream_post(
     (StatusCode::OK, headers, Body::from_stream(body_stream)).into_response()
 }
 
+#[derive(Deserialize)]
+struct CrawlTriggerPayload {
+    url: Option<String>,
+    topic: Option<String>,
+}
+
+async fn crawler_status_handler(State(state): State<Arc<SearchState>>) -> impl IntoResponse {
+    let db_path = state.knowledge_db_path.clone();
+    let (total_pages, total_domains, recent) = tokio::task::spawn_blocking(move || get_knowledge_stats(&db_path))
+        .await
+        .unwrap_or((0, 0, Vec::new()));
+    let last_url = state.last_crawled_url.read().await.clone();
+    Json(json!({
+        "status": "running",
+        "active": true,
+        "engine": "deepernova-rust-crawler",
+        "storage": "sqlite-wal-fts5",
+        "totalIndexedPages": total_pages,
+        "totalDomains": total_domains,
+        "crawledThisSession": state.crawled_this_session.load(Ordering::Relaxed),
+        "lastCrawledUrl": last_url,
+        "recentPages": recent,
+        "uptimeSecs": state.started_at.elapsed().as_secs()
+    }))
+}
+
+async fn crawler_trigger_post(
+    State(state): State<Arc<SearchState>>,
+    Json(payload): Json<CrawlTriggerPayload>,
+) -> impl IntoResponse {
+    let mut crawled = Vec::new();
+    if let Some(url) = payload.url.filter(|u| u.starts_with("http://") || u.starts_with("https://")) {
+        if let Some(item) = crawl_single_url_rust(&state.client, &url).await {
+            crawled.push(item);
+        }
+    } else if let Some(topic) = payload.topic.filter(|t| !t.trim().is_empty()) {
+        let (wiki, news) = tokio::join!(
+            search_wikipedia(&state.client, &topic, "id", 5),
+            search_google_news_rss(&state.client, &topic, "id", 5)
+        );
+        crawled.extend(wiki);
+        crawled.extend(news);
+    }
+    let db_path = state.knowledge_db_path.clone();
+    let batch = crawled.clone();
+    let saved = tokio::task::spawn_blocking(move || upsert_knowledge_pages(&db_path, &batch, "manual"))
+        .await
+        .unwrap_or(0);
+    state.crawled_this_session.fetch_add(saved, Ordering::Relaxed);
+    Json(json!({
+        "status": "success",
+        "engine": "deepernova-rust-crawler",
+        "savedCount": saved,
+        "items": crawled
+    }))
+}
+
 async fn health_handler(State(state): State<Arc<SearchState>>) -> impl IntoResponse {
     let ts = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0);
+    let db_path = state.knowledge_db_path.clone();
+    let (indexed_pages, indexed_domains, _) = tokio::task::spawn_blocking(move || get_knowledge_stats(&db_path))
+        .await
+        .unwrap_or((0, 0, Vec::new()));
     Json(json!({
         "status": "ok",
         "engine": "deepernova-rust-search",
-        "version": "1.0.0",
+        "crawler_active": true,
+        "indexed_knowledge_pages": indexed_pages,
+        "indexed_domains": indexed_domains,
+        "crawled_this_session": state.crawled_this_session.load(Ordering::Relaxed),
+        "version": "2.0.0",
         "uptime_secs": state.started_at.elapsed().as_secs(),
         "total_searches": state.total_searches.load(Ordering::Relaxed),
         "cache_hits": state.cache_hits.load(Ordering::Relaxed),
@@ -820,14 +1150,22 @@ async fn main() {
         .build()
         .expect("Failed to build HTTP client");
 
+    let knowledge_db_path = PathBuf::from("../search-engine/data/deepernova_knowledge.db");
+    init_knowledge_db(&knowledge_db_path);
+
     let state = Arc::new(SearchState {
         client,
+        knowledge_db_path,
         search_cache: RwLock::new(HashMap::new()),
         image_cache: RwLock::new(HashMap::new()),
+        last_crawled_url: RwLock::new(String::new()),
         started_at: Instant::now(),
         total_searches: AtomicU64::new(0),
         cache_hits: AtomicU64::new(0),
+        crawled_this_session: AtomicU64::new(0),
     });
+
+    spawn_autonomous_rust_crawler(state.clone());
 
     let cors = CorsLayer::new()
         .allow_origin(Any)
@@ -851,6 +1189,10 @@ async fn main() {
         .route("/api/proxy-image", get(proxy_image_get))
         .route("/api/ai/stream", post(ai_summary_stream_post))
         .route("/api/v1/ai/stream", post(ai_summary_stream_post))
+        .route("/api/crawler/status", get(crawler_status_handler))
+        .route("/api/v1/crawler/status", get(crawler_status_handler))
+        .route("/api/crawler/crawl", post(crawler_trigger_post))
+        .route("/api/v1/crawler/crawl", post(crawler_trigger_post))
         .layer(cors)
         .with_state(state);
 
