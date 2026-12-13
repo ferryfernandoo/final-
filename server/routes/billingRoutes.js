@@ -1,10 +1,9 @@
 /**
  * ============================================================================
- * 💎 DEEPERNOVA BILLING & MIDTRANS QRIS PAYMENT ENGINE
- * - Supports Indonesian Individual accounts (KTP only, no PT/CV needed!)
- * - QRIS Only (0.7% fee = Rp 70 on Rp 10.000 -> Rp 9.930 net profit!)
- * - Auto-activates subscription & credits via Midtrans SHA-512 Webhook + Polling
- * - Built-in Sandbox simulator when MIDTRANS_IS_PRODUCTION !== 'true'
+ * 💎 DEEPERNOVA BILLING & REAL MIDTRANS QRIS SUBSCRIPTION ENGINE
+ * - Real Midtrans Core API QRIS (0.7% fee = Rp 70 on Rp 10.000!)
+ * - DeeperNova Pro Rp 10.000 / bulan, Pro Max Rp 29.000 / bulan, Top-Up Rp 5.000
+ * - Zero simulation/dummy endpoints — real webhook SHA-512 + live status polling
  * ============================================================================
  */
 
@@ -15,7 +14,6 @@ import db from '../database.js';
 
 const router = express.Router();
 
-// Initialize SQLite WAL billing tables
 db.exec(`
   CREATE TABLE IF NOT EXISTS billing_orders (
     id TEXT PRIMARY KEY,
@@ -50,52 +48,56 @@ db.exec(`
 
 export const BILLING_PLANS = [
   {
-    id: 'starter_10k',
-    name: 'Starter',
-    badge: 'PALING LARIS',
+    id: 'pro_10k',
+    name: 'DeeperNova Pro',
+    tagline: 'Paket lengkap paling hemat untuk pelajar, kreator & pekerja',
+    badge: 'PALING POPULER',
     priceIdr: 10000,
     periodLabel: '/ bulan',
     durationDays: 30,
     creditsGrant: 300,
     highlight: true,
     features: [
-      'Unlimited Altern Flash 1.4 (Lokal GPU)',
-      '+300 Kredit Office Agent Cloud VM',
-      '50 pesan/hari Model Pro & Reasoning',
-      'Export DOCX / XLSX / PPTX tanpa watermark',
-      'Bayar cepat via QRIS (GoPay, DANA, OVO, Bank)'
+      'Unlimited Altern Flash 1.4 (Lokal GPU, respon instan)',
+      '+300 Kredit / bulan Office Agent Cloud Computer VM',
+      'Akses Model Pro & Reasoning (50 pesan/hari — 70B & 120B)',
+      'Codex AI Full Access (coding, tabel & preview aplikasi)',
+      'Export Word, Excel, PowerPoint & PDF tanpa watermark',
+      'Memori Cloud persisten & simpan sesi login Cloud VM'
     ]
   },
   {
-    id: 'pro_29k',
-    name: 'Pro Studio',
-    badge: 'POWER USER',
+    id: 'pro_max_29k',
+    name: 'Pro Max',
+    tagline: 'Untuk power user, agensi & otomasi tim AI paralel',
+    badge: '4× KREDIT VM',
     priceIdr: 29000,
     periodLabel: '/ bulan',
     durationDays: 30,
     creditsGrant: 1200,
     highlight: false,
     features: [
-      'Semua fitur paket Starter',
-      '+1.200 Kredit Office Agent Cloud VM',
-      'Rekrut hingga 3 Karyawan AI paralel',
-      'Prioritas antrean VM & Codex AI penuh',
-      'Simpan sesi login Canva & Google Workspace'
+      'Semua benefit DeeperNova Pro',
+      '+1.200 Kredit / bulan Office Agent Cloud Computer VM',
+      'Rekrut hingga 3 Karyawan AI bekerja paralel',
+      'Prioritas antrean Cloud VM & Codex AI tanpa batas harian',
+      'Integrasi penuh Canva, Google Workspace & MCP Tools'
     ]
   },
   {
     id: 'topup_5k',
     name: 'Top-Up Kredit',
-    badge: 'ECERAN',
+    tagline: 'Tambahan saldo kredit VM cepat tanpa langganan',
+    badge: 'SEKALI BAYAR',
     priceIdr: 5000,
     periodLabel: 'sekali bayar',
     durationDays: 0,
     creditsGrant: 100,
     highlight: false,
     features: [
-      '+100 Kredit Office Agent Cloud VM',
-      'Kredit tidak hangus selama akun aktif',
-      'Cocok untuk tugas mendadak & riset cepat'
+      '+100 Kredit tambahan Office Agent Cloud VM',
+      'Saldo tidak hangus selama akun aktif',
+      'Langsung aktif otomatis setelah scan QRIS'
     ]
   }
 ];
@@ -183,7 +185,6 @@ function fulfillPaidOrder(orderId) {
         updated_at = excluded.updated_at
     `).run(order.owner_key, order.user_id || '', nextPlanId, nextPlanName, nextCredits, nextExpiresAt, now);
 
-    // Also reset guest office credit usage if applicable so user immediately feels unlocked
     try {
       db.prepare(`UPDATE office_guest_credits SET used_credits = 0 WHERE owner_key = ?`).run(order.owner_key);
     } catch { }
@@ -219,91 +220,86 @@ router.get('/plans', (req, res) => {
     gateway: {
       provider: 'midtrans_qris',
       configured: cfg.configured,
-      mode: cfg.configured ? (cfg.isProd ? 'production' : 'sandbox') : 'demo_sandbox',
+      mode: cfg.isProd ? 'production' : 'sandbox',
       qrisFeePercent: 0.7
     }
   });
 });
 
-// POST /api/billing/create-qris
+// POST /api/billing/create-qris (100% Real Midtrans Core API QRIS — zero dummy/simulation!)
 router.post('/create-qris', async (req, res) => {
   try {
     const ownerKey = resolveBillingOwner(req);
-    const planId = String(req.body?.planId || 'starter_10k').trim();
+    const planId = String(req.body?.planId || 'pro_10k').trim();
     const userEmail = String(req.body?.email || '').trim().slice(0, 120);
     const plan = BILLING_PLANS.find((p) => p.id === planId);
     if (!plan) {
-      return res.status(400).json({ success: false, error: 'Paket tidak ditemukan.' });
+      return res.status(400).json({ success: false, error: 'Paket langganan tidak ditemukan.' });
+    }
+
+    const cfg = getMidtransConfig();
+    if (!cfg.configured) {
+      return res.status(503).json({
+        success: false,
+        error: 'Gateway pembayaran Midtrans belum dikonfigurasi di server (.env MIDTRANS_SERVER_KEY).'
+      });
     }
 
     const now = Date.now();
     const orderId = `DPN-${plan.id.toUpperCase().slice(0, 6)}-${now.toString(36).toUpperCase()}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
-    const expiresAt = now + 15 * 60 * 1000; // 15 minutes QRIS expiry
-    const cfg = getMidtransConfig();
+    const expiresAt = now + 15 * 60 * 1000;
 
-    let qrisUrl = '';
-    let qrisString = '';
-    let provider = 'demo_sandbox';
-
-    if (cfg.configured) {
-      // Real Midtrans Core API QRIS Charge (0.7% fee, instant QRIS!)
-      const authHeader = 'Basic ' + Buffer.from(`${cfg.serverKey}:`).toString('base64');
-      const chargeBody = {
-        payment_type: 'qris',
-        transaction_details: {
-          order_id: orderId,
-          gross_amount: plan.priceIdr
-        },
-        item_details: [
-          {
-            id: plan.id,
-            price: plan.priceIdr,
-            quantity: 1,
-            name: `DeeperNova ${plan.name}`
-          }
-        ],
-        customer_details: {
-          first_name: ownerKey.slice(0, 24),
-          email: userEmail || 'customer@deepernova.com'
-        },
-        qris: {
-          acquirer: 'gopay'
-        },
-        custom_expiry: {
-          expiry_duration: 15,
-          unit: 'minute'
+    const authHeader = 'Basic ' + Buffer.from(`${cfg.serverKey}:`).toString('base64');
+    const chargeBody = {
+      payment_type: 'qris',
+      transaction_details: {
+        order_id: orderId,
+        gross_amount: plan.priceIdr
+      },
+      item_details: [
+        {
+          id: plan.id,
+          price: plan.priceIdr,
+          quantity: 1,
+          name: plan.name
         }
-      };
-
-      const mtResp = await fetch(`${cfg.apiBase}/v2/charge`, {
-        method: 'POST',
-        headers: {
-          'Accept': 'application/json',
-          'Content-Type': 'application/json',
-          'Authorization': authHeader
-        },
-        body: JSON.stringify(chargeBody)
-      });
-      const mtData = await mtResp.json().catch(() => ({}));
-      if (!mtResp.ok || (mtData.status_code && !['200', '201'].includes(String(mtData.status_code)))) {
-        return res.status(502).json({
-          success: false,
-          error: mtData.status_message || 'Gagal membuat QRIS di Midtrans. Cek MIDTRANS_SERVER_KEY Anda.'
-        });
+      ],
+      customer_details: {
+        first_name: ownerKey.slice(0, 24),
+        email: userEmail || 'customer@deepernova.com'
+      },
+      qris: {
+        acquirer: 'gopay'
+      },
+      custom_expiry: {
+        expiry_duration: 15,
+        unit: 'minute'
       }
+    };
 
-      const qrAction = Array.isArray(mtData.actions)
-        ? mtData.actions.find((a) => a.name === 'generate-qr-code' || a.name === 'generate-qr-code-v2')
-        : null;
-      qrisUrl = qrAction?.url || '';
-      qrisString = mtData.qr_string || '';
-      provider = cfg.isProd ? 'midtrans_qris' : 'midtrans_sandbox';
-    } else {
-      // Clean Demo Sandbox QRIS so owner can test the full checkout UX before pasting Midtrans key
-      qrisString = `00020101021226580014ID.DEEPERNOVA.WWW01189360000000000000000215${orderId}5204581553033605405${plan.priceIdr}5802ID5913DEEPERNOVA AI6007JAKARTA6304ABCD`;
-      qrisUrl = `https://api.qrserver.com/v1/create-qr-code/?size=260x260&margin=12&data=${encodeURIComponent(qrisString)}`;
-      provider = 'demo_sandbox';
+    const mtResp = await fetch(`${cfg.apiBase}/v2/charge`, {
+      method: 'POST',
+      headers: {
+        'Accept': 'application/json',
+        'Content-Type': 'application/json',
+        'Authorization': authHeader
+      },
+      body: JSON.stringify(chargeBody)
+    });
+    const mtData = await mtResp.json().catch(() => ({}));
+    if (!mtResp.ok || (mtData.status_code && !['200', '201'].includes(String(mtData.status_code)))) {
+      return res.status(502).json({
+        success: false,
+        error: mtData.status_message || 'Gagal membuat QRIS di Midtrans. Silakan coba lagi.'
+      });
     }
+
+    const qrAction = Array.isArray(mtData.actions)
+      ? mtData.actions.find((a) => a.name === 'generate-qr-code' || a.name === 'generate-qr-code-v2')
+      : null;
+    const qrisUrl = qrAction?.url || '';
+    const qrisString = mtData.qr_string || '';
+    const provider = cfg.isProd ? 'midtrans_qris' : 'midtrans_sandbox';
 
     db.prepare(`
       INSERT INTO billing_orders (
@@ -330,8 +326,7 @@ router.post('/create-qris', async (req, res) => {
         provider,
         qrisUrl,
         qrisString,
-        expiresAt,
-        canSimulateSandbox: !cfg.isProd
+        expiresAt
       }
     });
   } catch (err) {
@@ -339,7 +334,7 @@ router.post('/create-qris', async (req, res) => {
   }
 });
 
-// GET /api/billing/order/:orderId (with live Midtrans status sync!)
+// GET /api/billing/order/:orderId (live Midtrans status sync)
 router.get('/order/:orderId', async (req, res) => {
   try {
     const orderId = String(req.params.orderId || '').trim();
@@ -349,7 +344,7 @@ router.get('/order/:orderId', async (req, res) => {
     }
 
     const cfg = getMidtransConfig();
-    if (order.status === 'pending' && cfg.configured && (order.provider === 'midtrans_qris' || order.provider === 'midtrans_sandbox')) {
+    if (order.status === 'pending' && cfg.configured) {
       try {
         const authHeader = 'Basic ' + Buffer.from(`${cfg.serverKey}:`).toString('base64');
         const stResp = await fetch(`${cfg.apiBase}/v2/${encodeURIComponent(orderId)}/status`, {
@@ -378,7 +373,7 @@ router.get('/order/:orderId', async (req, res) => {
   }
 });
 
-// POST /api/billing/webhook/midtrans (Official SHA-512 verified webhook!)
+// POST /api/billing/webhook/midtrans (Official SHA-512 verified webhook)
 router.post('/webhook/midtrans', (req, res) => {
   try {
     const cfg = getMidtransConfig();
@@ -413,24 +408,6 @@ router.post('/webhook/midtrans', (req, res) => {
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
-});
-
-// POST /api/billing/sandbox-simulate-paid (ONLY available in Sandbox/Demo mode!)
-router.post('/sandbox-simulate-paid', (req, res) => {
-  const cfg = getMidtransConfig();
-  if (cfg.isProd) {
-    return res.status(403).json({ success: false, error: 'Simulasi dimatikan di mode Production.' });
-  }
-  const orderId = String(req.body?.orderId || '').trim();
-  if (!orderId) return res.status(400).json({ success: false, error: 'orderId wajib diisi.' });
-  const result = fulfillPaidOrder(orderId);
-  if (!result) return res.status(404).json({ success: false, error: 'Order tidak ditemukan.' });
-  res.json({
-    success: true,
-    simulated: true,
-    order: result.order,
-    subscription: result.subscription
-  });
 });
 
 export default router;
