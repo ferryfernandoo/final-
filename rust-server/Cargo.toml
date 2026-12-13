@@ -20,8 +20,12 @@ path = "src/controller.rs"
 name = "deepernova-rust-dte-edge"
 path = "src/dte_edge.rs"
 
+[[bin]]
+name = "deepernova-rust-dte"
+path = "src/dte_backend.rs"
+
 [dependencies]
-axum = { version = "0.7", features = ["json"] }
+axum = { version = "0.7", features = ["json", "multipart"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "signal", "process"] }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "stream", "gzip"] }
 serde = { version = "1", features = ["derive"] }
@@ -31,6 +35,10 @@ dotenvy = "0.15"
 futures-util = "0.3"
 scraper = "0.20"
 urlencoding = "2.1"
+rusqlite = { version = "0.32", features = ["bundled"] }
+bcrypt = "0.15"
+jsonwebtoken = "9"
+base64 = "0.22"
 
 [profile.release]
 opt-level = "z"

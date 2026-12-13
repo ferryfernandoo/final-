@@ -703,10 +703,16 @@ async function ensureAllLocalServicesUp() {
     log.success('DeeperNova Backend AI & AI Agent sudah ONLINE di port 3001.');
   }
 
-  // 5. Order DTE Backend (Port 5000) & Rust Fast Edge (Port 5173 — ~5 MB RAM!)
-  if (fs.existsSync(ORDER_DTE_SERVER_DIR) && !(await checkPortOpen(5000))) {
-    startBackgroundService('Order DTE Backend (5000)', process.execPath, ['server.js'], ORDER_DTE_SERVER_DIR, 'dte-5000.log');
-    await waitForPort(5000, 12000);
+  // 5. Order DTE Rust Backend (Port 5000 — ~6 MB RAM!) & Rust Fast Edge (Port 5173 — ~5 MB RAM!)
+  if (!(await checkPortOpen(5000))) {
+    const rustDteBin = path.join(PROD_ROOT_DIR, 'rust-server', 'target', 'release', process.platform === 'win32' ? 'deepernova-rust-dte.exe' : 'deepernova-rust-dte');
+    if (fs.existsSync(rustDteBin)) {
+      startBackgroundService('DeeperNova Rust DTE Backend (5000)', rustDteBin, [], path.join(PROD_ROOT_DIR, 'rust-server'), 'dte-5000.log');
+      await waitForPort(5000, 8000);
+    } else if (fs.existsSync(ORDER_DTE_SERVER_DIR)) {
+      startBackgroundService('Order DTE Backend (5000)', process.execPath, ['server.js'], ORDER_DTE_SERVER_DIR, 'dte-5000.log');
+      await waitForPort(5000, 12000);
+    }
   }
   if (!(await checkPortOpen(5173))) {
     const rustDteEdgeBin = path.join(PROD_ROOT_DIR, 'rust-server', 'target', 'release', process.platform === 'win32' ? 'deepernova-rust-dte-edge.exe' : 'deepernova-rust-dte-edge');
