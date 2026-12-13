@@ -20,23 +20,54 @@ const CloudSyncModal = lazy(() => import('./components/CloudSyncModal'));
 const PageLoaderFallback = () => (
   <div style={{
     position: 'fixed',
-    top: 0,
-    left: 0,
-    right: 0,
-    height: '3px',
-    zIndex: 9999,
-    overflow: 'hidden',
-    background: 'rgba(14, 165, 233, 0.14)',
-    pointerEvents: 'none'
+    inset: 0,
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: '14px',
+    background: 'radial-gradient(640px 360px at 50% 35%, rgba(14,165,233,0.16), transparent 70%), #070b14',
+    color: '#f8fafc',
+    fontFamily: 'Inter, system-ui, -apple-system, sans-serif',
+    zIndex: 9999
   }}>
+    <img
+      src="/logo192.png"
+      alt="DeeperNova AI"
+      width="68"
+      height="68"
+      style={{
+        borderRadius: '18px',
+        boxShadow: '0 12px 36px rgba(14,165,233,0.32)',
+        animation: 'dpnSplashPulse 1.4s ease-in-out infinite'
+      }}
+    />
     <div style={{
-      width: '40%',
-      height: '100%',
-      background: 'linear-gradient(90deg, #0ea5e9, #3b82f6, #06b6d4)',
+      fontSize: '20px',
+      fontWeight: 800,
+      letterSpacing: '-0.02em',
+      background: 'linear-gradient(135deg, #ffffff 0%, #7dd3fc 100%)',
+      WebkitBackgroundClip: 'text',
+      WebkitTextFillColor: 'transparent'
+    }}>
+      DeeperNova AI
+    </div>
+    <div style={{
+      width: '140px',
+      height: '3px',
       borderRadius: '999px',
-      animation: 'dpnTopLoadBar 0.85s ease-in-out infinite'
-    }} />
-    <style>{`@keyframes dpnTopLoadBar { 0% { transform: translateX(-100%); } 100% { transform: translateX(320%); } }`}</style>
+      background: 'rgba(148,163,184,0.18)',
+      overflow: 'hidden'
+    }}>
+      <div style={{
+        width: '45%',
+        height: '100%',
+        background: 'linear-gradient(90deg, #0ea5e9, #38bdf8, #6366f1)',
+        borderRadius: '999px',
+        animation: 'dpnTopLoadBar 0.85s ease-in-out infinite'
+      }} />
+    </div>
+    <style>{`@keyframes dpnSplashPulse { 0%,100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.05); opacity: 0.9; } } @keyframes dpnTopLoadBar { 0% { transform: translateX(-120%); } 100% { transform: translateX(260%); } }`}</style>
   </div>
 );
 import { ConversationPersistenceService } from './services/conversationPersistenceService'
