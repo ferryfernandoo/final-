@@ -2615,6 +2615,14 @@ export async function runBotTurn({
         }
         const stepId = `step_${uuidv4().slice(0, 6)}`;
         let obs = {};
+        if (call.name === 'computer_google_search') {
+          const curUrlLow = String(latestBrowserSnapshot?.url || '').toLowerCase();
+          const isMediaTask = /\b(putar|putarkan|play|setel|dengerin|dengarkan|lagu|musik|nonton|tonton|video|youtube)\b/i.test(String(userMessage || ''));
+          if (isMediaTask && (curUrlLow.includes('youtube.com/watch') || curUrlLow.includes('music.youtube.com') || curUrlLow.includes('open.spotify.com'))) {
+            obsChunks.push(`[MEDIA LOCK]: Lagu/video "${latestBrowserSnapshot?.title || 'YouTube'}" SUDAH BERPUTAR di ${latestBrowserSnapshot?.url}. DILARANG kembali ke Google! Langsung laporkan ke user bahwa lagu sudah diputar.`);
+            continue;
+          }
+        }
         const liveMeta = describeLiveToolActivity(bot, call);
         broadcastOfficeActivity(cleanOwner, {
           ...liveMeta,
@@ -3448,12 +3456,21 @@ export async function runBotTurn({
         break;
       }
 
+      // ANTI-LINGLUNG MEDIA LOCK: If user asked to play a song/video and YouTube is ALREADY on /watch?v= -> lock tab & finish cleanly!
+      const curUrlAfterTools = String(latestBrowserSnapshot?.url || '').toLowerCase();
+      const isMediaPlaybackTask = /\b(putar|putarkan|play|setel|dengerin|dengarkan|lagu|musik|nonton|tonton|youtube)\b/i.test(String(userMessage || ''));
+      const isAlreadyPlayingTargetMedia = isMediaPlaybackTask
+        && (curUrlAfterTools.includes('youtube.com/watch') || curUrlAfterTools.includes('music.youtube.com') || curUrlAfterTools.includes('open.spotify.com'))
+        && (Boolean(latestBrowserSnapshot?.mediaState?.playing) || Boolean(latestBrowserSnapshot?.openedVideo) || toolSteps.some((s) => s.name === 'computer_youtube_search' && s.status === 'ok'));
+
       // ANTI-CONFUSION LOOP DETECTOR -> DYNAMIC MULTI-TODO STRATEGY PIVOT!
       const lastSig = recentBrowserActionSigs[recentBrowserActionSigs.length - 1] || '';
       const repeatCountOfLastSig = lastSig ? recentBrowserActionSigs.slice(-5).filter((s) => s === lastSig).length : 0;
-      const isStuckInClickLoop = (repeatCountOfLastSig >= 2 || consecutiveNoChangeClicks >= 2) && pivotCount < 3;
+      const isStuckInClickLoop = !isAlreadyPlayingTargetMedia && (repeatCountOfLastSig >= 2 || consecutiveNoChangeClicks >= 2) && pivotCount < 3;
       let pivotDirective = '';
-      if (isStuckInClickLoop) {
+      if (isAlreadyPlayingTargetMedia) {
+        pivotDirective = `\n\n✅ [LAGU/VIDEO SUDAH BERPUTAR — DILARANG PINDAH KE GOOGLE]: "${latestBrowserSnapshot?.title || 'Video YouTube'}" sudah aktif di layar (${latestBrowserSnapshot?.url}). JANGAN panggil tool browser/Google lagi agar lagu tidak terhenti! Langsung jawab singkat ke user bahwa lagu/video sudah diputar.`;
+      } else if (isStuckInClickLoop) {
         pivotCount++;
         consecutiveNoChangeClicks = 0;
         broadcastOfficeActivity(cleanOwner, {
