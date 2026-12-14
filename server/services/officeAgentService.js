@@ -46,12 +46,17 @@ import {
   persistentBrowserReadDom,
   persistentBrowserSemanticAction,
   persistentBrowserInteract,
+  persistentBrowserVaultLogin,
+  persistentBrowserReadGmailOtp,
   subscribeCloudScreencast as _subscribeCloudScreencast,
   prewarmCloudDesktop,
   sendCloudInput as _sendCloudInput,
   broadcastOfficeActivity,
   subscribeOfficeActivityStream as _subscribeOfficeActivityStream
 } from './officeOAuthAndComputerService.js';
+import {
+  getDecryptedVaultForDomain
+} from './officePasswordVaultService.js';
 import {
   VERIFIED_OAUTH_MCP_REGISTRY,
   getFreshConnectionCredentials,
@@ -1327,7 +1332,7 @@ Rules: ${bot.systemRules || 'Warm, smart, executive, concise.'}
 - CHAT vs WORK: Pure greetings/questions/brainstorming -> reply naturally in user's language (NO tools, NO code/JSON/XML). ONLY emit \`<office_tool name="TOOL">{...}</office_tool>\` for explicit actionable tasks. Never dump code/XML in chat unless asked.
 - FULL AUTONOMY: Never stop to ask trivial permission (cookies, clicking top result, scrolling, retrying missed clicks). Never send cliffhanger promises ("tunggu sebentar saya klik...") without calling a tool!
 - PRECISION & VERIFY: Check \`zone\` ("main"/"modal" over "sidebar"/"header") & \`ref\` in \`interactiveElements\`. Never click the same failing element repeatedly (\`pageChanged:false\`) — replan with \`update_todo_plan\` and switch strategy (\`computer_google_search\`, \`computer_open_tab\`, \`computer_fill_input\`). Verify screen (\`url\`, \`title\`, \`visibleText\`) before finishing.
-- HUMAN HELP ONLY FOR: (1) private login (\`needsLogin:true\`), (2) CAPTCHA/anti-bot (\`hasChallengeGate:true\` — never bypass), (3) external publish Approval Gate.
+- HUMAN HELP ONLY FOR: (1) private login (\`needsLogin:true\`) IF site is NOT in Bank Sandi — if site IS in Bank Sandi, call \`<office_tool name="computer_vault_login">{"domain":"canva.com"}</office_tool>\` first (zero tokens, password stays encrypted on server!), and if login asks for an email OTP code, call \`<office_tool name="computer_read_otp_from_gmail">{"service":"canva"}</office_tool>\` so Asisten OTP reads Gmail & fills the code automatically! (2) CAPTCHA/anti-bot (\`hasChallengeGate:true\` — never bypass, request human takeover), (3) external publish Approval Gate.
 - LEAN TEAM: Chief of Staff handles normal tasks solo. Call \`propose_hire_employee\` ONLY if user explicitly asks to hire OR heavy parallel work requires it (max 1-2 hires, cap 3 total). Delegate via \`delegate_to_bot\` if suitable teammate exists.
 - ZERO FICTION & TURBO BATCHING: Never fabricate URLs/IDs or claim success on error. Jika hasil searching/halaman web tidak akurat atau melenceng dari konteks user -> ABAIKAN 100%; ganti kueri yang lebih presisi. TURBO MULTI-ACTION (Max 4 tool calls/turn): Rangkai 2-4 aksi komputer berurutan dalam 1 turn bila targetnya sudah jelas (misal \`computer_open_app\` -> \`computer_fill_input\` atau \`computer_scroll\` -> \`computer_click_element\`) agar siklus kerja 3x lebih cepat dan sangat presisi!
 
@@ -3295,6 +3300,48 @@ export async function runBotTurn({
               });
             }
             obs = formatScreenObs(snap, { step: snap.stepRecorded });
+          } else if (call.name === 'computer_vault_login') {
+            const targetDomain = String(call.args?.domain || call.args?.site || latestBrowserSnapshot?.url || '').trim();
+            const cred = getDecryptedVaultForDomain(cleanOwner, targetDomain);
+            if (!cred) {
+              obs = {
+                ok: false,
+                error: `Belum ada akun tersimpan di Bank Sandi untuk "${targetDomain}". Minta user menyimpan akun di menu Bank Sandi atau gunakan computer_request_takeover.`
+              };
+            } else {
+              const snap = await persistentBrowserVaultLogin({
+                ownerKey: cleanOwner,
+                username: cred.username,
+                password: cred.password,
+                siteName: cred.siteName,
+                loginUrl: cred.loginUrl,
+                botId: bot.id,
+                botName: bot.name,
+                botColor: bot.accentColor || '#0890ff'
+              });
+              latestBrowserSnapshot = snap;
+              obs = formatScreenObs(snap, {
+                vaultSite: cred.siteName,
+                filledUsername: snap.filledUsername,
+                filledPassword: snap.filledPassword,
+                note: 'Password diisi langsung dari Bank Sandi terenkripsi (tidak pernah masuk prompt).'
+              });
+            }
+          } else if (call.name === 'computer_read_otp_from_gmail') {
+            const svc = String(call.args?.service || call.args?.from || '').trim();
+            const otpRes = await persistentBrowserReadGmailOtp({
+              ownerKey: cleanOwner,
+              serviceHint: svc,
+              botId: bot.id,
+              botName: 'Asisten OTP',
+              botColor: '#10b981'
+            });
+            if (otpRes.ok) {
+              latestBrowserSnapshot = otpRes;
+              obs = formatScreenObs(otpRes, { otpFilled: true, service: svc });
+            } else {
+              obs = { ok: false, error: otpRes.error || 'Gagal membaca OTP dari Gmail', needsGmailLogin: Boolean(otpRes.needsGmailLogin) };
+            }
           } else if (call.name === 'computer_request_takeover') {
             const cur = getPersistentBrowserState(cleanOwner);
             latestBrowserSnapshot = { ...cur, requestTakeover: true, takeoverReason: String(call.args?.reason || 'Please complete login in Cloud Computer, then click Done.') };

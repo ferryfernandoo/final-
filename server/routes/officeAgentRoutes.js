@@ -14,6 +14,11 @@ import { officeAgentDb } from '../database.js';
 import agentSandboxService from '../services/agentSandboxService.js';
 import { verifySafeExternalUrlWithDns } from '../aiCyberSecurityShield.js';
 import {
+  listVaultEntries,
+  saveVaultEntry,
+  deleteVaultEntry
+} from '../services/officePasswordVaultService.js';
+import {
   getFreeLlmPoolDashboard,
   addFreeLlmAccountsToLocalPool,
   removeFreeLlmAccountFromLocalPool
@@ -808,6 +813,47 @@ router.get('/audit', (req, res) => {
   try {
     const ownerKey = resolveOwnerKey(req);
     res.json({ success: true, auditLogs: officeAgentDb.listAuditLogs(ownerKey, 120) });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// ----------------------------------------------------------------------------
+// 8B. BANK SANDI (AES-256-GCM ENCRYPTED PASSWORD VAULT FOR AUTONOMOUS LOGIN)
+// ----------------------------------------------------------------------------
+router.get('/vault', (req, res) => {
+  try {
+    const ownerKey = resolveOwnerKey(req);
+    res.json({ success: true, entries: listVaultEntries(ownerKey) });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.post('/vault', (req, res) => {
+  try {
+    const ownerKey = resolveOwnerKey(req);
+    const saved = saveVaultEntry(ownerKey, req.body || {});
+    officeAgentDb.addAuditLog({
+      id: `aud_${uuidv4().slice(0, 10)}`,
+      ownerKey,
+      sourceType: 'vault',
+      provider: 'bank_sandi',
+      actionName: 'vault.save',
+      status: 'ok',
+      summary: `Saved encrypted credentials for ${saved.siteName} (${saved.domain})`
+    });
+    res.json({ success: true, entry: saved, entries: listVaultEntries(ownerKey) });
+  } catch (err) {
+    res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+router.delete('/vault/:id', (req, res) => {
+  try {
+    const ownerKey = resolveOwnerKey(req);
+    deleteVaultEntry(ownerKey, req.params.id);
+    res.json({ success: true, entries: listVaultEntries(ownerKey) });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }

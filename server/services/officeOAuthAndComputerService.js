@@ -2690,11 +2690,31 @@ export async function persistentBrowserGoogleSearch({
       return out;
     });
 
+    // CAPTCHA-FREE SOVEREIGN FALLBACK: If Google shows /sorry CAPTCHA or returns 0 results,
+    // immediately query DeeperNova Search (:4000, 145 GB index, 0% CAPTCHA, ~25ms!)
+    let finalResults = results;
+    const curUrlAfterGoogle = String(sess.page.url() || '').toLowerCase();
+    if (curUrlAfterGoogle.includes('/sorry') || finalResults.length === 0) {
+      try {
+        const dpnResp = await fetch(`http://127.0.0.1:4000/api/v1/search?q=${encodeURIComponent(cleanQuery)}&limit=8`, { timeout: 4000 });
+        if (dpnResp.ok) {
+          const dpnData = await dpnResp.json();
+          if (Array.isArray(dpnData?.results) && dpnData.results.length > 0) {
+            finalResults = dpnData.results.slice(0, 8).map((r) => ({
+              title: r.title || r.url,
+              url: r.url || r.link,
+              snippet: String(r.snippet || '').slice(0, 220)
+            }));
+          }
+        }
+      } catch { }
+    }
+
     const snap = await capturePersistentSnapshot(sess);
     return {
       ...snap,
       query: cleanQuery,
-      results
+      results: finalResults
     };
   } finally {
     sess.busy = false;
@@ -3087,6 +3107,267 @@ export async function persistentBrowserInteract({ ownerKey, url = '', action = '
   }
 }
 
+/**
+ * 🔐 ZERO-TOKEN BANK SANDI AUTO-LOGIN
+ * Fills username/email and password directly on the Cloud Computer page from the user's
+ * AES-256-GCM encrypted vault WITHOUT ever exposing the raw password to the LLM!
+ */
+export async function persistentBrowserVaultLogin({
+  ownerKey,
+  username,
+  password,
+  siteName = '',
+  loginUrl = '',
+  botId = '',
+  botName = '',
+  botColor = ''
+}) {
+  const sess = await ensurePersistentSession(ownerKey);
+  sess.busy = true;
+  try {
+    if (loginUrl && /^https?:\/\//i.test(loginUrl)) {
+      const cur = (sess.page.url() || '').toLowerCase();
+      if (cur === 'about:blank' || cur.includes('desktop://home')) {
+        await sess.page.goto(loginUrl, { waitUntil: 'domcontentloaded', timeout: 18000 }).catch(() => { });
+        await new Promise((r) => setTimeout(r, 400));
+      }
+    }
+
+    emitAiCursor(sess, { botId, botName: botName || 'AI Employee', botColor, x: 540, y: 320, action: 'type', label: `🔐 Bank Sandi: Login ${siteName || 'akun'}` });
+
+    // Step 1: Locate & fill email/username input if visible
+    const userField = await sess.page.evaluate(() => {
+      const sels = [
+        'input[type="email"]',
+        'input[autocomplete="username"]',
+        'input[name*="email" i]',
+        'input[name*="user" i]',
+        'input[name*="login" i]',
+        'input[name*="identifier" i]',
+        'input[id*="email" i]',
+        'input[id*="user" i]',
+        'input[type="text"]'
+      ];
+      for (const s of sels) {
+        const els = document.querySelectorAll(s);
+        for (const el of els) {
+          const r = el.getBoundingClientRect();
+          if (r.width > 60 && r.height > 18 && r.top >= 0 && r.top < 780) {
+            return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+          }
+        }
+      }
+      return null;
+    }).catch(() => null);
+
+    if (userField && username) {
+      await sess.page.mouse.move(userField.x, userField.y, { steps: 4 }).catch(() => { });
+      await sess.page.mouse.click(userField.x, userField.y).catch(() => { });
+      await sess.page.keyboard.down('Control');
+      await sess.page.keyboard.press('a');
+      await sess.page.keyboard.up('Control');
+      await sess.page.keyboard.press('Backspace');
+      await sess.page.keyboard.type(String(username), { delay: 4 });
+      await new Promise((r) => setTimeout(r, 150));
+    }
+
+    // Check if password field is already visible; if not (2-step login like Google/Canva), press Enter / click Next!
+    const findPassField = async () => sess.page.evaluate(() => {
+      const els = document.querySelectorAll('input[type="password"], input[autocomplete="current-password"]');
+      for (const el of els) {
+        const r = el.getBoundingClientRect();
+        if (r.width > 60 && r.height > 18 && r.top >= 0 && r.top < 780) {
+          return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+        }
+      }
+      return null;
+    }).catch(() => null);
+
+    let passField = await findPassField();
+    if (!passField && userField) {
+      await sess.page.keyboard.press('Enter').catch(() => { });
+      await new Promise((r) => setTimeout(r, 1400));
+      passField = await findPassField();
+    }
+
+    let filledPassword = false;
+    if (passField && password) {
+      await sess.page.mouse.move(passField.x, passField.y, { steps: 4 }).catch(() => { });
+      await sess.page.mouse.click(passField.x, passField.y).catch(() => { });
+      await sess.page.keyboard.down('Control');
+      await sess.page.keyboard.press('a');
+      await sess.page.keyboard.up('Control');
+      await sess.page.keyboard.press('Backspace');
+      await sess.page.keyboard.type(String(password), { delay: 4 });
+      await new Promise((r) => setTimeout(r, 120));
+      await sess.page.keyboard.press('Enter').catch(() => { });
+      filledPassword = true;
+      await new Promise((r) => setTimeout(r, 1400));
+    }
+
+    const snap = await capturePersistentSnapshot(sess);
+    return {
+      ...snap,
+      vaultUsed: true,
+      filledUsername: Boolean(userField),
+      filledPassword,
+      stepRecorded: {
+        action: 'browser.vault_login',
+        detail: `Bank Sandi auto-login for ${siteName || 'account'} (user:${Boolean(userField)}, pass:${filledPassword})`
+      }
+    };
+  } finally {
+    sess.busy = false;
+  }
+}
+
+/**
+ * 📩 ZERO-TOKEN AUTONOMOUS OTP HELPER (Sub-Agent Gmail Reader)
+ * Opens a helper tab to the user's logged-in Gmail inbox, reads the latest 4-8 digit OTP code
+ * matching serviceHint (e.g. Canva, Google, Facebook, Instagram), closes the helper tab,
+ * and automatically types the OTP into any visible verification input on the active login tab!
+ */
+export async function persistentBrowserReadGmailOtp({
+  ownerKey,
+  serviceHint = '',
+  botId = '',
+  botName = 'Asisten OTP',
+  botColor = '#10b981'
+}) {
+  const sess = await ensurePersistentSession(ownerKey);
+  sess.busy = true;
+  const originalPage = sess.page;
+  let mailPage = null;
+  try {
+    broadcastOfficeActivity(ownerKey, {
+      kind: 'delegating',
+      botId,
+      botName: botName || 'Asisten OTP',
+      botColor,
+      message: `🔐 Asisten OTP membuka Gmail untuk membaca kode verifikasi ${serviceHint || 'login'}...`
+    });
+
+    mailPage = await sess.browser.newPage();
+    await mailPage.setViewport({ width: 1280, height: 800, deviceScaleFactor: 1 });
+    await mailPage.goto('https://mail.google.com/mail/u/0/#inbox', { waitUntil: 'domcontentloaded', timeout: 18000 }).catch(() => { });
+    await new Promise((r) => setTimeout(r, 1600));
+
+    const mailUrl = (mailPage.url() || '').toLowerCase();
+    if (mailUrl.includes('accounts.google.com') || mailUrl.includes('/signin')) {
+      return {
+        ok: false,
+        needsGmailLogin: true,
+        error: 'Gmail belum login di Cloud Computer. Simpan akun Google di Bank Sandi atau login Gmail 1x di layar Cloud Computer agar Asisten OTP bisa membaca kode otomatis.'
+      };
+    }
+
+    // Scan top inbox rows for matching serviceHint + OTP code in subject/snippet, or click top matching email
+    const hintLow = String(serviceHint || '').toLowerCase().trim();
+    const extracted = await mailPage.evaluate((hint) => {
+      const rows = Array.from(document.querySelectorAll('tr.zA')).slice(0, 10);
+      const otpRe = /\b(\d{4,8})\b/;
+      for (const row of rows) {
+        const txt = (row.innerText || '').replace(/\s+/g, ' ').trim();
+        const low = txt.toLowerCase();
+        if (hint && !low.includes(hint) && !low.includes('kode') && !low.includes('code') && !low.includes('verif') && !low.includes('otp')) {
+          continue;
+        }
+        const m = txt.match(otpRe);
+        if (m) {
+          return { otp: m[1], preview: txt.slice(0, 140), clicked: false };
+        }
+      }
+      // Click first matching row so we can read full email body
+      for (const row of rows) {
+        const low = (row.innerText || '').toLowerCase();
+        if (!hint || low.includes(hint) || low.includes('kode') || low.includes('code') || low.includes('verif') || low.includes('otp')) {
+          row.click();
+          return { otp: null, preview: (row.innerText || '').slice(0, 120), clicked: true };
+        }
+      }
+      return { otp: null, preview: '', clicked: false };
+    }, hintLow).catch(() => ({ otp: null, preview: '', clicked: false }));
+
+    let otpCode = extracted.otp;
+    if (!otpCode && extracted.clicked) {
+      await new Promise((r) => setTimeout(r, 1100));
+      otpCode = await mailPage.evaluate(() => {
+        const bodyTxt = (document.querySelector('div.a3s, div[role="main"]')?.innerText || document.body?.innerText || '').replace(/\s+/g, ' ');
+        // Prefer 6-digit codes first, then 4-8 digits near OTP/code/verification words
+        const near = bodyTxt.match(/(?:code|kode|otp|verifikasi|verification|pin)[^0-9]{0,35}(\d{4,8})\b/i);
+        if (near) return near[1];
+        const six = bodyTxt.match(/\b(\d{6})\b/);
+        return six ? six[1] : null;
+      }).catch(() => null);
+    }
+
+    try { await mailPage.close(); } catch { }
+    mailPage = null;
+
+    if (!otpCode) {
+      return {
+        ok: false,
+        error: `Belum ditemukan email kode OTP terbaru untuk "${serviceHint || 'login'}" di inbox Gmail.`
+      };
+    }
+
+    // Switch back to Leader's login page & auto-fill OTP if an OTP input is visible!
+    if (originalPage && !originalPage.isClosed()) {
+      sess.page = originalPage;
+      await originalPage.bringToFront().catch(() => { });
+      const otpInput = await originalPage.evaluate(() => {
+        const sels = [
+          'input[autocomplete="one-time-code"]',
+          'input[name*="otp" i]',
+          'input[name*="code" i]',
+          'input[name*="pin" i]',
+          'input[placeholder*="kode" i]',
+          'input[placeholder*="code" i]',
+          'input[inputmode="numeric"]',
+          'input[type="tel"]',
+          'input[type="text"]'
+        ];
+        for (const s of sels) {
+          const el = document.querySelector(s);
+          if (el) {
+            const r = el.getBoundingClientRect();
+            if (r.width > 24 && r.height > 18 && r.top >= 0 && r.top < 780) {
+              return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+            }
+          }
+        }
+        return null;
+      }).catch(() => null);
+
+      if (otpInput) {
+        emitAiCursor(sess, { botId, botName: 'Asisten OTP → Leader', botColor, x: otpInput.x, y: otpInput.y, action: 'type', label: `Mengisi OTP ${otpCode}` });
+        await originalPage.mouse.click(otpInput.x, otpInput.y).catch(() => { });
+        await originalPage.keyboard.type(String(otpCode), { delay: 10 });
+        await new Promise((r) => setTimeout(r, 150));
+        await originalPage.keyboard.press('Enter').catch(() => { });
+        await new Promise((r) => setTimeout(r, 1200));
+      }
+    }
+
+    const snap = await capturePersistentSnapshot(sess);
+    return {
+      ...snap,
+      ok: true,
+      otp: otpCode,
+      service: serviceHint || 'login',
+      stepRecorded: { action: 'browser.gmail_otp', detail: `Asisten OTP membaca & mengisi kode verifikasi (${serviceHint || 'login'})` }
+    };
+  } finally {
+    if (mailPage && !mailPage.isClosed()) {
+      try { await mailPage.close(); } catch { }
+    }
+    if (originalPage && !originalPage.isClosed()) {
+      sess.page = originalPage;
+    }
+    sess.busy = false;
+  }
+}
+
 export default {
   OFFICIAL_OAUTH_MCP_APPS,
   CLOUD_APP_SHORTCUTS,
@@ -3108,6 +3389,8 @@ export default {
   persistentBrowserReadDom,
   persistentBrowserSemanticAction,
   persistentBrowserInteract,
+  persistentBrowserVaultLogin,
+  persistentBrowserReadGmailOtp,
   subscribeCloudScreencast,
   prewarmCloudDesktop,
   sendCloudInput,

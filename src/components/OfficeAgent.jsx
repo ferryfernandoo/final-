@@ -9,6 +9,7 @@ import { officeAgentTranslations } from '../locales/officeAgentTranslations';
 import OfficeMascot, { MASCOT_STYLES, resolveMascotKind } from './OfficeMascot';
 import BillingModal from './BillingModal';
 import PremiumWelcomeModal from './PremiumWelcomeModal';
+import BankSandiModal from './BankSandiModal';
 import './OfficeAgent.css';
 
 const OFFICE_MODELS = [
@@ -424,6 +425,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
 
   // Navigation: rail sections + channel selection + right split-pane Cloud Computer
   const [section, setSection] = useState('workspace'); // workspace | routines | connectors | skills | activity
+  const [vaultOpen, setVaultOpen] = useState(false);
   const [channelType, setChannelType] = useState('bot'); // bot | group
   const [activeBotId, setActiveBotId] = useState('');
   const [activeGroupId, setActiveGroupId] = useState('');
@@ -2582,6 +2584,14 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
             </button>
             <button
               type="button"
+              className={vaultOpen ? 'is-active' : ''}
+              title="Bank Sandi (Brankas Akun Terenkripsi & Auto-OTP)"
+              onClick={() => setVaultOpen(true)}
+            >
+              <CdnIcon name="key-round" size={18} />
+            </button>
+            <button
+              type="button"
               className={section === 'activity' ? 'is-active' : ''}
               title="Approvals & Audit Activity"
               onClick={() => setSection('activity')}
@@ -2593,6 +2603,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
         </div>
 
         <div className="gb-rail-bottom">
+          <BankSandiModal isOpen={vaultOpen} onClose={() => setVaultOpen(false)} headersBuilder={officeHeaders} />
           <button
             type="button"
             className={computerOpen ? 'is-active' : ''}
