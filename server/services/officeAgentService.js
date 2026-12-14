@@ -1557,6 +1557,8 @@ function formatScreenObs(snap, extra = {}) {
 }
 
 const OFFICE_MODEL_FALLBACK_ORDER = [
+  'deepernova-altern',
+  'free-router',
   'nemotron-3.5-lightning',
   'llm7-turbo',
   'llama-3.3-70b',
@@ -1573,12 +1575,14 @@ const OFFICE_MODEL_LABELS = {
   'mistral-small-3.2-24b': 'Mistral Small 3.2 24B',
   'llm7-turbo': 'Turbo Peak Flash',
   'qwen3.8-27b': 'Qwen 3.8 27B',
+  'deepernova-altern': 'Altern 27B (Auto)',
   'free-router': 'FreeRouter Auto'
 };
 
-function resolveUiModelId(rawModel = '', fallbackId = 'nemotron-3.5-lightning') {
+function resolveUiModelId(rawModel = '', fallbackId = 'deepernova-altern') {
   const m = String(rawModel || '').toLowerCase();
   if (!m) return fallbackId;
+  if (m.includes('altern-27') || m === 'deepernova-altern' || m === 'free-router') return 'deepernova-altern';
   if (m.includes('nemotron')) return 'nemotron-3.5-lightning';
   if (m.includes('llama-3.3') || m.includes('llama-3_3')) return 'llama-3.3-70b';
   if (m.includes('gpt-oss-120b')) return 'gpt-oss-120b';

@@ -707,7 +707,7 @@ export function getUpstreamModelPlan(requestedModel = '', options = {}) {
     'auto:smart'
   ]);
 
-  let tier = 'nemotron-3.5-lightning';
+  let tier = 'free-router';
   let gatewayModels;
   let preferFastPeakPool = false;
 
@@ -718,9 +718,9 @@ export function getUpstreamModelPlan(requestedModel = '', options = {}) {
     tier = 'llm7-turbo';
     preferFastPeakPool = true;
     gatewayModels = ['nemotron-3.5-lightning', 'llama-3.3-70b', 'mistral-small-3.2-24b', 'nemotron-3-nano-omni-reasoning', 'free-router'];
-  } else if (lower === 'deepernova-altern' || lower === 'altern' || lower === 'deepernova-altern-27b') {
+  } else if (lower === 'deepernova-altern' || lower === 'altern' || lower === 'deepernova-altern-27b' || lower === 'altern-27' || lower === 'altern 27') {
     tier = 'free-router';
-    gatewayModels = ['nemotron-3.5-lightning', 'llama-3.3-70b', 'mistral-small-3.2-24b', 'qwen3.8-27b', 'free-router'];
+    gatewayModels = ['free-router', 'nemotron-3.5-lightning', 'llama-3.3-70b', 'mistral-small-3.2-24b', 'qwen3.8-27b'];
   } else if (REAL_DIRECT_MODELS.has(lower)) {
     tier = lower;
     gatewayModels = lower === 'qwen2.5-vl-72b'

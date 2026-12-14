@@ -117,9 +117,9 @@ export const DEEPERNOVA_MODELS = [
     id: 'deepernova-altern',
     name: 'DeeperNova Altern',
     shortName: 'Altern 27B',
-    tag: '27B MoE • Vision',
-    tagEn: '27B MoE • Vision',
-    tagZh: '27B MoE • 视觉',
+    tag: '27B MoE • Auto',
+    tagEn: '27B MoE • Auto',
+    tagZh: '27B MoE • 自动',
     speed: '~0.9s • MoE',
     speedEn: '~0.9s • MoE',
     icon: 'fa-solid fa-layer-group',
@@ -443,7 +443,7 @@ export const DEEPERNOVA_MODELS = [
 ];
 
 export const AVAILABLE_MODELS = DEEPERNOVA_MODELS;
-export const DEFAULT_MODEL_ID = 'nemotron-3.5-lightning';
+export const DEFAULT_MODEL_ID = 'deepernova-altern';
 
 const LEGACY_MODEL_REDIRECTS = {
   'deepernova-boron-1.1': 'qwen2.5-vl-72b',
