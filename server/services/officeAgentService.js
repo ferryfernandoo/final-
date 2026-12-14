@@ -1549,8 +1549,9 @@ function formatScreenObs(snap, extra = {}) {
     title: snap.title,
     needsLogin: Boolean(snap.needsLogin),
     hasChallengeGate: Boolean(snap.hasChallengeGate),
-    visibleText: String(snap.visibleText || '').slice(0, 750),
-    interactiveElements: (snap.interactive || []).slice(0, 26),
+    visibleText: String(snap.visibleText || '').slice(0, 1000),
+    mediaState: snap.mediaState || undefined,
+    interactiveElements: (snap.interactive || []).slice(0, 34),
     ...extra
   };
 }
@@ -3177,7 +3178,7 @@ export async function runBotTurn({
                 action: 'click',
                 label: `Klik: ${String(snap.clickedElement.label || '').slice(0, 32)}`
               });
-              await new Promise((r) => setTimeout(r, 500));
+              await new Promise((r) => setTimeout(r, 80));
             }
             if (snap?.clientMedia) {
               broadcastOfficeActivity(cleanOwner, {
@@ -3215,7 +3216,7 @@ export async function runBotTurn({
                 action: 'click',
                 label: `Klik: ${String(snap.clickedElement.label || '').slice(0, 32)}`
               });
-              await new Promise((r) => setTimeout(r, 500));
+              await new Promise((r) => setTimeout(r, 80));
             }
             if (snap?.clientMedia) {
               broadcastOfficeActivity(cleanOwner, {
@@ -3226,7 +3227,7 @@ export async function runBotTurn({
                 ts: Date.now()
               });
             }
-            obs = { ok: snap.ok, url: snap.url, title: snap.title, step: snap.stepRecorded };
+            obs = formatScreenObs(snap, { step: snap.stepRecorded });
           } else if (call.name === 'computer_request_takeover') {
             const cur = getPersistentBrowserState(cleanOwner);
             latestBrowserSnapshot = { ...cur, requestTakeover: true, takeoverReason: String(call.args?.reason || 'Please complete login in Cloud Computer, then click Done.') };

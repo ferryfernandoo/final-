@@ -2174,11 +2174,15 @@ async function settleSpaAndCookieConsent(page) {
     if (u.includes('youtube.com') || u.includes('canva.com') || u.includes('instagram.com') || u.includes('tiktok.com')) {
       await page.waitForFunction(
         () => (document.body?.innerText || '').trim().length > 140,
-        { timeout: 2400 }
+        { timeout: 850 }
       ).catch(() => { });
     }
-    // Autonomously dismiss standard cookie-consent banners (NEVER touching login/CAPTCHA/security gates!)
+    // Autonomously skip YouTube ads & dismiss non-auth cookie/promo popups (NEVER touching login/CAPTCHA gates!)
     await page.evaluate(() => {
+      const skipAd = document.querySelector('.ytp-skip-ad-button, .ytp-ad-skip-button, .ytp-ad-skip-button-modern, button.ytp-ad-skip-button-modern');
+      if (skipAd) {
+        try { skipAd.click(); } catch { }
+      }
       const exactLabels = new Set([
         'accept all cookies',
         'accept all',
@@ -2186,7 +2190,12 @@ async function settleSpaAndCookieConsent(page) {
         'allow all cookies',
         'terima semua cookie',
         'terima semua',
-        'izinkan semua cookie'
+        'izinkan semua cookie',
+        'skip ad',
+        'lewati iklan',
+        'no thanks',
+        'lain kali',
+        'tidak, terima kasih'
       ]);
       const btns = document.querySelectorAll('button, [role="button"]');
       for (const b of btns) {
@@ -2208,6 +2217,17 @@ async function capturePersistentSnapshot(sess) {
   const finalUrl = formatDisplayUrl(sess.page.url());
   const title = (await sess.page.title().catch(() => '')) || finalUrl;
   const domInfo = await extractLiveScreenDom(sess.page);
+  const mediaState = await sess.page.evaluate(() => {
+    const v = document.querySelector('video');
+    if (!v) return null;
+    return {
+      playing: !v.paused && !v.ended && v.readyState > 2,
+      paused: Boolean(v.paused),
+      muted: Boolean(v.muted),
+      currentTimeSec: Math.round(v.currentTime || 0),
+      durationSec: Number.isFinite(v.duration) ? Math.round(v.duration) : 0
+    };
+  }).catch(() => null);
   const mediaId = `vm_${Date.now()}_${sess.ownerKey.slice(0, 12)}.jpg`;
   const outPath = path.join(OFFICE_MEDIA_DIR, mediaId);
 
@@ -2254,6 +2274,7 @@ async function capturePersistentSnapshot(sess) {
     updatedAt: sess.updatedAt,
     status: 'online',
     persistentProfile: true,
+    mediaState,
     ...domInfo
   };
 }
