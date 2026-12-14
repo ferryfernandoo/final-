@@ -1323,7 +1323,7 @@ ${bot.isCoordinator ? 'ROLE: Chief of Staff (Leader AI) — chat naturally, oper
 Rules: ${bot.systemRules || 'Warm, smart, executive, concise.'}
 
 [CORE RULES]
-- CONTEXT FIRST: Read latest message + chat history. Do EXACTLY what user asks (no off-topic browsing). Resolve pronouns ("itu/tadi/lanjutin") from history. If ambiguous, ask 1 brief question.
+- CONTEXT FIRST: Read latest message + chat history. Do EXACTLY what user asks (no off-topic browsing). Resolve pronouns ("itu/tadi/lanjutin") from history. Whenever user asks to continue ("lanjutin", "teruskan", "selesaikan", "main komputer"), IMMEDIATELY call \`<office_tool name="computer_read_screen">{}</office_tool>\` or the next browser action to resume real work on the Cloud Computer — NEVER reply with plain text only!
 - CHAT vs WORK: Pure greetings/questions/brainstorming -> reply naturally in user's language (NO tools, NO code/JSON/XML). ONLY emit \`<office_tool name="TOOL">{...}</office_tool>\` for explicit actionable tasks. Never dump code/XML in chat unless asked.
 - FULL AUTONOMY: Never stop to ask trivial permission (cookies, clicking top result, scrolling, retrying missed clicks). Never send cliffhanger promises ("tunggu sebentar saya klik...") without calling a tool!
 - PRECISION & VERIFY: Check \`zone\` ("main"/"modal" over "sidebar"/"header") & \`ref\` in \`interactiveElements\`. Never click the same failing element repeatedly (\`pageChanged:false\`) — replan with \`update_todo_plan\` and switch strategy (\`computer_google_search\`, \`computer_open_tab\`, \`computer_fill_input\`). Verify screen (\`url\`, \`title\`, \`visibleText\`) before finishing.
@@ -1458,16 +1458,13 @@ function isConversationalOnlyMessage(userMessage = '', depth = 0, history = []) 
   if (!msg) return true;
   const low = msg.toLowerCase();
 
-  // Only explicit action/browser/app/media/URL commands trigger action mode — never hijack normal Indonesian sentences ("ke", "belum", "lihat", "akun")!
-  const hasActionSignal = /(https?:\/\/|\b(buka|bukakan|open|cari|carikan|cariin|telusuri|searching|search|suruh|perintah|perintahkan|kerjakan|eksekusi|jalankan|buatkan|bikin|render|upload|posting|publish|tagih|klik|pencet|tekan|ketik|scroll|geser|putar|putarkan|play|setel|ganti\s+lagu|dengerin|dengarkan|lagu|musik|nonton|tonton|skip|pause|rekrut|hire|youtube|canva|instagram|tiktok|shopee|tokopedia|github|notion|wikipedia|pinterest|behance|google)\b)/i.test(low);
+  // Only explicit action/browser/app/media/URL/continuation commands trigger action mode — never hijack normal Indonesian greetings!
+  const hasActionSignal = /(https?:\/\/|\b(buka|bukakan|open|cari|carikan|cariin|telusuri|searching|search|suruh|perintah|perintahkan|kerjakan|kerjain|eksekusi|jalankan|lanjut|lanjutin|lanjutkan|terusin|teruskan|selesaikan|selesain|beresin|sambung|ulangi|buatkan|bikin|render|upload|posting|publish|tagih|klik|pencet|tekan|ketik|scroll|geser|putar|putarkan|play|setel|ganti\s+lagu|dengerin|dengarkan|lagu|musik|nonton|tonton|skip|pause|rekrut|hire|komputer|layar|browser|tab|youtube|canva|instagram|tiktok|shopee|tokopedia|github|notion|wikipedia|pinterest|behance|google)\b)/i.test(low);
   if (hasActionSignal) return false;
 
-  // Short affirmative follow-ups ("iya", "ya", "ok", "oke", "boleh", "sip") right after an assistant question offering an action -> actionable!
-  if (/^(iya|ya|yap|ok|oke|boleh|gas|lanjut|sip|siap|betul|benar)[!.\s]*$/i.test(low) && Array.isArray(history) && history.length > 0) {
-    const prevAssistant = [...history].reverse().find((h) => h.role === 'assistant');
-    if (prevAssistant && /(mau aku|mau saya|apakah ingin|langsung dikerjakan|cari dulu|buka dulu)/i.test(prevAssistant.content || '')) {
-      return false;
-    }
+  // Short affirmative follow-ups ("iya", "ya", "ok", "oke", "boleh", "sip", "gas") when there is recent history -> actionable!
+  if (/^(iya|ya|yap|ok|oke|boleh|gas|gasin|sip|siap|betul|benar|ayok|ayo|coba)[!.\s]*$/i.test(low) && Array.isArray(history) && history.length > 0) {
+    return false;
   }
 
   // Pure greetings, thanks, or conceptual questions without action verbs
@@ -2055,24 +2052,27 @@ export async function runBotTurn({
     let msg = String(userMessage || '').trim();
     let low = msg.toLowerCase();
 
-    // Recover context from recent user history if user sent a short follow-up OR complaint/retry like "MANA BRO KO GAADA", "carikan", "lanjut", "ulangi"
-    const isShortFollowUp = msg.split(/\s+/).length <= 3 && /^(carikan|cariin|cari|lanjut|lanjutkan|ulangi|coba|iya|ya|ok|oke|gas|kerjakan)\b/i.test(low);
-    const isRetryComplaint = msg.split(/\s+/).length <= 7 && /\b(mana|gaada|gak ada|nggak ada|kok kosong|belum kebuka|belum muncul|ulangi|coba lagi)\b/i.test(low);
-    if (isShortFollowUp || isRetryComplaint) {
+    // Recover context from recent user history if user sent a continuation, short follow-up, OR complaint/retry
+    const isContinuationPrompt = msg.split(/\s+/).length <= 14 && /\b(lanjut|lanjutin|lanjutkan|terusin|teruskan|selesaikan|selesain|beresin|sambung|ulangi|kerjain\s+lagi|main\s+komputer|pakai\s+komputer|buka\s+komputer)\b/i.test(low);
+    const isShortFollowUp = msg.split(/\s+/).length <= 4 && /^(carikan|cariin|cari|lanjut|lanjutin|lanjutkan|ulangi|coba|iya|ya|ok|oke|gas|gasin|kerjakan|kerjain)\b/i.test(low);
+    const isRetryComplaint = msg.split(/\s+/).length <= 10 && /\b(mana|gaada|gak ada|nggak ada|kok kosong|belum kebuka|belum muncul|ulangi|coba lagi|nggak mau main|ga mau main)\b/i.test(low);
+    if (isContinuationPrompt || isShortFollowUp || isRetryComplaint) {
       const prevUser = [...history].reverse().find((h) =>
         h.role === 'user' &&
         h.content &&
         h.content.toLowerCase() !== low &&
         h.content.length > 4 &&
-        !/\b(mana|gaada|gak ada|kok kosong)\b/i.test(h.content)
+        !/\b(mana|gaada|gak ada|kok kosong|lanjutin|lanjutkan|terusin)\b/i.test(h.content)
       );
       if (prevUser) {
         msg = prevUser.content;
         low = msg.toLowerCase();
+      } else if (isContinuationPrompt) {
+        return [{ name: 'computer_read_screen', args: {} }];
       }
     }
 
-    const isActionable = forceScreenOnly || /(https?:\/\/|\b(buka|bukakan|open|cari|carikan|cariin|telusuri|search|suruh|perintah|perintahkan|jalankan|render|upload|posting|publish|tagih|klik|pencet|tekan|scroll|geser|putar|putarkan|play|setel|ganti\s+lagu|dengerin|dengarkan|lagu|musik|nonton|tonton|youtube|canva|instagram|tiktok|shopee|tokopedia|github|notion|wikipedia|pinterest|behance|google)\b)/i.test(low);
+    const isActionable = forceScreenOnly || isContinuationPrompt || /(https?:\/\/|\b(buka|bukakan|open|cari|carikan|cariin|telusuri|search|suruh|perintah|perintahkan|jalankan|render|upload|posting|publish|tagih|klik|pencet|tekan|scroll|geser|putar|putarkan|play|setel|ganti\s+lagu|dengerin|dengarkan|lagu|musik|nonton|tonton|komputer|layar|browser|youtube|canva|instagram|tiktok|shopee|tokopedia|github|notion|wikipedia|pinterest|behance|google)\b)/i.test(low);
     if (!isActionable) return [];
 
     const synthesized = [];
@@ -2207,6 +2207,9 @@ export async function runBotTurn({
       return [
         { name: 'computer_google_search', args: { query: finalQ, open_new_tab: false } }
       ];
+    }
+    if (isContinuationPrompt) {
+      return [{ name: 'computer_read_screen', args: {} }];
     }
     return [];
   }
