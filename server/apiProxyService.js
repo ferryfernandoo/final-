@@ -945,13 +945,13 @@ export async function dispatchFreeLlmRequest({
     try {
       // Altern Flash 1.4 Asymmetric 5-Turn Fast Window:
       // - Keep FULL text of the last 5 user prompts
-      // - Keep ONLY the opening ~18 words (~120 chars) of each assistant reply in those 5 turns
-      // - Preserve any recalled [HASIL PENCARIAN MEMORI / SESI] context block from Agentic Memory Search!
+      // - Keep opening ~45 words (~280 chars) of each assistant reply
+      // - Preserve ALL [HASIL PENCARIAN WEB / MEMORI / SESI] & search-flag rules so AI can ALWAYS search!
       const rawMsgs = Array.isArray(messages) ? messages : [];
-      const recalledSystemBlocks = rawMsgs
-        .filter((m) => m && m.role === 'system' && typeof m.content === 'string' && /HASIL PENCARIAN (?:MEMORI|SESI)/i.test(m.content))
-        .slice(-1)
-        .map((m) => ({ role: 'system', content: m.content.slice(0, 950) }));
+      const preservedSystemBlocks = rawMsgs
+        .filter((m) => m && m.role === 'system' && typeof m.content === 'string' && /(?:HASIL PENCARIAN|RINGKASAN HASIL PENCARIAN|WEB SEARCH RESULTS|BUKU SKILL|BUKU PANDUAN|SEARCH_REQUEST)/i.test(m.content))
+        .slice(-2)
+        .map((m) => ({ role: 'system', content: m.content.slice(0, 1400) }));
 
       const nonSystem = rawMsgs.filter((m) => m && m.role !== 'system');
       // Collect last 5 user prompts + their interleaved assistant replies
@@ -966,11 +966,10 @@ export async function dispatchFreeLlmRequest({
           if (userCount > 5) break;
           windowMsgs.unshift({ role: 'user', content: rawText });
         } else if (userCount <= 5) {
-          // Trim assistant reply to opening ~18 words (~120 chars) so GT 1030 prefill stays ultra-fast!
           const words = rawText.trim().split(/\s+/);
-          const snippet = words.length > 18
-            ? `${words.slice(0, 18).join(' ').slice(0, 130)}...`
-            : rawText.trim().slice(0, 130);
+          const snippet = words.length > 45
+            ? `${words.slice(0, 45).join(' ').slice(0, 280)}...`
+            : rawText.trim().slice(0, 280);
           if (snippet) {
             windowMsgs.unshift({ role: 'assistant', content: snippet });
           }
@@ -982,9 +981,9 @@ export async function dispatchFreeLlmRequest({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           model: 'altern-flash-1.4',
-          messages: [...recalledSystemBlocks, ...windowMsgs],
-          temperature: Number.isFinite(Number(temperature)) ? Number(temperature) : 0.65,
-          max_tokens: Math.min(Number(max_tokens) || 512, 640),
+          messages: [...preservedSystemBlocks, ...windowMsgs],
+          temperature: Number.isFinite(Number(temperature)) ? Number(temperature) : 0.25,
+          max_tokens: Math.min(Number(max_tokens) || 448, 512),
           stream: Boolean(stream)
         }),
         signal: signal || undefined

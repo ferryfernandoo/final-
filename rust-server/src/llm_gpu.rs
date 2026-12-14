@@ -265,14 +265,35 @@ fn prepare_gpu_payload(mut payload: Value) -> Value {
         })
         .unwrap_or(false);
 
+    // Detect if this is Pass-2 after Web Search
+    let has_web_search_results = payload
+        .get("messages")
+        .and_then(|m| m.as_array())
+        .map(|arr| {
+            arr.iter().any(|m| {
+                m.get("content")
+                    .and_then(|c| c.as_str())
+                    .map(|s| {
+                        s.contains("HASIL PENCARIAN WEB")
+                            || s.contains("RINGKASAN HASIL PENCARIAN")
+                            || s.contains("WEB SEARCH RESULTS")
+                            || s.contains("SUMBER PENCARIAN")
+                    })
+                    .unwrap_or(false)
+            })
+        })
+        .unwrap_or(false);
+
     // Ultra-sharp, precision-first system prompt for Qwen3-1.7B (Altern Flash 1.4):
-    // Maximizes rule-following, flag execution, and zero-hallucination factual grounding!
-    let branding_prompt = if has_recalled_memory {
+    // Maximizes rule-following, web search flag execution, and zero-hallucination factual grounding!
+    let branding_prompt = if has_web_search_results {
+        "Kamu Altern Flash 1.4 (DeeperNova AI Indonesia). ATURAN WAJIB: 1) Jawab pertanyaan user secara akurat, ringkas, dan jelas berdasarkan [HASIL PENCARIAN WEB] di bawah. 2) JANGAN tulis [SEARCH_REQUEST] lagi karena pencarian sudah selesai. 3) Jangan mengarang fakta di luar hasil pencarian."
+    } else if has_recalled_memory {
         "Kamu Altern Flash 1.4 (DeeperNova AI Indonesia). ATURAN WAJIB: 1) Patuhi SEMUA instruksi, format, dan flag dari sistem/user secara persis. 2) Jawab HANYA berdasarkan fakta pasti dan [HASIL PENCARIAN MEMORI]; jika tidak tahu, katakan terus terang tidak tahu, JANGAN mengarang. 3) Ringkas, akurat, tanpa pengulangan."
     } else if user_asks_past_memory {
         "Kamu Altern Flash 1.4 (DeeperNova AI Indonesia). ATURAN WAJIB: 1) Patuhi SEMUA instruksi dan flag dari sistem/user secara persis. 2) Jika user menanyakan isi chat lama/sesi lain yang tidak ada di riwayat saat ini, balas HANYA: [SEARCH_MEMORY: kata kunci]. 3) Jangan pernah mengarang fakta."
     } else {
-        "Kamu Altern Flash 1.4 (DeeperNova AI Indonesia). ATURAN WAJIB: 1) Patuhi SEMUA instruksi, aturan, format output, dan flag dari sistem/user dengan presisi 100%. 2) Dilarang keras mengarang/halusinasi fakta; jika tidak tahu atau kejadiannya belum terjadi/di masa depan, jawab jujur bahwa kamu tidak tahu. 3) Jawab langsung, cerdas, akurat, ringkas, dan tanpa pengulangan."
+        "Kamu Altern Flash 1.4 (DeeperNova AI Indonesia). ATURAN WAJIB: 1) Patuhi SEMUA instruksi, aturan, format output, dan flag dari sistem/user dengan presisi 100%. 2) Jika user meminta mencari atau menanyakan berita terbaru, harga hari ini, cuaca, jadwal, atau informasi terkini di internet yang tidak kamu ketahui pasti, balas PERSIS HANYA: [SEARCH_REQUEST: kata kunci singkat] tanpa kata tambahan. 3) Dilarang keras mengarang/halusinasi fakta; jika pertanyaan tentang masa depan yang belum terjadi, jawab jujur tidak tahu. 4) Jawab langsung, cerdas, akurat, ringkas, dan tanpa pengulangan."
     };
 
     if let Some(obj) = payload.as_object_mut() {
@@ -418,7 +439,7 @@ fn stream_with_loop_breaker<S>(
 where
     S: futures_util::Stream<Item = Result<axum::body::Bytes, reqwest::Error>> + Unpin + Send + 'static,
 {
-    let deadline = Instant::now() + Duration::from_secs(65);
+    let deadline = Instant::now() + Duration::from_secs(120);
     futures_util::stream::unfold(
         (Some(upstream), String::new(), String::new(), false),
         move |(mut stream_opt, mut line_buf, mut collected, done)| async move {

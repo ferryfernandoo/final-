@@ -418,10 +418,12 @@ async fn chat_completions_handler(
             payload["top_p"] = json!(tp);
         }
 
+        // IMPORTANT: In reqwest, .timeout() applies to the ENTIRE stream body!
+        // Use a long 240s body timeout for streams and enforce a fast 22s TTFB timeout via tokio::time::timeout!
         let mut req_builder = state
             .client
             .post(&route.endpoint)
-            .timeout(Duration::from_secs(if want_stream { 30 } else { 18 }))
+            .timeout(Duration::from_secs(if want_stream { 240 } else { 35 }))
             .header(header::CONTENT_TYPE, "application/json");
 
         if let Some(ref key) = route.api_key {
@@ -432,7 +434,26 @@ async fn chat_completions_handler(
         }
 
         let t0 = Instant::now();
-        match req_builder.json(&payload).send().await {
+        let send_res = tokio::time::timeout(
+            Duration::from_secs(22),
+            req_builder.json(&payload).send(),
+        )
+        .await;
+        let upstream_res = match send_res {
+            Ok(r) => r,
+            Err(_) => {
+                // Fast TTFB timeout -> mark route degraded and immediately try next healthy provider
+                let mut routes = state.routes.write().await;
+                if let Some(rt) = routes.get_mut(route_idx) {
+                    rt.total_err += 1;
+                    rt.consecutive_failures += 1;
+                    rt.last_error = Some("TTFB timeout (22s)".into());
+                    rt.cooldown_until = Some(Instant::now() + Duration::from_secs(25));
+                }
+                continue;
+            }
+        };
+        match upstream_res {
             Ok(resp) => {
                 let status = resp.status();
                 let elapsed_ms = t0.elapsed().as_millis() as u64;
@@ -467,7 +488,11 @@ async fn chat_completions_handler(
 
                     if want_stream {
                         headers.insert(header::CONTENT_TYPE, HeaderValue::from_static("text/event-stream; charset=utf-8"));
-                        headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
+                        headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache, no-transform"));
+                        headers.insert(
+                            axum::http::HeaderName::from_static("x-accel-buffering"),
+                            HeaderValue::from_static("no"),
+                        );
                         let stream = resp.bytes_stream().map(|chunk| {
                             chunk.map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))
                         });
