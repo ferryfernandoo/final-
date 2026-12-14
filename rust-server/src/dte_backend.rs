@@ -268,6 +268,61 @@ async fn ping_handler() -> impl IntoResponse {
     }))
 }
 
+const NS_OPERATOR_KEYWORDS: &[&str] = &[
+    "fernando", "rafa", "raffa", "dito", "nandito", "sri", "agus", "ikfa",
+    "prastyo", "pangestu", "sutardi", "ibnu", "abbas",
+];
+
+fn is_non_shift_person(username: &str, name: &str) -> bool {
+    let combined = format!("{} {}", username, name).to_ascii_lowercase();
+    NS_OPERATOR_KEYWORDS.iter().any(|kw| combined.contains(kw))
+}
+
+/// Extracts normalized NIK digits (e.g. "15-0642/prastyo@deepmail.com" -> "150642", "16-1169" -> "161169")
+fn extract_nik_digits(raw: &str) -> String {
+    let clean = raw
+        .to_ascii_lowercase()
+        .replace("@deepmail.com", "")
+        .replace("@deepernova.com", "");
+    let bytes = clean.as_bytes();
+    // Look for XX-XXXX pattern first (standard PT Gajah Tunggal NIK)
+    if bytes.len() >= 7 {
+        for i in 0..=bytes.len() - 7 {
+            if bytes[i].is_ascii_digit()
+                && bytes[i + 1].is_ascii_digit()
+                && bytes[i + 2] == b'-'
+                && bytes[i + 3].is_ascii_digit()
+                && bytes[i + 4].is_ascii_digit()
+                && bytes[i + 5].is_ascii_digit()
+                && bytes[i + 6].is_ascii_digit()
+            {
+                return format!(
+                    "{}{}{}{}{}{}",
+                    bytes[i] as char,
+                    bytes[i + 1] as char,
+                    bytes[i + 3] as char,
+                    bytes[i + 4] as char,
+                    bytes[i + 5] as char,
+                    bytes[i + 6] as char
+                );
+            }
+        }
+    }
+    let digits: String = clean.chars().filter(|c| c.is_ascii_digit()).collect();
+    if digits.len() >= 5 {
+        digits
+    } else {
+        String::new()
+    }
+}
+
+fn normalize_person_name(raw: &str) -> String {
+    raw.to_ascii_lowercase()
+        .chars()
+        .filter(|c| c.is_ascii_alphabetic())
+        .collect()
+}
+
 async fn login_handler(
     State(state): State<Arc<DteState>>,
     Json(body): Json<LoginReq>,
@@ -290,36 +345,50 @@ async fn login_handler(
     let like_left = format!("{}/%@deepmail.com", clean_user);
     let like_right = format!("%/{}@deepmail.com", clean_user);
 
+    let input_nik = extract_nik_digits(&raw_user);
     let db = state.db.lock().unwrap();
     let mut stmt = match db.prepare(
         "SELECT id, username, password, role, name, machine, shift_group FROM users \
-         WHERE LOWER(TRIM(username)) = ?1 OR LOWER(TRIM(username)) = ?2 OR LOWER(TRIM(username)) = ?3 \
-            OR LOWER(TRIM(name)) = ?4 OR REPLACE(LOWER(TRIM(name)), ' ', '') = ?5 \
-            OR LOWER(TRIM(username)) LIKE ?6 OR LOWER(TRIM(username)) LIKE ?7 \
          ORDER BY CASE WHEN role = 'admin' THEN 0 ELSE 1 END, id ASC",
     ) {
         Ok(s) => s,
         Err(e) => return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": e.to_string() }))),
     };
 
+    let raw_lower = raw_user.to_lowercase();
     let rows: Vec<(i64, String, String, String, String, String, String)> = stmt
-        .query_map(
-            params![raw_user.to_lowercase(), full_email, clean_user, clean_user, no_space, like_left, like_right],
-            |r| {
-                Ok((
-                    r.get::<_, i64>(0)?,
-                    r.get::<_, String>(1).unwrap_or_default(),
-                    r.get::<_, String>(2).unwrap_or_default(),
-                    r.get::<_, String>(3).unwrap_or_else(|_| "user".into()),
-                    r.get::<_, String>(4).unwrap_or_default(),
-                    r.get::<_, String>(5).unwrap_or_default(),
-                    r.get::<_, String>(6).unwrap_or_else(|_| "Group A".into()),
-                ))
-            },
-        )
+        .query_map([], |r| {
+            Ok((
+                r.get::<_, i64>(0)?,
+                r.get::<_, String>(1).unwrap_or_default(),
+                r.get::<_, String>(2).unwrap_or_default(),
+                r.get::<_, String>(3).unwrap_or_else(|_| "user".into()),
+                r.get::<_, String>(4).unwrap_or_default(),
+                r.get::<_, String>(5).unwrap_or_default(),
+                r.get::<_, String>(6).unwrap_or_else(|_| "Group A".into()),
+            ))
+        })
         .ok()
-        .map(|iter| iter.filter_map(|x| x.ok()).collect())
+        .map(|iter| {
+            iter.filter_map(|x| x.ok())
+                .filter(|(_, uname, _, _, name, _, _)| {
+                    let ul = uname.trim().to_lowercase();
+                    let nl = name.trim().to_lowercase();
+                    let n_nospace = nl.replace(' ', "");
+                    let u_nik = extract_nik_digits(&ul);
+                    ul == raw_lower
+                        || ul == full_email
+                        || ul == clean_user
+                        || nl == clean_user
+                        || n_nospace == no_space
+                        || ul.starts_with(&format!("{}/", clean_user))
+                        || ul.contains(&format!("/{}@", clean_user))
+                        || (!input_nik.is_empty() && !u_nik.is_empty() && u_nik == input_nik)
+                })
+                .collect()
+        })
         .unwrap_or_default();
+    let _ = (like_left, like_right);
 
     if rows.is_empty() {
         return (StatusCode::BAD_REQUEST, Json(json!({ "error": "Username atau nama akun tidak ditemukan" })));
@@ -333,11 +402,15 @@ async fn login_handler(
             || (trimmed_pass != raw_pass && bcrypt::verify(&trimmed_pass, &pass_hash).unwrap_or(false));
 
         if hash_ok || is_nando_fb || is_admin_fb {
-            let final_group = body
-                .active_shift_group
-                .clone()
-                .filter(|s| !s.is_empty())
-                .unwrap_or(shift_group);
+            let auto_ns = role != "admin" && is_non_shift_person(&uname, &name);
+            let final_group = if auto_ns {
+                "NS".to_string()
+            } else {
+                body.active_shift_group
+                    .clone()
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or(shift_group)
+            };
             let _ = db.execute("UPDATE users SET shift_group = ?1 WHERE id = ?2", params![final_group, id]);
 
             let claims = JwtClaims {
@@ -398,34 +471,80 @@ async fn register_handler(
         );
     }
     let full_email = format!("{}@deepmail.com", raw_u);
-    let group = body.shift_group.unwrap_or_else(|| "Group A".into());
-    let name = body.name.unwrap_or_else(|| raw_u.clone());
-    let machine = body.machine.unwrap_or_default();
+    let name = body.name.unwrap_or_else(|| raw_u.clone()).trim().to_string();
+    let machine = body.machine.unwrap_or_default().trim().to_string();
+    let group = if is_non_shift_person(&raw_u, &name) {
+        "NS".to_string()
+    } else {
+        body.shift_group
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or_else(|| "Group A".into())
+    };
     let hash = match bcrypt::hash(&pass, 10) {
         Ok(h) => h,
         Err(e) => return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": e.to_string() }))),
     };
 
-    let db = state.db.lock().unwrap();
-    let existing: Option<(i64, String)> = db
-        .query_row(
-            "SELECT id, role FROM users WHERE LOWER(username) = LOWER(?1) OR LOWER(username) = LOWER(?2)",
-            params![raw_u, full_email],
-            |r| Ok((r.get(0)?, r.get(1)?)),
-        )
-        .ok();
+    let new_nik = extract_nik_digits(&raw_u);
+    let new_norm_name = normalize_person_name(&name);
 
-    if let Some((eid, erole)) = existing {
-        if erole == "admin" {
-            return (StatusCode::FORBIDDEN, Json(json!({ "error": "Akun Administrator dilindungi" })));
+    let db = state.db.lock().unwrap();
+    // Smart NIK + Name + Username matching: merge into 1 unified account if same NIK or same person!
+    let all_users: Vec<(i64, String, String, String)> = db
+        .prepare("SELECT id, username, role, COALESCE(name, '') FROM users ORDER BY id ASC")
+        .ok()
+        .and_then(|mut st| {
+            st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
+                .ok()
+                .map(|it| it.filter_map(|x| x.ok()).collect())
+        })
+        .unwrap_or_default();
+
+    let mut matched: Vec<(i64, String, String)> = Vec::new();
+    for (uid, uname, urole, unm) in all_users {
+        let ul = uname.trim().to_lowercase();
+        let u_nik = extract_nik_digits(&ul);
+        let u_norm_name = normalize_person_name(&unm);
+
+        let exact_user = ul == raw_u || ul == full_email;
+        let same_nik = !new_nik.is_empty() && !u_nik.is_empty() && u_nik == new_nik;
+        let same_name = new_norm_name.len() >= 6 && u_norm_name == new_norm_name;
+
+        if exact_user || same_nik || same_name {
+            if urole == "admin" {
+                if exact_user {
+                    return (StatusCode::FORBIDDEN, Json(json!({ "error": "Akun Administrator dilindungi" })));
+                }
+                continue;
+            }
+            matched.push((uid, uname, urole));
         }
+    }
+
+    if !matched.is_empty() {
+        let (keep_id, existing_uname, _) = matched[0].clone();
+        // Merge any extra duplicate accounts into keep_id (preserving 100% of request history!)
+        for (dup_id, _, _) in matched.iter().skip(1) {
+            let _ = db.execute("UPDATE requests SET user_id = ?1 WHERE user_id = ?2", params![keep_id, dup_id]);
+            let _ = db.execute("DELETE FROM users WHERE id = ?1", params![dup_id]);
+        }
+        // Keep the NIK-bearing username if newly registered with NIK, else retain existing
+        let final_uname = if !new_nik.is_empty() { full_email } else { existing_uname };
         let _ = db.execute(
-            "UPDATE users SET password = ?1, name = COALESCE(NULLIF(?2, ''), name), machine = COALESCE(NULLIF(?3, ''), machine), shift_group = COALESCE(NULLIF(?4, ''), shift_group) WHERE id = ?5 AND role != 'admin'",
-            params![hash, name, machine, group, eid],
+            "UPDATE users SET username = ?1, password = ?2, name = COALESCE(NULLIF(?3, ''), name), machine = COALESCE(NULLIF(?4, ''), machine), shift_group = COALESCE(NULLIF(?5, ''), shift_group) WHERE id = ?6 AND role != 'admin'",
+            params![final_uname, hash, name, machine, group, keep_id],
         );
+        if group == "NS" {
+            let _ = db.execute("UPDATE requests SET shift_group = 'NS' WHERE user_id = ?1", params![keep_id]);
+        }
         return (
             StatusCode::OK,
-            Json(json!({ "message": "Password dan data akun berhasil diperbarui", "id": eid })),
+            Json(json!({
+                "message": "Akun dengan NIK/Nama sama ditemukan & otomatis disatukan! Kata sandi baru aktif dan riwayat pesanan lama tetap aman.",
+                "id": keep_id,
+                "merged": matched.len(),
+                "shift_group": group
+            })),
         );
     }
 
@@ -435,7 +554,7 @@ async fn register_handler(
     ) {
         Ok(_) => (
             StatusCode::OK,
-            Json(json!({ "message": "Registrasi berhasil", "id": db.last_insert_rowid() })),
+            Json(json!({ "message": "Registrasi berhasil", "id": db.last_insert_rowid(), "shift_group": group })),
         ),
         Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": e.to_string() }))),
     }
