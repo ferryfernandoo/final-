@@ -1488,6 +1488,17 @@ async function installYouTubeEcoSaver(page) {
         const player = document.getElementById('movie_player') || document.querySelector('.html5-video-player');
         if (!player) return;
 
+        // Auto-recover if YouTube player hits "Something went wrong" / "Terjadi kesalahan"
+        const errEl = document.querySelector('.ytp-error-content-wrap, yt-playability-error-supported-renderers');
+        const errTxt = (errEl?.innerText || '').toLowerCase();
+        if (errEl && (errTxt.includes('something went wrong') || errTxt.includes('terjadi kesalahan') || errTxt.includes('sign in to confirm'))) {
+          const mVid = location.search.match(/[?&]v=([a-zA-Z0-9_-]{11})/);
+          if (mVid && !location.pathname.startsWith('/embed/')) {
+            location.replace('https://www.youtube.com/embed/' + mVid[1] + '?autoplay=1&rel=0');
+            return;
+          }
+        }
+
         const vid = (typeof player.getVideoData === 'function' ? player.getVideoData()?.video_id : '') || location.href;
         const cur = typeof player.getPlaybackQuality === 'function' ? String(player.getPlaybackQuality() || '') : '';
 
@@ -1753,18 +1764,18 @@ async function ensurePersistentSession(ownerKey) {
 
     const browser = await puppeteer.launch({
       executablePath: exe,
-      headless: true,
+      headless: 'new',
+      ignoreDefaultArgs: ['--enable-automation'],
       protocolTimeout: 60000,
       userDataDir: profileDir,
       args: [
         '--no-sandbox',
         '--disable-setuid-sandbox',
         '--disable-gpu',
-        '--disable-gpu-compositing',
-        '--disable-software-rasterizer',
         '--disable-dev-shm-usage',
         '--disable-blink-features=AutomationControlled',
         '--autoplay-policy=no-user-gesture-required',
+        '--lang=id-ID,id,en-US,en',
         '--window-size=1280,800',
         '--renderer-process-limit=1',
         '--process-per-site',
@@ -1780,14 +1791,22 @@ async function ensurePersistentSession(ownerKey) {
         '--no-default-browser-check',
         '--disk-cache-size=20971520',
         '--media-cache-size=16777216',
-        '--js-flags=--max-old-space-size=128'
+        '--js-flags=--max-old-space-size=256'
       ]
     });
 
     const pages = await browser.pages();
     const page = pages[0] || await browser.newPage();
     await page.setViewport({ width: 1280, height: 800, deviceScaleFactor: 1 });
-    await page.setUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36');
+    await page.setUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36');
+    await page.setExtraHTTPHeaders({ 'Accept-Language': 'id-ID,id;q=0.9,en-US;q=0.8,en;q=0.7' });
+    await page.evaluateOnNewDocument(() => {
+      try {
+        Object.defineProperty(navigator, 'webdriver', { get: () => undefined });
+        if (!window.chrome) window.chrome = { runtime: {} };
+        Object.defineProperty(navigator, 'languages', { get: () => ['id-ID', 'id', 'en-US', 'en'] });
+      } catch { }
+    });
 
     const sess = {
       ownerKey: safeOwner,
