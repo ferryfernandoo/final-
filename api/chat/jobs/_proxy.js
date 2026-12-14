@@ -1,4 +1,4 @@
-const FALLBACK_BACKEND_URL = 'https://miami-prefers-intersection-reflections.trycloudflare.com';
+const FALLBACK_BACKEND_URL = 'https://enable-walked-stake-garlic.trycloudflare.com';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',

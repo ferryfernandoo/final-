@@ -1,15 +1,15 @@
 {
-  "aiUrl": "https://miami-prefers-intersection-reflections.trycloudflare.com",
-  "backend": "https://miami-prefers-intersection-reflections.trycloudflare.com",
+  "aiUrl": "https://enable-walked-stake-garlic.trycloudflare.com",
+  "backend": "https://enable-walked-stake-garlic.trycloudflare.com",
   "backendPort": 3001,
-  "backendUrl": "https://miami-prefers-intersection-reflections.trycloudflare.com",
+  "backendUrl": "https://enable-walked-stake-garlic.trycloudflare.com",
   "dtePort": 5173,
-  "dteUrl": "https://cuts-advanced-jelsoft-writer.trycloudflare.com",
+  "dteUrl": "https://brooklyn-story-responded-pizza.trycloudflare.com",
   "mode": "RUST_ORCHESTRATOR_LIVE",
-  "orderDte": "https://cuts-advanced-jelsoft-writer.trycloudflare.com",
-  "search": "https://arrived-handed-lamb-closest.trycloudflare.com",
+  "orderDte": "https://brooklyn-story-responded-pizza.trycloudflare.com",
+  "search": "https://civilian-copies-revolutionary-phases.trycloudflare.com",
   "searchEnginePort": 4000,
-  "searchEngineUrl": "https://arrived-handed-lamb-closest.trycloudflare.com",
+  "searchEngineUrl": "https://civilian-copies-revolutionary-phases.trycloudflare.com",
   "status": "LIVE",
-  "updatedAt": 1797141764
+  "updatedAt": 1797269074
 }

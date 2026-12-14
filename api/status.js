@@ -1,4 +1,4 @@
-const FALLBACK_SEARCH_URL = 'https://arrived-handed-lamb-closest.trycloudflare.com';
+const FALLBACK_SEARCH_URL = 'https://civilian-copies-revolutionary-phases.trycloudflare.com';
 
 export const config = {
   runtime: 'edge',

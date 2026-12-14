@@ -142,15 +142,15 @@
   ],
   "rewrites": [
     {
-      "destination": "https://miami-prefers-intersection-reflections.trycloudflare.com/api/chat/jobs/start",
+      "destination": "https://enable-walked-stake-garlic.trycloudflare.com/api/chat/jobs/start",
       "source": "/api/chat/jobs/start"
     },
     {
-      "destination": "https://miami-prefers-intersection-reflections.trycloudflare.com/api/chat/jobs/active",
+      "destination": "https://enable-walked-stake-garlic.trycloudflare.com/api/chat/jobs/active",
       "source": "/api/chat/jobs/active"
     },
     {
-      "destination": "https://miami-prefers-intersection-reflections.trycloudflare.com/api/chat/jobs/sync",
+      "destination": "https://enable-walked-stake-garlic.trycloudflare.com/api/chat/jobs/sync",
       "source": "/api/chat/jobs/sync"
     },
     {
@@ -158,11 +158,11 @@
       "source": "/api/chat/jobs/:jobId/stream"
     },
     {
-      "destination": "https://miami-prefers-intersection-reflections.trycloudflare.com/api/chat/jobs/stream/:sessionId",
+      "destination": "https://enable-walked-stake-garlic.trycloudflare.com/api/chat/jobs/stream/:sessionId",
       "source": "/api/chat/jobs/stream/:sessionId"
     },
     {
-      "destination": "https://miami-prefers-intersection-reflections.trycloudflare.com/api/chat/jobs/:jobId",
+      "destination": "https://enable-walked-stake-garlic.trycloudflare.com/api/chat/jobs/:jobId",
       "source": "/api/chat/jobs/:jobId"
     },
     {
@@ -174,7 +174,7 @@
       "source": "/api/subagent/orchestrate"
     },
     {
-      "destination": "https://miami-prefers-intersection-reflections.trycloudflare.com/api/chat/stop",
+      "destination": "https://enable-walked-stake-garlic.trycloudflare.com/api/chat/stop",
       "source": "/api/chat/stop"
     },
     {
@@ -206,11 +206,11 @@
       "source": "/api/v1/search-fast"
     },
     {
-      "destination": "https://arrived-handed-lamb-closest.trycloudflare.com/api/v1/images",
+      "destination": "https://civilian-copies-revolutionary-phases.trycloudflare.com/api/v1/images",
       "source": "/api/v1/images"
     },
     {
-      "destination": "https://arrived-handed-lamb-closest.trycloudflare.com/api/v1/images",
+      "destination": "https://civilian-copies-revolutionary-phases.trycloudflare.com/api/v1/images",
       "source": "/api/images"
     },
     {
@@ -218,31 +218,31 @@
       "source": "/api/suggestions"
     },
     {
-      "destination": "https://arrived-handed-lamb-closest.trycloudflare.com/api/suggestions/trending",
+      "destination": "https://civilian-copies-revolutionary-phases.trycloudflare.com/api/suggestions/trending",
       "source": "/api/suggestions/trending"
     },
     {
-      "destination": "https://arrived-handed-lamb-closest.trycloudflare.com/api/images/crawl",
+      "destination": "https://civilian-copies-revolutionary-phases.trycloudflare.com/api/images/crawl",
       "source": "/api/images/crawl"
     },
     {
-      "destination": "https://arrived-handed-lamb-closest.trycloudflare.com/api/images/recent",
+      "destination": "https://civilian-copies-revolutionary-phases.trycloudflare.com/api/images/recent",
       "source": "/api/images/recent"
     },
     {
-      "destination": "https://arrived-handed-lamb-closest.trycloudflare.com/api/images/stats",
+      "destination": "https://civilian-copies-revolutionary-phases.trycloudflare.com/api/images/stats",
       "source": "/api/images/stats"
     },
     {
-      "destination": "https://arrived-handed-lamb-closest.trycloudflare.com/api/v1/health",
+      "destination": "https://civilian-copies-revolutionary-phases.trycloudflare.com/api/v1/health",
       "source": "/api/v1/health"
     },
     {
-      "destination": "https://arrived-handed-lamb-closest.trycloudflare.com/api/v1/news",
+      "destination": "https://civilian-copies-revolutionary-phases.trycloudflare.com/api/v1/news",
       "source": "/api/v1/news"
     },
     {
-      "destination": "https://arrived-handed-lamb-closest.trycloudflare.com/api/tunnel/info",
+      "destination": "https://civilian-copies-revolutionary-phases.trycloudflare.com/api/tunnel/info",
       "source": "/api/tunnel/info"
     },
     {
@@ -254,23 +254,23 @@
       "source": "/api/status"
     },
     {
-      "destination": "https://miami-prefers-intersection-reflections.trycloudflare.com/api/agent",
+      "destination": "https://enable-walked-stake-garlic.trycloudflare.com/api/agent",
       "source": "/api/agent"
     },
     {
-      "destination": "https://miami-prefers-intersection-reflections.trycloudflare.com/api/agent/:path*",
+      "destination": "https://enable-walked-stake-garlic.trycloudflare.com/api/agent/:path*",
       "source": "/api/agent/:path*"
     },
     {
-      "destination": "https://miami-prefers-intersection-reflections.trycloudflare.com/api/auth/me",
+      "destination": "https://enable-walked-stake-garlic.trycloudflare.com/api/auth/me",
       "source": "/api/auth/me"
     },
     {
-      "destination": "https://miami-prefers-intersection-reflections.trycloudflare.com/api/conversations",
+      "destination": "https://enable-walked-stake-garlic.trycloudflare.com/api/conversations",
       "source": "/api/conversations"
     },
     {
-      "destination": "https://miami-prefers-intersection-reflections.trycloudflare.com/api/conversations/:path*",
+      "destination": "https://enable-walked-stake-garlic.trycloudflare.com/api/conversations/:path*",
       "source": "/api/conversations/:path*"
     },
     {
@@ -342,119 +342,119 @@
       "source": "/dte/:path*"
     },
     {
-      "destination": "https://cuts-advanced-jelsoft-writer.trycloudflare.com/api/ping",
+      "destination": "https://brooklyn-story-responded-pizza.trycloudflare.com/api/ping",
       "source": "/api/ping"
     },
     {
-      "destination": "https://cuts-advanced-jelsoft-writer.trycloudflare.com/api/ping",
+      "destination": "https://brooklyn-story-responded-pizza.trycloudflare.com/api/ping",
       "source": "/api/dte/ping"
     },
     {
-      "destination": "https://miami-prefers-intersection-reflections.trycloudflare.com/api/auth/:path*",
+      "destination": "https://enable-walked-stake-garlic.trycloudflare.com/api/auth/:path*",
       "source": "/api/auth/:path*"
     },
     {
-      "destination": "https://cuts-advanced-jelsoft-writer.trycloudflare.com/api/items",
+      "destination": "https://brooklyn-story-responded-pizza.trycloudflare.com/api/items",
       "source": "/api/items"
     },
     {
-      "destination": "https://cuts-advanced-jelsoft-writer.trycloudflare.com/api/items/:path*",
+      "destination": "https://brooklyn-story-responded-pizza.trycloudflare.com/api/items/:path*",
       "source": "/api/items/:path*"
     },
     {
-      "destination": "https://cuts-advanced-jelsoft-writer.trycloudflare.com/api/admin",
+      "destination": "https://brooklyn-story-responded-pizza.trycloudflare.com/api/admin",
       "source": "/api/admin"
     },
     {
-      "destination": "https://cuts-advanced-jelsoft-writer.trycloudflare.com/api/admin/:path*",
+      "destination": "https://brooklyn-story-responded-pizza.trycloudflare.com/api/admin/:path*",
       "source": "/api/admin/:path*"
     },
     {
-      "destination": "https://cuts-advanced-jelsoft-writer.trycloudflare.com/api/requests",
+      "destination": "https://brooklyn-story-responded-pizza.trycloudflare.com/api/requests",
       "source": "/api/requests"
     },
     {
-      "destination": "https://cuts-advanced-jelsoft-writer.trycloudflare.com/api/requests/:path*",
+      "destination": "https://brooklyn-story-responded-pizza.trycloudflare.com/api/requests/:path*",
       "source": "/api/requests/:path*"
     },
     {
-      "destination": "https://cuts-advanced-jelsoft-writer.trycloudflare.com/api/:path*",
+      "destination": "https://brooklyn-story-responded-pizza.trycloudflare.com/api/:path*",
       "source": "/api/dte/:path*"
     },
     {
-      "destination": "https://cuts-advanced-jelsoft-writer.trycloudflare.com/uploads/:path*",
+      "destination": "https://brooklyn-story-responded-pizza.trycloudflare.com/uploads/:path*",
       "source": "/uploads/:path*"
     },
     {
-      "destination": "https://arrived-handed-lamb-closest.trycloudflare.com/api/ai/:path*",
+      "destination": "https://civilian-copies-revolutionary-phases.trycloudflare.com/api/ai/:path*",
       "source": "/api/ai/:path*"
     },
     {
-      "destination": "https://arrived-handed-lamb-closest.trycloudflare.com/api/news",
+      "destination": "https://civilian-copies-revolutionary-phases.trycloudflare.com/api/news",
       "source": "/api/news"
     },
     {
-      "destination": "https://arrived-handed-lamb-closest.trycloudflare.com/api/news/:path*",
+      "destination": "https://civilian-copies-revolutionary-phases.trycloudflare.com/api/news/:path*",
       "source": "/api/news/:path*"
     },
     {
-      "destination": "https://arrived-handed-lamb-closest.trycloudflare.com/api/tokoh",
+      "destination": "https://civilian-copies-revolutionary-phases.trycloudflare.com/api/tokoh",
       "source": "/api/tokoh"
     },
     {
-      "destination": "https://arrived-handed-lamb-closest.trycloudflare.com/api/tokoh/:path*",
+      "destination": "https://civilian-copies-revolutionary-phases.trycloudflare.com/api/tokoh/:path*",
       "source": "/api/tokoh/:path*"
     },
     {
-      "destination": "https://arrived-handed-lamb-closest.trycloudflare.com/api/geo",
+      "destination": "https://civilian-copies-revolutionary-phases.trycloudflare.com/api/geo",
       "source": "/api/geo"
     },
     {
-      "destination": "https://arrived-handed-lamb-closest.trycloudflare.com/api/geo/:path*",
+      "destination": "https://civilian-copies-revolutionary-phases.trycloudflare.com/api/geo/:path*",
       "source": "/api/geo/:path*"
     },
     {
-      "destination": "https://arrived-handed-lamb-closest.trycloudflare.com/api/crawl",
+      "destination": "https://civilian-copies-revolutionary-phases.trycloudflare.com/api/crawl",
       "source": "/api/crawl"
     },
     {
-      "destination": "https://arrived-handed-lamb-closest.trycloudflare.com/api/crawl/:path*",
+      "destination": "https://civilian-copies-revolutionary-phases.trycloudflare.com/api/crawl/:path*",
       "source": "/api/crawl/:path*"
     },
     {
-      "destination": "https://arrived-handed-lamb-closest.trycloudflare.com/api/economics",
+      "destination": "https://civilian-copies-revolutionary-phases.trycloudflare.com/api/economics",
       "source": "/api/economics"
     },
     {
-      "destination": "https://arrived-handed-lamb-closest.trycloudflare.com/api/economics/:path*",
+      "destination": "https://civilian-copies-revolutionary-phases.trycloudflare.com/api/economics/:path*",
       "source": "/api/economics/:path*"
     },
     {
-      "destination": "https://arrived-handed-lamb-closest.trycloudflare.com/api/proxy-image",
+      "destination": "https://civilian-copies-revolutionary-phases.trycloudflare.com/api/proxy-image",
       "source": "/api/proxy-image"
     },
     {
-      "destination": "https://miami-prefers-intersection-reflections.trycloudflare.com/api/:path*",
+      "destination": "https://enable-walked-stake-garlic.trycloudflare.com/api/:path*",
       "source": "/api/upstream/:path*"
     },
     {
-      "destination": "https://miami-prefers-intersection-reflections.trycloudflare.com/api/:path*",
+      "destination": "https://enable-walked-stake-garlic.trycloudflare.com/api/:path*",
       "source": "/api/:path*"
     },
     {
-      "destination": "https://miami-prefers-intersection-reflections.trycloudflare.com/auth/:path*",
+      "destination": "https://enable-walked-stake-garlic.trycloudflare.com/auth/:path*",
       "source": "/auth/:path*"
     },
     {
-      "destination": "https://miami-prefers-intersection-reflections.trycloudflare.com/v1/:path*",
+      "destination": "https://enable-walked-stake-garlic.trycloudflare.com/v1/:path*",
       "source": "/v1/:path*"
     },
     {
-      "destination": "https://miami-prefers-intersection-reflections.trycloudflare.com/download/:path*",
+      "destination": "https://enable-walked-stake-garlic.trycloudflare.com/download/:path*",
       "source": "/download/:path*"
     },
     {
-      "destination": "https://miami-prefers-intersection-reflections.trycloudflare.com/watermarked/:path*",
+      "destination": "https://enable-walked-stake-garlic.trycloudflare.com/watermarked/:path*",
       "source": "/watermarked/:path*"
     },
     {
