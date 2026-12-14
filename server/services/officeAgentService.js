@@ -1500,7 +1500,7 @@ function extractYoutubeQuery(rawMsg = '') {
     .replace(/kerjakan bagian .*?dari perintah user:\s*/gi, '')
     .trim();
   const q = clean
-    .replace(/\b(tolong|coba|dong|ya|aja|saja|sekarang|kedua|lagi|masuk\s+ke|masuk|buka|bukakan|youtube|yt|di\s+layar|pakai\s+tab\s+sendiri|dan\s+liat|dan\s+lihat|dan\s+tonton|dan\s+putar|dan\s+buka|lalu\s+liat|lalu\s+lihat|lalu\s+putar|yang\s+namanya|chanel|channel|cariin|carikan|cari|search|liat|lihat|tonton|nonton|putar|putarkan|play|setel|ganti|dengerin|dengarkan|lagu|musik|song|music|yang\s+main|video)\b/gi, ' ')
+    .replace(/\b(tolong|coba|dong|bro|bang|mas|ya|aja|saja|sekarang|kedua|lagi|kalo|kalau|dah|udah|sudah|kamu|diam|di\s+internet|internet|masuk\s+ke|masuk|buka|bukakan|youtube|yt|di\s+layar|pakai\s+tab\s+sendiri|dan\s+liat|dan\s+lihat|dan\s+tonton|dan\s+putar|dan\s+buka|lalu\s+liat|lalu\s+lihat|lalu\s+putar|yang\s+namanya|chanel|channel|cariin|carikan|cari|search|liat|lihat|tonton|nonton|putar|putarkan|play|setel|ganti|dengerin|dengarkan|lagu|musik|song|music|yang\s+main|video)\b/gi, ' ')
     .replace(/\bminecrafr\b/gi, 'Minecraft')
     .replace(/["'.,:?!]+/g, ' ')
     .replace(/\s+/g, ' ')
@@ -2242,7 +2242,62 @@ export async function runBotTurn({
       syncTodoPlan();
     }
 
-    const maxIters = isChatOnlyTurn ? 2 : (depth > 0 ? 10 : 14);
+    // INSTANT 2-SECOND DIRECT MEDIA FAST-PATH:
+    // When user explicitly asks to play a song/video ("putar nela kharisma jaran goyang", "play ...", "ganti lagu ..."),
+    // execute YouTube search + autoplay IMMEDIATELY in 1 step (~2.5s) without slow 5-turn LLM planning or Google detours!
+    const isDirectPlayCmd = !isChatOnlyTurn
+      && depth === 0
+      && /\b(putar|putarkan|play|setel|ganti\s+lagu|dengerin|dengarkan)\b/i.test(String(userMessage || ''))
+      && !/\b(canva|instagram|tiktok|github|notion|kode|code|buatkan|rekrut|hire|poster|desain)\b/i.test(String(userMessage || ''));
+    const directYtQuery = isDirectPlayCmd ? extractYoutubeQuery(userMessage) : '';
+    if (isDirectPlayCmd && directYtQuery.length >= 2) {
+      broadcastOfficeActivity(cleanOwner, {
+        kind: 'browser',
+        botId: bot.id,
+        botName: bot.name,
+        botColor: bot.accentColor || '#0890ff',
+        message: `${bot.name} langsung mencari & memutar "${directYtQuery}" di YouTube...`
+      });
+      const snap = await persistentBrowserYoutubeSearch({
+        ownerKey: cleanOwner,
+        query: directYtQuery,
+        autoPlayVideo: true,
+        botId: bot.id,
+        botName: bot.name,
+        botColor: bot.accentColor || '#0890ff'
+      });
+      latestBrowserSnapshot = snap;
+      const stepRec = {
+        id: `step_fast_${Date.now().toString(36)}`,
+        index: 1,
+        name: 'computer_youtube_search',
+        label: `Memutar "${directYtQuery}" di YouTube`,
+        args: { query: directYtQuery, auto_play: true },
+        status: snap?.ok !== false ? 'ok' : 'error',
+        url: snap?.url || '',
+        title: snap?.title || '',
+        screenshotUrl: snap?.screenshotUrl || '',
+        clientMedia: snap?.clientMedia || null,
+        ts: Date.now(),
+        summary: snap?.openedVideo?.title || snap?.title || directYtQuery
+      };
+      toolSteps.push(stepRec);
+      broadcastOfficeActivity(cleanOwner, {
+        kind: 'step_snapshot',
+        botId: bot.id,
+        botName: bot.name,
+        botColor: bot.accentColor || '#0890ff',
+        step: stepRec
+      });
+      if (taskPlan.length > 0) {
+        taskPlan = taskPlan.map((s) => ({ ...s, status: 'done' }));
+        syncTodoPlan();
+      }
+      const playedTitle = snap?.openedVideo?.title || snap?.title || directYtQuery;
+      finalReply = `✅ Sedang memutar **${playedTitle}** di YouTube Cloud Computer. Layar dikunci di video ini agar tidak terganggu.`;
+    }
+
+    const maxIters = finalReply ? 0 : (isChatOnlyTurn ? 2 : (depth > 0 ? 10 : 14));
     let nudgedForAction = false;
     let enforcedScreenOnce = false;
     let selfContinueCount = 0;
@@ -2528,7 +2583,7 @@ export async function runBotTurn({
         !latestBrowserSnapshot?.needsLogin &&
         !latestBrowserSnapshot?.hasChallengeGate &&
         pendingApprovals.length === 0 &&
-        /(tunggu sebentar|mohon tunggu|saya akan mulai|saya akan memulai|saya akan mengklik|aku akan klik|mari kita coba ulang|apakah anda ingin saya melanjutkan dengan mengklik|accept all cookies)/i.test(llmRes.content || '')
+        /(tunggu sebentar|mohon tunggu|sedang memproses|sedang membuka|sedang mencari|sedang memutar|saya sedang|saya akan mulai|saya akan memulai|saya akan mengklik|aku akan klik|mari kita coba ulang|apakah anda ingin saya melanjutkan dengan mengklik|accept all cookies)/i.test(llmRes.content || '')
       ) {
         selfContinueCount++;
         conversation.push({ role: 'assistant', content: llmRes.content });
