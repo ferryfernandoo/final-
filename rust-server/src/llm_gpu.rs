@@ -238,63 +238,79 @@ fn prepare_gpu_payload(mut payload: Value) -> Value {
         })
         .unwrap_or(false);
 
-    // Ultra-compact byte-identical system prompt -> maximizes GT 1030 VRAM KV-Prefix Cache hits & prevents 0.8B rambling!
+    // Ultra-sharp, precision-first system prompt for Qwen3-1.7B (Altern Flash 1.4):
+    // Maximizes rule-following, flag execution, and zero-hallucination factual grounding!
     let branding_prompt = if has_recalled_memory {
-        "Kamu Altern Flash 1.4 buatan DeeperNova AI. Jawab langsung, tepat sasaran, dan akurat memakai [HASIL PENCARIAN MEMORI] di bawah. Jangan nglantur, jangan mengulang kalimat, dan jangan tulis [SEARCH_MEMORY] lagi."
+        "Kamu Altern Flash 1.4 (DeeperNova AI Indonesia). ATURAN WAJIB: 1) Patuhi SEMUA instruksi, format, dan flag dari sistem/user secara persis. 2) Jawab HANYA berdasarkan fakta pasti dan [HASIL PENCARIAN MEMORI]; jika tidak tahu, katakan terus terang tidak tahu, JANGAN mengarang. 3) Ringkas, akurat, tanpa pengulangan."
     } else {
-        "Kamu Altern Flash 1.4 buatan DeeperNova AI. Jawab HANYA yang ditanyakan user secara akurat, jelas, ringkas, dan natural. Jangan nglantur, jangan mengarang fakta, dan jangan mengulang kalimat. Jika user menanyakan hal lama (>5 chat lalu) atau sesi lain yang tidak ada di riwayat, balas HANYA: [SEARCH_MEMORY: kata kunci]"
+        "Kamu Altern Flash 1.4 (DeeperNova AI Indonesia). ATURAN WAJIB: 1) Patuhi SEMUA instruksi, aturan, format output, dan flag dari sistem/user dengan presisi 100%. 2) Dilarang keras mengarang/halusinasi fakta; jika tidak tahu atau kejadiannya di masa depan/belum terjadi, jawab jujur tidak tahu. 3) Jawab langsung, cerdas, ringkas, tanpa pengulangan. 4) HANYA jika user secara eksplisit menanyakan isi obrolan/chat lama mereka sendiri (misal 'tadi aku bilang apa', 'chat kemarin', 'sesi lain'), balas HANYA: [SEARCH_MEMORY: kata kunci]"
     };
 
     if let Some(obj) = payload.as_object_mut() {
         obj.insert("model".into(), json!("altern-flash-1.4"));
         obj.insert("cache_prompt".into(), json!(true));
-        // Sweet-Spot Qwen3.5 0.8B Instruct Sampling:
-        // - temp 0.35 + min_p 0.08 + top_k 20 + top_p 0.85 -> crisp, factual, ZERO nglantur
-        // - gentle repeat_penalty 1.08 + DRY 0.6 -> zero repetition loops WITHOUT distorting Indonesian grammar
+        // Sweet-Spot Qwen3-1.7B-Q4_K_M Precision Sampling (Max Intelligence, Rule-Following & Zero Hallucination):
+        // - temp 0.20 (or caller-specified clamped 0.10..=0.65) -> razor-sharp accuracy & strict flag execution
+        // - top_p 0.80 + top_k 20 + min_p 0.05 -> prunes low-prob hallucination tokens cleanly
+        // - NO stacked presence/frequency penalties (prevents distorting technical/Indonesian words!)
+        // - gentle repeat_penalty 1.03 + DRY 0.4 (allowed_len 4) -> allows valid repeated keywords/flags, kills loops
         let max_tok = obj
             .get("max_tokens")
             .and_then(|v| v.as_u64())
-            .unwrap_or(320)
-            .min(384);
+            .unwrap_or(384)
+            .min(512);
+        let temp = obj
+            .get("temperature")
+            .and_then(|v| v.as_f64())
+            .map(|t| t.clamp(0.10, 0.65))
+            .unwrap_or(0.20);
         obj.insert("max_tokens".into(), json!(max_tok));
-        obj.insert("temperature".into(), json!(0.35));
-        obj.insert("top_p".into(), json!(0.85));
+        obj.insert("temperature".into(), json!(temp));
+        obj.insert("top_p".into(), json!(0.80));
         obj.insert("top_k".into(), json!(20));
-        obj.insert("min_p".into(), json!(0.08));
-        obj.insert("repeat_penalty".into(), json!(1.08));
-        obj.insert("repeat_last_n".into(), json!(96));
-        obj.insert("frequency_penalty".into(), json!(0.10));
-        obj.insert("presence_penalty".into(), json!(0.10));
-        obj.insert("dry_multiplier".into(), json!(0.6));
+        obj.insert("min_p".into(), json!(0.05));
+        obj.insert("repeat_penalty".into(), json!(1.03));
+        obj.insert("repeat_last_n".into(), json!(64));
+        obj.insert("frequency_penalty".into(), json!(0.0));
+        obj.insert("presence_penalty".into(), json!(0.0));
+        obj.insert("dry_multiplier".into(), json!(0.40));
         obj.insert("dry_base".into(), json!(1.75));
-        obj.insert("dry_allowed_length".into(), json!(3));
+        obj.insert("dry_allowed_length".into(), json!(4));
 
-        // 5-Turn Asymmetric Fast Window:
-        // - Keep FULL text of last 5 user prompts
-        // - Keep ONLY opening ~18 words (~130 chars) of assistant replies
-        // - Preserve any [HASIL PENCARIAN MEMORI/SESI] block injected by Agentic Search
-        let mut clean_msgs: Vec<Value> = vec![json!({
-            "role": "system",
-            "content": branding_prompt
-        })];
-
+        // Merge caller's system rules/flags/grounding context so rules & flags are NEVER dropped!
+        let mut combined_system = branding_prompt.to_string();
         if let Some(msgs) = obj.get("messages").and_then(|m| m.as_array()) {
-            // Preserve recalled memory/session context if present
-            for m in msgs.iter().rev() {
+            let mut caller_sys_parts: Vec<String> = Vec::new();
+            for m in msgs.iter() {
                 if m.get("role").and_then(|r| r.as_str()) == Some("system") {
                     if let Some(c) = m.get("content").and_then(|x| x.as_str()) {
-                        if c.contains("HASIL PENCARIAN MEMORI") || c.contains("HASIL PENCARIAN SESI") {
-                            let mut end = c.len().min(950);
-                            while end > 0 && !c.is_char_boundary(end) {
-                                end -= 1;
-                            }
-                            clean_msgs.push(json!({ "role": "system", "content": &c[..end] }));
-                            break;
+                        let trimmed = c.trim();
+                        if !trimmed.is_empty() {
+                            caller_sys_parts.push(trimmed.to_string());
                         }
                     }
                 }
             }
+            if !caller_sys_parts.is_empty() {
+                let joined_sys = caller_sys_parts.join("\n");
+                // Smart budget cap (1200 chars) to preserve ALL rules/flags/context while fitting -c 1536 cleanly
+                let mut end = joined_sys.len().min(1200);
+                while end > 0 && !joined_sys.is_char_boundary(end) {
+                    end -= 1;
+                }
+                if end > 0 {
+                    combined_system.push_str("\n\n[ATURAN & KONTEKS KHUSUS — WAJIB DIPATUHI]:\n");
+                    combined_system.push_str(&joined_sys[..end]);
+                }
+            }
+        }
 
+        let mut clean_msgs: Vec<Value> = vec![json!({
+            "role": "system",
+            "content": combined_system
+        })];
+
+        if let Some(msgs) = obj.get("messages").and_then(|m| m.as_array()) {
             let non_sys: Vec<&Value> = msgs
                 .iter()
                 .filter(|m| m.get("role").and_then(|r| r.as_str()) != Some("system"))
@@ -314,7 +330,7 @@ fn prepare_gpu_payload(mut payload: Value) -> Value {
                     if user_count > 5 {
                         break;
                     }
-                    // Full user prompt (safety cap 1200 chars for -c 2048)
+                    // Full user prompt (safety cap 1200 chars)
                     let mut end = raw_c.len().min(1200);
                     while end > 0 && !raw_c.is_char_boundary(end) {
                         end -= 1;
@@ -323,7 +339,7 @@ fn prepare_gpu_payload(mut payload: Value) -> Value {
                         window.push(json!({ "role": "user", "content": &raw_c[..end] }));
                     }
                 } else if user_count <= 5 {
-                    let short_reply = truncate_assistant_opening(raw_c, 18, 130);
+                    let short_reply = truncate_assistant_opening(raw_c, 45, 280);
                     if !short_reply.is_empty() {
                         window.push(json!({ "role": "assistant", "content": short_reply }));
                     }
@@ -373,7 +389,7 @@ fn stream_with_loop_breaker<S>(
 where
     S: futures_util::Stream<Item = Result<axum::body::Bytes, reqwest::Error>> + Unpin + Send + 'static,
 {
-    let deadline = Instant::now() + Duration::from_secs(25);
+    let deadline = Instant::now() + Duration::from_secs(65);
     futures_util::stream::unfold(
         (Some(upstream), String::new(), String::new(), false),
         move |(mut stream_opt, mut line_buf, mut collected, done)| async move {
@@ -408,7 +424,7 @@ where
                             }
                         }
                     }
-                    if collected.len() > 1800 || has_repetition_loop(&collected) {
+                    if collected.len() > 2600 || has_repetition_loop(&collected) {
                         // Drop upstream TCP stream IMMEDIATELY -> cancels llama-server GPU slot in <1ms!
                         drop(stream);
                         let stop = axum::body::Bytes::from_static(b"\ndata: [DONE]\n\n");
