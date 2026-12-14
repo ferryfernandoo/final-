@@ -62,7 +62,7 @@ async fn proxy_to_dte_backend(
         }
     }
 
-    let body_bytes = axum::body::to_bytes(req.into_body(), 25 * 1024 * 1024)
+    let body_bytes = axum::body::to_bytes(req.into_body(), 50 * 1024 * 1024)
         .await
         .unwrap_or_default();
     if !body_bytes.is_empty() {
@@ -74,7 +74,11 @@ async fn proxy_to_dte_backend(
             let status = resp.status();
             let mut resp_builder = Response::builder().status(status);
             for (k, v) in resp.headers() {
-                if k != header::TRANSFER_ENCODING && k != header::CONNECTION {
+                let kl = k.as_str().to_ascii_lowercase();
+                if k != header::TRANSFER_ENCODING
+                    && k != header::CONNECTION
+                    && !kl.starts_with("access-control-")
+                {
                     resp_builder = resp_builder.header(k, v);
                 }
             }
