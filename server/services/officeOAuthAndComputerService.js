@@ -1835,7 +1835,7 @@ async function ensurePersistentSession(ownerKey) {
         sess.cachedTabs = await getSessionTabs(sess);
         if (sess.subscribers && sess.subscribers.size > 0) {
           await ensureScreencastRunning(sess);
-          setTimeout(() => pushFreshFrameToSubscribers(sess).catch(() => { }), 450);
+          setTimeout(() => pushFreshFrameToSubscribers(sess).catch(() => { }), 120);
         }
       } catch { }
     });
@@ -1960,7 +1960,7 @@ export async function sendCloudInput(ownerKey, payload = {}) {
       await sess.page.mouse.click(cx, cy);
     }
     if (text) {
-      await sess.page.keyboard.type(String(text).slice(0, 800), { delay: 10 });
+      await sess.page.keyboard.type(String(text).slice(0, 800), { delay: 2 });
     }
     if (pressEnter) {
       await sess.page.keyboard.press('Enter');
@@ -2422,7 +2422,7 @@ export async function persistentBrowserNavigate({
           }
           if (!isRootOrAppShortcut && existingTab.url() !== finalTarget) {
             await existingTab.goto(finalTarget, { waitUntil: 'domcontentloaded', timeout: 20000 }).catch(() => { });
-            await new Promise((r) => setTimeout(r, 850));
+            await new Promise((r) => setTimeout(r, 220));
           }
           const snap = await capturePersistentSnapshot(sess);
           return { ...snap, reusedExistingTab: true };
@@ -2437,10 +2437,9 @@ export async function persistentBrowserNavigate({
       emitAiCursor(sess, { botId, botName: botName || triggeredBy, botColor, x: 640, y: 260, action: 'move', label: `Membuka ${formatDisplayUrl(finalTarget).slice(0, 42)}` });
     }
     await sess.page.goto(finalTarget, { waitUntil: 'domcontentloaded', timeout: 20000 }).catch(() => { });
-    await new Promise((r) => setTimeout(r, isDesktopHome ? 250 : 950));
+    await new Promise((r) => setTimeout(r, isDesktopHome ? 100 : 280));
     if (!isDesktopHome && (botId || botName)) {
-      // Gently move cursor & scroll slightly so the user visibly sees the AI inspecting the page live
-      await sess.page.mouse.move(640, 340, { steps: 8 }).catch(() => { });
+      await sess.page.mouse.move(640, 340, { steps: 4 }).catch(() => { });
       emitAiCursor(sess, { botId, botName: botName || triggeredBy, botColor, x: 640, y: 340, action: 'move', label: `Memeriksa tampilan halaman` });
     }
     const snap = await capturePersistentSnapshot(sess);
@@ -2508,10 +2507,10 @@ export async function persistentBrowserYoutubeSearch({
     await sess.page.goto(ytSearchUrl, { waitUntil: 'domcontentloaded', timeout: 22000 }).catch(() => { });
     await sess.page.waitForFunction(
       () => document.querySelectorAll('ytd-video-renderer a#video-title, ytd-channel-renderer a#main-link, a[href*="/watch?v="]').length > 0,
-      { timeout: 4500 }
+      { timeout: 2500 }
     ).catch(() => { });
     await settleSpaAndCookieConsent(sess.page);
-    await new Promise((r) => setTimeout(r, 700));
+    await new Promise((r) => setTimeout(r, 180));
 
     const items = await sess.page.evaluate(() => {
       const videos = [];
@@ -2581,9 +2580,9 @@ export async function persistentBrowserYoutubeSearch({
         action: 'click',
         label: `Memutar "${picked.title.slice(0, 34)}"`
       });
-      await sess.page.mouse.move(picked.x || 480, picked.y || 280, { steps: 12 }).catch(() => { });
+      await sess.page.mouse.move(picked.x || 480, picked.y || 280, { steps: 5 }).catch(() => { });
       await sess.page.goto(picked.url, { waitUntil: 'domcontentloaded', timeout: 22000 }).catch(() => { });
-      await new Promise((r) => setTimeout(r, 1800));
+      await new Promise((r) => setTimeout(r, 550));
       // Ensure HTML5 <video> starts playing smoothly so live video & VM audio stream immediately!
       await sess.page.evaluate(() => {
         const v = document.querySelector('video');
@@ -2625,13 +2624,13 @@ export async function persistentBrowserGoogleSearch({
     await ensureBotTab(sess, { botId, botName: botName || 'AI Employee', botColor, forceNewTab: openNewTab });
     emitAiCursor(sess, { botId, botName: botName || 'AI Employee', botColor, x: 540, y: 180, action: 'type', label: `Google: "${cleanQuery.slice(0, 40)}"` });
     await sess.page.goto(searchUrl, { waitUntil: 'domcontentloaded', timeout: 20000 }).catch(() => { });
-    await new Promise((r) => setTimeout(r, 1000));
+    await new Promise((r) => setTimeout(r, 300));
 
     // Visibly scroll & glide AI cursor across the search results on screen!
-    await sess.page.mouse.move(420, 340, { steps: 10 }).catch(() => { });
+    await sess.page.mouse.move(420, 340, { steps: 4 }).catch(() => { });
     emitAiCursor(sess, { botId, botName: botName || 'AI Employee', botColor, x: 420, y: 340, action: 'scroll', label: `Membaca hasil Google "${cleanQuery.slice(0, 32)}"` });
     await sess.page.evaluate(() => window.scrollBy({ top: 260, behavior: 'smooth' })).catch(() => { });
-    await new Promise((r) => setTimeout(r, 500));
+    await new Promise((r) => setTimeout(r, 140));
 
     const results = await sess.page.evaluate(() => {
       const out = [];
@@ -2879,9 +2878,9 @@ export async function persistentBrowserSemanticAction({
         : `Mengklik "${matched.label || query || `ref#${refNum}`}"`
     });
     const urlBeforeClick = sess.page.url();
-    await sess.page.mouse.move(matched.x, matched.y, { steps: 12 }).catch(() => { });
+    await sess.page.mouse.move(matched.x, matched.y, { steps: 4 }).catch(() => { });
     await sess.page.mouse.click(matched.x, matched.y);
-    await new Promise((r) => setTimeout(r, 240));
+    await new Promise((r) => setTimeout(r, 60));
 
     if (mode === 'fill_input') {
       if (clearFirst && matched.isInput) {
@@ -2891,22 +2890,20 @@ export async function persistentBrowserSemanticAction({
         await sess.page.keyboard.press('Backspace');
       }
       if (text) {
-        await sess.page.keyboard.type(String(text).slice(0, 1500), { delay: 18 });
+        await sess.page.keyboard.type(String(text).slice(0, 1500), { delay: 3 });
       }
       if (pressEnter) {
-        await new Promise((r) => setTimeout(r, 120));
+        await new Promise((r) => setTimeout(r, 40));
         await sess.page.keyboard.press('Enter');
       }
-      // Wait for SPA search results / navigation (YouTube, Google, IG, etc.) to render cleanly!
-      await new Promise((r) => setTimeout(r, pressEnter ? 1650 : 850));
+      await new Promise((r) => setTimeout(r, pressEnter ? 550 : 250));
     } else {
-      await new Promise((r) => setTimeout(r, 1150));
-      // Guarantee real link navigation if target="_blank", cookie banner, or JS handler blocked coordinate navigation!
+      await new Promise((r) => setTimeout(r, 380));
       if (matched.href && sess.page.url() === urlBeforeClick && matched.href !== urlBeforeClick && !matched.href.includes('google.com/search')) {
         const safe = await verifySafeExternalUrlWithDns(matched.href).catch(() => ({ ok: false }));
         if (safe.ok) {
           await sess.page.goto(safe.safeUrl, { waitUntil: 'domcontentloaded', timeout: 18000 }).catch(() => { });
-          await new Promise((r) => setTimeout(r, 900));
+          await new Promise((r) => setTimeout(r, 320));
         }
       }
     }

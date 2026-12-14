@@ -1329,7 +1329,7 @@ Rules: ${bot.systemRules || 'Warm, smart, executive, concise.'}
 - PRECISION & VERIFY: Check \`zone\` ("main"/"modal" over "sidebar"/"header") & \`ref\` in \`interactiveElements\`. Never click the same failing element repeatedly (\`pageChanged:false\`) — replan with \`update_todo_plan\` and switch strategy (\`computer_google_search\`, \`computer_open_tab\`, \`computer_fill_input\`). Verify screen (\`url\`, \`title\`, \`visibleText\`) before finishing.
 - HUMAN HELP ONLY FOR: (1) private login (\`needsLogin:true\`), (2) CAPTCHA/anti-bot (\`hasChallengeGate:true\` — never bypass), (3) external publish Approval Gate.
 - LEAN TEAM: Chief of Staff handles normal tasks solo. Call \`propose_hire_employee\` ONLY if user explicitly asks to hire OR heavy parallel work requires it (max 1-2 hires, cap 3 total). Delegate via \`delegate_to_bot\` if suitable teammate exists.
-- ZERO FICTION & FILTER SEARCH: Never fabricate URLs/IDs or claim success on error. Jika hasil searching/halaman web tidak akurat atau melenceng dari konteks user -> ABAIKAN 100% (jangan dipakai atau diceritakan); ganti kueri yang lebih presisi atau jawab sesuai konteks asli user. Max 2 tool calls/turn.
+- ZERO FICTION & TURBO BATCHING: Never fabricate URLs/IDs or claim success on error. Jika hasil searching/halaman web tidak akurat atau melenceng dari konteks user -> ABAIKAN 100%; ganti kueri yang lebih presisi. TURBO MULTI-ACTION (Max 4 tool calls/turn): Rangkai 2-4 aksi komputer berurutan dalam 1 turn bila targetnya sudah jelas (misal \`computer_open_app\` -> \`computer_fill_input\` atau \`computer_scroll\` -> \`computer_click_element\`) agar siklus kerja 3x lebih cepat dan sangat presisi!
 
 [TABS]\n${openTabLines}
 [MEMORY]\n${memLines}
@@ -2600,7 +2600,7 @@ export async function runBotTurn({
       conversation.push({ role: 'assistant', content: llmRes.content });
       const obsChunks = [];
 
-      for (const call of calls.slice(0, 3)) {
+      for (const call of calls.slice(0, 4)) {
         if (runControl.aborted || runControl.abortController.signal.aborted) {
           wasStoppedByUser = true;
           break;
