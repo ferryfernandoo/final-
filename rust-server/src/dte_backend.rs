@@ -1,3 +1,5 @@
+mod security_shield;
+
 use axum::{
     body::Bytes,
     extract::{DefaultBodyLimit, Multipart, Path, State},
@@ -1391,6 +1393,8 @@ async fn serve_upload_file(
 
 #[tokio::main]
 async fn main() {
+    let _ = dotenvy::from_path("../.env");
+    let _ = dotenvy::dotenv();
     let port: u16 = env::var("RUST_DTE_PORT").ok().and_then(|s| s.parse().ok()).unwrap_or(5000);
     let dte_dir = PathBuf::from(env::var("DTE_SERVER_DIR").unwrap_or_else(|_| r"F:\order dte\server".into()));
     let db_path = dte_dir.join("database.sqlite");
@@ -1438,6 +1442,7 @@ async fn main() {
         .route("/api/uploads/:filename", get(serve_upload_file))
         .nest_service("/uploads-static", ServeDir::new(uploads_dir))
         .layer(DefaultBodyLimit::max(50 * 1024 * 1024))
+        .layer(axum::middleware::from_fn(security_shield::shield_middleware))
         .layer(cors)
         .with_state(state);
 

@@ -1,3 +1,5 @@
+mod security_shield;
+
 use axum::{
     body::Body,
     extract::State,
@@ -130,6 +132,7 @@ async fn main() {
         .route("/api/ping", get(ping_handler))
         .route("/api/*path", any(proxy_to_dte_backend))
         .route("/uploads/*path", any(proxy_to_dte_backend))
+        .layer(axum::middleware::from_fn(security_shield::shield_middleware))
         .layer(cors)
         .with_state(state);
 

@@ -1,3 +1,5 @@
+mod security_shield;
+
 use axum::{
     body::Body,
     extract::{Multipart, Path, Request, State},
@@ -561,9 +563,10 @@ async fn main() {
         .route("/api/serve-upload/:filename", get(serve_upload_handler))
         .route("/v1/chat/completions", post(direct_v1_chat_completions))
         .fallback(proxy_to_worker)
+        .layer(axum::middleware::from_fn(security_shield::shield_middleware))
         .with_state(state);
 
-    let addr = SocketAddr::from(([0, 0, 0, 0], port));
+    let addr = SocketAddr::from(([127, 0, 0, 1], port));
     println!(
         "🦀 [DeeperNova Rust Core Edge — Phase 1 Native] Listening on http://{} (SQLite: {:?})",
         addr, db_path

@@ -1,4 +1,5 @@
 mod crawler_suite;
+mod security_shield;
 
 use axum::{
     body::Body,
@@ -2359,6 +2360,7 @@ async fn main() {
         .route("/api/v1/crawler/status", get(crawler_status_handler))
         .route("/api/crawler/crawl", post(crawler_trigger_post))
         .route("/api/v1/crawler/crawl", post(crawler_trigger_post))
+        .layer(axum::middleware::from_fn(security_shield::shield_middleware))
         .layer(cors)
         .with_state(state);
 
