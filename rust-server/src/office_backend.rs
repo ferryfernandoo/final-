@@ -1,3 +1,5 @@
+mod security_shield;
+
 use axum::{
     body::Body,
     extract::{Path, Query, Request, State},
@@ -526,6 +528,7 @@ async fn main() {
         .route("/api/office-agent/media/:mediaId", get(media_handler))
         .route("/api/office-agent/client-proxy", get(client_proxy_handler))
         .fallback(proxy_to_puppeteer_worker)
+        .layer(axum::middleware::from_fn(security_shield::shield_middleware))
         .with_state(state);
 
     let addr = SocketAddr::from(([127, 0, 0, 1], port));

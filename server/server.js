@@ -797,6 +797,83 @@ app.use((req, res, next) => {
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 
+// ============== LAYER 3: NODE.JS FORTRESS MIDDLEWARE ==============
+app.disable('x-powered-by');
+
+const DANGEROUS_PROTO_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+function sanitizePrototypePollution(obj, depth = 0) {
+  if (!obj || typeof obj !== 'object' || depth > 12) return;
+  if (Array.isArray(obj)) {
+    for (let i = 0; i < obj.length; i++) {
+      sanitizePrototypePollution(obj[i], depth + 1);
+    }
+    return;
+  }
+  for (const key of Object.keys(obj)) {
+    if (DANGEROUS_PROTO_KEYS.has(key)) {
+      delete obj[key];
+    } else if (obj[key] && typeof obj[key] === 'object') {
+      sanitizePrototypePollution(obj[key], depth + 1);
+    }
+  }
+}
+
+const PROTECTED_SERVER_SECRETS = [
+  process.env.JWT_SECRET,
+  process.env.OFFICE_VAULT_SECRET,
+  process.env.DTE_JWT_SECRET,
+  process.env.MIDTRANS_SERVER_KEY,
+  process.env.SESSION_SECRET,
+].filter((s) => typeof s === 'string' && s.trim().length >= 16);
+
+function scrubSecretLeaks(str) {
+  if (typeof str !== 'string' || PROTECTED_SERVER_SECRETS.length === 0) return str;
+  let out = str;
+  for (const secret of PROTECTED_SERVER_SECRETS) {
+    if (out.includes(secret)) {
+      out = out.split(secret).join('[REDACTED_SECRET]');
+    }
+  }
+  return out;
+}
+
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('X-DeeperNova-Server-Layer', 'Node-Fortress-L3');
+
+  if (req.body && typeof req.body === 'object') {
+    sanitizePrototypePollution(req.body);
+  }
+  if (req.query && typeof req.query === 'object') {
+    sanitizePrototypePollution(req.query);
+  }
+
+  const origJson = res.json.bind(res);
+  res.json = (body) => {
+    try {
+      if (PROTECTED_SERVER_SECRETS.length > 0 && body !== undefined) {
+        const serialized = JSON.stringify(body);
+        if (serialized && PROTECTED_SERVER_SECRETS.some((s) => serialized.includes(s))) {
+          return origJson(JSON.parse(scrubSecretLeaks(serialized)));
+        }
+      }
+    } catch { /* pass through */ }
+    return origJson(body);
+  };
+
+  const origSend = res.send.bind(res);
+  res.send = (body) => {
+    if (typeof body === 'string' && PROTECTED_SERVER_SECRETS.length > 0) {
+      return origSend(scrubSecretLeaks(body));
+    }
+    return origSend(body);
+  };
+
+  next();
+});
+
 // ============== STATIC FILE SERVING ==============
 // Serve public folder with strict CORS headers for images
 app.use((req, res, next) => {
@@ -8582,8 +8659,8 @@ app.get([
   next();
 });
 
-const httpServer = app.listen(PORT, '0.0.0.0', () => {
-  console.log(`🚀 File Generation Server running on http://localhost:${PORT}`);
+const httpServer = app.listen(PORT, '127.0.0.1', () => {
+  console.log(`🚀 File Generation Server running on http://127.0.0.1:${PORT} (Loopback-Isolated Fortress)`);
   console.log(`📁 Temp directory: ${tempDir}`);
   try {
     startOfficeRoutineScheduler();

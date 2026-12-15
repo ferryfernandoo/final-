@@ -508,7 +508,9 @@ router.post('/webhook/midtrans', (req, res) => {
         .createHash('sha512')
         .update(`${orderId}${statusCode}${grossAmount}${cfg.serverKey}`)
         .digest('hex');
-      if (signatureKey !== expectedSig) {
+      const sigBuf = Buffer.from(String(signatureKey || ''), 'utf8');
+      const expBuf = Buffer.from(expectedSig, 'utf8');
+      if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
         return res.status(403).json({ success: false, error: 'Invalid Midtrans signature' });
       }
     }

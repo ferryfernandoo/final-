@@ -84,7 +84,21 @@ fn is_exploit_probe(path: &str, query: &str) -> bool {
         }
     }
 
-    // 3. Classic SQLi & XSS injection signatures in query string
+    // 3. Prototype Pollution, RCE, JNDI/Log4Shell, Cloud Metadata SSRF, SQLi & XSS signatures
+    for sig in [
+        "__proto__",
+        "constructor[",
+        "constructor.",
+        "${jndi:",
+        "%24%7bjndi",
+        "child_process",
+        "169.254.169.254",
+    ] {
+        if combined.contains(sig) {
+            return true;
+        }
+    }
+
     if !q.is_empty() {
         for sig in [
             "union%20select",
@@ -115,8 +129,31 @@ fn is_sensitive_path(path: &str) -> bool {
 }
 
 pub async fn shield_middleware(req: Request, next: Next) -> Response {
+    let method_str = req.method().as_str().to_ascii_uppercase();
+    if method_str == "TRACE" || method_str == "TRACK" || method_str == "CONNECT" {
+        return (
+            StatusCode::METHOD_NOT_ALLOWED,
+            Json(json!({
+                "error": "HTTP method blocked by DeeperNova Rust Security Shield",
+                "code": "METHOD_BLOCKED"
+            })),
+        )
+            .into_response();
+    }
+
     let path = req.uri().path().to_string();
     let query = req.uri().query().unwrap_or("").to_string();
+    if path.len() + query.len() > 4096 {
+        return (
+            StatusCode::URI_TOO_LONG,
+            Json(json!({
+                "error": "URI too long - blocked by DeeperNova Rust Security Shield",
+                "code": "URI_TOO_LONG"
+            })),
+        )
+            .into_response();
+    }
+
     let ip = extract_client_ip(&req);
     let local = is_localhost_ip(&ip);
     let now = Instant::now();
@@ -222,7 +259,7 @@ pub async fn shield_middleware(req: Request, next: Next) -> Response {
         .or_insert_with(|| HeaderValue::from_static("camera=(self), microphone=(self), geolocation=()"));
     h.insert(
         HeaderName::from_static("x-deepernova-shield"),
-        HeaderValue::from_static("Rust-ZeroTrust-256bit"),
+        HeaderValue::from_static("Rust-ZeroTrust-L7-256bit"),
     );
     resp
 }
