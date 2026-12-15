@@ -1,4 +1,4 @@
-const FALLBACK_BACKEND_URL = 'https://enable-walked-stake-garlic.trycloudflare.com';
+const FALLBACK_BACKEND_URL = 'https://burn-kyle-field-gallery.trycloudflare.com';
 
 export const config = {
   runtime: 'edge',

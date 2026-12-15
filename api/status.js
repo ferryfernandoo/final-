@@ -1,4 +1,4 @@
-const FALLBACK_SEARCH_URL = 'https://civilian-copies-revolutionary-phases.trycloudflare.com';
+const FALLBACK_SEARCH_URL = 'https://sanyo-fig-segments-competing.trycloudflare.com';
 
 export const config = {
   runtime: 'edge',
