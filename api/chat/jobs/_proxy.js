@@ -1,4 +1,4 @@
-const FALLBACK_BACKEND_URL = 'https://c19ac4aab43b00.app.lhr.life';
+const FALLBACK_BACKEND_URL = 'https://chairman-opinions-anime-veteran.trycloudflare.com';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',

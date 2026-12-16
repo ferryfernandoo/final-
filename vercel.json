@@ -142,15 +142,15 @@
   ],
   "rewrites": [
     {
-      "destination": "https://c19ac4aab43b00.app.lhr.life/api/chat/jobs/start",
+      "destination": "https://chairman-opinions-anime-veteran.trycloudflare.com/api/chat/jobs/start",
       "source": "/api/chat/jobs/start"
     },
     {
-      "destination": "https://c19ac4aab43b00.app.lhr.life/api/chat/jobs/active",
+      "destination": "https://chairman-opinions-anime-veteran.trycloudflare.com/api/chat/jobs/active",
       "source": "/api/chat/jobs/active"
     },
     {
-      "destination": "https://c19ac4aab43b00.app.lhr.life/api/chat/jobs/sync",
+      "destination": "https://chairman-opinions-anime-veteran.trycloudflare.com/api/chat/jobs/sync",
       "source": "/api/chat/jobs/sync"
     },
     {
@@ -158,11 +158,11 @@
       "source": "/api/chat/jobs/:jobId/stream"
     },
     {
-      "destination": "https://c19ac4aab43b00.app.lhr.life/api/chat/jobs/stream/:sessionId",
+      "destination": "https://chairman-opinions-anime-veteran.trycloudflare.com/api/chat/jobs/stream/:sessionId",
       "source": "/api/chat/jobs/stream/:sessionId"
     },
     {
-      "destination": "https://c19ac4aab43b00.app.lhr.life/api/chat/jobs/:jobId",
+      "destination": "https://chairman-opinions-anime-veteran.trycloudflare.com/api/chat/jobs/:jobId",
       "source": "/api/chat/jobs/:jobId"
     },
     {
@@ -174,7 +174,7 @@
       "source": "/api/subagent/orchestrate"
     },
     {
-      "destination": "https://c19ac4aab43b00.app.lhr.life/api/chat/stop",
+      "destination": "https://chairman-opinions-anime-veteran.trycloudflare.com/api/chat/stop",
       "source": "/api/chat/stop"
     },
     {
@@ -206,11 +206,11 @@
       "source": "/api/v1/search-fast"
     },
     {
-      "destination": "https://9dc3474865783e.app.lhr.life/api/v1/images",
+      "destination": "https://founded-like-mailto-roles.trycloudflare.com/api/v1/images",
       "source": "/api/v1/images"
     },
     {
-      "destination": "https://9dc3474865783e.app.lhr.life/api/v1/images",
+      "destination": "https://founded-like-mailto-roles.trycloudflare.com/api/v1/images",
       "source": "/api/images"
     },
     {
@@ -218,31 +218,31 @@
       "source": "/api/suggestions"
     },
     {
-      "destination": "https://9dc3474865783e.app.lhr.life/api/suggestions/trending",
+      "destination": "https://founded-like-mailto-roles.trycloudflare.com/api/suggestions/trending",
       "source": "/api/suggestions/trending"
     },
     {
-      "destination": "https://9dc3474865783e.app.lhr.life/api/images/crawl",
+      "destination": "https://founded-like-mailto-roles.trycloudflare.com/api/images/crawl",
       "source": "/api/images/crawl"
     },
     {
-      "destination": "https://9dc3474865783e.app.lhr.life/api/images/recent",
+      "destination": "https://founded-like-mailto-roles.trycloudflare.com/api/images/recent",
       "source": "/api/images/recent"
     },
     {
-      "destination": "https://9dc3474865783e.app.lhr.life/api/images/stats",
+      "destination": "https://founded-like-mailto-roles.trycloudflare.com/api/images/stats",
       "source": "/api/images/stats"
     },
     {
-      "destination": "https://9dc3474865783e.app.lhr.life/api/v1/health",
+      "destination": "https://founded-like-mailto-roles.trycloudflare.com/api/v1/health",
       "source": "/api/v1/health"
     },
     {
-      "destination": "https://9dc3474865783e.app.lhr.life/api/v1/news",
+      "destination": "https://founded-like-mailto-roles.trycloudflare.com/api/v1/news",
       "source": "/api/v1/news"
     },
     {
-      "destination": "https://9dc3474865783e.app.lhr.life/api/tunnel/info",
+      "destination": "https://founded-like-mailto-roles.trycloudflare.com/api/tunnel/info",
       "source": "/api/tunnel/info"
     },
     {
@@ -254,23 +254,23 @@
       "source": "/api/status"
     },
     {
-      "destination": "https://c19ac4aab43b00.app.lhr.life/api/agent",
+      "destination": "https://chairman-opinions-anime-veteran.trycloudflare.com/api/agent",
       "source": "/api/agent"
     },
     {
-      "destination": "https://c19ac4aab43b00.app.lhr.life/api/agent/:path*",
+      "destination": "https://chairman-opinions-anime-veteran.trycloudflare.com/api/agent/:path*",
       "source": "/api/agent/:path*"
     },
     {
-      "destination": "https://c19ac4aab43b00.app.lhr.life/api/auth/me",
+      "destination": "https://chairman-opinions-anime-veteran.trycloudflare.com/api/auth/me",
       "source": "/api/auth/me"
     },
     {
-      "destination": "https://c19ac4aab43b00.app.lhr.life/api/conversations",
+      "destination": "https://chairman-opinions-anime-veteran.trycloudflare.com/api/conversations",
       "source": "/api/conversations"
     },
     {
-      "destination": "https://c19ac4aab43b00.app.lhr.life/api/conversations/:path*",
+      "destination": "https://chairman-opinions-anime-veteran.trycloudflare.com/api/conversations/:path*",
       "source": "/api/conversations/:path*"
     },
     {
@@ -342,119 +342,119 @@
       "source": "/dte/:path*"
     },
     {
-      "destination": "https://19dcabec63b4c1.app.lhr.life/api/ping",
+      "destination": "https://snake-agent-embedded-revelation.trycloudflare.com/api/ping",
       "source": "/api/ping"
     },
     {
-      "destination": "https://19dcabec63b4c1.app.lhr.life/api/ping",
+      "destination": "https://snake-agent-embedded-revelation.trycloudflare.com/api/ping",
       "source": "/api/dte/ping"
     },
     {
-      "destination": "https://c19ac4aab43b00.app.lhr.life/api/auth/:path*",
+      "destination": "https://chairman-opinions-anime-veteran.trycloudflare.com/api/auth/:path*",
       "source": "/api/auth/:path*"
     },
     {
-      "destination": "https://19dcabec63b4c1.app.lhr.life/api/items",
+      "destination": "https://snake-agent-embedded-revelation.trycloudflare.com/api/items",
       "source": "/api/items"
     },
     {
-      "destination": "https://19dcabec63b4c1.app.lhr.life/api/items/:path*",
+      "destination": "https://snake-agent-embedded-revelation.trycloudflare.com/api/items/:path*",
       "source": "/api/items/:path*"
     },
     {
-      "destination": "https://19dcabec63b4c1.app.lhr.life/api/admin",
+      "destination": "https://snake-agent-embedded-revelation.trycloudflare.com/api/admin",
       "source": "/api/admin"
     },
     {
-      "destination": "https://19dcabec63b4c1.app.lhr.life/api/admin/:path*",
+      "destination": "https://snake-agent-embedded-revelation.trycloudflare.com/api/admin/:path*",
       "source": "/api/admin/:path*"
     },
     {
-      "destination": "https://19dcabec63b4c1.app.lhr.life/api/requests",
+      "destination": "https://snake-agent-embedded-revelation.trycloudflare.com/api/requests",
       "source": "/api/requests"
     },
     {
-      "destination": "https://19dcabec63b4c1.app.lhr.life/api/requests/:path*",
+      "destination": "https://snake-agent-embedded-revelation.trycloudflare.com/api/requests/:path*",
       "source": "/api/requests/:path*"
     },
     {
-      "destination": "https://19dcabec63b4c1.app.lhr.life/api/:path*",
+      "destination": "https://snake-agent-embedded-revelation.trycloudflare.com/api/:path*",
       "source": "/api/dte/:path*"
     },
     {
-      "destination": "https://19dcabec63b4c1.app.lhr.life/uploads/:path*",
+      "destination": "https://snake-agent-embedded-revelation.trycloudflare.com/uploads/:path*",
       "source": "/uploads/:path*"
     },
     {
-      "destination": "https://9dc3474865783e.app.lhr.life/api/ai/:path*",
+      "destination": "https://founded-like-mailto-roles.trycloudflare.com/api/ai/:path*",
       "source": "/api/ai/:path*"
     },
     {
-      "destination": "https://9dc3474865783e.app.lhr.life/api/news",
+      "destination": "https://founded-like-mailto-roles.trycloudflare.com/api/news",
       "source": "/api/news"
     },
     {
-      "destination": "https://9dc3474865783e.app.lhr.life/api/news/:path*",
+      "destination": "https://founded-like-mailto-roles.trycloudflare.com/api/news/:path*",
       "source": "/api/news/:path*"
     },
     {
-      "destination": "https://9dc3474865783e.app.lhr.life/api/tokoh",
+      "destination": "https://founded-like-mailto-roles.trycloudflare.com/api/tokoh",
       "source": "/api/tokoh"
     },
     {
-      "destination": "https://9dc3474865783e.app.lhr.life/api/tokoh/:path*",
+      "destination": "https://founded-like-mailto-roles.trycloudflare.com/api/tokoh/:path*",
       "source": "/api/tokoh/:path*"
     },
     {
-      "destination": "https://9dc3474865783e.app.lhr.life/api/geo",
+      "destination": "https://founded-like-mailto-roles.trycloudflare.com/api/geo",
       "source": "/api/geo"
     },
     {
-      "destination": "https://9dc3474865783e.app.lhr.life/api/geo/:path*",
+      "destination": "https://founded-like-mailto-roles.trycloudflare.com/api/geo/:path*",
       "source": "/api/geo/:path*"
     },
     {
-      "destination": "https://9dc3474865783e.app.lhr.life/api/crawl",
+      "destination": "https://founded-like-mailto-roles.trycloudflare.com/api/crawl",
       "source": "/api/crawl"
     },
     {
-      "destination": "https://9dc3474865783e.app.lhr.life/api/crawl/:path*",
+      "destination": "https://founded-like-mailto-roles.trycloudflare.com/api/crawl/:path*",
       "source": "/api/crawl/:path*"
     },
     {
-      "destination": "https://9dc3474865783e.app.lhr.life/api/economics",
+      "destination": "https://founded-like-mailto-roles.trycloudflare.com/api/economics",
       "source": "/api/economics"
     },
     {
-      "destination": "https://9dc3474865783e.app.lhr.life/api/economics/:path*",
+      "destination": "https://founded-like-mailto-roles.trycloudflare.com/api/economics/:path*",
       "source": "/api/economics/:path*"
     },
     {
-      "destination": "https://9dc3474865783e.app.lhr.life/api/proxy-image",
+      "destination": "https://founded-like-mailto-roles.trycloudflare.com/api/proxy-image",
       "source": "/api/proxy-image"
     },
     {
-      "destination": "https://c19ac4aab43b00.app.lhr.life/api/:path*",
+      "destination": "https://chairman-opinions-anime-veteran.trycloudflare.com/api/:path*",
       "source": "/api/upstream/:path*"
     },
     {
-      "destination": "https://c19ac4aab43b00.app.lhr.life/api/:path*",
+      "destination": "https://chairman-opinions-anime-veteran.trycloudflare.com/api/:path*",
       "source": "/api/:path*"
     },
     {
-      "destination": "https://c19ac4aab43b00.app.lhr.life/auth/:path*",
+      "destination": "https://chairman-opinions-anime-veteran.trycloudflare.com/auth/:path*",
       "source": "/auth/:path*"
     },
     {
-      "destination": "https://c19ac4aab43b00.app.lhr.life/v1/:path*",
+      "destination": "https://chairman-opinions-anime-veteran.trycloudflare.com/v1/:path*",
       "source": "/v1/:path*"
     },
     {
-      "destination": "https://c19ac4aab43b00.app.lhr.life/download/:path*",
+      "destination": "https://chairman-opinions-anime-veteran.trycloudflare.com/download/:path*",
       "source": "/download/:path*"
     },
     {
-      "destination": "https://c19ac4aab43b00.app.lhr.life/watermarked/:path*",
+      "destination": "https://chairman-opinions-anime-veteran.trycloudflare.com/watermarked/:path*",
       "source": "/watermarked/:path*"
     },
     {

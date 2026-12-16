@@ -1,4 +1,4 @@
-const FALLBACK_SEARCH_URL = 'https://9dc3474865783e.app.lhr.life';
+const FALLBACK_SEARCH_URL = 'https://founded-like-mailto-roles.trycloudflare.com';
 
 export const config = {
   runtime: 'edge',
