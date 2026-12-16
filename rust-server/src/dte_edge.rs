@@ -125,7 +125,7 @@ async fn main() {
         .allow_headers(Any);
 
     let dist_dir = PathBuf::from("../dist/dte");
-    let alt_dir = PathBuf::from(r"F:\order dte\user\dist");
+    let alt_dir = PathBuf::from("../public/dte");
     let static_root = if dist_dir.exists() { dist_dir } else { alt_dir };
 
     let mut app = Router::new()

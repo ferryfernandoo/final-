@@ -160,8 +160,11 @@ fn build_service_specs(root_dir: &StdPath) -> Vec<ServiceSpec> {
             port: 5000,
             program: exe("deepernova-rust-dte").to_string_lossy().to_string(),
             args: vec![],
-            cwd: PathBuf::from(r"F:\order dte\server"),
-            extra_env: vec![],
+            cwd: root_dir.join("rust-server"),
+            extra_env: vec![(
+                "DTE_SERVER_DIR".into(),
+                root_dir.join("server").join("dte-data").to_string_lossy().to_string(),
+            )],
             auto_start: true,
         },
         ServiceSpec {

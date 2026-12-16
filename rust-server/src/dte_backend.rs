@@ -1396,14 +1396,50 @@ async fn main() {
     let _ = dotenvy::from_path("../.env");
     let _ = dotenvy::dotenv();
     let port: u16 = env::var("RUST_DTE_PORT").ok().and_then(|s| s.parse().ok()).unwrap_or(5000);
-    let dte_dir = PathBuf::from(env::var("DTE_SERVER_DIR").unwrap_or_else(|_| r"F:\order dte\server".into()));
+    let dte_dir = PathBuf::from(env::var("DTE_SERVER_DIR").unwrap_or_else(|_| "../server/dte-data".into()));
+    let _ = fs::create_dir_all(&dte_dir);
     let db_path = dte_dir.join("database.sqlite");
     let uploads_dir = dte_dir.join("uploads");
     let _ = fs::create_dir_all(&uploads_dir);
 
     let conn = Connection::open(&db_path).expect("Failed to open Order DTE SQLite database");
     let _ = conn.execute_batch(
-        "PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 5000; PRAGMA temp_store = MEMORY;",
+        "PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 5000; PRAGMA temp_store = MEMORY;
+         CREATE TABLE IF NOT EXISTS users (
+             id INTEGER PRIMARY KEY AUTOINCREMENT,
+             username TEXT UNIQUE NOT NULL,
+             password TEXT NOT NULL,
+             role TEXT NOT NULL DEFAULT 'operator',
+             name TEXT,
+             machine TEXT,
+             shift_group TEXT DEFAULT 'Group A',
+             created_at TEXT DEFAULT CURRENT_TIMESTAMP
+         );
+         CREATE TABLE IF NOT EXISTS items (
+             id INTEGER PRIMARY KEY AUTOINCREMENT,
+             name TEXT NOT NULL,
+             limit_per_week INTEGER DEFAULT 5,
+             stock INTEGER DEFAULT 100,
+             unit TEXT DEFAULT 'pcs',
+             category TEXT DEFAULT 'Umum'
+         );
+         CREATE TABLE IF NOT EXISTS requests (
+             id INTEGER PRIMARY KEY AUTOINCREMENT,
+             user_id INTEGER NOT NULL,
+             item_id INTEGER NOT NULL,
+             qty INTEGER DEFAULT 1,
+             status TEXT DEFAULT 'pending',
+             request_date TEXT DEFAULT CURRENT_TIMESTAMP,
+             photo_path TEXT,
+             signature_path TEXT,
+             doc_number TEXT,
+             shift_group TEXT DEFAULT 'Group A',
+             on_behalf_of TEXT
+         );
+         CREATE TABLE IF NOT EXISTS settings (
+             key TEXT PRIMARY KEY,
+             value TEXT
+         );",
     );
 
     let client = Client::builder()
