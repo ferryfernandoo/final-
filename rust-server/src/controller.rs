@@ -293,6 +293,20 @@ fn extract_trycloudflare_url(line: &str) -> Option<String> {
 }
 
 fn extract_lhr_url(line: &str) -> Option<String> {
+    if let Ok(v) = serde_json::from_str::<serde_json::Value>(line) {
+        if let Some(addr) = v.get("data").and_then(|d| d.get("address")).and_then(|a| a.as_str())
+            .or_else(|| v.get("subject").and_then(|s| s.as_str()))
+        {
+            let clean = addr.trim();
+            if clean.ends_with(".lhr.life") {
+                return Some(if clean.starts_with("https://") {
+                    clean.to_string()
+                } else {
+                    format!("https://{}", clean)
+                });
+            }
+        }
+    }
     for tok in line.split_whitespace() {
         let candidate = tok
             .trim_matches(|c: char| !c.is_ascii_alphanumeric() && c != ':' && c != '/' && c != '.' && c != '-');
@@ -310,12 +324,16 @@ async fn spawn_localhost_run_tunnel(port: u16, label: &str) -> Result<(String, C
     let mut cmd = Command::new("ssh");
     apply_hidden_window(&mut cmd);
     cmd.args([
+        "-T",
         "-o", "StrictHostKeyChecking=no",
         "-o", "ServerAliveInterval=25",
         "-o", "ServerAliveCountMax=3",
         "-o", "ConnectTimeout=10",
         "-R", &format!("80:127.0.0.1:{}", port),
         "nokey@localhost.run",
+        "--",
+        "--output",
+        "json",
     ])
     .stdin(Stdio::null())
     .stdout(Stdio::piped())
