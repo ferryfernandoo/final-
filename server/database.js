@@ -300,9 +300,7 @@ export function initializeDatabase() {
     )
   `);
   db.exec(`CREATE INDEX IF NOT EXISTS idx_cloud_parent ON cloud_files(parentId)`);
-  db.exec(`CREATE INDEX IF NOT EXISTS idx_cloud_owner ON cloud_files(ownerEmail)`);
   db.exec(`CREATE INDEX IF NOT EXISTS idx_cloud_user ON cloud_files(userId)`);
-  db.exec(`CREATE INDEX IF NOT EXISTS idx_cloud_foldertype ON cloud_files(folderType)`);
   try { db.exec(`ALTER TABLE cloud_files ADD COLUMN size INTEGER DEFAULT 0`); } catch {}
   try { db.exec(`ALTER TABLE cloud_files ADD COLUMN category TEXT DEFAULT 'other'`); } catch {}
   try { db.exec(`ALTER TABLE cloud_files ADD COLUMN fileData TEXT`); } catch {}
@@ -317,6 +315,8 @@ export function initializeDatabase() {
   try { db.exec(`ALTER TABLE cloud_files ADD COLUMN folderCreatorRole TEXT`); } catch {}
   try { db.exec(`ALTER TABLE cloud_files ADD COLUMN thumbnail TEXT`); } catch {}
   try { db.exec(`ALTER TABLE cloud_files ADD COLUMN checksum TEXT`); } catch {}
+  try { db.exec(`CREATE INDEX IF NOT EXISTS idx_cloud_owner ON cloud_files(ownerEmail)`); } catch {}
+  try { db.exec(`CREATE INDEX IF NOT EXISTS idx_cloud_foldertype ON cloud_files(folderType)`); } catch {}
 
   // 🔒 ZERO-TRUST PRIVACY SANITIZATION:
   // Convert any unshared files, KTP, photos, documents, and personal media to strictly 'private'
