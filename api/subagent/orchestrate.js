@@ -1,4 +1,4 @@
-const FALLBACK_BACKEND_URL = 'https://region-barcelona-pat-dvd.trycloudflare.com';
+const FALLBACK_BACKEND_URL = 'https://distinction-resulting-international-vendors.trycloudflare.com';
 
 export const config = {
   runtime: 'edge',

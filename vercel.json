@@ -142,15 +142,15 @@
   ],
   "rewrites": [
     {
-      "destination": "https://region-barcelona-pat-dvd.trycloudflare.com/api/chat/jobs/start",
+      "destination": "https://distinction-resulting-international-vendors.trycloudflare.com/api/chat/jobs/start",
       "source": "/api/chat/jobs/start"
     },
     {
-      "destination": "https://region-barcelona-pat-dvd.trycloudflare.com/api/chat/jobs/active",
+      "destination": "https://distinction-resulting-international-vendors.trycloudflare.com/api/chat/jobs/active",
       "source": "/api/chat/jobs/active"
     },
     {
-      "destination": "https://region-barcelona-pat-dvd.trycloudflare.com/api/chat/jobs/sync",
+      "destination": "https://distinction-resulting-international-vendors.trycloudflare.com/api/chat/jobs/sync",
       "source": "/api/chat/jobs/sync"
     },
     {
@@ -158,11 +158,11 @@
       "source": "/api/chat/jobs/:jobId/stream"
     },
     {
-      "destination": "https://region-barcelona-pat-dvd.trycloudflare.com/api/chat/jobs/stream/:sessionId",
+      "destination": "https://distinction-resulting-international-vendors.trycloudflare.com/api/chat/jobs/stream/:sessionId",
       "source": "/api/chat/jobs/stream/:sessionId"
     },
     {
-      "destination": "https://region-barcelona-pat-dvd.trycloudflare.com/api/chat/jobs/:jobId",
+      "destination": "https://distinction-resulting-international-vendors.trycloudflare.com/api/chat/jobs/:jobId",
       "source": "/api/chat/jobs/:jobId"
     },
     {
@@ -174,7 +174,7 @@
       "source": "/api/subagent/orchestrate"
     },
     {
-      "destination": "https://region-barcelona-pat-dvd.trycloudflare.com/api/chat/stop",
+      "destination": "https://distinction-resulting-international-vendors.trycloudflare.com/api/chat/stop",
       "source": "/api/chat/stop"
     },
     {
@@ -206,11 +206,11 @@
       "source": "/api/v1/search-fast"
     },
     {
-      "destination": "https://alumni-living-rhythm-exp.trycloudflare.com/api/v1/images",
+      "destination": "https://prefer-bonus-always-del.trycloudflare.com/api/v1/images",
       "source": "/api/v1/images"
     },
     {
-      "destination": "https://alumni-living-rhythm-exp.trycloudflare.com/api/v1/images",
+      "destination": "https://prefer-bonus-always-del.trycloudflare.com/api/v1/images",
       "source": "/api/images"
     },
     {
@@ -218,31 +218,31 @@
       "source": "/api/suggestions"
     },
     {
-      "destination": "https://alumni-living-rhythm-exp.trycloudflare.com/api/suggestions/trending",
+      "destination": "https://prefer-bonus-always-del.trycloudflare.com/api/suggestions/trending",
       "source": "/api/suggestions/trending"
     },
     {
-      "destination": "https://alumni-living-rhythm-exp.trycloudflare.com/api/images/crawl",
+      "destination": "https://prefer-bonus-always-del.trycloudflare.com/api/images/crawl",
       "source": "/api/images/crawl"
     },
     {
-      "destination": "https://alumni-living-rhythm-exp.trycloudflare.com/api/images/recent",
+      "destination": "https://prefer-bonus-always-del.trycloudflare.com/api/images/recent",
       "source": "/api/images/recent"
     },
     {
-      "destination": "https://alumni-living-rhythm-exp.trycloudflare.com/api/images/stats",
+      "destination": "https://prefer-bonus-always-del.trycloudflare.com/api/images/stats",
       "source": "/api/images/stats"
     },
     {
-      "destination": "https://alumni-living-rhythm-exp.trycloudflare.com/api/v1/health",
+      "destination": "https://prefer-bonus-always-del.trycloudflare.com/api/v1/health",
       "source": "/api/v1/health"
     },
     {
-      "destination": "https://alumni-living-rhythm-exp.trycloudflare.com/api/v1/news",
+      "destination": "https://prefer-bonus-always-del.trycloudflare.com/api/v1/news",
       "source": "/api/v1/news"
     },
     {
-      "destination": "https://alumni-living-rhythm-exp.trycloudflare.com/api/tunnel/info",
+      "destination": "https://prefer-bonus-always-del.trycloudflare.com/api/tunnel/info",
       "source": "/api/tunnel/info"
     },
     {
@@ -254,23 +254,23 @@
       "source": "/api/status"
     },
     {
-      "destination": "https://region-barcelona-pat-dvd.trycloudflare.com/api/agent",
+      "destination": "https://distinction-resulting-international-vendors.trycloudflare.com/api/agent",
       "source": "/api/agent"
     },
     {
-      "destination": "https://region-barcelona-pat-dvd.trycloudflare.com/api/agent/:path*",
+      "destination": "https://distinction-resulting-international-vendors.trycloudflare.com/api/agent/:path*",
       "source": "/api/agent/:path*"
     },
     {
-      "destination": "https://region-barcelona-pat-dvd.trycloudflare.com/api/auth/me",
+      "destination": "https://distinction-resulting-international-vendors.trycloudflare.com/api/auth/me",
       "source": "/api/auth/me"
     },
     {
-      "destination": "https://region-barcelona-pat-dvd.trycloudflare.com/api/conversations",
+      "destination": "https://distinction-resulting-international-vendors.trycloudflare.com/api/conversations",
       "source": "/api/conversations"
     },
     {
-      "destination": "https://region-barcelona-pat-dvd.trycloudflare.com/api/conversations/:path*",
+      "destination": "https://distinction-resulting-international-vendors.trycloudflare.com/api/conversations/:path*",
       "source": "/api/conversations/:path*"
     },
     {
@@ -342,119 +342,119 @@
       "source": "/dte/:path*"
     },
     {
-      "destination": "https://sister-constitutional-recycling-walker.trycloudflare.com/api/ping",
+      "destination": "https://giants-organizations-among-when.trycloudflare.com/api/ping",
       "source": "/api/ping"
     },
     {
-      "destination": "https://sister-constitutional-recycling-walker.trycloudflare.com/api/ping",
+      "destination": "https://giants-organizations-among-when.trycloudflare.com/api/ping",
       "source": "/api/dte/ping"
     },
     {
-      "destination": "https://region-barcelona-pat-dvd.trycloudflare.com/api/auth/:path*",
+      "destination": "https://distinction-resulting-international-vendors.trycloudflare.com/api/auth/:path*",
       "source": "/api/auth/:path*"
     },
     {
-      "destination": "https://sister-constitutional-recycling-walker.trycloudflare.com/api/items",
+      "destination": "https://giants-organizations-among-when.trycloudflare.com/api/items",
       "source": "/api/items"
     },
     {
-      "destination": "https://sister-constitutional-recycling-walker.trycloudflare.com/api/items/:path*",
+      "destination": "https://giants-organizations-among-when.trycloudflare.com/api/items/:path*",
       "source": "/api/items/:path*"
     },
     {
-      "destination": "https://sister-constitutional-recycling-walker.trycloudflare.com/api/admin",
+      "destination": "https://giants-organizations-among-when.trycloudflare.com/api/admin",
       "source": "/api/admin"
     },
     {
-      "destination": "https://sister-constitutional-recycling-walker.trycloudflare.com/api/admin/:path*",
+      "destination": "https://giants-organizations-among-when.trycloudflare.com/api/admin/:path*",
       "source": "/api/admin/:path*"
     },
     {
-      "destination": "https://sister-constitutional-recycling-walker.trycloudflare.com/api/requests",
+      "destination": "https://giants-organizations-among-when.trycloudflare.com/api/requests",
       "source": "/api/requests"
     },
     {
-      "destination": "https://sister-constitutional-recycling-walker.trycloudflare.com/api/requests/:path*",
+      "destination": "https://giants-organizations-among-when.trycloudflare.com/api/requests/:path*",
       "source": "/api/requests/:path*"
     },
     {
-      "destination": "https://sister-constitutional-recycling-walker.trycloudflare.com/api/:path*",
+      "destination": "https://giants-organizations-among-when.trycloudflare.com/api/:path*",
       "source": "/api/dte/:path*"
     },
     {
-      "destination": "https://sister-constitutional-recycling-walker.trycloudflare.com/uploads/:path*",
+      "destination": "https://giants-organizations-among-when.trycloudflare.com/uploads/:path*",
       "source": "/uploads/:path*"
     },
     {
-      "destination": "https://alumni-living-rhythm-exp.trycloudflare.com/api/ai/:path*",
+      "destination": "https://prefer-bonus-always-del.trycloudflare.com/api/ai/:path*",
       "source": "/api/ai/:path*"
     },
     {
-      "destination": "https://alumni-living-rhythm-exp.trycloudflare.com/api/news",
+      "destination": "https://prefer-bonus-always-del.trycloudflare.com/api/news",
       "source": "/api/news"
     },
     {
-      "destination": "https://alumni-living-rhythm-exp.trycloudflare.com/api/news/:path*",
+      "destination": "https://prefer-bonus-always-del.trycloudflare.com/api/news/:path*",
       "source": "/api/news/:path*"
     },
     {
-      "destination": "https://alumni-living-rhythm-exp.trycloudflare.com/api/tokoh",
+      "destination": "https://prefer-bonus-always-del.trycloudflare.com/api/tokoh",
       "source": "/api/tokoh"
     },
     {
-      "destination": "https://alumni-living-rhythm-exp.trycloudflare.com/api/tokoh/:path*",
+      "destination": "https://prefer-bonus-always-del.trycloudflare.com/api/tokoh/:path*",
       "source": "/api/tokoh/:path*"
     },
     {
-      "destination": "https://alumni-living-rhythm-exp.trycloudflare.com/api/geo",
+      "destination": "https://prefer-bonus-always-del.trycloudflare.com/api/geo",
       "source": "/api/geo"
     },
     {
-      "destination": "https://alumni-living-rhythm-exp.trycloudflare.com/api/geo/:path*",
+      "destination": "https://prefer-bonus-always-del.trycloudflare.com/api/geo/:path*",
       "source": "/api/geo/:path*"
     },
     {
-      "destination": "https://alumni-living-rhythm-exp.trycloudflare.com/api/crawl",
+      "destination": "https://prefer-bonus-always-del.trycloudflare.com/api/crawl",
       "source": "/api/crawl"
     },
     {
-      "destination": "https://alumni-living-rhythm-exp.trycloudflare.com/api/crawl/:path*",
+      "destination": "https://prefer-bonus-always-del.trycloudflare.com/api/crawl/:path*",
       "source": "/api/crawl/:path*"
     },
     {
-      "destination": "https://alumni-living-rhythm-exp.trycloudflare.com/api/economics",
+      "destination": "https://prefer-bonus-always-del.trycloudflare.com/api/economics",
       "source": "/api/economics"
     },
     {
-      "destination": "https://alumni-living-rhythm-exp.trycloudflare.com/api/economics/:path*",
+      "destination": "https://prefer-bonus-always-del.trycloudflare.com/api/economics/:path*",
       "source": "/api/economics/:path*"
     },
     {
-      "destination": "https://alumni-living-rhythm-exp.trycloudflare.com/api/proxy-image",
+      "destination": "https://prefer-bonus-always-del.trycloudflare.com/api/proxy-image",
       "source": "/api/proxy-image"
     },
     {
-      "destination": "https://region-barcelona-pat-dvd.trycloudflare.com/api/:path*",
+      "destination": "https://distinction-resulting-international-vendors.trycloudflare.com/api/:path*",
       "source": "/api/upstream/:path*"
     },
     {
-      "destination": "https://region-barcelona-pat-dvd.trycloudflare.com/api/:path*",
+      "destination": "https://distinction-resulting-international-vendors.trycloudflare.com/api/:path*",
       "source": "/api/:path*"
     },
     {
-      "destination": "https://region-barcelona-pat-dvd.trycloudflare.com/auth/:path*",
+      "destination": "https://distinction-resulting-international-vendors.trycloudflare.com/auth/:path*",
       "source": "/auth/:path*"
     },
     {
-      "destination": "https://region-barcelona-pat-dvd.trycloudflare.com/v1/:path*",
+      "destination": "https://distinction-resulting-international-vendors.trycloudflare.com/v1/:path*",
       "source": "/v1/:path*"
     },
     {
-      "destination": "https://region-barcelona-pat-dvd.trycloudflare.com/download/:path*",
+      "destination": "https://distinction-resulting-international-vendors.trycloudflare.com/download/:path*",
       "source": "/download/:path*"
     },
     {
-      "destination": "https://region-barcelona-pat-dvd.trycloudflare.com/watermarked/:path*",
+      "destination": "https://distinction-resulting-international-vendors.trycloudflare.com/watermarked/:path*",
       "source": "/watermarked/:path*"
     },
     {

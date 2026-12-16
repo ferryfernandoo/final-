@@ -1,6 +1,6 @@
 export const config = { runtime: 'edge' };
 
-const BACKEND_ORIGIN = 'https://region-barcelona-pat-dvd.trycloudflare.com';
+const BACKEND_ORIGIN = 'https://distinction-resulting-international-vendors.trycloudflare.com';
 
 export default async function handler(req) {
   try {

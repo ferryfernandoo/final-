@@ -1,6 +1,6 @@
 export const config = { runtime: 'edge' };
 
-const FALLBACK_BACKEND_URL = process.env.PUBLIC_BACKEND_URL || 'https://region-barcelona-pat-dvd.trycloudflare.com';
+const FALLBACK_BACKEND_URL = process.env.PUBLIC_BACKEND_URL || 'https://distinction-resulting-international-vendors.trycloudflare.com';
 
 export default async function handler(req) {
   if (req.method === 'OPTIONS') {
