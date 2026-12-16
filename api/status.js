@@ -1,4 +1,4 @@
-const FALLBACK_SEARCH_URL = 'https://ability-retail-examination-frost.trycloudflare.com';
+const FALLBACK_SEARCH_URL = 'https://choir-theme-posted-his.trycloudflare.com';
 
 export const config = {
   runtime: 'edge',

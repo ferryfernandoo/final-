@@ -1,15 +1,15 @@
 {
-  "aiUrl": "https://sponsored-springer-mls-variance.trycloudflare.com",
-  "backend": "https://sponsored-springer-mls-variance.trycloudflare.com",
+  "aiUrl": "https://martin-mounted-thinks-caught.trycloudflare.com",
+  "backend": "https://martin-mounted-thinks-caught.trycloudflare.com",
   "backendPort": 3001,
-  "backendUrl": "https://sponsored-springer-mls-variance.trycloudflare.com",
+  "backendUrl": "https://martin-mounted-thinks-caught.trycloudflare.com",
   "dtePort": 5173,
-  "dteUrl": "https://concentration-demands-laugh-bay.trycloudflare.com",
+  "dteUrl": "https://moscow-struct-owen-treasures.trycloudflare.com",
   "mode": "RUST_ORCHESTRATOR_LIVE",
-  "orderDte": "https://concentration-demands-laugh-bay.trycloudflare.com",
-  "search": "https://ability-retail-examination-frost.trycloudflare.com",
+  "orderDte": "https://moscow-struct-owen-treasures.trycloudflare.com",
+  "search": "https://choir-theme-posted-his.trycloudflare.com",
   "searchEnginePort": 4000,
-  "searchEngineUrl": "https://ability-retail-examination-frost.trycloudflare.com",
+  "searchEngineUrl": "https://choir-theme-posted-his.trycloudflare.com",
   "status": "LIVE",
-  "updatedAt": 1797331133
+  "updatedAt": 1797379600
 }

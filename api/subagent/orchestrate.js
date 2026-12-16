@@ -1,4 +1,4 @@
-const FALLBACK_BACKEND_URL = 'https://sponsored-springer-mls-variance.trycloudflare.com';
+const FALLBACK_BACKEND_URL = 'https://martin-mounted-thinks-caught.trycloudflare.com';
 
 export const config = {
   runtime: 'edge',

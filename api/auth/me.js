@@ -1,6 +1,6 @@
 export const config = { runtime: 'edge' };
 
-const BACKEND_ORIGIN = 'https://sponsored-springer-mls-variance.trycloudflare.com';
+const BACKEND_ORIGIN = 'https://martin-mounted-thinks-caught.trycloudflare.com';
 
 export default async function handler(req) {
   try {
