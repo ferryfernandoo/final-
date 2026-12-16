@@ -1,4 +1,4 @@
-const FALLBACK_SEARCH_URL = 'https://stand-motel-expensive-arkansas.trycloudflare.com';
+const FALLBACK_SEARCH_URL = 'https://12cbd4cd687b2a.app.lhr.life';
 
 export const config = {
   runtime: 'edge',

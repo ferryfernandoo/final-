@@ -1,6 +1,6 @@
 export const config = { runtime: 'edge' };
 
-const BACKEND_ORIGIN = 'https://personnel-demonstrated-nearly-transmission.trycloudflare.com';
+const BACKEND_ORIGIN = 'https://0a01cf174ed030.app.lhr.life';
 
 export default async function handler(req) {
   try {

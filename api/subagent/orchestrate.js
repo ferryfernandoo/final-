@@ -1,4 +1,4 @@
-const FALLBACK_BACKEND_URL = 'https://personnel-demonstrated-nearly-transmission.trycloudflare.com';
+const FALLBACK_BACKEND_URL = 'https://0a01cf174ed030.app.lhr.life';
 
 export const config = {
   runtime: 'edge',
