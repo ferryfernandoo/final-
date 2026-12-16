@@ -1,4 +1,4 @@
-const FALLBACK_SEARCH_URL = 'https://lucky-accepting-fits-standard.trycloudflare.com';
+const FALLBACK_SEARCH_URL = 'https://slip-tubes-popular-developed.trycloudflare.com';
 
 export const config = {
   runtime: 'edge',

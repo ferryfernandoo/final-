@@ -1,4 +1,4 @@
-const FALLBACK_BACKEND_URL = 'https://grammar-station-trainers-melissa.trycloudflare.com';
+const FALLBACK_BACKEND_URL = 'https://explore-ide-language-complicated.trycloudflare.com';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',

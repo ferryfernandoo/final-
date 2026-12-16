@@ -1,6 +1,6 @@
 export const config = { runtime: 'edge' };
 
-const FALLBACK_BACKEND_URL = process.env.PUBLIC_BACKEND_URL || 'https://grammar-station-trainers-melissa.trycloudflare.com';
+const FALLBACK_BACKEND_URL = process.env.PUBLIC_BACKEND_URL || 'https://explore-ide-language-complicated.trycloudflare.com';
 
 export default async function handler(req) {
   if (req.method === 'OPTIONS') {

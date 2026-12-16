@@ -1,4 +1,4 @@
-const FALLBACK_BACKEND_URL = 'https://grammar-station-trainers-melissa.trycloudflare.com';
+const FALLBACK_BACKEND_URL = 'https://explore-ide-language-complicated.trycloudflare.com';
 
 export const config = {
   runtime: 'edge',
