@@ -292,6 +292,72 @@ fn extract_trycloudflare_url(line: &str) -> Option<String> {
     None
 }
 
+fn extract_lhr_url(line: &str) -> Option<String> {
+    for tok in line.split_whitespace() {
+        let candidate = tok
+            .trim_matches(|c: char| !c.is_ascii_alphanumeric() && c != ':' && c != '/' && c != '.' && c != '-');
+        if candidate.starts_with("https://") && candidate.ends_with(".lhr.life") {
+            return Some(candidate.to_string());
+        }
+        if !candidate.contains("://") && candidate.ends_with(".lhr.life") && candidate.len() > 10 {
+            return Some(format!("https://{}", candidate));
+        }
+    }
+    None
+}
+
+async fn spawn_localhost_run_tunnel(port: u16, label: &str) -> Result<(String, Child), String> {
+    let mut cmd = Command::new("ssh");
+    apply_hidden_window(&mut cmd);
+    cmd.args([
+        "-o", "StrictHostKeyChecking=no",
+        "-o", "UserKnownHostsFile=NUL",
+        "-o", "ServerAliveInterval=25",
+        "-o", "ServerAliveCountMax=3",
+        "-o", "ConnectTimeout=10",
+        "-R", &format!("80:127.0.0.1:{}", port),
+        "nokey@localhost.run",
+    ])
+    .stdin(Stdio::null())
+    .stdout(Stdio::piped())
+    .stderr(Stdio::null());
+
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| format!("[{}] Failed to spawn localhost.run SSH fallback: {}", label, e))?;
+
+    let stdout = child.stdout.take().ok_or("No stdout on ssh")?;
+    let mut reader = BufReader::new(stdout).lines();
+
+    let mut found_url: Option<String> = None;
+    let deadline = Instant::now() + Duration::from_secs(18);
+    while Instant::now() < deadline {
+        let rem = deadline.saturating_duration_since(Instant::now());
+        match tokio::time::timeout(rem, reader.next_line()).await {
+            Ok(Ok(Some(line))) => {
+                if let Some(u) = extract_lhr_url(&line) {
+                    found_url = Some(u);
+                    break;
+                }
+            }
+            Ok(Ok(None)) => break,
+            _ => break,
+        }
+    }
+
+    tokio::spawn(async move {
+        while let Ok(Some(_)) = reader.next_line().await {}
+    });
+
+    if let Some(url) = found_url {
+        println!("🦀 [Orchestrator] Tunnel [{}] ONLINE (localhost.run fallback) -> {}", label, url);
+        Ok((url, child))
+    } else {
+        let _ = child.kill().await;
+        Err(format!("[{}] Timed out waiting for localhost.run URL", label))
+    }
+}
+
 async fn spawn_cloudflared_tunnel(root_dir: &StdPath, port: u16, label: &str) -> Result<(String, Child), String> {
     let bin = find_cloudflared(root_dir);
     let mut cmd = Command::new(&bin);
@@ -315,12 +381,17 @@ async fn spawn_cloudflared_tunnel(root_dir: &StdPath, port: u16, label: &str) ->
     let mut reader = BufReader::new(stderr).lines();
 
     let mut found_url: Option<String> = None;
-    let deadline = Instant::now() + Duration::from_secs(28);
+    let mut rate_limited = false;
+    let deadline = Instant::now() + Duration::from_secs(24);
 
     while Instant::now() < deadline {
         let rem = deadline.saturating_duration_since(Instant::now());
         match tokio::time::timeout(rem, reader.next_line()).await {
             Ok(Ok(Some(line))) => {
+                if line.contains("429 Too Many Requests") || line.contains("error code: 1015") {
+                    rate_limited = true;
+                    break;
+                }
                 if found_url.is_none() {
                     if let Some(u) = extract_trycloudflare_url(&line) {
                         found_url = Some(u);
@@ -347,7 +418,10 @@ async fn spawn_cloudflared_tunnel(root_dir: &StdPath, port: u16, label: &str) ->
         Ok((url, child))
     } else {
         let _ = child.kill().await;
-        Err(format!("[{}] Timed out waiting for trycloudflare URL", label))
+        if rate_limited {
+            println!("🦀 [Orchestrator] Tunnel [{}] Cloudflare 429/1015 -> switching to instant localhost.run fallback...", label);
+        }
+        spawn_localhost_run_tunnel(port, label).await
     }
 }
 
