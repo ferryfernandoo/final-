@@ -1,6 +1,6 @@
 export const config = { runtime: 'edge' };
 
-const BACKEND_ORIGIN = 'https://7b14bd9b080fb9.app.lhr.life';
+const BACKEND_ORIGIN = 'https://inspector-november-plates-reporter.trycloudflare.com';
 
 export default async function handler(req) {
   try {

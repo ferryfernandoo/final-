@@ -1,15 +1,15 @@
 {
-  "aiUrl": "https://7b14bd9b080fb9.app.lhr.life",
-  "backend": "https://7b14bd9b080fb9.app.lhr.life",
+  "aiUrl": "https://inspector-november-plates-reporter.trycloudflare.com",
+  "backend": "https://inspector-november-plates-reporter.trycloudflare.com",
   "backendPort": 3001,
-  "backendUrl": "https://7b14bd9b080fb9.app.lhr.life",
+  "backendUrl": "https://inspector-november-plates-reporter.trycloudflare.com",
   "dtePort": 5173,
-  "dteUrl": "https://7b14bd9b080fb9.app.lhr.life",
+  "dteUrl": "https://rotary-motivation-driven-hire.trycloudflare.com",
   "mode": "RUST_ORCHESTRATOR_LIVE",
-  "orderDte": "https://7b14bd9b080fb9.app.lhr.life",
-  "search": "https://299962f300002e.app.lhr.life",
+  "orderDte": "https://rotary-motivation-driven-hire.trycloudflare.com",
+  "search": "https://assuming-essays-females-useful.trycloudflare.com",
   "searchEnginePort": 4000,
-  "searchEngineUrl": "https://299962f300002e.app.lhr.life",
+  "searchEngineUrl": "https://assuming-essays-females-useful.trycloudflare.com",
   "status": "LIVE",
-  "updatedAt": 1797447829
+  "updatedAt": 1797463657
 }

@@ -1,4 +1,4 @@
-const FALLBACK_SEARCH_URL = 'https://299962f300002e.app.lhr.life';
+const FALLBACK_SEARCH_URL = 'https://assuming-essays-females-useful.trycloudflare.com';
 
 export const config = {
   runtime: 'edge',

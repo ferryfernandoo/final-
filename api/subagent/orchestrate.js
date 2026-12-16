@@ -1,4 +1,4 @@
-const FALLBACK_BACKEND_URL = 'https://7b14bd9b080fb9.app.lhr.life';
+const FALLBACK_BACKEND_URL = 'https://inspector-november-plates-reporter.trycloudflare.com';
 
 export const config = {
   runtime: 'edge',
