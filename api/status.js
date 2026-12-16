@@ -1,4 +1,4 @@
-const FALLBACK_SEARCH_URL = 'https://transcript-without-clubs-colors.trycloudflare.com';
+const FALLBACK_SEARCH_URL = 'https://lucky-accepting-fits-standard.trycloudflare.com';
 
 export const config = {
   runtime: 'edge',

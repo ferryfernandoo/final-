@@ -1,15 +1,15 @@
 {
-  "aiUrl": "https://bulk-consideration-doubt-anticipated.trycloudflare.com",
-  "backend": "https://bulk-consideration-doubt-anticipated.trycloudflare.com",
+  "aiUrl": "https://grammar-station-trainers-melissa.trycloudflare.com",
+  "backend": "https://grammar-station-trainers-melissa.trycloudflare.com",
   "backendPort": 3001,
-  "backendUrl": "https://bulk-consideration-doubt-anticipated.trycloudflare.com",
+  "backendUrl": "https://grammar-station-trainers-melissa.trycloudflare.com",
   "dtePort": 5173,
-  "dteUrl": "https://glory-considered-signature-induction.trycloudflare.com",
+  "dteUrl": "https://complex-encountered-violation-tyler.trycloudflare.com",
   "mode": "RUST_ORCHESTRATOR_LIVE",
-  "orderDte": "https://glory-considered-signature-induction.trycloudflare.com",
-  "search": "https://transcript-without-clubs-colors.trycloudflare.com",
+  "orderDte": "https://complex-encountered-violation-tyler.trycloudflare.com",
+  "search": "https://lucky-accepting-fits-standard.trycloudflare.com",
   "searchEnginePort": 4000,
-  "searchEngineUrl": "https://transcript-without-clubs-colors.trycloudflare.com",
+  "searchEngineUrl": "https://lucky-accepting-fits-standard.trycloudflare.com",
   "status": "LIVE",
-  "updatedAt": 1797379785
+  "updatedAt": 1797379830
 }

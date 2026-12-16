@@ -1,6 +1,6 @@
 export const config = { runtime: 'edge' };
 
-const BACKEND_ORIGIN = 'https://bulk-consideration-doubt-anticipated.trycloudflare.com';
+const BACKEND_ORIGIN = 'https://grammar-station-trainers-melissa.trycloudflare.com';
 
 export default async function handler(req) {
   try {
