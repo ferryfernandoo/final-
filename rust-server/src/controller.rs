@@ -431,8 +431,38 @@ async fn spawn_cloudflared_tunnel(root_dir: &StdPath, port: u16, label: &str) ->
     });
 
     if let Some(url) = found_url {
-        println!("🦀 [Orchestrator] Tunnel [{}] ONLINE -> {}", label, url);
-        Ok((url, child))
+        // Verify Cloudflare actually published DNS for this quick tunnel (guards against trycloudflare NXDOMAIN outages)
+        let host = url.trim_start_matches("https://").split('/').next().unwrap_or("");
+        let doh_client = reqwest::Client::builder()
+            .timeout(Duration::from_secs(4))
+            .build()
+            .unwrap_or_default();
+        let mut dns_ok = false;
+        for _ in 0..4 {
+            tokio::time::sleep(Duration::from_secs(2)).await;
+            if let Ok(resp) = doh_client
+                .get(format!("https://cloudflare-dns.com/dns-query?name={}&type=A", host))
+                .header("Accept", "application/dns-json")
+                .send()
+                .await
+            {
+                if let Ok(v) = resp.json::<serde_json::Value>().await {
+                    if v.get("Status").and_then(|s| s.as_u64()) == Some(0)
+                        && v.get("Answer").and_then(|a| a.as_array()).map(|a| !a.is_empty()).unwrap_or(false)
+                    {
+                        dns_ok = true;
+                        break;
+                    }
+                }
+            }
+        }
+        if dns_ok {
+            println!("🦀 [Orchestrator] Tunnel [{}] ONLINE (DNS verified) -> {}", label, url);
+            return Ok((url, child));
+        }
+        println!("🦀 [Orchestrator] Tunnel [{}] Cloudflare DNS NXDOMAIN -> switching to instant localhost.run fallback...", label);
+        let _ = child.kill().await;
+        spawn_localhost_run_tunnel(port, label).await
     } else {
         let _ = child.kill().await;
         if rate_limited {
