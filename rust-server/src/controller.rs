@@ -771,17 +771,51 @@ async fn main() {
             }
 
             // Tunnel health watchdog every 45s
+            // Check actual cloudflared child process liveness first so local ISP DNS hiccups
+            // on *.trycloudflare.com NEVER kill healthy tunnels or cause 502 rotation loops!
             let mut ticker = tokio::time::interval(Duration::from_secs(45));
             ticker.tick().await;
+            let mut consecutive_adopted_fails: u32 = 0;
             loop {
                 ticker.tick().await;
                 let cur = tunnel_state.tunnels.read().await.clone();
+
+                let (has_managed, all_children_alive) = {
+                    let mut tc = tunnel_state.tunnel_children.write().await;
+                    let b_managed = tc.backend.is_some();
+                    let s_managed = tc.search.is_some();
+                    let d_managed = tc.dte.is_some();
+                    if b_managed && s_managed && d_managed {
+                        let b_alive = tc.backend.as_mut().map(|c| matches!(c.try_wait(), Ok(None))).unwrap_or(false);
+                        let s_alive = tc.search.as_mut().map(|c| matches!(c.try_wait(), Ok(None))).unwrap_or(false);
+                        let d_alive = tc.dte.as_mut().map(|c| matches!(c.try_wait(), Ok(None))).unwrap_or(false);
+                        (true, b_alive && s_alive && d_alive)
+                    } else {
+                        (false, false)
+                    }
+                };
+
+                if has_managed {
+                    if !all_children_alive {
+                        println!("🦀 [Orchestrator] A managed cloudflared process exited -> refreshing tunnels...");
+                        let _ = refresh_all_tunnels(&tunnel_state).await;
+                    }
+                    continue;
+                }
+
+                // Adopted tunnels (no direct child handle): require 3 consecutive external probe failures
                 let b_ok = check_url_alive(&client, &format!("{}/health", cur.backend_url)).await;
-                let s_ok = check_url_alive(&client, &format!("{}/api/v1/health", cur.search_url)).await;
-                let d_ok = check_url_alive(&client, &format!("{}/api/ping", cur.dte_url)).await;
-                if !(b_ok && s_ok && d_ok) {
-                    println!("🦀 [Orchestrator] Tunnel health drop detected (b={}, s={}, d={}) -> refreshing...", b_ok, s_ok, d_ok);
-                    let _ = refresh_all_tunnels(&tunnel_state).await;
+                let s_ok = check_url_alive(&client, &format!("{}/api/crawler/status", cur.search_url)).await;
+                let d_ok = check_url_alive(&client, &format!("{}/", cur.dte_url)).await;
+                if b_ok && s_ok && d_ok {
+                    consecutive_adopted_fails = 0;
+                } else {
+                    consecutive_adopted_fails += 1;
+                    if consecutive_adopted_fails >= 3 {
+                        consecutive_adopted_fails = 0;
+                        println!("🦀 [Orchestrator] Adopted tunnel health drop (3x, b={}, s={}, d={}) -> refreshing...", b_ok, s_ok, d_ok);
+                        let _ = refresh_all_tunnels(&tunnel_state).await;
+                    }
                 }
             }
         });
