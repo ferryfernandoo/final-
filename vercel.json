@@ -142,15 +142,15 @@
   ],
   "rewrites": [
     {
-      "destination": "https://boutique-treaty-replace-dont.trycloudflare.com/api/chat/jobs/start",
+      "destination": "https://outline-serum-ment-evanescence.trycloudflare.com/api/chat/jobs/start",
       "source": "/api/chat/jobs/start"
     },
     {
-      "destination": "https://boutique-treaty-replace-dont.trycloudflare.com/api/chat/jobs/active",
+      "destination": "https://outline-serum-ment-evanescence.trycloudflare.com/api/chat/jobs/active",
       "source": "/api/chat/jobs/active"
     },
     {
-      "destination": "https://boutique-treaty-replace-dont.trycloudflare.com/api/chat/jobs/sync",
+      "destination": "https://outline-serum-ment-evanescence.trycloudflare.com/api/chat/jobs/sync",
       "source": "/api/chat/jobs/sync"
     },
     {
@@ -158,11 +158,11 @@
       "source": "/api/chat/jobs/:jobId/stream"
     },
     {
-      "destination": "https://boutique-treaty-replace-dont.trycloudflare.com/api/chat/jobs/stream/:sessionId",
+      "destination": "https://outline-serum-ment-evanescence.trycloudflare.com/api/chat/jobs/stream/:sessionId",
       "source": "/api/chat/jobs/stream/:sessionId"
     },
     {
-      "destination": "https://boutique-treaty-replace-dont.trycloudflare.com/api/chat/jobs/:jobId",
+      "destination": "https://outline-serum-ment-evanescence.trycloudflare.com/api/chat/jobs/:jobId",
       "source": "/api/chat/jobs/:jobId"
     },
     {
@@ -174,7 +174,7 @@
       "source": "/api/subagent/orchestrate"
     },
     {
-      "destination": "https://boutique-treaty-replace-dont.trycloudflare.com/api/chat/stop",
+      "destination": "https://outline-serum-ment-evanescence.trycloudflare.com/api/chat/stop",
       "source": "/api/chat/stop"
     },
     {
@@ -206,11 +206,11 @@
       "source": "/api/v1/search-fast"
     },
     {
-      "destination": "https://months-afford-endif-fragrances.trycloudflare.com/api/v1/images",
+      "destination": "https://drainage-midlands-fabulous-website.trycloudflare.com/api/v1/images",
       "source": "/api/v1/images"
     },
     {
-      "destination": "https://months-afford-endif-fragrances.trycloudflare.com/api/v1/images",
+      "destination": "https://drainage-midlands-fabulous-website.trycloudflare.com/api/v1/images",
       "source": "/api/images"
     },
     {
@@ -218,31 +218,31 @@
       "source": "/api/suggestions"
     },
     {
-      "destination": "https://months-afford-endif-fragrances.trycloudflare.com/api/suggestions/trending",
+      "destination": "https://drainage-midlands-fabulous-website.trycloudflare.com/api/suggestions/trending",
       "source": "/api/suggestions/trending"
     },
     {
-      "destination": "https://months-afford-endif-fragrances.trycloudflare.com/api/images/crawl",
+      "destination": "https://drainage-midlands-fabulous-website.trycloudflare.com/api/images/crawl",
       "source": "/api/images/crawl"
     },
     {
-      "destination": "https://months-afford-endif-fragrances.trycloudflare.com/api/images/recent",
+      "destination": "https://drainage-midlands-fabulous-website.trycloudflare.com/api/images/recent",
       "source": "/api/images/recent"
     },
     {
-      "destination": "https://months-afford-endif-fragrances.trycloudflare.com/api/images/stats",
+      "destination": "https://drainage-midlands-fabulous-website.trycloudflare.com/api/images/stats",
       "source": "/api/images/stats"
     },
     {
-      "destination": "https://months-afford-endif-fragrances.trycloudflare.com/api/v1/health",
+      "destination": "https://drainage-midlands-fabulous-website.trycloudflare.com/api/v1/health",
       "source": "/api/v1/health"
     },
     {
-      "destination": "https://months-afford-endif-fragrances.trycloudflare.com/api/v1/news",
+      "destination": "https://drainage-midlands-fabulous-website.trycloudflare.com/api/v1/news",
       "source": "/api/v1/news"
     },
     {
-      "destination": "https://months-afford-endif-fragrances.trycloudflare.com/api/tunnel/info",
+      "destination": "https://drainage-midlands-fabulous-website.trycloudflare.com/api/tunnel/info",
       "source": "/api/tunnel/info"
     },
     {
@@ -254,23 +254,23 @@
       "source": "/api/status"
     },
     {
-      "destination": "https://boutique-treaty-replace-dont.trycloudflare.com/api/agent",
+      "destination": "https://outline-serum-ment-evanescence.trycloudflare.com/api/agent",
       "source": "/api/agent"
     },
     {
-      "destination": "https://boutique-treaty-replace-dont.trycloudflare.com/api/agent/:path*",
+      "destination": "https://outline-serum-ment-evanescence.trycloudflare.com/api/agent/:path*",
       "source": "/api/agent/:path*"
     },
     {
-      "destination": "https://boutique-treaty-replace-dont.trycloudflare.com/api/auth/me",
+      "destination": "https://outline-serum-ment-evanescence.trycloudflare.com/api/auth/me",
       "source": "/api/auth/me"
     },
     {
-      "destination": "https://boutique-treaty-replace-dont.trycloudflare.com/api/conversations",
+      "destination": "https://outline-serum-ment-evanescence.trycloudflare.com/api/conversations",
       "source": "/api/conversations"
     },
     {
-      "destination": "https://boutique-treaty-replace-dont.trycloudflare.com/api/conversations/:path*",
+      "destination": "https://outline-serum-ment-evanescence.trycloudflare.com/api/conversations/:path*",
       "source": "/api/conversations/:path*"
     },
     {
@@ -342,119 +342,119 @@
       "source": "/dte/:path*"
     },
     {
-      "destination": "https://sisters-restaurants-hollow-purchased.trycloudflare.com/api/ping",
+      "destination": "https://hobbies-methods-tons-picnic.trycloudflare.com/api/ping",
       "source": "/api/ping"
     },
     {
-      "destination": "https://sisters-restaurants-hollow-purchased.trycloudflare.com/api/ping",
+      "destination": "https://hobbies-methods-tons-picnic.trycloudflare.com/api/ping",
       "source": "/api/dte/ping"
     },
     {
-      "destination": "https://boutique-treaty-replace-dont.trycloudflare.com/api/auth/:path*",
+      "destination": "https://outline-serum-ment-evanescence.trycloudflare.com/api/auth/:path*",
       "source": "/api/auth/:path*"
     },
     {
-      "destination": "https://sisters-restaurants-hollow-purchased.trycloudflare.com/api/items",
+      "destination": "https://hobbies-methods-tons-picnic.trycloudflare.com/api/items",
       "source": "/api/items"
     },
     {
-      "destination": "https://sisters-restaurants-hollow-purchased.trycloudflare.com/api/items/:path*",
+      "destination": "https://hobbies-methods-tons-picnic.trycloudflare.com/api/items/:path*",
       "source": "/api/items/:path*"
     },
     {
-      "destination": "https://sisters-restaurants-hollow-purchased.trycloudflare.com/api/admin",
+      "destination": "https://hobbies-methods-tons-picnic.trycloudflare.com/api/admin",
       "source": "/api/admin"
     },
     {
-      "destination": "https://sisters-restaurants-hollow-purchased.trycloudflare.com/api/admin/:path*",
+      "destination": "https://hobbies-methods-tons-picnic.trycloudflare.com/api/admin/:path*",
       "source": "/api/admin/:path*"
     },
     {
-      "destination": "https://sisters-restaurants-hollow-purchased.trycloudflare.com/api/requests",
+      "destination": "https://hobbies-methods-tons-picnic.trycloudflare.com/api/requests",
       "source": "/api/requests"
     },
     {
-      "destination": "https://sisters-restaurants-hollow-purchased.trycloudflare.com/api/requests/:path*",
+      "destination": "https://hobbies-methods-tons-picnic.trycloudflare.com/api/requests/:path*",
       "source": "/api/requests/:path*"
     },
     {
-      "destination": "https://sisters-restaurants-hollow-purchased.trycloudflare.com/api/:path*",
+      "destination": "https://hobbies-methods-tons-picnic.trycloudflare.com/api/:path*",
       "source": "/api/dte/:path*"
     },
     {
-      "destination": "https://sisters-restaurants-hollow-purchased.trycloudflare.com/uploads/:path*",
+      "destination": "https://hobbies-methods-tons-picnic.trycloudflare.com/uploads/:path*",
       "source": "/uploads/:path*"
     },
     {
-      "destination": "https://months-afford-endif-fragrances.trycloudflare.com/api/ai/:path*",
+      "destination": "https://drainage-midlands-fabulous-website.trycloudflare.com/api/ai/:path*",
       "source": "/api/ai/:path*"
     },
     {
-      "destination": "https://months-afford-endif-fragrances.trycloudflare.com/api/news",
+      "destination": "https://drainage-midlands-fabulous-website.trycloudflare.com/api/news",
       "source": "/api/news"
     },
     {
-      "destination": "https://months-afford-endif-fragrances.trycloudflare.com/api/news/:path*",
+      "destination": "https://drainage-midlands-fabulous-website.trycloudflare.com/api/news/:path*",
       "source": "/api/news/:path*"
     },
     {
-      "destination": "https://months-afford-endif-fragrances.trycloudflare.com/api/tokoh",
+      "destination": "https://drainage-midlands-fabulous-website.trycloudflare.com/api/tokoh",
       "source": "/api/tokoh"
     },
     {
-      "destination": "https://months-afford-endif-fragrances.trycloudflare.com/api/tokoh/:path*",
+      "destination": "https://drainage-midlands-fabulous-website.trycloudflare.com/api/tokoh/:path*",
       "source": "/api/tokoh/:path*"
     },
     {
-      "destination": "https://months-afford-endif-fragrances.trycloudflare.com/api/geo",
+      "destination": "https://drainage-midlands-fabulous-website.trycloudflare.com/api/geo",
       "source": "/api/geo"
     },
     {
-      "destination": "https://months-afford-endif-fragrances.trycloudflare.com/api/geo/:path*",
+      "destination": "https://drainage-midlands-fabulous-website.trycloudflare.com/api/geo/:path*",
       "source": "/api/geo/:path*"
     },
     {
-      "destination": "https://months-afford-endif-fragrances.trycloudflare.com/api/crawl",
+      "destination": "https://drainage-midlands-fabulous-website.trycloudflare.com/api/crawl",
       "source": "/api/crawl"
     },
     {
-      "destination": "https://months-afford-endif-fragrances.trycloudflare.com/api/crawl/:path*",
+      "destination": "https://drainage-midlands-fabulous-website.trycloudflare.com/api/crawl/:path*",
       "source": "/api/crawl/:path*"
     },
     {
-      "destination": "https://months-afford-endif-fragrances.trycloudflare.com/api/economics",
+      "destination": "https://drainage-midlands-fabulous-website.trycloudflare.com/api/economics",
       "source": "/api/economics"
     },
     {
-      "destination": "https://months-afford-endif-fragrances.trycloudflare.com/api/economics/:path*",
+      "destination": "https://drainage-midlands-fabulous-website.trycloudflare.com/api/economics/:path*",
       "source": "/api/economics/:path*"
     },
     {
-      "destination": "https://months-afford-endif-fragrances.trycloudflare.com/api/proxy-image",
+      "destination": "https://drainage-midlands-fabulous-website.trycloudflare.com/api/proxy-image",
       "source": "/api/proxy-image"
     },
     {
-      "destination": "https://boutique-treaty-replace-dont.trycloudflare.com/api/:path*",
+      "destination": "https://outline-serum-ment-evanescence.trycloudflare.com/api/:path*",
       "source": "/api/upstream/:path*"
     },
     {
-      "destination": "https://boutique-treaty-replace-dont.trycloudflare.com/api/:path*",
+      "destination": "https://outline-serum-ment-evanescence.trycloudflare.com/api/:path*",
       "source": "/api/:path*"
     },
     {
-      "destination": "https://boutique-treaty-replace-dont.trycloudflare.com/auth/:path*",
+      "destination": "https://outline-serum-ment-evanescence.trycloudflare.com/auth/:path*",
       "source": "/auth/:path*"
     },
     {
-      "destination": "https://boutique-treaty-replace-dont.trycloudflare.com/v1/:path*",
+      "destination": "https://outline-serum-ment-evanescence.trycloudflare.com/v1/:path*",
       "source": "/v1/:path*"
     },
     {
-      "destination": "https://boutique-treaty-replace-dont.trycloudflare.com/download/:path*",
+      "destination": "https://outline-serum-ment-evanescence.trycloudflare.com/download/:path*",
       "source": "/download/:path*"
     },
     {
-      "destination": "https://boutique-treaty-replace-dont.trycloudflare.com/watermarked/:path*",
+      "destination": "https://outline-serum-ment-evanescence.trycloudflare.com/watermarked/:path*",
       "source": "/watermarked/:path*"
     },
     {

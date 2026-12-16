@@ -1,4 +1,4 @@
-const FALLBACK_SEARCH_URL = 'https://months-afford-endif-fragrances.trycloudflare.com';
+const FALLBACK_SEARCH_URL = 'https://drainage-midlands-fabulous-website.trycloudflare.com';
 
 export const config = {
   runtime: 'edge',

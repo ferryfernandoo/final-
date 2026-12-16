@@ -1,6 +1,6 @@
 export const config = { runtime: 'edge' };
 
-const BACKEND_ORIGIN = 'https://boutique-treaty-replace-dont.trycloudflare.com';
+const BACKEND_ORIGIN = 'https://outline-serum-ment-evanescence.trycloudflare.com';
 
 export default async function handler(req) {
   try {

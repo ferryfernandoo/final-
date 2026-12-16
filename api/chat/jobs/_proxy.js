@@ -1,4 +1,4 @@
-const FALLBACK_BACKEND_URL = 'https://boutique-treaty-replace-dont.trycloudflare.com';
+const FALLBACK_BACKEND_URL = 'https://outline-serum-ment-evanescence.trycloudflare.com';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
