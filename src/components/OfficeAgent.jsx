@@ -2603,7 +2603,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
         </div>
 
         <div className="gb-rail-bottom">
-          <BankSandiModal isOpen={vaultOpen} onClose={() => setVaultOpen(false)} headersBuilder={officeHeaders} />
+          <BankSandiModal isOpen={vaultOpen} onClose={() => setVaultOpen(false)} headersBuilder={() => apiHeaders} />
           <button
             type="button"
             className={computerOpen ? 'is-active' : ''}
