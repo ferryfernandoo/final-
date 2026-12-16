@@ -1,4 +1,4 @@
-const FALLBACK_SEARCH_URL = 'https://prefer-bonus-always-del.trycloudflare.com';
+const FALLBACK_SEARCH_URL = 'https://gratuit-gonna-reid-shake.trycloudflare.com';
 
 export const config = {
   runtime: 'edge',

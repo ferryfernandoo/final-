@@ -1,6 +1,6 @@
 export const config = { runtime: 'edge' };
 
-const FALLBACK_BACKEND_URL = process.env.PUBLIC_BACKEND_URL || 'https://distinction-resulting-international-vendors.trycloudflare.com';
+const FALLBACK_BACKEND_URL = process.env.PUBLIC_BACKEND_URL || 'https://mere-generated-drum-sandwich.trycloudflare.com';
 
 export default async function handler(req) {
   if (req.method === 'OPTIONS') {

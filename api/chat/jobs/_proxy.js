@@ -1,4 +1,4 @@
-const FALLBACK_BACKEND_URL = 'https://distinction-resulting-international-vendors.trycloudflare.com';
+const FALLBACK_BACKEND_URL = 'https://mere-generated-drum-sandwich.trycloudflare.com';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
