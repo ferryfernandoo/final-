@@ -1,4 +1,4 @@
-const FALLBACK_SEARCH_URL = 'https://starts-act-carrier-monsters.trycloudflare.com';
+const FALLBACK_SEARCH_URL = 'https://stand-motel-expensive-arkansas.trycloudflare.com';
 
 export const config = {
   runtime: 'edge',

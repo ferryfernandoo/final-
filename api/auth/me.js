@@ -1,6 +1,6 @@
 export const config = { runtime: 'edge' };
 
-const BACKEND_ORIGIN = 'https://introduces-join-combines-ion.trycloudflare.com';
+const BACKEND_ORIGIN = 'https://personnel-demonstrated-nearly-transmission.trycloudflare.com';
 
 export default async function handler(req) {
   try {

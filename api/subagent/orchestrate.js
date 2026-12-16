@@ -1,4 +1,4 @@
-const FALLBACK_BACKEND_URL = 'https://introduces-join-combines-ion.trycloudflare.com';
+const FALLBACK_BACKEND_URL = 'https://personnel-demonstrated-nearly-transmission.trycloudflare.com';
 
 export const config = {
   runtime: 'edge',
