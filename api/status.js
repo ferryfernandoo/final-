@@ -1,4 +1,4 @@
-const FALLBACK_SEARCH_URL = 'https://slip-tubes-popular-developed.trycloudflare.com';
+const FALLBACK_SEARCH_URL = 'https://starts-act-carrier-monsters.trycloudflare.com';
 
 export const config = {
   runtime: 'edge',

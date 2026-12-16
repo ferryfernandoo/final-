@@ -1,4 +1,4 @@
-const FALLBACK_BACKEND_URL = 'https://explore-ide-language-complicated.trycloudflare.com';
+const FALLBACK_BACKEND_URL = 'https://introduces-join-combines-ion.trycloudflare.com';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
