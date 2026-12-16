@@ -1,4 +1,4 @@
-const FALLBACK_SEARCH_URL = 'https://founded-like-mailto-roles.trycloudflare.com';
+const FALLBACK_SEARCH_URL = 'https://months-afford-endif-fragrances.trycloudflare.com';
 
 export const config = {
   runtime: 'edge',

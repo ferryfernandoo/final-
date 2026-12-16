@@ -1,4 +1,4 @@
-const FALLBACK_BACKEND_URL = 'https://chairman-opinions-anime-veteran.trycloudflare.com';
+const FALLBACK_BACKEND_URL = 'https://boutique-treaty-replace-dont.trycloudflare.com';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',

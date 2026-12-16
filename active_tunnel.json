@@ -1,15 +1,15 @@
 {
-  "aiUrl": "https://chairman-opinions-anime-veteran.trycloudflare.com",
-  "backend": "https://chairman-opinions-anime-veteran.trycloudflare.com",
+  "aiUrl": "https://boutique-treaty-replace-dont.trycloudflare.com",
+  "backend": "https://boutique-treaty-replace-dont.trycloudflare.com",
   "backendPort": 3001,
-  "backendUrl": "https://chairman-opinions-anime-veteran.trycloudflare.com",
+  "backendUrl": "https://boutique-treaty-replace-dont.trycloudflare.com",
   "dtePort": 5173,
-  "dteUrl": "https://snake-agent-embedded-revelation.trycloudflare.com",
+  "dteUrl": "https://sisters-restaurants-hollow-purchased.trycloudflare.com",
   "mode": "RUST_ORCHESTRATOR_LIVE",
-  "orderDte": "https://snake-agent-embedded-revelation.trycloudflare.com",
-  "search": "https://founded-like-mailto-roles.trycloudflare.com",
+  "orderDte": "https://sisters-restaurants-hollow-purchased.trycloudflare.com",
+  "search": "https://months-afford-endif-fragrances.trycloudflare.com",
   "searchEnginePort": 4000,
-  "searchEngineUrl": "https://founded-like-mailto-roles.trycloudflare.com",
+  "searchEngineUrl": "https://months-afford-endif-fragrances.trycloudflare.com",
   "status": "LIVE",
-  "updatedAt": 1797384576
+  "updatedAt": 1797428631
 }
