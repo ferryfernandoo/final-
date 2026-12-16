@@ -311,7 +311,6 @@ async fn spawn_localhost_run_tunnel(port: u16, label: &str) -> Result<(String, C
     apply_hidden_window(&mut cmd);
     cmd.args([
         "-o", "StrictHostKeyChecking=no",
-        "-o", "UserKnownHostsFile=NUL",
         "-o", "ServerAliveInterval=25",
         "-o", "ServerAliveCountMax=3",
         "-o", "ConnectTimeout=10",
