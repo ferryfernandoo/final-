@@ -1,15 +1,15 @@
 {
-  "aiUrl": "https://martin-mounted-thinks-caught.trycloudflare.com",
-  "backend": "https://martin-mounted-thinks-caught.trycloudflare.com",
+  "aiUrl": "https://region-barcelona-pat-dvd.trycloudflare.com",
+  "backend": "https://region-barcelona-pat-dvd.trycloudflare.com",
   "backendPort": 3001,
-  "backendUrl": "https://martin-mounted-thinks-caught.trycloudflare.com",
+  "backendUrl": "https://region-barcelona-pat-dvd.trycloudflare.com",
   "dtePort": 5173,
-  "dteUrl": "https://moscow-struct-owen-treasures.trycloudflare.com",
+  "dteUrl": "https://sister-constitutional-recycling-walker.trycloudflare.com",
   "mode": "RUST_ORCHESTRATOR_LIVE",
-  "orderDte": "https://moscow-struct-owen-treasures.trycloudflare.com",
-  "search": "https://choir-theme-posted-his.trycloudflare.com",
+  "orderDte": "https://sister-constitutional-recycling-walker.trycloudflare.com",
+  "search": "https://alumni-living-rhythm-exp.trycloudflare.com",
   "searchEnginePort": 4000,
-  "searchEngineUrl": "https://choir-theme-posted-his.trycloudflare.com",
+  "searchEngineUrl": "https://alumni-living-rhythm-exp.trycloudflare.com",
   "status": "LIVE",
-  "updatedAt": 1797379600
+  "updatedAt": 1797379653
 }
