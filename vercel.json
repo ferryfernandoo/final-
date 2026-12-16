@@ -142,15 +142,15 @@
   ],
   "rewrites": [
     {
-      "destination": "https://mere-generated-drum-sandwich.trycloudflare.com/api/chat/jobs/start",
+      "destination": "https://bulk-consideration-doubt-anticipated.trycloudflare.com/api/chat/jobs/start",
       "source": "/api/chat/jobs/start"
     },
     {
-      "destination": "https://mere-generated-drum-sandwich.trycloudflare.com/api/chat/jobs/active",
+      "destination": "https://bulk-consideration-doubt-anticipated.trycloudflare.com/api/chat/jobs/active",
       "source": "/api/chat/jobs/active"
     },
     {
-      "destination": "https://mere-generated-drum-sandwich.trycloudflare.com/api/chat/jobs/sync",
+      "destination": "https://bulk-consideration-doubt-anticipated.trycloudflare.com/api/chat/jobs/sync",
       "source": "/api/chat/jobs/sync"
     },
     {
@@ -158,11 +158,11 @@
       "source": "/api/chat/jobs/:jobId/stream"
     },
     {
-      "destination": "https://mere-generated-drum-sandwich.trycloudflare.com/api/chat/jobs/stream/:sessionId",
+      "destination": "https://bulk-consideration-doubt-anticipated.trycloudflare.com/api/chat/jobs/stream/:sessionId",
       "source": "/api/chat/jobs/stream/:sessionId"
     },
     {
-      "destination": "https://mere-generated-drum-sandwich.trycloudflare.com/api/chat/jobs/:jobId",
+      "destination": "https://bulk-consideration-doubt-anticipated.trycloudflare.com/api/chat/jobs/:jobId",
       "source": "/api/chat/jobs/:jobId"
     },
     {
@@ -174,7 +174,7 @@
       "source": "/api/subagent/orchestrate"
     },
     {
-      "destination": "https://mere-generated-drum-sandwich.trycloudflare.com/api/chat/stop",
+      "destination": "https://bulk-consideration-doubt-anticipated.trycloudflare.com/api/chat/stop",
       "source": "/api/chat/stop"
     },
     {
@@ -206,11 +206,11 @@
       "source": "/api/v1/search-fast"
     },
     {
-      "destination": "https://gratuit-gonna-reid-shake.trycloudflare.com/api/v1/images",
+      "destination": "https://transcript-without-clubs-colors.trycloudflare.com/api/v1/images",
       "source": "/api/v1/images"
     },
     {
-      "destination": "https://gratuit-gonna-reid-shake.trycloudflare.com/api/v1/images",
+      "destination": "https://transcript-without-clubs-colors.trycloudflare.com/api/v1/images",
       "source": "/api/images"
     },
     {
@@ -218,31 +218,31 @@
       "source": "/api/suggestions"
     },
     {
-      "destination": "https://gratuit-gonna-reid-shake.trycloudflare.com/api/suggestions/trending",
+      "destination": "https://transcript-without-clubs-colors.trycloudflare.com/api/suggestions/trending",
       "source": "/api/suggestions/trending"
     },
     {
-      "destination": "https://gratuit-gonna-reid-shake.trycloudflare.com/api/images/crawl",
+      "destination": "https://transcript-without-clubs-colors.trycloudflare.com/api/images/crawl",
       "source": "/api/images/crawl"
     },
     {
-      "destination": "https://gratuit-gonna-reid-shake.trycloudflare.com/api/images/recent",
+      "destination": "https://transcript-without-clubs-colors.trycloudflare.com/api/images/recent",
       "source": "/api/images/recent"
     },
     {
-      "destination": "https://gratuit-gonna-reid-shake.trycloudflare.com/api/images/stats",
+      "destination": "https://transcript-without-clubs-colors.trycloudflare.com/api/images/stats",
       "source": "/api/images/stats"
     },
     {
-      "destination": "https://gratuit-gonna-reid-shake.trycloudflare.com/api/v1/health",
+      "destination": "https://transcript-without-clubs-colors.trycloudflare.com/api/v1/health",
       "source": "/api/v1/health"
     },
     {
-      "destination": "https://gratuit-gonna-reid-shake.trycloudflare.com/api/v1/news",
+      "destination": "https://transcript-without-clubs-colors.trycloudflare.com/api/v1/news",
       "source": "/api/v1/news"
     },
     {
-      "destination": "https://gratuit-gonna-reid-shake.trycloudflare.com/api/tunnel/info",
+      "destination": "https://transcript-without-clubs-colors.trycloudflare.com/api/tunnel/info",
       "source": "/api/tunnel/info"
     },
     {
@@ -254,23 +254,23 @@
       "source": "/api/status"
     },
     {
-      "destination": "https://mere-generated-drum-sandwich.trycloudflare.com/api/agent",
+      "destination": "https://bulk-consideration-doubt-anticipated.trycloudflare.com/api/agent",
       "source": "/api/agent"
     },
     {
-      "destination": "https://mere-generated-drum-sandwich.trycloudflare.com/api/agent/:path*",
+      "destination": "https://bulk-consideration-doubt-anticipated.trycloudflare.com/api/agent/:path*",
       "source": "/api/agent/:path*"
     },
     {
-      "destination": "https://mere-generated-drum-sandwich.trycloudflare.com/api/auth/me",
+      "destination": "https://bulk-consideration-doubt-anticipated.trycloudflare.com/api/auth/me",
       "source": "/api/auth/me"
     },
     {
-      "destination": "https://mere-generated-drum-sandwich.trycloudflare.com/api/conversations",
+      "destination": "https://bulk-consideration-doubt-anticipated.trycloudflare.com/api/conversations",
       "source": "/api/conversations"
     },
     {
-      "destination": "https://mere-generated-drum-sandwich.trycloudflare.com/api/conversations/:path*",
+      "destination": "https://bulk-consideration-doubt-anticipated.trycloudflare.com/api/conversations/:path*",
       "source": "/api/conversations/:path*"
     },
     {
@@ -342,119 +342,119 @@
       "source": "/dte/:path*"
     },
     {
-      "destination": "https://suppose-same-fioricet-visible.trycloudflare.com/api/ping",
+      "destination": "https://glory-considered-signature-induction.trycloudflare.com/api/ping",
       "source": "/api/ping"
     },
     {
-      "destination": "https://suppose-same-fioricet-visible.trycloudflare.com/api/ping",
+      "destination": "https://glory-considered-signature-induction.trycloudflare.com/api/ping",
       "source": "/api/dte/ping"
     },
     {
-      "destination": "https://mere-generated-drum-sandwich.trycloudflare.com/api/auth/:path*",
+      "destination": "https://bulk-consideration-doubt-anticipated.trycloudflare.com/api/auth/:path*",
       "source": "/api/auth/:path*"
     },
     {
-      "destination": "https://suppose-same-fioricet-visible.trycloudflare.com/api/items",
+      "destination": "https://glory-considered-signature-induction.trycloudflare.com/api/items",
       "source": "/api/items"
     },
     {
-      "destination": "https://suppose-same-fioricet-visible.trycloudflare.com/api/items/:path*",
+      "destination": "https://glory-considered-signature-induction.trycloudflare.com/api/items/:path*",
       "source": "/api/items/:path*"
     },
     {
-      "destination": "https://suppose-same-fioricet-visible.trycloudflare.com/api/admin",
+      "destination": "https://glory-considered-signature-induction.trycloudflare.com/api/admin",
       "source": "/api/admin"
     },
     {
-      "destination": "https://suppose-same-fioricet-visible.trycloudflare.com/api/admin/:path*",
+      "destination": "https://glory-considered-signature-induction.trycloudflare.com/api/admin/:path*",
       "source": "/api/admin/:path*"
     },
     {
-      "destination": "https://suppose-same-fioricet-visible.trycloudflare.com/api/requests",
+      "destination": "https://glory-considered-signature-induction.trycloudflare.com/api/requests",
       "source": "/api/requests"
     },
     {
-      "destination": "https://suppose-same-fioricet-visible.trycloudflare.com/api/requests/:path*",
+      "destination": "https://glory-considered-signature-induction.trycloudflare.com/api/requests/:path*",
       "source": "/api/requests/:path*"
     },
     {
-      "destination": "https://suppose-same-fioricet-visible.trycloudflare.com/api/:path*",
+      "destination": "https://glory-considered-signature-induction.trycloudflare.com/api/:path*",
       "source": "/api/dte/:path*"
     },
     {
-      "destination": "https://suppose-same-fioricet-visible.trycloudflare.com/uploads/:path*",
+      "destination": "https://glory-considered-signature-induction.trycloudflare.com/uploads/:path*",
       "source": "/uploads/:path*"
     },
     {
-      "destination": "https://gratuit-gonna-reid-shake.trycloudflare.com/api/ai/:path*",
+      "destination": "https://transcript-without-clubs-colors.trycloudflare.com/api/ai/:path*",
       "source": "/api/ai/:path*"
     },
     {
-      "destination": "https://gratuit-gonna-reid-shake.trycloudflare.com/api/news",
+      "destination": "https://transcript-without-clubs-colors.trycloudflare.com/api/news",
       "source": "/api/news"
     },
     {
-      "destination": "https://gratuit-gonna-reid-shake.trycloudflare.com/api/news/:path*",
+      "destination": "https://transcript-without-clubs-colors.trycloudflare.com/api/news/:path*",
       "source": "/api/news/:path*"
     },
     {
-      "destination": "https://gratuit-gonna-reid-shake.trycloudflare.com/api/tokoh",
+      "destination": "https://transcript-without-clubs-colors.trycloudflare.com/api/tokoh",
       "source": "/api/tokoh"
     },
     {
-      "destination": "https://gratuit-gonna-reid-shake.trycloudflare.com/api/tokoh/:path*",
+      "destination": "https://transcript-without-clubs-colors.trycloudflare.com/api/tokoh/:path*",
       "source": "/api/tokoh/:path*"
     },
     {
-      "destination": "https://gratuit-gonna-reid-shake.trycloudflare.com/api/geo",
+      "destination": "https://transcript-without-clubs-colors.trycloudflare.com/api/geo",
       "source": "/api/geo"
     },
     {
-      "destination": "https://gratuit-gonna-reid-shake.trycloudflare.com/api/geo/:path*",
+      "destination": "https://transcript-without-clubs-colors.trycloudflare.com/api/geo/:path*",
       "source": "/api/geo/:path*"
     },
     {
-      "destination": "https://gratuit-gonna-reid-shake.trycloudflare.com/api/crawl",
+      "destination": "https://transcript-without-clubs-colors.trycloudflare.com/api/crawl",
       "source": "/api/crawl"
     },
     {
-      "destination": "https://gratuit-gonna-reid-shake.trycloudflare.com/api/crawl/:path*",
+      "destination": "https://transcript-without-clubs-colors.trycloudflare.com/api/crawl/:path*",
       "source": "/api/crawl/:path*"
     },
     {
-      "destination": "https://gratuit-gonna-reid-shake.trycloudflare.com/api/economics",
+      "destination": "https://transcript-without-clubs-colors.trycloudflare.com/api/economics",
       "source": "/api/economics"
     },
     {
-      "destination": "https://gratuit-gonna-reid-shake.trycloudflare.com/api/economics/:path*",
+      "destination": "https://transcript-without-clubs-colors.trycloudflare.com/api/economics/:path*",
       "source": "/api/economics/:path*"
     },
     {
-      "destination": "https://gratuit-gonna-reid-shake.trycloudflare.com/api/proxy-image",
+      "destination": "https://transcript-without-clubs-colors.trycloudflare.com/api/proxy-image",
       "source": "/api/proxy-image"
     },
     {
-      "destination": "https://mere-generated-drum-sandwich.trycloudflare.com/api/:path*",
+      "destination": "https://bulk-consideration-doubt-anticipated.trycloudflare.com/api/:path*",
       "source": "/api/upstream/:path*"
     },
     {
-      "destination": "https://mere-generated-drum-sandwich.trycloudflare.com/api/:path*",
+      "destination": "https://bulk-consideration-doubt-anticipated.trycloudflare.com/api/:path*",
       "source": "/api/:path*"
     },
     {
-      "destination": "https://mere-generated-drum-sandwich.trycloudflare.com/auth/:path*",
+      "destination": "https://bulk-consideration-doubt-anticipated.trycloudflare.com/auth/:path*",
       "source": "/auth/:path*"
     },
     {
-      "destination": "https://mere-generated-drum-sandwich.trycloudflare.com/v1/:path*",
+      "destination": "https://bulk-consideration-doubt-anticipated.trycloudflare.com/v1/:path*",
       "source": "/v1/:path*"
     },
     {
-      "destination": "https://mere-generated-drum-sandwich.trycloudflare.com/download/:path*",
+      "destination": "https://bulk-consideration-doubt-anticipated.trycloudflare.com/download/:path*",
       "source": "/download/:path*"
     },
     {
-      "destination": "https://mere-generated-drum-sandwich.trycloudflare.com/watermarked/:path*",
+      "destination": "https://bulk-consideration-doubt-anticipated.trycloudflare.com/watermarked/:path*",
       "source": "/watermarked/:path*"
     },
     {

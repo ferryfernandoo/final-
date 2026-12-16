@@ -1,4 +1,4 @@
-const FALLBACK_SEARCH_URL = 'https://gratuit-gonna-reid-shake.trycloudflare.com';
+const FALLBACK_SEARCH_URL = 'https://transcript-without-clubs-colors.trycloudflare.com';
 
 export const config = {
   runtime: 'edge',

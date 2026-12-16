@@ -1,4 +1,4 @@
-const FALLBACK_BACKEND_URL = 'https://mere-generated-drum-sandwich.trycloudflare.com';
+const FALLBACK_BACKEND_URL = 'https://bulk-consideration-doubt-anticipated.trycloudflare.com';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',

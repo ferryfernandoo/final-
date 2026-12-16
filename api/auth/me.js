@@ -1,6 +1,6 @@
 export const config = { runtime: 'edge' };
 
-const BACKEND_ORIGIN = 'https://mere-generated-drum-sandwich.trycloudflare.com';
+const BACKEND_ORIGIN = 'https://bulk-consideration-doubt-anticipated.trycloudflare.com';
 
 export default async function handler(req) {
   try {
