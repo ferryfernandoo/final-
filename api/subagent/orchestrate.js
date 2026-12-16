@@ -1,4 +1,4 @@
-const FALLBACK_BACKEND_URL = 'https://outline-serum-ment-evanescence.trycloudflare.com';
+const FALLBACK_BACKEND_URL = 'https://911beaf40b94c4.app.lhr.life';
 
 export const config = {
   runtime: 'edge',

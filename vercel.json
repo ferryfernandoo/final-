@@ -142,15 +142,15 @@
   ],
   "rewrites": [
     {
-      "destination": "https://outline-serum-ment-evanescence.trycloudflare.com/api/chat/jobs/start",
+      "destination": "https://911beaf40b94c4.app.lhr.life/api/chat/jobs/start",
       "source": "/api/chat/jobs/start"
     },
     {
-      "destination": "https://outline-serum-ment-evanescence.trycloudflare.com/api/chat/jobs/active",
+      "destination": "https://911beaf40b94c4.app.lhr.life/api/chat/jobs/active",
       "source": "/api/chat/jobs/active"
     },
     {
-      "destination": "https://outline-serum-ment-evanescence.trycloudflare.com/api/chat/jobs/sync",
+      "destination": "https://911beaf40b94c4.app.lhr.life/api/chat/jobs/sync",
       "source": "/api/chat/jobs/sync"
     },
     {
@@ -158,11 +158,11 @@
       "source": "/api/chat/jobs/:jobId/stream"
     },
     {
-      "destination": "https://outline-serum-ment-evanescence.trycloudflare.com/api/chat/jobs/stream/:sessionId",
+      "destination": "https://911beaf40b94c4.app.lhr.life/api/chat/jobs/stream/:sessionId",
       "source": "/api/chat/jobs/stream/:sessionId"
     },
     {
-      "destination": "https://outline-serum-ment-evanescence.trycloudflare.com/api/chat/jobs/:jobId",
+      "destination": "https://911beaf40b94c4.app.lhr.life/api/chat/jobs/:jobId",
       "source": "/api/chat/jobs/:jobId"
     },
     {
@@ -174,7 +174,7 @@
       "source": "/api/subagent/orchestrate"
     },
     {
-      "destination": "https://outline-serum-ment-evanescence.trycloudflare.com/api/chat/stop",
+      "destination": "https://911beaf40b94c4.app.lhr.life/api/chat/stop",
       "source": "/api/chat/stop"
     },
     {
@@ -206,11 +206,11 @@
       "source": "/api/v1/search-fast"
     },
     {
-      "destination": "https://drainage-midlands-fabulous-website.trycloudflare.com/api/v1/images",
+      "destination": "https://60bd6eb306dcfe.app.lhr.life/api/v1/images",
       "source": "/api/v1/images"
     },
     {
-      "destination": "https://drainage-midlands-fabulous-website.trycloudflare.com/api/v1/images",
+      "destination": "https://60bd6eb306dcfe.app.lhr.life/api/v1/images",
       "source": "/api/images"
     },
     {
@@ -218,31 +218,31 @@
       "source": "/api/suggestions"
     },
     {
-      "destination": "https://drainage-midlands-fabulous-website.trycloudflare.com/api/suggestions/trending",
+      "destination": "https://60bd6eb306dcfe.app.lhr.life/api/suggestions/trending",
       "source": "/api/suggestions/trending"
     },
     {
-      "destination": "https://drainage-midlands-fabulous-website.trycloudflare.com/api/images/crawl",
+      "destination": "https://60bd6eb306dcfe.app.lhr.life/api/images/crawl",
       "source": "/api/images/crawl"
     },
     {
-      "destination": "https://drainage-midlands-fabulous-website.trycloudflare.com/api/images/recent",
+      "destination": "https://60bd6eb306dcfe.app.lhr.life/api/images/recent",
       "source": "/api/images/recent"
     },
     {
-      "destination": "https://drainage-midlands-fabulous-website.trycloudflare.com/api/images/stats",
+      "destination": "https://60bd6eb306dcfe.app.lhr.life/api/images/stats",
       "source": "/api/images/stats"
     },
     {
-      "destination": "https://drainage-midlands-fabulous-website.trycloudflare.com/api/v1/health",
+      "destination": "https://60bd6eb306dcfe.app.lhr.life/api/v1/health",
       "source": "/api/v1/health"
     },
     {
-      "destination": "https://drainage-midlands-fabulous-website.trycloudflare.com/api/v1/news",
+      "destination": "https://60bd6eb306dcfe.app.lhr.life/api/v1/news",
       "source": "/api/v1/news"
     },
     {
-      "destination": "https://drainage-midlands-fabulous-website.trycloudflare.com/api/tunnel/info",
+      "destination": "https://60bd6eb306dcfe.app.lhr.life/api/tunnel/info",
       "source": "/api/tunnel/info"
     },
     {
@@ -254,23 +254,23 @@
       "source": "/api/status"
     },
     {
-      "destination": "https://outline-serum-ment-evanescence.trycloudflare.com/api/agent",
+      "destination": "https://911beaf40b94c4.app.lhr.life/api/agent",
       "source": "/api/agent"
     },
     {
-      "destination": "https://outline-serum-ment-evanescence.trycloudflare.com/api/agent/:path*",
+      "destination": "https://911beaf40b94c4.app.lhr.life/api/agent/:path*",
       "source": "/api/agent/:path*"
     },
     {
-      "destination": "https://outline-serum-ment-evanescence.trycloudflare.com/api/auth/me",
+      "destination": "https://911beaf40b94c4.app.lhr.life/api/auth/me",
       "source": "/api/auth/me"
     },
     {
-      "destination": "https://outline-serum-ment-evanescence.trycloudflare.com/api/conversations",
+      "destination": "https://911beaf40b94c4.app.lhr.life/api/conversations",
       "source": "/api/conversations"
     },
     {
-      "destination": "https://outline-serum-ment-evanescence.trycloudflare.com/api/conversations/:path*",
+      "destination": "https://911beaf40b94c4.app.lhr.life/api/conversations/:path*",
       "source": "/api/conversations/:path*"
     },
     {
@@ -342,119 +342,119 @@
       "source": "/dte/:path*"
     },
     {
-      "destination": "https://hobbies-methods-tons-picnic.trycloudflare.com/api/ping",
+      "destination": "https://18768e3b8df227.app.lhr.life/api/ping",
       "source": "/api/ping"
     },
     {
-      "destination": "https://hobbies-methods-tons-picnic.trycloudflare.com/api/ping",
+      "destination": "https://18768e3b8df227.app.lhr.life/api/ping",
       "source": "/api/dte/ping"
     },
     {
-      "destination": "https://outline-serum-ment-evanescence.trycloudflare.com/api/auth/:path*",
+      "destination": "https://911beaf40b94c4.app.lhr.life/api/auth/:path*",
       "source": "/api/auth/:path*"
     },
     {
-      "destination": "https://hobbies-methods-tons-picnic.trycloudflare.com/api/items",
+      "destination": "https://18768e3b8df227.app.lhr.life/api/items",
       "source": "/api/items"
     },
     {
-      "destination": "https://hobbies-methods-tons-picnic.trycloudflare.com/api/items/:path*",
+      "destination": "https://18768e3b8df227.app.lhr.life/api/items/:path*",
       "source": "/api/items/:path*"
     },
     {
-      "destination": "https://hobbies-methods-tons-picnic.trycloudflare.com/api/admin",
+      "destination": "https://18768e3b8df227.app.lhr.life/api/admin",
       "source": "/api/admin"
     },
     {
-      "destination": "https://hobbies-methods-tons-picnic.trycloudflare.com/api/admin/:path*",
+      "destination": "https://18768e3b8df227.app.lhr.life/api/admin/:path*",
       "source": "/api/admin/:path*"
     },
     {
-      "destination": "https://hobbies-methods-tons-picnic.trycloudflare.com/api/requests",
+      "destination": "https://18768e3b8df227.app.lhr.life/api/requests",
       "source": "/api/requests"
     },
     {
-      "destination": "https://hobbies-methods-tons-picnic.trycloudflare.com/api/requests/:path*",
+      "destination": "https://18768e3b8df227.app.lhr.life/api/requests/:path*",
       "source": "/api/requests/:path*"
     },
     {
-      "destination": "https://hobbies-methods-tons-picnic.trycloudflare.com/api/:path*",
+      "destination": "https://18768e3b8df227.app.lhr.life/api/:path*",
       "source": "/api/dte/:path*"
     },
     {
-      "destination": "https://hobbies-methods-tons-picnic.trycloudflare.com/uploads/:path*",
+      "destination": "https://18768e3b8df227.app.lhr.life/uploads/:path*",
       "source": "/uploads/:path*"
     },
     {
-      "destination": "https://drainage-midlands-fabulous-website.trycloudflare.com/api/ai/:path*",
+      "destination": "https://60bd6eb306dcfe.app.lhr.life/api/ai/:path*",
       "source": "/api/ai/:path*"
     },
     {
-      "destination": "https://drainage-midlands-fabulous-website.trycloudflare.com/api/news",
+      "destination": "https://60bd6eb306dcfe.app.lhr.life/api/news",
       "source": "/api/news"
     },
     {
-      "destination": "https://drainage-midlands-fabulous-website.trycloudflare.com/api/news/:path*",
+      "destination": "https://60bd6eb306dcfe.app.lhr.life/api/news/:path*",
       "source": "/api/news/:path*"
     },
     {
-      "destination": "https://drainage-midlands-fabulous-website.trycloudflare.com/api/tokoh",
+      "destination": "https://60bd6eb306dcfe.app.lhr.life/api/tokoh",
       "source": "/api/tokoh"
     },
     {
-      "destination": "https://drainage-midlands-fabulous-website.trycloudflare.com/api/tokoh/:path*",
+      "destination": "https://60bd6eb306dcfe.app.lhr.life/api/tokoh/:path*",
       "source": "/api/tokoh/:path*"
     },
     {
-      "destination": "https://drainage-midlands-fabulous-website.trycloudflare.com/api/geo",
+      "destination": "https://60bd6eb306dcfe.app.lhr.life/api/geo",
       "source": "/api/geo"
     },
     {
-      "destination": "https://drainage-midlands-fabulous-website.trycloudflare.com/api/geo/:path*",
+      "destination": "https://60bd6eb306dcfe.app.lhr.life/api/geo/:path*",
       "source": "/api/geo/:path*"
     },
     {
-      "destination": "https://drainage-midlands-fabulous-website.trycloudflare.com/api/crawl",
+      "destination": "https://60bd6eb306dcfe.app.lhr.life/api/crawl",
       "source": "/api/crawl"
     },
     {
-      "destination": "https://drainage-midlands-fabulous-website.trycloudflare.com/api/crawl/:path*",
+      "destination": "https://60bd6eb306dcfe.app.lhr.life/api/crawl/:path*",
       "source": "/api/crawl/:path*"
     },
     {
-      "destination": "https://drainage-midlands-fabulous-website.trycloudflare.com/api/economics",
+      "destination": "https://60bd6eb306dcfe.app.lhr.life/api/economics",
       "source": "/api/economics"
     },
     {
-      "destination": "https://drainage-midlands-fabulous-website.trycloudflare.com/api/economics/:path*",
+      "destination": "https://60bd6eb306dcfe.app.lhr.life/api/economics/:path*",
       "source": "/api/economics/:path*"
     },
     {
-      "destination": "https://drainage-midlands-fabulous-website.trycloudflare.com/api/proxy-image",
+      "destination": "https://60bd6eb306dcfe.app.lhr.life/api/proxy-image",
       "source": "/api/proxy-image"
     },
     {
-      "destination": "https://outline-serum-ment-evanescence.trycloudflare.com/api/:path*",
+      "destination": "https://911beaf40b94c4.app.lhr.life/api/:path*",
       "source": "/api/upstream/:path*"
     },
     {
-      "destination": "https://outline-serum-ment-evanescence.trycloudflare.com/api/:path*",
+      "destination": "https://911beaf40b94c4.app.lhr.life/api/:path*",
       "source": "/api/:path*"
     },
     {
-      "destination": "https://outline-serum-ment-evanescence.trycloudflare.com/auth/:path*",
+      "destination": "https://911beaf40b94c4.app.lhr.life/auth/:path*",
       "source": "/auth/:path*"
     },
     {
-      "destination": "https://outline-serum-ment-evanescence.trycloudflare.com/v1/:path*",
+      "destination": "https://911beaf40b94c4.app.lhr.life/v1/:path*",
       "source": "/v1/:path*"
     },
     {
-      "destination": "https://outline-serum-ment-evanescence.trycloudflare.com/download/:path*",
+      "destination": "https://911beaf40b94c4.app.lhr.life/download/:path*",
       "source": "/download/:path*"
     },
     {
-      "destination": "https://outline-serum-ment-evanescence.trycloudflare.com/watermarked/:path*",
+      "destination": "https://911beaf40b94c4.app.lhr.life/watermarked/:path*",
       "source": "/watermarked/:path*"
     },
     {

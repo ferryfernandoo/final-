@@ -1,15 +1,15 @@
 {
-  "aiUrl": "https://outline-serum-ment-evanescence.trycloudflare.com",
-  "backend": "https://outline-serum-ment-evanescence.trycloudflare.com",
+  "aiUrl": "https://911beaf40b94c4.app.lhr.life",
+  "backend": "https://911beaf40b94c4.app.lhr.life",
   "backendPort": 3001,
-  "backendUrl": "https://outline-serum-ment-evanescence.trycloudflare.com",
+  "backendUrl": "https://911beaf40b94c4.app.lhr.life",
   "dtePort": 5173,
-  "dteUrl": "https://hobbies-methods-tons-picnic.trycloudflare.com",
+  "dteUrl": "https://18768e3b8df227.app.lhr.life",
   "mode": "RUST_ORCHESTRATOR_LIVE",
-  "orderDte": "https://hobbies-methods-tons-picnic.trycloudflare.com",
-  "search": "https://drainage-midlands-fabulous-website.trycloudflare.com",
+  "orderDte": "https://18768e3b8df227.app.lhr.life",
+  "search": "https://60bd6eb306dcfe.app.lhr.life",
   "searchEnginePort": 4000,
-  "searchEngineUrl": "https://drainage-midlands-fabulous-website.trycloudflare.com",
+  "searchEngineUrl": "https://60bd6eb306dcfe.app.lhr.life",
   "status": "LIVE",
-  "updatedAt": 1797428789
+  "updatedAt": 1797429046
 }

@@ -1,4 +1,4 @@
-const FALLBACK_SEARCH_URL = 'https://drainage-midlands-fabulous-website.trycloudflare.com';
+const FALLBACK_SEARCH_URL = 'https://60bd6eb306dcfe.app.lhr.life';
 
 export const config = {
   runtime: 'edge',
