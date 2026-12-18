@@ -6830,13 +6830,14 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
     const selectedModelStr = String(selectedModel || '');
     const isFlashModel = /altern-flash|flash-1\.4/i.test(selectedModelStr);
     const isFastCloudModel = /altern|deepernova|auto|free-router|lightning|flash|silicon/i.test(selectedModelStr) || !selectedModelStr;
-    const looksLikeToolPrompt = /\b(cari|search|berita|terbaru|hari ini|cuaca|harga|saham|kurs|buatkan gambar|generate image|buka browser|office agent|ingat|ingatkan|reminder)\b/i.test(cleanUserText || '');
+    const looksLikeToolPrompt = /(?:https?:\/\/|www\.|\b(?:cari|carikan|search|searching|googling|berita|news|terbaru|terkini|latest|hari ini|today|sekarang|saat ini|semalam|kemarin|besok|minggu ini|bulan ini|tahun ini|2025|2026|2027|cuaca|weather|suhu|harga|price|saham|stock|kurs|dollar|usd|rupiah|idr|crypto|btc|emas|jadwal|schedule|skor|score|hasil|pertandingan|klasemen|pemenang|presiden|menteri|ceo|kapan|update|info terbaru|cek|cekkan|di internet|di google|di web|website|situs|link|buatkan gambar|bikin gambar|generate image|buka browser|office agent|ingat|ingatkan|reminder|buatkan file|bikin file|buatin web|buatin aplikasi|subagent|export|download|excel|word|pdf|ppt)\b)/i.test(cleanUserText || '');
     const canUseInstantEdgeStream =
       !upfrontSearchQuery &&
       imagesToPass.length === 0 &&
       (!attachedFilesForTurn || attachedFilesForTurn.length === 0) &&
       !effectiveEnableReasoning &&
-      (isFlashModel || (isFastCloudModel && !looksLikeToolPrompt));
+      (isFlashModel || isFastCloudModel) &&
+      !looksLikeToolPrompt;
 
     if (canUseInstantEdgeStream) {
       try {
@@ -6854,13 +6855,14 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
           sessionMessageCount + 1,
           [],
           false,
-          false,
+          true,
           isPrivateTurn
         );
         let directAccumulated = '';
         let directTarget = '';
         let directDisplayed = '';
         let directFinished = false;
+        let directNeedsServerTool = false;
         let directTimer = null;
         const flushDirectTick = () => {
           if (abortController.signal.aborted) {
@@ -6894,8 +6896,22 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
           directResp,
           (chunk) => {
             if (chunk?.type === 'content' && chunk.content) {
-              clearLoadingPhaseTimers();
               directAccumulated += chunk.content;
+              const trimmedAcc = directAccumulated.trimStart();
+              // If the model requests a server-side tool (search, image, subagent, browser, memory, reminder),
+              // hand off immediately to startServerChatJob so it executes cleanly instead of being dropped.
+              if (/^\[(?:SEARCH_REQUEST|IMAGE_REQUEST|SUBAGENT_ORCHESTRATE|BROWSER_AGENT|RECALL_MEMORY|SEARCH_MEMORY|SEARCH_SESSION|REMINDER_REQUEST):/i.test(trimmedAcc)) {
+                directNeedsServerTool = true;
+                if (directTimer) { clearInterval(directTimer); directTimer = null; }
+                typingTimerRef.current = null;
+                return;
+              }
+              // Hold the first few chars while checking if the response begins with a '[' tool flag
+              if (directDisplayed.length === 0 && trimmedAcc.startsWith('[') && trimmedAcc.length < 28 && !trimmedAcc.includes(']')) {
+                return;
+              }
+              if (directNeedsServerTool) return;
+              clearLoadingPhaseTimers();
               directTarget = sanitizeStreamingText(directAccumulated);
               startDirectTyping();
             }
@@ -6903,7 +6919,7 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
           abortController.signal,
           { isAuthenticated, isGuest, conversationId: streamingConversationId }
         );
-        const cleanedDirectFinal = cleanResponseText(directAccumulated);
+        const cleanedDirectFinal = directNeedsServerTool ? '' : cleanResponseText(directAccumulated);
         if (cleanedDirectFinal && cleanedDirectFinal.trim()) {
           directTarget = cleanedDirectFinal;
           directFinished = true;
