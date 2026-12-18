@@ -1907,6 +1907,13 @@ try {
     const outbound = JSON.parse(JSON.stringify(requestBody || {}));
     outbound.model = targetModel;
     outbound.stream = false;
+    const reqModelLow = String(outbound.model || requestedModel || '').toLowerCase();
+    const explicitReasoning = Boolean(outbound.enableThinking === true || outbound.reasoning === true || /r1|reasoner|think|\bo1\b|\bo3\b/i.test(reqModelLow));
+    if (!explicitReasoning) {
+      outbound.reasoning = { effort: 'none', exclude: true };
+      outbound.include_reasoning = false;
+      outbound.chat_template_kwargs = { ...(outbound.chat_template_kwargs || {}), enable_thinking: false };
+    }
     outbound.messages = Array.isArray(outbound.messages) ? outbound.messages : [];
 
     const displayModelIdentity = isAltern ? 'DeeperNova Altern (27B MoE)' : targetModel;
@@ -2104,6 +2111,13 @@ try {
     const outbound = JSON.parse(JSON.stringify(requestBody || {}));
     outbound.model = targetModel;
     outbound.stream = true;
+    const reqModelLow = String(outbound.model || requestedModel || '').toLowerCase();
+    const explicitReasoning = Boolean(outbound.enableThinking === true || outbound.reasoning === true || /r1|reasoner|think|\bo1\b|\bo3\b/i.test(reqModelLow));
+    if (!explicitReasoning) {
+      outbound.reasoning = { effort: 'none', exclude: true };
+      outbound.include_reasoning = false;
+      outbound.chat_template_kwargs = { ...(outbound.chat_template_kwargs || {}), enable_thinking: false };
+    }
     outbound.messages = Array.isArray(outbound.messages) ? outbound.messages : [];
 
     const displayModelIdentity = isAltern ? 'DeeperNova Altern (27B MoE)' : targetModel;

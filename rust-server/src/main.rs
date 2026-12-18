@@ -442,10 +442,24 @@ async fn chat_completions_handler(
             "messages": outbound_messages,
             "stream": want_stream
         });
-        // Disable silent hidden thinking on fast chat models (Nemotron/Kilo) so first visible token arrives in ~0.6s instead of 10-15s!
-        let wants_reasoning = req_low.contains("r1") || req_low.contains("reasoner") || req_low.contains("think") || req_low.contains("o1") || req_low.contains("o3");
-        if route.provider == "kilo" && !wants_reasoning {
+        // STRICT NO-REASONING BY DEFAULT across ALL providers unless user explicitly asks for a reasoning model!
+        let last_user_txt = outbound_messages
+            .as_array()
+            .and_then(|arr| arr.iter().rev().find(|m| m.get("role").and_then(|r| r.as_str()) == Some("user")))
+            .and_then(|m| m.get("content").and_then(|c| c.as_str()))
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        let wants_reasoning = req_low.contains("r1")
+            || req_low.contains("reasoner")
+            || req_low.contains("think")
+            || req_low.contains("o1")
+            || req_low.contains("o3")
+            || last_user_txt.contains("mode reasoning")
+            || last_user_txt.contains("gunakan reasoning")
+            || last_user_txt.contains("berpikir mendalam");
+        if !wants_reasoning {
             payload["reasoning"] = json!({ "effort": "none", "exclude": true });
+            payload["include_reasoning"] = json!(false);
             payload["chat_template_kwargs"] = json!({ "enable_thinking": false });
         }
         if let Some(temp) = req_body.temperature {

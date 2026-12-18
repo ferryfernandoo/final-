@@ -1412,24 +1412,40 @@ export const FormattedMessageBody = React.memo(({
   setQuizSubmitted
 }) => {
   const fullText = String(text || '');
-  const [renderedLen, setRenderedLen] = useState(() => (isStreaming ? Math.min(fullText.length, 6) : fullText.length));
-  const displayedLenRef = useRef(isStreaming ? Math.min(fullText.length, 6) : fullText.length);
-  const prevLenRef = useRef(displayedLenRef.current);
+  const isFreshBotMsg = Boolean(
+    message &&
+    (message.sender === 'bot' || message.role === 'assistant') &&
+    message.timestamp &&
+    Math.abs(Date.now() - new Date(message.timestamp).getTime()) < 9000
+  );
+  const startLen = (isStreaming || (isFreshBotMsg && fullText.length > 0 && fullText.length < 4000))
+    ? Math.min(fullText.length, isStreaming ? 0 : 2)
+    : fullText.length;
+
+  const [renderedLen, setRenderedLen] = useState(startLen);
+  const displayedLenRef = useRef(startLen);
+  const prevLenRef = useRef(startLen);
   const chunkSeqRef = useRef(0);
+  const wasStreamingRef = useRef(Boolean(isStreaming || isFreshBotMsg));
   const targetTextRef = useRef(fullText);
   const rafRef = useRef(null);
   const lastFrameRef = useRef(0);
   targetTextRef.current = fullText;
 
+  if (isStreaming) wasStreamingRef.current = true;
+
   useEffect(() => {
-    if (!isStreaming) {
+    const shouldAnimate = isStreaming || (wasStreamingRef.current && displayedLenRef.current < fullText.length);
+    if (!shouldAnimate) {
       if (rafRef.current) {
         cancelAnimationFrame(rafRef.current);
         rafRef.current = null;
       }
-      displayedLenRef.current = fullText.length;
-      prevLenRef.current = fullText.length;
-      setRenderedLen(fullText.length);
+      if (displayedLenRef.current !== fullText.length) {
+        displayedLenRef.current = fullText.length;
+        prevLenRef.current = fullText.length;
+        setRenderedLen(fullText.length);
+      }
       return;
     }
 
@@ -1446,34 +1462,35 @@ export const FormattedMessageBody = React.memo(({
       const cur = displayedLenRef.current;
       if (cur >= target.length) {
         rafRef.current = null;
+        if (!isStreaming) wasStreamingRef.current = false;
         return;
       }
 
-      // Pace updates at crisp 60fps (~16ms) with snappy word catch-up so AI feels instant
-      if (lastFrameRef.current && now - lastFrameRef.current < 16) {
+      // Silky Claude-App cadence (~20ms/tick, ~150-220 chars/sec) — unmistakable smooth glide even on burst chunks!
+      if (lastFrameRef.current && now - lastFrameRef.current < 20) {
         rafRef.current = requestAnimationFrame(tick);
         return;
       }
-      const dt = lastFrameRef.current ? Math.min(48, now - lastFrameRef.current) : 16.6;
+      const dt = lastFrameRef.current ? Math.min(50, now - lastFrameRef.current) : 20;
       lastFrameRef.current = now;
       const backlog = target.length - cur;
 
       let step;
-      if (backlog <= 16) {
-        step = backlog;
-      } else if (backlog <= 80) {
-        step = Math.max(6, Math.round((dt / 16.6) * 8));
-      } else if (backlog <= 220) {
-        step = Math.max(14, Math.round((dt / 16.6) * 18));
+      if (backlog <= 30) {
+        step = Math.max(2, Math.round((dt / 20) * 3));
+      } else if (backlog <= 120) {
+        step = Math.max(4, Math.round((dt / 20) * 6));
+      } else if (backlog <= 360) {
+        step = Math.max(9, Math.round((dt / 20) * 12));
       } else {
-        step = Math.max(28, Math.ceil(backlog * 0.35));
+        step = Math.max(20, Math.ceil(backlog * 0.22));
       }
 
       let nextLen = Math.min(target.length, cur + step);
       // Snap cleanly to whitespace so words appear whole like Claude/ChatGPT
       if (nextLen < target.length) {
         const nextSpace = target.indexOf(' ', nextLen);
-        if (nextSpace !== -1 && nextSpace - nextLen <= 8) {
+        if (nextSpace !== -1 && nextSpace - nextLen <= 7) {
           nextLen = nextSpace + 1;
         }
       }
@@ -1495,7 +1512,9 @@ export const FormattedMessageBody = React.memo(({
     if (rafRef.current) cancelAnimationFrame(rafRef.current);
   }, []);
 
-  if (!isStreaming) {
+  const isActivelyTyping = isStreaming || renderedLen < fullText.length;
+
+  if (!isActivelyTyping) {
     return (
       <div className="claude-prose-flow">
         {formatMessageContent({

@@ -7709,11 +7709,11 @@ body.dark-mode .dpn-proj-inline-inspector,
 
 .dn-leading-token {
   display: inline;
-  animation: dnTokenReveal 130ms cubic-bezier(0.16, 1, 0.3, 1) forwards !important;
+  animation: dnTokenReveal 175ms cubic-bezier(0.16, 1, 0.3, 1) forwards !important;
 }
 
 @keyframes dnTokenReveal {
-  from { opacity: 0.12; }
+  from { opacity: 0; }
   to { opacity: 1; }
 }
 
