@@ -1,4 +1,4 @@
-const FALLBACK_SEARCH_URL = 'https://d89f19ecbcfc59.app.lhr.life';
+const FALLBACK_SEARCH_URL = 'https://cognitive-telecom-plugin-favorite.trycloudflare.com';
 
 export const config = {
   runtime: 'edge',

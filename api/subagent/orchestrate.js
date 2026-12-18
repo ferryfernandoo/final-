@@ -1,4 +1,4 @@
-const FALLBACK_BACKEND_URL = 'https://6bbf2e6c06ebbb.app.lhr.life';
+const FALLBACK_BACKEND_URL = 'https://les-bailey-copyright-offering.trycloudflare.com';
 
 export const config = {
   runtime: 'edge',
