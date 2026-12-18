@@ -442,6 +442,12 @@ async fn chat_completions_handler(
             "messages": outbound_messages,
             "stream": want_stream
         });
+        // Disable silent hidden thinking on fast chat models (Nemotron/Kilo) so first visible token arrives in ~0.6s instead of 10-15s!
+        let wants_reasoning = req_low.contains("r1") || req_low.contains("reasoner") || req_low.contains("think") || req_low.contains("o1") || req_low.contains("o3");
+        if route.provider == "kilo" && !wants_reasoning {
+            payload["reasoning"] = json!({ "effort": "none", "exclude": true });
+            payload["chat_template_kwargs"] = json!({ "enable_thinking": false });
+        }
         if let Some(temp) = req_body.temperature {
             payload["temperature"] = json!(temp);
         }

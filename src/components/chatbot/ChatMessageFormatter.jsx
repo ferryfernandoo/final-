@@ -1449,24 +1449,24 @@ export const FormattedMessageBody = React.memo(({
         return;
       }
 
-      // Pace updates to ~30fps (~32ms) so word/token transitions feel buttery without markdown thrash
-      if (lastFrameRef.current && now - lastFrameRef.current < 30) {
+      // Pace updates at crisp 60fps (~16ms) with snappy word catch-up so AI feels instant
+      if (lastFrameRef.current && now - lastFrameRef.current < 16) {
         rafRef.current = requestAnimationFrame(tick);
         return;
       }
-      const dt = lastFrameRef.current ? Math.min(64, now - lastFrameRef.current) : 32;
+      const dt = lastFrameRef.current ? Math.min(48, now - lastFrameRef.current) : 16.6;
       lastFrameRef.current = now;
       const backlog = target.length - cur;
 
       let step;
-      if (backlog <= 12) {
-        step = Math.max(2, backlog);
-      } else if (backlog <= 60) {
-        step = Math.max(4, Math.round((dt / 32) * 5));
-      } else if (backlog <= 200) {
-        step = Math.max(8, Math.round((dt / 32) * 12));
+      if (backlog <= 16) {
+        step = backlog;
+      } else if (backlog <= 80) {
+        step = Math.max(6, Math.round((dt / 16.6) * 8));
+      } else if (backlog <= 220) {
+        step = Math.max(14, Math.round((dt / 16.6) * 18));
       } else {
-        step = Math.max(18, Math.ceil(backlog * 0.24));
+        step = Math.max(28, Math.ceil(backlog * 0.35));
       }
 
       let nextLen = Math.min(target.length, cur + step);
