@@ -684,21 +684,22 @@ async fn refresh_all_tunnels(state: &Arc<ControllerState>) -> Result<TunnelState
     }
 
     let root = state.root_dir.clone();
-    let (b_res, s_res, d_res) = tokio::join!(
+    // Spawn only 2 tunnels (Backend :3001 & Search :4000) to stay within localhost.run's 2-tunnel/IP cap
+    // and prevent subdomain collisions / 502 "No tunnel here" evictions. Order DTE rides on Backend/_dte/.
+    let (b_res, s_res) = tokio::join!(
         spawn_cloudflared_tunnel(&root, 3001, "Backend"),
         spawn_cloudflared_tunnel(&root, 4000, "Search"),
-        spawn_cloudflared_tunnel(&root, 5173, "OrderDTE"),
     );
 
     let (b_url, b_child) = b_res?;
     let (s_url, s_child) = s_res?;
-    let (d_url, d_child) = d_res?;
+    let d_url = b_url.clone();
 
     {
         let mut tc = state.tunnel_children.write().await;
         tc.backend = Some(b_child);
         tc.search = Some(s_child);
-        tc.dte = Some(d_child);
+        tc.dte = None;
     }
 
     let next_state = TunnelState {
@@ -913,11 +914,10 @@ async fn main() {
                     let mut tc = tunnel_state.tunnel_children.write().await;
                     let b_managed = tc.backend.is_some();
                     let s_managed = tc.search.is_some();
-                    let d_managed = tc.dte.is_some();
-                    if b_managed && s_managed && d_managed {
+                    if b_managed && s_managed {
                         let b_alive = tc.backend.as_mut().map(|c| matches!(c.try_wait(), Ok(None))).unwrap_or(false);
                         let s_alive = tc.search.as_mut().map(|c| matches!(c.try_wait(), Ok(None))).unwrap_or(false);
-                        let d_alive = tc.dte.as_mut().map(|c| matches!(c.try_wait(), Ok(None))).unwrap_or(false);
+                        let d_alive = tc.dte.as_mut().map(|c| matches!(c.try_wait(), Ok(None))).unwrap_or(true);
                         (true, b_alive && s_alive && d_alive)
                     } else {
                         (false, false)
