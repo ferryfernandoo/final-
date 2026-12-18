@@ -1,4 +1,4 @@
-const FALLBACK_BACKEND_URL = 'https://inspector-november-plates-reporter.trycloudflare.com';
+const FALLBACK_BACKEND_URL = 'https://hamburg-lights-pmc-learned.trycloudflare.com';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',

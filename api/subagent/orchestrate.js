@@ -1,4 +1,4 @@
-const FALLBACK_BACKEND_URL = 'https://inspector-november-plates-reporter.trycloudflare.com';
+const FALLBACK_BACKEND_URL = 'https://hamburg-lights-pmc-learned.trycloudflare.com';
 
 export const config = {
   runtime: 'edge',
