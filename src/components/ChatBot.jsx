@@ -5615,7 +5615,7 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
       startTypingAnimation();
 
       let sourcesWaitCount = 0;
-      while ((displayedText.length < fullText.length || typingTimerRef.current !== null) && sourcesWaitCount < 600) {
+      while ((displayedText.length < fullText.length || typingTimerRef.current !== null) && sourcesWaitCount < 2500) {
         sourcesWaitCount++;
         await new Promise(resolve => setTimeout(resolve, 14));
       }
@@ -6117,18 +6117,14 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
 
       if (enableReasoning && displayedReasoningText.length < targetReasoningText.length) {
         const diff = targetReasoningText.length - displayedReasoningText.length;
-        const step = isServerFinished
-          ? Math.min(diff, Math.max(4, Math.ceil(diff / 9)))
-          : getSmoothTypingStep(diff, false);
+        const step = getSmoothTypingStep(diff, isServerFinished);
         displayedReasoningText += targetReasoningText.slice(displayedReasoningText.length, displayedReasoningText.length + step);
         updated = true;
       }
 
       if (displayedFullText.length < targetFullText.length) {
         const diff = targetFullText.length - displayedFullText.length;
-        const step = isServerFinished
-          ? Math.min(diff, Math.max(3, Math.ceil(diff / 11)))
-          : getSmoothTypingStep(diff, false);
+        const step = getSmoothTypingStep(diff, isServerFinished);
         displayedFullText += targetFullText.slice(displayedFullText.length, displayedFullText.length + step);
         currentStreamingTextRef.current = displayedFullText;
         updated = true;
@@ -6162,8 +6158,8 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
 
     const startSmoothTyping = () => {
       if (!smoothTimer && !finalized && !subController.signal.aborted) {
-        // 32ms (~30fps) cadence avoids 55fps React/Markdown main-thread thrashing while staying visually fluid
-        smoothTimer = setInterval(flushTypingTick, 32);
+        // 20ms (~50fps) silky-smooth Claude-like typing cadence with stable memoized markdown blocks
+        smoothTimer = setInterval(flushTypingTick, 20);
         smoothStreamTimerRef.current = smoothTimer;
       }
     };
@@ -6224,7 +6220,9 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
 
             if (hasPendingChars) {
               clearLoadingPhaseTimers();
-              if (currentConversationIdRef.current === sessionId && snap.status !== 'done') {
+              // Always drain smoothly when viewing this conversation — even if snap.status === 'done'
+              // (fast local/edge responses often finish before the stream socket receives its first snapshot).
+              if (String(currentConversationIdRef.current || '') === String(sessionId || '')) {
                 startSmoothTyping();
               } else {
                 displayedFullText = targetFullText;
@@ -6393,7 +6391,7 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
             };
 
             const needsVisibleDrain =
-              currentConversationIdRef.current === sessionId &&
+              String(currentConversationIdRef.current || '') === String(sessionId || '') &&
               (displayedFullText.length < targetFullText.length ||
                 (enableReasoning && displayedReasoningText.length < targetReasoningText.length));
 
@@ -7000,27 +6998,67 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
               isPrivateTurn
             );
             let edgeAccumulated = '';
+            let edgeTarget = '';
+            let edgeDisplayed = '';
             let edgeReasoning = '';
+            let edgeFinished = false;
+            let edgeTimer = null;
+            const startEdgeTyping = () => {
+              if (edgeTimer || abortController.signal.aborted) return;
+              edgeTimer = setInterval(() => {
+                if (abortController.signal.aborted) {
+                  clearInterval(edgeTimer);
+                  edgeTimer = null;
+                  return;
+                }
+                if (edgeDisplayed.length < edgeTarget.length) {
+                  const diff = edgeTarget.length - edgeDisplayed.length;
+                  const step = getSmoothTypingStep(diff, edgeFinished);
+                  edgeDisplayed += edgeTarget.slice(edgeDisplayed.length, edgeDisplayed.length + step);
+                  currentStreamingTextRef.current = edgeDisplayed;
+                  setMessages((prev) =>
+                    prev.map((m) => (m.id === placeholderId ? { ...m, text: edgeDisplayed, isReasoning: false, isThinking: false, isStreaming: true } : m))
+                  );
+                } else if (edgeFinished) {
+                  clearInterval(edgeTimer);
+                  edgeTimer = null;
+                }
+              }, 20);
+              typingTimerRef.current = edgeTimer;
+            };
             await processStreamingResponse(
               fallbackResp,
               (chunk) => {
                 if (chunk?.type === 'reasoning') {
-                  edgeReasoning += chunk.content || '';
-                  setMessages((prev) =>
-                    prev.map((m) => (m.id === placeholderId ? { ...m, reasoningText: edgeReasoning, isReasoning: true, isThinking: false, isStreaming: true } : m))
-                  );
+                  if (effectiveEnableReasoning) {
+                    edgeReasoning += chunk.content || '';
+                    setMessages((prev) =>
+                      prev.map((m) => (m.id === placeholderId ? { ...m, reasoningText: edgeReasoning, isReasoning: true, isThinking: false, isStreaming: true } : m))
+                    );
+                  }
                 } else if (chunk?.type === 'content') {
                   edgeAccumulated += chunk.content || '';
-                  const cleaned = sanitizeStreamingText(edgeAccumulated);
-                  setMessages((prev) =>
-                    prev.map((m) => (m.id === placeholderId ? { ...m, text: cleaned, isReasoning: false, isThinking: false, isStreaming: true } : m))
-                  );
+                  edgeTarget = sanitizeStreamingText(edgeAccumulated);
+                  startEdgeTyping();
                 }
               },
               abortController.signal,
               { isAuthenticated, isGuest, conversationId: streamingConversationId }
             );
             const cleanedEdgeFinal = cleanResponseText(edgeAccumulated);
+            edgeTarget = cleanedEdgeFinal;
+            edgeFinished = true;
+            startEdgeTyping();
+            let edgeWait = 0;
+            while (!abortController.signal.aborted && (edgeDisplayed.length < edgeTarget.length || edgeTimer !== null) && edgeWait < 2500) {
+              edgeWait++;
+              await new Promise((r) => setTimeout(r, 14));
+            }
+            if (edgeTimer) {
+              clearInterval(edgeTimer);
+              edgeTimer = null;
+            }
+            typingTimerRef.current = null;
             finishStreaming(placeholderId, cleanedEdgeFinal, null);
             fallbackSucceeded = Boolean(cleanedEdgeFinal && cleanedEdgeFinal.trim());
           } catch (edgeErr) {

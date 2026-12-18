@@ -38,6 +38,52 @@ const isDirectDownloadHref = (href = '') =>
     String(href || '').trim()
   ) || /\.(?:docx|xlsx|pptx|zip)(?:[?#]|$)/i.test(String(href || '').trim());
 
+// Wrap ONLY the single newest trailing word with a soft blur-in (inline, inside the same paragraph — never orphaned below!).
+// Hoisted to module scope with stable ReactMarkdown block components so React preserves DOM nodes across 20ms streaming ticks
+// and fires the CSS blur-in animation smoothly once per newly arrived word without flickering.
+const applyLeadingWordBlur = (children) => {
+  const arr = React.Children.toArray(children);
+  for (let i = arr.length - 1; i >= 0; i--) {
+    const node = arr[i];
+    if (typeof node === 'string') {
+      if (!node.trim()) continue;
+      const m = node.match(/^([\s\S]*?)(\S+\s*)$/);
+      if (!m) return arr;
+      const wordCount = (node.match(/\S+/g) || []).length;
+      const replaced = [...arr];
+      replaced.splice(
+        i,
+        1,
+        m[1],
+        <span key={`dnw-${wordCount}`} className="dn-word-blur-in">{m[2]}</span>
+      );
+      return replaced;
+    }
+    if (React.isValidElement(node) && typeof node.type === 'string' && ['strong', 'em', 'del', 'b', 'i'].includes(node.type)) {
+      const inner = applyLeadingWordBlur(node.props.children);
+      const replaced = [...arr];
+      replaced[i] = React.cloneElement(node, { key: node.key }, inner);
+      return replaced;
+    }
+    return arr;
+  }
+  return arr;
+};
+
+const DnStaticH1 = ({ children }) => <h1 className="ai-heading-1">{children}</h1>;
+const DnStaticH2 = ({ children }) => <h2 className="ai-heading-2">{children}</h2>;
+const DnStaticH3 = ({ children }) => <h3 className="ai-heading-3">{children}</h3>;
+const DnStaticH4 = ({ children }) => <h4 className="ai-heading-4">{children}</h4>;
+const DnStaticP = ({ children }) => <p className="ai-paragraph">{children}</p>;
+const DnStaticLi = ({ children }) => <li className="message-list-item">{children}</li>;
+
+const DnBlurH1 = ({ children }) => <h1 className="ai-heading-1">{applyLeadingWordBlur(children)}</h1>;
+const DnBlurH2 = ({ children }) => <h2 className="ai-heading-2">{applyLeadingWordBlur(children)}</h2>;
+const DnBlurH3 = ({ children }) => <h3 className="ai-heading-3">{applyLeadingWordBlur(children)}</h3>;
+const DnBlurH4 = ({ children }) => <h4 className="ai-heading-4">{applyLeadingWordBlur(children)}</h4>;
+const DnBlurP = ({ children }) => <p className="ai-paragraph">{applyLeadingWordBlur(children)}</p>;
+const DnBlurLi = ({ children }) => <li className="message-list-item">{applyLeadingWordBlur(children)}</li>;
+
 const inferDownloadNameFromHref = (href = '', label = '') => {
   try {
     const u = new URL(String(href), 'https://deepernova.com');
@@ -1004,38 +1050,8 @@ export const formatMessageContent = ({
   const result = [];
   const parts = cleanedText.split(/(__CODE_BLOCK_\d+__|__CHART_BLOCK_\d+__|__FORMULA_BLOCK_\d+__|__TABLE_BLOCK_\d+__|__IMAGE_REQUEST_BLOCK_\d+__)/g);
 
-  // Wrap ONLY the single newest trailing word with a soft blur-in (inline, inside the same paragraph — never orphaned below!)
-  const applyLeadingWordBlur = (children) => {
-    const arr = React.Children.toArray(children);
-    for (let i = arr.length - 1; i >= 0; i--) {
-      const node = arr[i];
-      if (typeof node === 'string') {
-        if (!node.trim()) continue;
-        const m = node.match(/^([\s\S]*?)(\S+\s*)$/);
-        if (!m) return arr;
-        const wordCount = (node.match(/\S+/g) || []).length;
-        const replaced = [...arr];
-        replaced.splice(
-          i,
-          1,
-          m[1],
-          <span key={`dnw-${wordCount}`} className="dn-word-blur-in">{m[2]}</span>
-        );
-        return replaced;
-      }
-      if (React.isValidElement(node) && typeof node.type === 'string' && ['strong', 'em', 'del', 'b', 'i'].includes(node.type)) {
-        const inner = applyLeadingWordBlur(node.props.children);
-        const replaced = [...arr];
-        replaced[i] = React.cloneElement(node, { key: node.key }, inner);
-        return replaced;
-      }
-      return arr;
-    }
-    return arr;
-  };
-
   const renderMarkdownSegment = (markdownText, key, isTrailingActive = false) => {
-    const dnWrap = (c) => (isStreaming && isTrailingActive ? applyLeadingWordBlur(c) : c);
+    const useBlur = Boolean(isStreaming && isTrailingActive);
     const cleanedNormalized = String(markdownText || '')
       .replace(/\[STEP:\s*[^\]]+\]/gi, '')
       .replace(/(\d+)\.(\S)/g, '$1. $2')
@@ -1075,11 +1091,11 @@ export const formatMessageContent = ({
         <ReactMarkdown
           remarkPlugins={[remarkGfm]}
           components={{
-            h1: ({ children }) => <h1 className="ai-heading-1">{dnWrap(children)}</h1>,
-            h2: ({ children }) => <h2 className="ai-heading-2">{dnWrap(children)}</h2>,
-            h3: ({ children }) => <h3 className="ai-heading-3">{dnWrap(children)}</h3>,
-            h4: ({ children }) => <h4 className="ai-heading-4">{dnWrap(children)}</h4>,
-            p: ({ children }) => <p className="ai-paragraph">{dnWrap(children)}</p>,
+            h1: useBlur ? DnBlurH1 : DnStaticH1,
+            h2: useBlur ? DnBlurH2 : DnStaticH2,
+            h3: useBlur ? DnBlurH3 : DnStaticH3,
+            h4: useBlur ? DnBlurH4 : DnStaticH4,
+            p: useBlur ? DnBlurP : DnStaticP,
             strong: ({ children }) => {
               const txt = typeof children === 'string'
                 ? children
@@ -1114,7 +1130,7 @@ export const formatMessageContent = ({
               }
               return <code className="inline-code">{children}</code>;
             },
-            li: ({ children }) => <li className="message-list-item">{dnWrap(children)}</li>,
+            li: useBlur ? DnBlurLi : DnStaticLi,
             ul: ({ children }) => <ul className="message-list">{children}</ul>,
             ol: ({ children }) => <ol className="message-list">{children}</ol>,
             table: ({ children }) => <div className="table-container"><table className="markdown-table">{children}</table></div>,

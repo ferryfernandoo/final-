@@ -1003,20 +1003,26 @@ export const getMessageAttachedFiles = (message) => {
 };
 
 /**
- * Smooth & snappy character streaming cadence:
- * Fluid animated typing synchronized with live FreeLLM token bursts without artificial lag.
+ * Smooth Claude-style character streaming cadence (paired with 20ms / ~50fps interval):
+ * Strictly capped per-tick step so fast LLM bursts or finished server snapshots
+ * glide fluidly onto the screen instead of flashing/popping in all at once.
  */
 export const getSmoothTypingStep = (diff, isFinished = false) => {
   if (diff <= 0) return 0;
 
   if (isFinished) {
-    return Math.min(diff, Math.max(16, Math.ceil(diff / 3)));
+    if (diff <= 15) return Math.min(diff, 2);
+    if (diff <= 80) return 4;
+    if (diff <= 250) return 6;
+    if (diff <= 800) return 8;
+    return Math.min(diff, 10);
   }
 
-  // Smooth ~50fps velocity curve: absorbs network bursts into steady, stutter-free flow
-  if (diff <= 8) return Math.min(diff, 2);
-  if (diff <= 30) return 5;
-  if (diff <= 80) return 9;
-  return Math.min(diff, Math.max(12, Math.ceil(diff / 6)));
+  // Live streaming cadence: gentle start, steady glide, strictly capped
+  if (diff <= 10) return Math.min(diff, 2);
+  if (diff <= 40) return 3;
+  if (diff <= 120) return 4;
+  if (diff <= 300) return 6;
+  return Math.min(diff, 8);
 };
 
