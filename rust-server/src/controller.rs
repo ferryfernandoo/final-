@@ -529,7 +529,9 @@ fn sync_configs_and_push(root_dir: &StdPath, backend_url: &str, search_url: &str
                     let src = rw.get("source").and_then(|s| s.as_str()).unwrap_or("");
                     if let Some(dest) = rw.get("destination").and_then(|d| d.as_str()) {
                         if dest.contains(".trycloudflare.com") || dest.contains(".lhr.life") {
-                            let target_base = if src.starts_with("/api/v1/images")
+                            let target_base = if src == "/api/search"
+                                || src.starts_with("/api/v1/search")
+                                || src.starts_with("/api/v1/images")
                                 || src.starts_with("/api/images")
                                 || src.starts_with("/api/suggestions")
                                 || src.starts_with("/api/v1/health")

@@ -194,15 +194,15 @@
       "source": "/api/google-search"
     },
     {
-      "destination": "/api/search",
+      "destination": "https://wearing-tall-indicates-pop.trycloudflare.com/api/search",
       "source": "/api/search"
     },
     {
-      "destination": "/api/search",
+      "destination": "https://wearing-tall-indicates-pop.trycloudflare.com/api/v1/search",
       "source": "/api/v1/search"
     },
     {
-      "destination": "/api/search",
+      "destination": "https://wearing-tall-indicates-pop.trycloudflare.com/api/search",
       "source": "/api/v1/search-fast"
     },
     {
