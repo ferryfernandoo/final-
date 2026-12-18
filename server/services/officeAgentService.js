@@ -1361,6 +1361,8 @@ Rules: ${bot.systemRules || 'Warm, smart, executive, concise.'}
 - asset.list_designs: {"source":"all|user|bot","query":"..."} | asset.save_design: {"title":"...","media_id":"...","file_path":"...","public_url":"...","source_type":"user|bot","notes":"..."} | asset.deliver_to_teammate: {"asset_id":"...","to_bot":"...","note":"..."}
 - delegate_to_bot / request_from_teammate: {"target_bot":"...","task":"..."}
 - render_visual_poster: {"filename":"poster.png","width":1080,"height":1350,"html":"..."}
+- generate_image: {"prompt":"deskripsi visual detail","size":"1024x1024","filename":"gambar.png"} (generate real AI image & deliver directly to user!)
+- edit_video: {"action":"trim|resize|text_overlay|images_to_video|speed|compress|extract_audio","input":"path/url/file","output":"hasil.mp4","start":"00:00:00","duration":"10","text":"...","width":1280,"height":720,"speed":1.0,"fps":1} (real FFmpeg video editor — saves downloadable .mp4/.mp3!)
 - write_workspace_file: {"path":"...","content":"..."} | read_workspace_file: {"path":"..."}
 - inspect_mcp_tool / call_mcp_tool: {"server_id":"...","tool_name":"...","arguments":{...}}
 - Connectors: google.(create_doc|create_sheet|list_drive_files|list_gmail), github.(list_repos|list_issues|create_issue), slack.(list_channels|read_channel|send_message), telegram.(get_updates|send_message), discord.send_message, notion.(search|create_page), canva.(list_designs|autofill_and_export), instagram.(get_account|publish_post), whatsapp.send_message, http.call_connected_api
@@ -1387,6 +1389,8 @@ const CANONICAL_OFFICE_TOOLS = [
   'browser_preview',
   'web_search',
   'web_fetch',
+  'generate_image',
+  'edit_video',
   'delegate_to_bot',
   'request_from_teammate',
   'propose_hire_employee',
@@ -2765,6 +2769,93 @@ export async function runBotTurn({
               } catch (fe) {
                 obs = { ok: false, url: rawUrl, error: `web_fetch failed: ${fe.message}` };
               }
+            }
+          } else if (call.name === 'generate_image') {
+            const prompt = String(call.args?.prompt || userMessage).trim();
+            const size = String(call.args?.size || '1024x1024').trim();
+            const safeName = String(call.args?.filename || `ai-image-${Date.now()}.png`).replace(/[^a-zA-Z0-9_.-]/g, '_');
+            try {
+              const imgResp = await fetch('http://127.0.0.1:3002/api/images/generate', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ prompt, size, sessionId: `office_${cleanOwner}` }),
+                signal: AbortSignal.timeout(45000)
+              });
+              const imgData = await imgResp.json().catch(() => ({}));
+              const imgUrl = imgData?.imageUrl || imgData?.url || imgData?.data?.[0]?.url || '';
+              if (imgResp.ok && imgUrl) {
+                generatedArtifacts.push({ path: safeName, kind: 'image', publicUrl: imgUrl, prompt });
+                obs = { ok: true, filename: safeName, imageUrl: imgUrl, message: 'Gambar AI berhasil dibuat dan siap dikirim ke pengguna.' };
+              } else {
+                obs = { ok: false, error: imgData?.error || `Image generation failed (HTTP ${imgResp.status})` };
+              }
+            } catch (ie) {
+              obs = { ok: false, error: `generate_image error: ${ie.message}` };
+            }
+          } else if (call.name === 'edit_video') {
+            const action = String(call.args?.action || 'compress').toLowerCase();
+            const outName = String(call.args?.output || (action === 'extract_audio' ? `audio-${Date.now()}.mp3` : `video-${Date.now()}.mp4`)).replace(/[^a-zA-Z0-9_.-]/g, '_');
+            const uploadsRoot = path.resolve(process.cwd(), 'server', 'temp-files', 'uploads');
+            try { fs.mkdirSync(uploadsRoot, { recursive: true }); } catch {}
+            const outPath = path.join(uploadsRoot, outName);
+            const rawInput = String(call.args?.input || '').trim();
+            const resolveSafeInput = (inp) => {
+              if (!inp) return '';
+              if (/^https?:\/\//i.test(inp)) {
+                const ok = /^https?:\/\/(?!localhost\b|127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|\[::1\])/i.test(inp);
+                return ok ? inp : '';
+              }
+              const cand = path.isAbsolute(inp) ? inp : path.join(uploadsRoot, path.basename(inp));
+              return fs.existsSync(cand) ? cand : '';
+            };
+            try {
+              const { execFile } = await import('node:child_process');
+              const { promisify } = await import('node:util');
+              const execFileAsync = promisify(execFile);
+              let ffmpegPath = 'ffmpeg';
+              try {
+                const ffMod = await import('@ffmpeg-installer/ffmpeg');
+                ffmpegPath = ffMod?.default?.path || ffMod?.path || 'ffmpeg';
+              } catch {}
+
+              const ffArgs = ['-y'];
+              const inPath = resolveSafeInput(rawInput);
+              if (action === 'images_to_video') {
+                const fps = Math.max(0.2, Math.min(30, Number(call.args?.fps) || 0.5));
+                const dur = Math.max(1, Math.min(120, Number(call.args?.duration) || 6));
+                if (!inPath) throw new Error('Input gambar tidak ditemukan untuk images_to_video');
+                ffArgs.push('-loop', '1', '-i', inPath, '-c:v', 'libx264', '-t', String(dur), '-pix_fmt', 'yuv420p', '-vf', `scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2,fps=${Math.max(15, Math.round(fps * 15))}`, '-movflags', '+faststart', outPath);
+              } else {
+                if (!inPath) throw new Error('Input video tidak ditemukan atau tidak valid');
+                if (action === 'trim') {
+                  if (call.args?.start) ffArgs.push('-ss', String(call.args.start));
+                  ffArgs.push('-i', inPath);
+                  if (call.args?.duration) ffArgs.push('-t', String(call.args.duration));
+                  ffArgs.push('-c:v', 'libx264', '-c:a', 'aac', '-movflags', '+faststart', outPath);
+                } else if (action === 'resize') {
+                  const w = Math.max(160, Math.min(1920, Number(call.args?.width) || 1080));
+                  const h = Math.max(160, Math.min(1920, Number(call.args?.height) || 1920));
+                  ffArgs.push('-i', inPath, '-vf', `scale=${w}:${h}:force_original_aspect_ratio=decrease,pad=${w}:${h}:(ow-iw)/2:(oh-ih)/2`, '-c:v', 'libx264', '-c:a', 'aac', '-movflags', '+faststart', outPath);
+                } else if (action === 'text_overlay') {
+                  const safeText = String(call.args?.text || 'DeeperNova AI').replace(/[:'\\]/g, ' ').slice(0, 100);
+                  ffArgs.push('-i', inPath, '-vf', `drawtext=text='${safeText}':fontcolor=white:fontsize=38:box=1:boxcolor=black@0.55:boxborderw=10:x=(w-text_w)/2:y=h-th-48`, '-c:v', 'libx264', '-c:a', 'aac', '-movflags', '+faststart', outPath);
+                } else if (action === 'speed') {
+                  const spd = Math.max(0.5, Math.min(4.0, Number(call.args?.speed) || 1.5));
+                  ffArgs.push('-i', inPath, '-filter:v', `setpts=${(1 / spd).toFixed(3)}*PTS`, '-filter:a', `atempo=${Math.min(2.0, spd).toFixed(2)}`, '-movflags', '+faststart', outPath);
+                } else if (action === 'extract_audio') {
+                  ffArgs.push('-i', inPath, '-vn', '-acodec', 'libmp3lame', '-q:a', '4', outPath);
+                } else {
+                  ffArgs.push('-i', inPath, '-c:v', 'libx264', '-crf', '28', '-preset', 'veryfast', '-c:a', 'aac', '-b:a', '96k', '-movflags', '+faststart', outPath);
+                }
+              }
+
+              await execFileAsync(ffmpegPath, ffArgs, { timeout: 60000, windowsHide: true });
+              const publicUrl = `/temp-files/uploads/${encodeURIComponent(outName)}`;
+              const stat = fs.statSync(outPath);
+              generatedArtifacts.push({ path: outName, kind: action === 'extract_audio' ? 'audio' : 'video', publicUrl, size: stat.size });
+              obs = { ok: true, action, filename: outName, publicUrl, bytes: stat.size, message: `Video/audio berhasil diproses dengan FFmpeg (${Math.round(stat.size / 1024)} KB).` };
+            } catch (ve) {
+              obs = { ok: false, action, error: `edit_video FFmpeg error: ${String(ve.message || ve).slice(0, 220)}` };
             }
           } else if (call.name === 'write_workspace_file') {
             const rel = String(call.args?.path || 'notes.md');

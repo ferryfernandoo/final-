@@ -1363,6 +1363,40 @@ export const formatMessageContent = ({
   return <>{result}</>;
 };
 
+const StableMarkdownBlock = React.memo(({
+  blockText,
+  message,
+  userLanguage,
+  onNavigate,
+  handleImageClick,
+  handleUpscaleHD,
+  hdUpscalingMap,
+  quizSelectedAnswers,
+  quizIsSubmitted,
+  setQuizSelections,
+  setQuizSubmitted
+}) => formatMessageContent({
+  text: blockText,
+  isStreaming: false,
+  message,
+  messageId: message?.id,
+  userLanguage,
+  onNavigate,
+  handleImageClick,
+  handleUpscaleHD,
+  hdUpscalingMap,
+  quizSelectedAnswers,
+  quizIsSubmitted,
+  setQuizSelections,
+  setQuizSubmitted
+}));
+
+/**
+ * Industry-standard 2-zone streaming renderer (Claude / ChatGPT / Perplexity style):
+ *  - Completed paragraphs before the last `\n\n` are memoized with ZERO animation (rock-solid, zero flicker/fog).
+ *  - Adaptive 60fps rAF pacer glides the leading edge smoothly without network jitter.
+ *  - Only the newly appended trailing characters (frontier) fade in softly (opacity 0 -> 1 in 120ms).
+ */
 export const FormattedMessageBody = React.memo(({
   text,
   isStreaming = false,
@@ -1378,14 +1412,15 @@ export const FormattedMessageBody = React.memo(({
   setQuizSubmitted
 }) => {
   const fullText = String(text || '');
-  const [renderedLen, setRenderedLen] = useState(() => (isStreaming ? Math.min(fullText.length, 4) : fullText.length));
-  const displayedLenRef = useRef(isStreaming ? Math.min(fullText.length, 4) : fullText.length);
+  const [renderedLen, setRenderedLen] = useState(() => (isStreaming ? Math.min(fullText.length, 6) : fullText.length));
+  const displayedLenRef = useRef(isStreaming ? Math.min(fullText.length, 6) : fullText.length);
+  const prevLenRef = useRef(displayedLenRef.current);
+  const chunkSeqRef = useRef(0);
   const targetTextRef = useRef(fullText);
   const rafRef = useRef(null);
   const lastFrameRef = useRef(0);
   targetTextRef.current = fullText;
 
-  // Claude App-style adaptive 60fps requestAnimationFrame typewriter smoother
   useEffect(() => {
     if (!isStreaming) {
       if (rafRef.current) {
@@ -1393,13 +1428,14 @@ export const FormattedMessageBody = React.memo(({
         rafRef.current = null;
       }
       displayedLenRef.current = fullText.length;
+      prevLenRef.current = fullText.length;
       setRenderedLen(fullText.length);
       return;
     }
 
-    // If a new shorter message replaced the ref, reset smoothly
     if (fullText.length < displayedLenRef.current) {
       displayedLenRef.current = fullText.length;
+      prevLenRef.current = fullText.length;
       setRenderedLen(fullText.length);
     }
 
@@ -1413,31 +1449,38 @@ export const FormattedMessageBody = React.memo(({
         return;
       }
 
-      const dt = lastFrameRef.current ? Math.min(48, now - lastFrameRef.current) : 16.6;
+      // Pace updates to ~30fps (~32ms) so word/token transitions feel buttery without markdown thrash
+      if (lastFrameRef.current && now - lastFrameRef.current < 30) {
+        rafRef.current = requestAnimationFrame(tick);
+        return;
+      }
+      const dt = lastFrameRef.current ? Math.min(64, now - lastFrameRef.current) : 32;
       lastFrameRef.current = now;
       const backlog = target.length - cur;
 
-      // Adaptive velocity curve (silky slow on tiny deltas, smooth glide on large bursts)
       let step;
-      if (backlog <= 14) {
-        step = dt >= 16 ? 1 : 0;
-      } else if (backlog <= 48) {
-        step = Math.max(2, Math.round((dt / 16.6) * 2.5));
-      } else if (backlog <= 160) {
-        step = Math.max(4, Math.round((dt / 16.6) * 6));
+      if (backlog <= 12) {
+        step = Math.max(2, backlog);
+      } else if (backlog <= 60) {
+        step = Math.max(4, Math.round((dt / 32) * 5));
+      } else if (backlog <= 200) {
+        step = Math.max(8, Math.round((dt / 32) * 12));
       } else {
-        step = Math.max(10, Math.ceil(backlog * 0.16 * (dt / 16.6)));
+        step = Math.max(18, Math.ceil(backlog * 0.24));
       }
 
-      if (step > 0) {
-        let nextLen = Math.min(target.length, cur + step);
-        // Gentle word-boundary snap when moving quickly so tokens don't flicker mid-word
-        if (backlog > 28 && nextLen < target.length) {
-          const nextSpace = target.indexOf(' ', nextLen);
-          if (nextSpace !== -1 && nextSpace - nextLen <= 5) {
-            nextLen = nextSpace + 1;
-          }
+      let nextLen = Math.min(target.length, cur + step);
+      // Snap cleanly to whitespace so words appear whole like Claude/ChatGPT
+      if (nextLen < target.length) {
+        const nextSpace = target.indexOf(' ', nextLen);
+        if (nextSpace !== -1 && nextSpace - nextLen <= 8) {
+          nextLen = nextSpace + 1;
         }
+      }
+
+      if (nextLen > cur) {
+        prevLenRef.current = cur;
+        chunkSeqRef.current += 1;
         displayedLenRef.current = nextLen;
         setRenderedLen(nextLen);
       }
@@ -1452,14 +1495,12 @@ export const FormattedMessageBody = React.memo(({
     if (rafRef.current) cancelAnimationFrame(rafRef.current);
   }, []);
 
-  const visibleText = isStreaming ? fullText.slice(0, renderedLen) : fullText;
-
-  return useMemo(
-    () => (
-      <div className={`claude-prose-flow${isStreaming ? ' is-claude-streaming' : ''}`}>
+  if (!isStreaming) {
+    return (
+      <div className="claude-prose-flow">
         {formatMessageContent({
-          text: visibleText,
-          isStreaming,
+          text: fullText,
+          isStreaming: false,
           message,
           messageId: message?.id,
           userLanguage,
@@ -1472,29 +1513,69 @@ export const FormattedMessageBody = React.memo(({
           setQuizSelections,
           setQuizSubmitted
         })}
-        {isStreaming && <span className="claude-stream-cursor" aria-hidden="true" />}
       </div>
-    ),
-    [
-      visibleText,
-      isStreaming,
-      message?.id,
-      message?.imageUrl,
-      message?.imageUrls,
-      message?.imageError,
-      message?.imageErrors,
-      message?.imageGenPhase,
-      message?.searchSources,
-      userLanguage,
-      onNavigate,
-      handleImageClick,
-      handleUpscaleHD,
-      hdUpscalingMap,
-      quizSelectedAnswers,
-      quizIsSubmitted,
-      setQuizSelections,
-      setQuizSubmitted
-    ]
+    );
+  }
+
+  const visibleText = fullText.slice(0, renderedLen);
+  // Check if we're currently inside an unclosed fenced code block
+  const fenceCount = (visibleText.match(/```/g) || []).length;
+  const insideCodeFence = fenceCount % 2 === 1;
+  const lastBreak = insideCodeFence ? -1 : visibleText.lastIndexOf('\n\n');
+
+  const stableHistory = lastBreak > 0 ? visibleText.slice(0, lastBreak) : '';
+  const activeTail = lastBreak > 0 ? visibleText.slice(lastBreak + 2) : visibleText;
+  const stableOffset = lastBreak > 0 ? lastBreak + 2 : 0;
+
+  // Inside plain active text (outside code fences), isolate ONLY the newest trailing word for a crisp fade-in
+  const canSplitFrontier = !insideCodeFence && !/[`[\]|*_#<>]/.test(activeTail.slice(-24));
+  const frontierStart = Math.max(0, prevLenRef.current - stableOffset);
+  const committedTail = canSplitFrontier && frontierStart > 0 && frontierStart < activeTail.length
+    ? activeTail.slice(0, frontierStart)
+    : activeTail;
+  const freshToken = canSplitFrontier && frontierStart > 0 && frontierStart < activeTail.length
+    ? activeTail.slice(frontierStart)
+    : '';
+
+  return (
+    <div className="claude-prose-flow">
+      {stableHistory && (
+        <StableMarkdownBlock
+          blockText={stableHistory}
+          message={message}
+          userLanguage={userLanguage}
+          onNavigate={onNavigate}
+          handleImageClick={handleImageClick}
+          handleUpscaleHD={handleUpscaleHD}
+          hdUpscalingMap={hdUpscalingMap}
+          quizSelectedAnswers={quizSelectedAnswers}
+          quizIsSubmitted={quizIsSubmitted}
+          setQuizSelections={setQuizSelections}
+          setQuizSubmitted={setQuizSubmitted}
+        />
+      )}
+      <div className="dn-active-tail">
+        {committedTail && formatMessageContent({
+          text: committedTail,
+          isStreaming: true,
+          message,
+          messageId: message?.id,
+          userLanguage,
+          onNavigate,
+          handleImageClick,
+          handleUpscaleHD,
+          hdUpscalingMap,
+          quizSelectedAnswers,
+          quizIsSubmitted,
+          setQuizSelections,
+          setQuizSubmitted
+        })}
+        {freshToken && (
+          <span key={chunkSeqRef.current} className="dn-leading-token">{freshToken}</span>
+        )}
+        <span className="dn-stream-caret" aria-hidden="true" />
+      </div>
+    </div>
   );
 });
 

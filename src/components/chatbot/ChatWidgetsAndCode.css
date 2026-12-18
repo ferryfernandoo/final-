@@ -7689,3 +7689,48 @@ body.dark-mode .dpn-proj-inline-inspector,
   opacity: 0.55;
   cursor: not-allowed;
 }
+
+
+/* ============== TRUE LEADING-EDGE STREAMING (ZERO FLICKER / ZERO FOG ON OLD TEXT) ============== */
+.claude-prose-flow,
+.claude-prose-flow p,
+.claude-prose-flow li {
+  opacity: 1 !important;
+  filter: none !important;
+  animation: none !important;
+  transform: none !important;
+}
+
+.dn-active-tail > *:last-child,
+.dn-active-tail p:last-of-type {
+  display: inline;
+  margin-bottom: 0;
+}
+
+.dn-leading-token {
+  display: inline;
+  animation: dnTokenReveal 130ms cubic-bezier(0.16, 1, 0.3, 1) forwards !important;
+}
+
+@keyframes dnTokenReveal {
+  from { opacity: 0.12; }
+  to { opacity: 1; }
+}
+
+.dn-stream-caret {
+  display: inline-block;
+  width: 2px;
+  height: 1em;
+  margin-left: 2px;
+  vertical-align: -0.15em;
+  border-radius: 1px;
+  background: currentColor;
+  opacity: 0.72;
+  animation: dnCaretBlink 0.9s steps(2, start) infinite !important;
+  pointer-events: none;
+}
+
+@keyframes dnCaretBlink {
+  0%, 100% { opacity: 0.78; }
+  50% { opacity: 0.18; }
+}

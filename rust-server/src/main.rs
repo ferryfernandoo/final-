@@ -403,9 +403,43 @@ async fn chat_completions_handler(
         }
 
         let upstream_model = map_model_for_provider(&requested_model, &route);
+        let req_low = requested_model.to_ascii_lowercase();
+        let mut outbound_messages = req_body.messages.clone();
+        // Compact per-model identity guard (~18 tokens) so Kilo/Nemotron fallback NEVER overwrites
+        // every model's identity with "buatan NVIDIA", while keeping latency ultra-low!
+        let identity_line: Option<String> = if req_low.contains("altern") || req_low.contains("deepernova") || req_low == "auto" || req_low.is_empty() {
+            Some("Kamu adalah DeeperNova Altern, AI buatan Tim DeeperNova AI Indonesia. Jangan pernah mengaku dibuat NVIDIA, Nemotron, OpenAI, atau pihak lain. Jawab cepat, tajam, langsung ke inti tanpa basa-basi.".into())
+        } else if req_low.contains("nemotron") || req_low.contains("nvidia") {
+            None
+        } else if req_low.contains("deepseek") {
+            Some("Kamu adalah DeepSeek AI. Jangan mengaku buatan NVIDIA/Nemotron. Jawab cepat, logis, tajam, tanpa basa-basi.".into())
+        } else if req_low.contains("qwen") {
+            Some("Kamu adalah Qwen AI. Jangan mengaku buatan NVIDIA/Nemotron. Jawab cepat, jelas, akurat, tanpa basa-basi.".into())
+        } else if req_low.contains("gemini") {
+            Some("Kamu adalah Gemini AI. Jangan mengaku buatan NVIDIA/Nemotron. Jawab cepat, ringkas, membantu, tanpa basa-basi.".into())
+        } else if req_low.contains("claude") {
+            Some("Kamu adalah Claude AI. Jangan mengaku buatan NVIDIA/Nemotron. Jawab cepat, tenang, presisi, tanpa basa-basi.".into())
+        } else if req_low.contains("gpt") {
+            Some("Kamu adalah GPT AI. Jangan mengaku buatan NVIDIA/Nemotron. Jawab cepat, terstruktur, jelas, tanpa basa-basi.".into())
+        } else if req_low.contains("llama") {
+            Some("Kamu adalah Llama AI. Jangan mengaku buatan NVIDIA/Nemotron. Jawab cepat, efisien, akurat, tanpa basa-basi.".into())
+        } else {
+            Some(format!("Kamu adalah model {} di platform DeeperNova AI. Jangan mengaku buatan NVIDIA/Nemotron. Jawab cepat, langsung ke inti tanpa basa-basi.", requested_model))
+        };
+        if let Some(id_prompt) = identity_line {
+            if let Some(arr) = outbound_messages.as_array_mut() {
+                let already_has = arr.iter().any(|m| {
+                    m.get("role").and_then(|r| r.as_str()) == Some("system")
+                        && m.get("content").and_then(|c| c.as_str()).map(|s| s.contains("DeeperNova") || s.contains("Office Agent")).unwrap_or(false)
+                });
+                if !already_has {
+                    arr.insert(0, json!({ "role": "system", "content": id_prompt }));
+                }
+            }
+        }
         let mut payload = json!({
             "model": upstream_model,
-            "messages": req_body.messages,
+            "messages": outbound_messages,
             "stream": want_stream
         });
         if let Some(temp) = req_body.temperature {
