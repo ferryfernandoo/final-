@@ -1,4 +1,4 @@
-const FALLBACK_BACKEND_URL = 'https://hamburg-lights-pmc-learned.trycloudflare.com';
+const FALLBACK_BACKEND_URL = 'https://percentage-fingers-southwest-api.trycloudflare.com';
 
 export const config = {
   runtime: 'edge',

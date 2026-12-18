@@ -142,15 +142,15 @@
   ],
   "rewrites": [
     {
-      "destination": "https://hamburg-lights-pmc-learned.trycloudflare.com/api/chat/jobs/start",
+      "destination": "https://percentage-fingers-southwest-api.trycloudflare.com/api/chat/jobs/start",
       "source": "/api/chat/jobs/start"
     },
     {
-      "destination": "https://hamburg-lights-pmc-learned.trycloudflare.com/api/chat/jobs/active",
+      "destination": "https://percentage-fingers-southwest-api.trycloudflare.com/api/chat/jobs/active",
       "source": "/api/chat/jobs/active"
     },
     {
-      "destination": "https://hamburg-lights-pmc-learned.trycloudflare.com/api/chat/jobs/sync",
+      "destination": "https://percentage-fingers-southwest-api.trycloudflare.com/api/chat/jobs/sync",
       "source": "/api/chat/jobs/sync"
     },
     {
@@ -158,11 +158,11 @@
       "source": "/api/chat/jobs/:jobId/stream"
     },
     {
-      "destination": "https://hamburg-lights-pmc-learned.trycloudflare.com/api/chat/jobs/stream/:sessionId",
+      "destination": "https://percentage-fingers-southwest-api.trycloudflare.com/api/chat/jobs/stream/:sessionId",
       "source": "/api/chat/jobs/stream/:sessionId"
     },
     {
-      "destination": "https://hamburg-lights-pmc-learned.trycloudflare.com/api/chat/jobs/:jobId",
+      "destination": "https://percentage-fingers-southwest-api.trycloudflare.com/api/chat/jobs/:jobId",
       "source": "/api/chat/jobs/:jobId"
     },
     {
@@ -174,7 +174,7 @@
       "source": "/api/subagent/orchestrate"
     },
     {
-      "destination": "https://hamburg-lights-pmc-learned.trycloudflare.com/api/chat/stop",
+      "destination": "https://percentage-fingers-southwest-api.trycloudflare.com/api/chat/stop",
       "source": "/api/chat/stop"
     },
     {
@@ -206,11 +206,11 @@
       "source": "/api/v1/search-fast"
     },
     {
-      "destination": "https://b77aa7a50b9e0c.app.lhr.life/api/v1/images",
+      "destination": "https://wearing-tall-indicates-pop.trycloudflare.com/api/v1/images",
       "source": "/api/v1/images"
     },
     {
-      "destination": "https://b77aa7a50b9e0c.app.lhr.life/api/v1/images",
+      "destination": "https://wearing-tall-indicates-pop.trycloudflare.com/api/v1/images",
       "source": "/api/images"
     },
     {
@@ -218,31 +218,31 @@
       "source": "/api/suggestions"
     },
     {
-      "destination": "https://b77aa7a50b9e0c.app.lhr.life/api/suggestions/trending",
+      "destination": "https://wearing-tall-indicates-pop.trycloudflare.com/api/suggestions/trending",
       "source": "/api/suggestions/trending"
     },
     {
-      "destination": "https://b77aa7a50b9e0c.app.lhr.life/api/images/crawl",
+      "destination": "https://wearing-tall-indicates-pop.trycloudflare.com/api/images/crawl",
       "source": "/api/images/crawl"
     },
     {
-      "destination": "https://b77aa7a50b9e0c.app.lhr.life/api/images/recent",
+      "destination": "https://wearing-tall-indicates-pop.trycloudflare.com/api/images/recent",
       "source": "/api/images/recent"
     },
     {
-      "destination": "https://b77aa7a50b9e0c.app.lhr.life/api/images/stats",
+      "destination": "https://wearing-tall-indicates-pop.trycloudflare.com/api/images/stats",
       "source": "/api/images/stats"
     },
     {
-      "destination": "https://b77aa7a50b9e0c.app.lhr.life/api/v1/health",
+      "destination": "https://wearing-tall-indicates-pop.trycloudflare.com/api/v1/health",
       "source": "/api/v1/health"
     },
     {
-      "destination": "https://b77aa7a50b9e0c.app.lhr.life/api/v1/news",
+      "destination": "https://wearing-tall-indicates-pop.trycloudflare.com/api/v1/news",
       "source": "/api/v1/news"
     },
     {
-      "destination": "https://b77aa7a50b9e0c.app.lhr.life/api/tunnel/info",
+      "destination": "https://wearing-tall-indicates-pop.trycloudflare.com/api/tunnel/info",
       "source": "/api/tunnel/info"
     },
     {
@@ -254,23 +254,23 @@
       "source": "/api/status"
     },
     {
-      "destination": "https://hamburg-lights-pmc-learned.trycloudflare.com/api/agent",
+      "destination": "https://percentage-fingers-southwest-api.trycloudflare.com/api/agent",
       "source": "/api/agent"
     },
     {
-      "destination": "https://hamburg-lights-pmc-learned.trycloudflare.com/api/agent/:path*",
+      "destination": "https://percentage-fingers-southwest-api.trycloudflare.com/api/agent/:path*",
       "source": "/api/agent/:path*"
     },
     {
-      "destination": "https://hamburg-lights-pmc-learned.trycloudflare.com/api/auth/me",
+      "destination": "https://percentage-fingers-southwest-api.trycloudflare.com/api/auth/me",
       "source": "/api/auth/me"
     },
     {
-      "destination": "https://hamburg-lights-pmc-learned.trycloudflare.com/api/conversations",
+      "destination": "https://percentage-fingers-southwest-api.trycloudflare.com/api/conversations",
       "source": "/api/conversations"
     },
     {
-      "destination": "https://hamburg-lights-pmc-learned.trycloudflare.com/api/conversations/:path*",
+      "destination": "https://percentage-fingers-southwest-api.trycloudflare.com/api/conversations/:path*",
       "source": "/api/conversations/:path*"
     },
     {
@@ -342,119 +342,119 @@
       "source": "/dte/:path*"
     },
     {
-      "destination": "https://prototype-sea-florist-periodically.trycloudflare.com/api/ping",
+      "destination": "https://remember-artwork-touched-long.trycloudflare.com/api/ping",
       "source": "/api/ping"
     },
     {
-      "destination": "https://prototype-sea-florist-periodically.trycloudflare.com/api/ping",
+      "destination": "https://remember-artwork-touched-long.trycloudflare.com/api/ping",
       "source": "/api/dte/ping"
     },
     {
-      "destination": "https://hamburg-lights-pmc-learned.trycloudflare.com/api/auth/:path*",
+      "destination": "https://percentage-fingers-southwest-api.trycloudflare.com/api/auth/:path*",
       "source": "/api/auth/:path*"
     },
     {
-      "destination": "https://prototype-sea-florist-periodically.trycloudflare.com/api/items",
+      "destination": "https://remember-artwork-touched-long.trycloudflare.com/api/items",
       "source": "/api/items"
     },
     {
-      "destination": "https://prototype-sea-florist-periodically.trycloudflare.com/api/items/:path*",
+      "destination": "https://remember-artwork-touched-long.trycloudflare.com/api/items/:path*",
       "source": "/api/items/:path*"
     },
     {
-      "destination": "https://prototype-sea-florist-periodically.trycloudflare.com/api/admin",
+      "destination": "https://remember-artwork-touched-long.trycloudflare.com/api/admin",
       "source": "/api/admin"
     },
     {
-      "destination": "https://prototype-sea-florist-periodically.trycloudflare.com/api/admin/:path*",
+      "destination": "https://remember-artwork-touched-long.trycloudflare.com/api/admin/:path*",
       "source": "/api/admin/:path*"
     },
     {
-      "destination": "https://prototype-sea-florist-periodically.trycloudflare.com/api/requests",
+      "destination": "https://remember-artwork-touched-long.trycloudflare.com/api/requests",
       "source": "/api/requests"
     },
     {
-      "destination": "https://prototype-sea-florist-periodically.trycloudflare.com/api/requests/:path*",
+      "destination": "https://remember-artwork-touched-long.trycloudflare.com/api/requests/:path*",
       "source": "/api/requests/:path*"
     },
     {
-      "destination": "https://prototype-sea-florist-periodically.trycloudflare.com/api/:path*",
+      "destination": "https://remember-artwork-touched-long.trycloudflare.com/api/:path*",
       "source": "/api/dte/:path*"
     },
     {
-      "destination": "https://prototype-sea-florist-periodically.trycloudflare.com/uploads/:path*",
+      "destination": "https://remember-artwork-touched-long.trycloudflare.com/uploads/:path*",
       "source": "/uploads/:path*"
     },
     {
-      "destination": "https://b77aa7a50b9e0c.app.lhr.life/api/ai/:path*",
+      "destination": "https://wearing-tall-indicates-pop.trycloudflare.com/api/ai/:path*",
       "source": "/api/ai/:path*"
     },
     {
-      "destination": "https://b77aa7a50b9e0c.app.lhr.life/api/news",
+      "destination": "https://wearing-tall-indicates-pop.trycloudflare.com/api/news",
       "source": "/api/news"
     },
     {
-      "destination": "https://b77aa7a50b9e0c.app.lhr.life/api/news/:path*",
+      "destination": "https://wearing-tall-indicates-pop.trycloudflare.com/api/news/:path*",
       "source": "/api/news/:path*"
     },
     {
-      "destination": "https://b77aa7a50b9e0c.app.lhr.life/api/tokoh",
+      "destination": "https://wearing-tall-indicates-pop.trycloudflare.com/api/tokoh",
       "source": "/api/tokoh"
     },
     {
-      "destination": "https://b77aa7a50b9e0c.app.lhr.life/api/tokoh/:path*",
+      "destination": "https://wearing-tall-indicates-pop.trycloudflare.com/api/tokoh/:path*",
       "source": "/api/tokoh/:path*"
     },
     {
-      "destination": "https://b77aa7a50b9e0c.app.lhr.life/api/geo",
+      "destination": "https://wearing-tall-indicates-pop.trycloudflare.com/api/geo",
       "source": "/api/geo"
     },
     {
-      "destination": "https://b77aa7a50b9e0c.app.lhr.life/api/geo/:path*",
+      "destination": "https://wearing-tall-indicates-pop.trycloudflare.com/api/geo/:path*",
       "source": "/api/geo/:path*"
     },
     {
-      "destination": "https://b77aa7a50b9e0c.app.lhr.life/api/crawl",
+      "destination": "https://wearing-tall-indicates-pop.trycloudflare.com/api/crawl",
       "source": "/api/crawl"
     },
     {
-      "destination": "https://b77aa7a50b9e0c.app.lhr.life/api/crawl/:path*",
+      "destination": "https://wearing-tall-indicates-pop.trycloudflare.com/api/crawl/:path*",
       "source": "/api/crawl/:path*"
     },
     {
-      "destination": "https://b77aa7a50b9e0c.app.lhr.life/api/economics",
+      "destination": "https://wearing-tall-indicates-pop.trycloudflare.com/api/economics",
       "source": "/api/economics"
     },
     {
-      "destination": "https://b77aa7a50b9e0c.app.lhr.life/api/economics/:path*",
+      "destination": "https://wearing-tall-indicates-pop.trycloudflare.com/api/economics/:path*",
       "source": "/api/economics/:path*"
     },
     {
-      "destination": "https://b77aa7a50b9e0c.app.lhr.life/api/proxy-image",
+      "destination": "https://wearing-tall-indicates-pop.trycloudflare.com/api/proxy-image",
       "source": "/api/proxy-image"
     },
     {
-      "destination": "https://hamburg-lights-pmc-learned.trycloudflare.com/api/:path*",
+      "destination": "https://percentage-fingers-southwest-api.trycloudflare.com/api/:path*",
       "source": "/api/upstream/:path*"
     },
     {
-      "destination": "https://hamburg-lights-pmc-learned.trycloudflare.com/api/:path*",
+      "destination": "https://percentage-fingers-southwest-api.trycloudflare.com/api/:path*",
       "source": "/api/:path*"
     },
     {
-      "destination": "https://hamburg-lights-pmc-learned.trycloudflare.com/auth/:path*",
+      "destination": "https://percentage-fingers-southwest-api.trycloudflare.com/auth/:path*",
       "source": "/auth/:path*"
     },
     {
-      "destination": "https://hamburg-lights-pmc-learned.trycloudflare.com/v1/:path*",
+      "destination": "https://percentage-fingers-southwest-api.trycloudflare.com/v1/:path*",
       "source": "/v1/:path*"
     },
     {
-      "destination": "https://hamburg-lights-pmc-learned.trycloudflare.com/download/:path*",
+      "destination": "https://percentage-fingers-southwest-api.trycloudflare.com/download/:path*",
       "source": "/download/:path*"
     },
     {
-      "destination": "https://hamburg-lights-pmc-learned.trycloudflare.com/watermarked/:path*",
+      "destination": "https://percentage-fingers-southwest-api.trycloudflare.com/watermarked/:path*",
       "source": "/watermarked/:path*"
     },
     {

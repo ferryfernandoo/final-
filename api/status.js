@@ -1,4 +1,4 @@
-const FALLBACK_SEARCH_URL = 'https://b77aa7a50b9e0c.app.lhr.life';
+const FALLBACK_SEARCH_URL = 'https://wearing-tall-indicates-pop.trycloudflare.com';
 
 export const config = {
   runtime: 'edge',
