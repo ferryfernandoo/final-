@@ -142,15 +142,15 @@
   ],
   "rewrites": [
     {
-      "destination": "https://bd03a83a6e8b07.app.lhr.life/api/chat/jobs/start",
+      "destination": "https://6bbf2e6c06ebbb.app.lhr.life/api/chat/jobs/start",
       "source": "/api/chat/jobs/start"
     },
     {
-      "destination": "https://bd03a83a6e8b07.app.lhr.life/api/chat/jobs/active",
+      "destination": "https://6bbf2e6c06ebbb.app.lhr.life/api/chat/jobs/active",
       "source": "/api/chat/jobs/active"
     },
     {
-      "destination": "https://bd03a83a6e8b07.app.lhr.life/api/chat/jobs/sync",
+      "destination": "https://6bbf2e6c06ebbb.app.lhr.life/api/chat/jobs/sync",
       "source": "/api/chat/jobs/sync"
     },
     {
@@ -158,11 +158,11 @@
       "source": "/api/chat/jobs/:jobId/stream"
     },
     {
-      "destination": "https://bd03a83a6e8b07.app.lhr.life/api/chat/jobs/stream/:sessionId",
+      "destination": "https://6bbf2e6c06ebbb.app.lhr.life/api/chat/jobs/stream/:sessionId",
       "source": "/api/chat/jobs/stream/:sessionId"
     },
     {
-      "destination": "https://bd03a83a6e8b07.app.lhr.life/api/chat/jobs/:jobId",
+      "destination": "https://6bbf2e6c06ebbb.app.lhr.life/api/chat/jobs/:jobId",
       "source": "/api/chat/jobs/:jobId"
     },
     {
@@ -174,7 +174,7 @@
       "source": "/api/subagent/orchestrate"
     },
     {
-      "destination": "https://bd03a83a6e8b07.app.lhr.life/api/chat/stop",
+      "destination": "https://6bbf2e6c06ebbb.app.lhr.life/api/chat/stop",
       "source": "/api/chat/stop"
     },
     {
@@ -194,23 +194,23 @@
       "source": "/api/google-search"
     },
     {
-      "destination": "https://e3276f7f7cdf97.app.lhr.life/api/search",
+      "destination": "https://d89f19ecbcfc59.app.lhr.life/api/search",
       "source": "/api/search"
     },
     {
-      "destination": "https://e3276f7f7cdf97.app.lhr.life/api/v1/search",
+      "destination": "https://d89f19ecbcfc59.app.lhr.life/api/v1/search",
       "source": "/api/v1/search"
     },
     {
-      "destination": "https://e3276f7f7cdf97.app.lhr.life/api/search",
+      "destination": "https://d89f19ecbcfc59.app.lhr.life/api/search",
       "source": "/api/v1/search-fast"
     },
     {
-      "destination": "https://e3276f7f7cdf97.app.lhr.life/api/v1/images",
+      "destination": "https://d89f19ecbcfc59.app.lhr.life/api/v1/images",
       "source": "/api/v1/images"
     },
     {
-      "destination": "https://e3276f7f7cdf97.app.lhr.life/api/v1/images",
+      "destination": "https://d89f19ecbcfc59.app.lhr.life/api/v1/images",
       "source": "/api/images"
     },
     {
@@ -218,31 +218,31 @@
       "source": "/api/suggestions"
     },
     {
-      "destination": "https://e3276f7f7cdf97.app.lhr.life/api/suggestions/trending",
+      "destination": "https://d89f19ecbcfc59.app.lhr.life/api/suggestions/trending",
       "source": "/api/suggestions/trending"
     },
     {
-      "destination": "https://e3276f7f7cdf97.app.lhr.life/api/images/crawl",
+      "destination": "https://d89f19ecbcfc59.app.lhr.life/api/images/crawl",
       "source": "/api/images/crawl"
     },
     {
-      "destination": "https://e3276f7f7cdf97.app.lhr.life/api/images/recent",
+      "destination": "https://d89f19ecbcfc59.app.lhr.life/api/images/recent",
       "source": "/api/images/recent"
     },
     {
-      "destination": "https://e3276f7f7cdf97.app.lhr.life/api/images/stats",
+      "destination": "https://d89f19ecbcfc59.app.lhr.life/api/images/stats",
       "source": "/api/images/stats"
     },
     {
-      "destination": "https://e3276f7f7cdf97.app.lhr.life/api/v1/health",
+      "destination": "https://d89f19ecbcfc59.app.lhr.life/api/v1/health",
       "source": "/api/v1/health"
     },
     {
-      "destination": "https://e3276f7f7cdf97.app.lhr.life/api/v1/news",
+      "destination": "https://d89f19ecbcfc59.app.lhr.life/api/v1/news",
       "source": "/api/v1/news"
     },
     {
-      "destination": "https://e3276f7f7cdf97.app.lhr.life/api/tunnel/info",
+      "destination": "https://d89f19ecbcfc59.app.lhr.life/api/tunnel/info",
       "source": "/api/tunnel/info"
     },
     {
@@ -254,23 +254,23 @@
       "source": "/api/status"
     },
     {
-      "destination": "https://bd03a83a6e8b07.app.lhr.life/api/agent",
+      "destination": "https://6bbf2e6c06ebbb.app.lhr.life/api/agent",
       "source": "/api/agent"
     },
     {
-      "destination": "https://bd03a83a6e8b07.app.lhr.life/api/agent/:path*",
+      "destination": "https://6bbf2e6c06ebbb.app.lhr.life/api/agent/:path*",
       "source": "/api/agent/:path*"
     },
     {
-      "destination": "https://bd03a83a6e8b07.app.lhr.life/api/auth/me",
+      "destination": "https://6bbf2e6c06ebbb.app.lhr.life/api/auth/me",
       "source": "/api/auth/me"
     },
     {
-      "destination": "https://bd03a83a6e8b07.app.lhr.life/api/conversations",
+      "destination": "https://6bbf2e6c06ebbb.app.lhr.life/api/conversations",
       "source": "/api/conversations"
     },
     {
-      "destination": "https://bd03a83a6e8b07.app.lhr.life/api/conversations/:path*",
+      "destination": "https://6bbf2e6c06ebbb.app.lhr.life/api/conversations/:path*",
       "source": "/api/conversations/:path*"
     },
     {
@@ -342,119 +342,119 @@
       "source": "/dte/:path*"
     },
     {
-      "destination": "https://bd03a83a6e8b07.app.lhr.life/_dte/api/ping",
+      "destination": "https://6bbf2e6c06ebbb.app.lhr.life/_dte/api/ping",
       "source": "/api/ping"
     },
     {
-      "destination": "https://bd03a83a6e8b07.app.lhr.life/_dte/api/ping",
+      "destination": "https://6bbf2e6c06ebbb.app.lhr.life/_dte/api/ping",
       "source": "/api/dte/ping"
     },
     {
-      "destination": "https://bd03a83a6e8b07.app.lhr.life/_dte/api/auth/:path*",
+      "destination": "https://6bbf2e6c06ebbb.app.lhr.life/_dte/api/auth/:path*",
       "source": "/api/auth/:path*"
     },
     {
-      "destination": "https://bd03a83a6e8b07.app.lhr.life/_dte/api/items",
+      "destination": "https://6bbf2e6c06ebbb.app.lhr.life/_dte/api/items",
       "source": "/api/items"
     },
     {
-      "destination": "https://bd03a83a6e8b07.app.lhr.life/_dte/api/items/:path*",
+      "destination": "https://6bbf2e6c06ebbb.app.lhr.life/_dte/api/items/:path*",
       "source": "/api/items/:path*"
     },
     {
-      "destination": "https://bd03a83a6e8b07.app.lhr.life/_dte/api/admin",
+      "destination": "https://6bbf2e6c06ebbb.app.lhr.life/_dte/api/admin",
       "source": "/api/admin"
     },
     {
-      "destination": "https://bd03a83a6e8b07.app.lhr.life/_dte/api/admin/:path*",
+      "destination": "https://6bbf2e6c06ebbb.app.lhr.life/_dte/api/admin/:path*",
       "source": "/api/admin/:path*"
     },
     {
-      "destination": "https://bd03a83a6e8b07.app.lhr.life/_dte/api/requests",
+      "destination": "https://6bbf2e6c06ebbb.app.lhr.life/_dte/api/requests",
       "source": "/api/requests"
     },
     {
-      "destination": "https://bd03a83a6e8b07.app.lhr.life/_dte/api/requests/:path*",
+      "destination": "https://6bbf2e6c06ebbb.app.lhr.life/_dte/api/requests/:path*",
       "source": "/api/requests/:path*"
     },
     {
-      "destination": "https://bd03a83a6e8b07.app.lhr.life/_dte/api/:path*",
+      "destination": "https://6bbf2e6c06ebbb.app.lhr.life/_dte/api/:path*",
       "source": "/api/dte/:path*"
     },
     {
-      "destination": "https://bd03a83a6e8b07.app.lhr.life/_dte/uploads/:path*",
+      "destination": "https://6bbf2e6c06ebbb.app.lhr.life/_dte/uploads/:path*",
       "source": "/uploads/:path*"
     },
     {
-      "destination": "https://e3276f7f7cdf97.app.lhr.life/api/ai/:path*",
+      "destination": "https://d89f19ecbcfc59.app.lhr.life/api/ai/:path*",
       "source": "/api/ai/:path*"
     },
     {
-      "destination": "https://e3276f7f7cdf97.app.lhr.life/api/news",
+      "destination": "https://d89f19ecbcfc59.app.lhr.life/api/news",
       "source": "/api/news"
     },
     {
-      "destination": "https://e3276f7f7cdf97.app.lhr.life/api/news/:path*",
+      "destination": "https://d89f19ecbcfc59.app.lhr.life/api/news/:path*",
       "source": "/api/news/:path*"
     },
     {
-      "destination": "https://e3276f7f7cdf97.app.lhr.life/api/tokoh",
+      "destination": "https://d89f19ecbcfc59.app.lhr.life/api/tokoh",
       "source": "/api/tokoh"
     },
     {
-      "destination": "https://e3276f7f7cdf97.app.lhr.life/api/tokoh/:path*",
+      "destination": "https://d89f19ecbcfc59.app.lhr.life/api/tokoh/:path*",
       "source": "/api/tokoh/:path*"
     },
     {
-      "destination": "https://e3276f7f7cdf97.app.lhr.life/api/geo",
+      "destination": "https://d89f19ecbcfc59.app.lhr.life/api/geo",
       "source": "/api/geo"
     },
     {
-      "destination": "https://e3276f7f7cdf97.app.lhr.life/api/geo/:path*",
+      "destination": "https://d89f19ecbcfc59.app.lhr.life/api/geo/:path*",
       "source": "/api/geo/:path*"
     },
     {
-      "destination": "https://e3276f7f7cdf97.app.lhr.life/api/crawl",
+      "destination": "https://d89f19ecbcfc59.app.lhr.life/api/crawl",
       "source": "/api/crawl"
     },
     {
-      "destination": "https://e3276f7f7cdf97.app.lhr.life/api/crawl/:path*",
+      "destination": "https://d89f19ecbcfc59.app.lhr.life/api/crawl/:path*",
       "source": "/api/crawl/:path*"
     },
     {
-      "destination": "https://e3276f7f7cdf97.app.lhr.life/api/economics",
+      "destination": "https://d89f19ecbcfc59.app.lhr.life/api/economics",
       "source": "/api/economics"
     },
     {
-      "destination": "https://e3276f7f7cdf97.app.lhr.life/api/economics/:path*",
+      "destination": "https://d89f19ecbcfc59.app.lhr.life/api/economics/:path*",
       "source": "/api/economics/:path*"
     },
     {
-      "destination": "https://e3276f7f7cdf97.app.lhr.life/api/proxy-image",
+      "destination": "https://d89f19ecbcfc59.app.lhr.life/api/proxy-image",
       "source": "/api/proxy-image"
     },
     {
-      "destination": "https://bd03a83a6e8b07.app.lhr.life/api/:path*",
+      "destination": "https://6bbf2e6c06ebbb.app.lhr.life/api/:path*",
       "source": "/api/upstream/:path*"
     },
     {
-      "destination": "https://bd03a83a6e8b07.app.lhr.life/api/:path*",
+      "destination": "https://6bbf2e6c06ebbb.app.lhr.life/api/:path*",
       "source": "/api/:path*"
     },
     {
-      "destination": "https://bd03a83a6e8b07.app.lhr.life/auth/:path*",
+      "destination": "https://6bbf2e6c06ebbb.app.lhr.life/auth/:path*",
       "source": "/auth/:path*"
     },
     {
-      "destination": "https://bd03a83a6e8b07.app.lhr.life/v1/:path*",
+      "destination": "https://6bbf2e6c06ebbb.app.lhr.life/v1/:path*",
       "source": "/v1/:path*"
     },
     {
-      "destination": "https://bd03a83a6e8b07.app.lhr.life/download/:path*",
+      "destination": "https://6bbf2e6c06ebbb.app.lhr.life/download/:path*",
       "source": "/download/:path*"
     },
     {
-      "destination": "https://bd03a83a6e8b07.app.lhr.life/watermarked/:path*",
+      "destination": "https://6bbf2e6c06ebbb.app.lhr.life/watermarked/:path*",
       "source": "/watermarked/:path*"
     },
     {
