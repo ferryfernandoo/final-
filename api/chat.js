@@ -33,7 +33,7 @@ const getEdgeFreeLlmTargets = () => {
   return targets;
 };
 
-const FALLBACK_BACKEND_URL = process.env.PUBLIC_BACKEND_URL || 'https://2942b17ca184f2.app.lhr.life';
+const FALLBACK_BACKEND_URL = process.env.PUBLIC_BACKEND_URL || 'https://aa1d0996b4793c.app.lhr.life';
 
 const SERVER_PERSONALITY_PROMPTS = {
   casual: '\n\n[ARAHAN KEPRIBADIAN MUTLAK - CASUAL, SANTAI & AKRAB]:\n- Wajib bicara santai, luwes, dan akrab seperti teman karib (gunakan aku-kamu, partikel nih, yuk, dong, loh, santai aja).\n- DILARANG KERAS menggunakan bahasa baku, kaku, formal, atau seperti surat dinas!',

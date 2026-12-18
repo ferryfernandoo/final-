@@ -1,15 +1,15 @@
 {
-  "aiUrl": "https://2942b17ca184f2.app.lhr.life",
-  "backend": "https://2942b17ca184f2.app.lhr.life",
+  "aiUrl": "https://aa1d0996b4793c.app.lhr.life",
+  "backend": "https://aa1d0996b4793c.app.lhr.life",
   "backendPort": 3001,
-  "backendUrl": "https://2942b17ca184f2.app.lhr.life",
+  "backendUrl": "https://aa1d0996b4793c.app.lhr.life",
   "dtePort": 5173,
-  "dteUrl": "https://2942b17ca184f2.app.lhr.life",
+  "dteUrl": "https://aa1d0996b4793c.app.lhr.life",
   "mode": "RUST_ORCHESTRATOR_LIVE",
-  "orderDte": "https://2942b17ca184f2.app.lhr.life",
-  "search": "https://5aef90ab36ec60.app.lhr.life",
+  "orderDte": "https://aa1d0996b4793c.app.lhr.life",
+  "search": "https://45bb567e813109.app.lhr.life",
   "searchEnginePort": 4000,
-  "searchEngineUrl": "https://5aef90ab36ec60.app.lhr.life",
+  "searchEngineUrl": "https://45bb567e813109.app.lhr.life",
   "status": "LIVE",
-  "updatedAt": 1797617724
+  "updatedAt": 1797618547
 }
