@@ -1377,25 +1377,106 @@ export const FormattedMessageBody = React.memo(({
   setQuizSelections,
   setQuizSubmitted
 }) => {
+  const fullText = String(text || '');
+  const [renderedLen, setRenderedLen] = useState(() => (isStreaming ? Math.min(fullText.length, 4) : fullText.length));
+  const displayedLenRef = useRef(isStreaming ? Math.min(fullText.length, 4) : fullText.length);
+  const targetTextRef = useRef(fullText);
+  const rafRef = useRef(null);
+  const lastFrameRef = useRef(0);
+  targetTextRef.current = fullText;
+
+  // Claude App-style adaptive 60fps requestAnimationFrame typewriter smoother
+  useEffect(() => {
+    if (!isStreaming) {
+      if (rafRef.current) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+      displayedLenRef.current = fullText.length;
+      setRenderedLen(fullText.length);
+      return;
+    }
+
+    // If a new shorter message replaced the ref, reset smoothly
+    if (fullText.length < displayedLenRef.current) {
+      displayedLenRef.current = fullText.length;
+      setRenderedLen(fullText.length);
+    }
+
+    if (rafRef.current) return;
+
+    const tick = (now) => {
+      const target = targetTextRef.current;
+      const cur = displayedLenRef.current;
+      if (cur >= target.length) {
+        rafRef.current = null;
+        return;
+      }
+
+      const dt = lastFrameRef.current ? Math.min(48, now - lastFrameRef.current) : 16.6;
+      lastFrameRef.current = now;
+      const backlog = target.length - cur;
+
+      // Adaptive velocity curve (silky slow on tiny deltas, smooth glide on large bursts)
+      let step;
+      if (backlog <= 14) {
+        step = dt >= 16 ? 1 : 0;
+      } else if (backlog <= 48) {
+        step = Math.max(2, Math.round((dt / 16.6) * 2.5));
+      } else if (backlog <= 160) {
+        step = Math.max(4, Math.round((dt / 16.6) * 6));
+      } else {
+        step = Math.max(10, Math.ceil(backlog * 0.16 * (dt / 16.6)));
+      }
+
+      if (step > 0) {
+        let nextLen = Math.min(target.length, cur + step);
+        // Gentle word-boundary snap when moving quickly so tokens don't flicker mid-word
+        if (backlog > 28 && nextLen < target.length) {
+          const nextSpace = target.indexOf(' ', nextLen);
+          if (nextSpace !== -1 && nextSpace - nextLen <= 5) {
+            nextLen = nextSpace + 1;
+          }
+        }
+        displayedLenRef.current = nextLen;
+        setRenderedLen(nextLen);
+      }
+
+      rafRef.current = requestAnimationFrame(tick);
+    };
+
+    rafRef.current = requestAnimationFrame(tick);
+  }, [fullText, isStreaming]);
+
+  useEffect(() => () => {
+    if (rafRef.current) cancelAnimationFrame(rafRef.current);
+  }, []);
+
+  const visibleText = isStreaming ? fullText.slice(0, renderedLen) : fullText;
+
   return useMemo(
-    () =>
-      formatMessageContent({
-        text,
-        isStreaming,
-        message,
-        messageId: message?.id,
-        userLanguage,
-        onNavigate,
-        handleImageClick,
-        handleUpscaleHD,
-        hdUpscalingMap,
-        quizSelectedAnswers,
-        quizIsSubmitted,
-        setQuizSelections,
-        setQuizSubmitted
-      }),
+    () => (
+      <div className={`claude-prose-flow${isStreaming ? ' is-claude-streaming' : ''}`}>
+        {formatMessageContent({
+          text: visibleText,
+          isStreaming,
+          message,
+          messageId: message?.id,
+          userLanguage,
+          onNavigate,
+          handleImageClick,
+          handleUpscaleHD,
+          hdUpscalingMap,
+          quizSelectedAnswers,
+          quizIsSubmitted,
+          setQuizSelections,
+          setQuizSubmitted
+        })}
+        {isStreaming && <span className="claude-stream-cursor" aria-hidden="true" />}
+      </div>
+    ),
     [
-      text,
+      visibleText,
       isStreaming,
       message?.id,
       message?.imageUrl,

@@ -18,6 +18,7 @@ import {
 } from './ChatSubComponents';
 import { FormattedMessageBody } from './ChatMessageFormatter';
 import SmoothWaitingStatus from './SmoothWaitingStatus';
+import { extractDeliverableFilesFromText, InlineDeliverableFileList } from './InlineDeliverableFileCard';
 import { downloadFromUrl } from '../../services/universalDownloadService';
 
 const SubAgentOrchestratorCard = lazy(() => import('./SubAgentOrchestratorCard'));
@@ -348,22 +349,33 @@ const ChatMessageItemComponent = ({
               </div>
             )}
 
-            {message.text && (
-              <FormattedMessageBody
-                text={message.text}
-                isStreaming={message.isStreaming && !message.subAgentData}
-                message={message}
-                userLanguage={userLanguage}
-                onNavigate={onNavigate}
-                handleImageClick={onImageClick}
-                handleUpscaleHD={onUpscaleHD}
-                hdUpscalingMap={hdUpscalingMap}
-                quizSelectedAnswers={quizSelectedAnswers}
-                quizIsSubmitted={quizIsSubmitted}
-                setQuizSelections={setQuizSelections}
-                setQuizSubmitted={setQuizSubmitted}
-              />
-            )}
+            {message.text && (() => {
+              const isLiveStream = Boolean(message.isStreaming && !message.subAgentData);
+              const { cleanedText, files: deliverableFiles } = isLiveStream
+                ? { cleanedText: message.text, files: [] }
+                : extractDeliverableFilesFromText(message.text);
+              return (
+                <>
+                  {cleanedText && (
+                    <FormattedMessageBody
+                      text={cleanedText}
+                      isStreaming={isLiveStream}
+                      message={message}
+                      userLanguage={userLanguage}
+                      onNavigate={onNavigate}
+                      handleImageClick={onImageClick}
+                      handleUpscaleHD={onUpscaleHD}
+                      hdUpscalingMap={hdUpscalingMap}
+                      quizSelectedAnswers={quizSelectedAnswers}
+                      quizIsSubmitted={quizIsSubmitted}
+                      setQuizSelections={setQuizSelections}
+                      setQuizSubmitted={setQuizSubmitted}
+                    />
+                  )}
+                  <InlineDeliverableFileList files={deliverableFiles} isStreaming={isLiveStream} />
+                </>
+              );
+            })()}
             {message.subAgentData && (
               <Suspense fallback={null}>
                 <SubAgentOrchestratorCard

@@ -1916,12 +1916,22 @@ try {
 ATURAN KOMUNIKASI MUTLAK:
 1. JANGAN BASA-BASI: Dilarang menggunakan kalimat pembuka klise ("Tentu saja!", "Pertanyaan yang bagus!", "Terima kasih atas pertanyaannya", "Sebagai model AI...") dan dilarang menggunakan kalimat penutup basa-basi ("Semoga membantu!", "Ada hal lain yang ingin ditanyakan?"). Langsung masuk ke inti jawaban.
 2. PERTANYAAN SIMPEL / SAPAAN: Jika pertanyaan sederhana, sapaan ("halo", "hai"), atau fakta singkat, jawab secara padat, ringkas, dan to-the-point (1-3 kalimat). Jangan bertele-tele.
-3. BISA GENERATE PANJANG & MENDALAM: Jika pengguna meminta penjelasan, analisis, perancangan, atau tugas coding/pemrograman, generate jawaban yang panjang, lengkap, mendalam, dan tuntas sesuai kebutuhan, namun tetap langsung fokus pada isi tanpa basa-basi pengantar.`
+3. BISA GENERATE PANJANG & MENDALAM: Jika pengguna meminta penjelasan, analisis, perancangan, atau tugas coding/pemrograman, generate jawaban yang panjang, lengkap, mendalam, dan tuntas sesuai kebutuhan, namun tetap langsung fokus pada isi tanpa basa-basi pengantar.
+4. KIRIM FILE LANGSUNG (SEMUA FORMAT): Jika pengguna meminta dibuatkan atau dikirimkan file (docx, xlsx, pptx, pdf, csv, json, html, txt, md, py, js, css, sql, svg, dll.), bungkus isi file dengan tag persis:
+[SEND_FILE: nama_file.ext]
+...isi file lengkap (untuk .xlsx gunakan CSV rapi; untuk .pptx pisahkan slide dengan baris ---)...
+[/SEND_FILE]
+UI DeeperNova akan otomatis mengubahnya menjadi kartu tombol Unduh elegan di layar pengguna.`
     };
 
     const hasSystem = outbound.messages.some(m => m.role === 'system');
     if (!hasSystem) {
       outbound.messages.unshift(identityPrompt);
+    } else if (!outbound.messages.some(m => m.role === 'system' && String(m.content || '').includes('SEND_FILE'))) {
+      outbound.messages.unshift({
+        role: 'system',
+        content: 'KEMAMPUAN KIRIM FILE: Saat pengguna meminta dibuatkan/dikirimkan file apa pun (docx, xlsx, pptx, pdf, csv, json, html, txt, md, py, js, sql, dll.), bungkus isi file lengkap dalam tag [SEND_FILE: nama_file.ext]...[/SEND_FILE] agar otomatis muncul sebagai kartu Unduh di chat (xlsx pakai format CSV rapi, pptx pisahkan slide dengan ---).'
+      });
     }
 
     console.log(`[ApiProxyService] Processing request (${requestedModel} -> ${targetModel}) for user ${auth.userId}`);
@@ -2110,12 +2120,22 @@ ATURAN KOMUNIKASI MUTLAK:
 ATURAN KOMUNIKASI MUTLAK:
 1. JANGAN BASA-BASI: Dilarang menggunakan kalimat pembuka klise ("Tentu saja!", "Pertanyaan yang bagus!", "Terima kasih atas pertanyaannya", "Sebagai model AI...") dan dilarang menggunakan kalimat penutup basa-basi ("Semoga membantu!", "Ada hal lain yang ingin ditanyakan?"). Langsung masuk ke inti jawaban.
 2. PERTANYAAN SIMPEL / SAPAAN: Jika pertanyaan sederhana, sapaan ("halo", "hai"), atau fakta singkat, jawab secara padat, ringkas, dan to-the-point (1-3 kalimat). Jangan bertele-tele.
-3. BISA GENERATE PANJANG & MENDALAM: Jika pengguna meminta penjelasan, analisis, perancangan, atau tugas coding/pemrograman, generate jawaban yang panjang, lengkap, mendalam, dan tuntas sesuai kebutuhan, namun tetap langsung fokus pada isi tanpa basa-basi pengantar.`
+3. BISA GENERATE PANJANG & MENDALAM: Jika pengguna meminta penjelasan, analisis, perancangan, atau tugas coding/pemrograman, generate jawaban yang panjang, lengkap, mendalam, dan tuntas sesuai kebutuhan, namun tetap langsung fokus pada isi tanpa basa-basi pengantar.
+4. KIRIM FILE LANGSUNG (SEMUA FORMAT): Jika pengguna meminta dibuatkan atau dikirimkan file (docx, xlsx, pptx, pdf, csv, json, html, txt, md, py, js, css, sql, svg, dll.), bungkus isi file dengan tag persis:
+[SEND_FILE: nama_file.ext]
+...isi file lengkap (untuk .xlsx gunakan CSV rapi; untuk .pptx pisahkan slide dengan baris ---)...
+[/SEND_FILE]
+UI DeeperNova akan otomatis mengubahnya menjadi kartu tombol Unduh elegan di layar pengguna.`
     };
 
     const hasSystem = outbound.messages.some(m => m.role === 'system');
     if (!hasSystem) {
       outbound.messages.unshift(identityPrompt);
+    } else if (!outbound.messages.some(m => m.role === 'system' && String(m.content || '').includes('SEND_FILE'))) {
+      outbound.messages.unshift({
+        role: 'system',
+        content: 'KEMAMPUAN KIRIM FILE: Saat pengguna meminta dibuatkan/dikirimkan file apa pun (docx, xlsx, pptx, pdf, csv, json, html, txt, md, py, js, sql, dll.), bungkus isi file lengkap dalam tag [SEND_FILE: nama_file.ext]...[/SEND_FILE] agar otomatis muncul sebagai kartu Unduh di chat (xlsx pakai format CSV rapi, pptx pisahkan slide dengan ---).'
+      });
     }
 
     let upstreamStream = null;

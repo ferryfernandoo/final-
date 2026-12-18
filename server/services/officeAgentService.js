@@ -1346,7 +1346,9 @@ Rules: ${bot.systemRules || 'Warm, smart, executive, concise.'}
 [FILES] ${fileIndex}
 
 [TOOLS: <office_tool name="NAME">{...}</office_tool>]
-- web_search: {"query":"..."}
+- ANTI-LINGLUNG RULE: Sebelum membuka tab acak atau menebak letak menu/URL/fakta, WAJIB panggil web_search (hybrid DeeperNova Search + Google) atau web_fetch terlebih dulu untuk mendapatkan URL pasti, informasi nyata, dan panduan halaman agar tidak tersesat!
+- web_search: {"query":"..."} (searches BOTH DeeperNova Search + Google simultaneously, instant & CAPTCHA-free)
+- web_fetch: {"url":"https://..."} (reads clean text, title & top links from any public webpage in <2s without opening a browser tab!)
 - computer_switch_tab: {"tab_index":1,"match":"..."} (reuse logged-in tab!)
 - computer_open_tab: {"url":"https://...","app":"...","search_query":"..."}
 - computer_youtube_search: {"query":"...","auto_play_video":true} (opens & plays video live with audio)
@@ -1384,6 +1386,7 @@ const CANONICAL_OFFICE_TOOLS = [
   'computer_navigate',
   'browser_preview',
   'web_search',
+  'web_fetch',
   'delegate_to_bot',
   'request_from_teammate',
   'propose_hire_employee',
@@ -2695,12 +2698,74 @@ export async function runBotTurn({
         try {
           if (call.name === 'web_search') {
             const q = String(call.args?.query || userMessage).trim();
-            const sr = await webSearchService.searchGoogle(q, 5);
-            obs = {
-              ok: true,
-              query: q,
-              results: (sr.results || []).slice(0, 5).map((r) => ({ title: r.title, url: r.url, snippet: (r.snippet || '').slice(0, 200) }))
+            // Hybrid parallel search: DeeperNova Search (:4000) + Google SerpAPI (fast, CAPTCHA-free, Anti-Linglung)
+            const [dpnRes, googleRes] = await Promise.allSettled([
+              fetch(`http://127.0.0.1:4000/api/search?q=${encodeURIComponent(q)}&limit=4`, { signal: AbortSignal.timeout(4500) }).then((r) => r.ok ? r.json() : null),
+              webSearchService.searchGoogle(q, 5).catch(() => null)
+            ]);
+            const merged = [];
+            const seenUrls = new Set();
+            const addItem = (r, src) => {
+              const u = String(r?.url || r?.link || '').trim();
+              if (!u || seenUrls.has(u)) return;
+              seenUrls.add(u);
+              merged.push({
+                source: src,
+                title: String(r?.title || '').slice(0, 120),
+                url: u,
+                snippet: String(r?.snippet || r?.description || '').slice(0, 220)
+              });
             };
+            if (dpnRes.status === 'fulfilled' && Array.isArray(dpnRes.value?.results)) {
+              dpnRes.value.results.forEach((r) => addItem(r, 'deepernova'));
+            }
+            if (googleRes.status === 'fulfilled' && Array.isArray(googleRes.value?.results)) {
+              googleRes.value.results.forEach((r) => addItem(r, 'google'));
+            }
+            obs = { ok: true, query: q, engines: ['deepernova', 'google'], results: merged.slice(0, 6) };
+          } else if (call.name === 'web_fetch') {
+            const rawUrl = String(call.args?.url || '').trim();
+            const isSafe = /^https?:\/\/(?!localhost\b|127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|\[::1\])/i.test(rawUrl);
+            if (!isSafe) {
+              obs = { ok: false, error: 'Blocked unsafe or private URL for web_fetch' };
+            } else {
+              try {
+                const fr = await fetch(rawUrl, {
+                  headers: {
+                    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36',
+                    'Accept': 'text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.8',
+                    'Accept-Language': 'id-ID,id;q=0.9,en-US;q=0.8,en;q=0.7'
+                  },
+                  redirect: 'follow',
+                  signal: AbortSignal.timeout(8500)
+                });
+                const html = await fr.text();
+                const titleMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+                const title = titleMatch ? titleMatch[1].replace(/\s+/g, ' ').trim().slice(0, 140) : '';
+                const links = [];
+                const linkRe = /<a[^>]+href=["'](https?:\/\/[^"'#\s]+)["'][^>]*>([\s\S]*?)<\/a>/gi;
+                let lm;
+                while ((lm = linkRe.exec(html)) && links.length < 12) {
+                  const label = lm[2].replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim().slice(0, 60);
+                  if (label && !links.some((x) => x.url === lm[1])) links.push({ text: label, url: lm[1] });
+                }
+                const cleanText = html
+                  .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+                  .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+                  .replace(/<noscript[\s\S]*?<\/noscript>/gi, ' ')
+                  .replace(/<[^>]+>/g, ' ')
+                  .replace(/&nbsp;/g, ' ')
+                  .replace(/&amp;/g, '&')
+                  .replace(/&lt;/g, '<')
+                  .replace(/&gt;/g, '>')
+                  .replace(/\s+/g, ' ')
+                  .trim()
+                  .slice(0, 4200);
+                obs = { ok: fr.ok, status: fr.status, url: fr.url || rawUrl, title, text: cleanText, topLinks: links };
+              } catch (fe) {
+                obs = { ok: false, url: rawUrl, error: `web_fetch failed: ${fe.message}` };
+              }
+            }
           } else if (call.name === 'write_workspace_file') {
             const rel = String(call.args?.path || 'notes.md');
             const content = String(call.args?.content || '');
