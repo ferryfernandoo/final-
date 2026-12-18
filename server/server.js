@@ -4033,6 +4033,8 @@ app.delete('/api/freellm/accounts/:id', (req, res) => {
 });
 
 app.post(['/api/chat', '/api/upstream/chat', '/api/subagent/orchestrate'], async (req, res) => {
+  let clientDisconnected = false;
+
   // Check IP-based token limit
   const clientIp = getClientIp(req);
   const ipStatus = checkIpTokenLimit(clientIp);
@@ -4692,7 +4694,6 @@ app.post(['/api/chat', '/api/upstream/chat', '/api/subagent/orchestrate'], async
       };
       activeUpstreamRequests.add(reqRecord);
 
-      let clientDisconnected = false;
       const handleClientDisconnect = () => {
         if (res.writableEnded) return;
         if (res.destroyed || (res.socket && res.socket.destroyed)) {
@@ -4853,8 +4854,6 @@ app.post(['/api/chat', '/api/upstream/chat', '/api/subagent/orchestrate'], async
           }
         }
 
-        let clientDisconnected = false;
-        req.on('close', () => { clientDisconnected = true; });
         let fullResponseText = '';
         let searchFlagTriggeredOnServer = false;
 

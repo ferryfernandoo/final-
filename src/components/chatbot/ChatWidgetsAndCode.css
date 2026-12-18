@@ -7578,7 +7578,11 @@ body.dark-mode .dpn-proj-inline-inspector,
 .claude-prose-flow.is-claude-streaming p,
 .claude-prose-flow.is-claude-streaming li,
 .claude-prose-flow.is-claude-streaming blockquote {
-  animation: claudeLineFadeIn 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: none;
+}
+
+.claude-stream-cursor {
+  display: none;
 }
 
 @keyframes claudeLineFadeIn {
@@ -7590,24 +7594,6 @@ body.dark-mode .dpn-proj-inline-inspector,
     opacity: 1;
     transform: translateY(0);
   }
-}
-
-.claude-stream-cursor {
-  display: inline-block;
-  width: 7px;
-  height: 15px;
-  margin-left: 3px;
-  vertical-align: -2px;
-  border-radius: 3px;
-  background: linear-gradient(180deg, #d97757 0%, #c15f3c 100%);
-  box-shadow: 0 0 8px rgba(217, 119, 87, 0.42);
-  animation: claudeCursorPulse 0.95s ease-in-out infinite;
-  pointer-events: none;
-}
-
-@keyframes claudeCursorPulse {
-  0%, 100% { opacity: 0.95; transform: scaleY(1); }
-  50% { opacity: 0.28; transform: scaleY(0.84); }
 }
 
 .dpn-deliverable-files-wrap {

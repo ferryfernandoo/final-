@@ -2449,9 +2449,7 @@
   color: #f1f5f9 !important;
 }
 
-/* ============================================================
-   ✨ MODERN STREAMING GENERATING ULTRA-SMOOTH AURA & CURSOR
-   ============================================================ */
+/* Keep generated text plain while it streams. */
 .message.bot.is-streaming {
   position: relative !important;
 }
@@ -2465,86 +2463,16 @@
   -moz-osx-font-smoothing: grayscale !important;
 }
 
-/* Ambient generation silhouette - brightest at active bottom text, silky smooth falloff downward */
 .message.bot.is-streaming::before {
-  content: '';
-  position: absolute;
-  inset: -12px -24px -85px -24px;
-  border-radius: 40px;
-  background: radial-gradient(ellipse 95% 55% at 42% calc(100% - 65px),
-      rgba(56, 189, 248, 0.22) 0%,
-      rgba(99, 102, 241, 0.14) 26%,
-      rgba(249, 115, 22, 0.07) 50%,
-      rgba(249, 115, 22, 0.025) 72%,
-      rgba(249, 115, 22, 0.005) 88%,
-      transparent 100%);
-  -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 1) 62%, rgba(0, 0, 0, 0.55) 82%, rgba(0, 0, 0, 0) 100%);
-  mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 1) 62%, rgba(0, 0, 0, 0.55) 82%, rgba(0, 0, 0, 0) 100%);
-  filter: blur(28px) !important;
-  pointer-events: none;
-  z-index: -1;
-  opacity: 0.88;
-  transform: translateZ(0);
-  -webkit-backface-visibility: hidden;
-  backface-visibility: hidden;
-  animation: modernGeneratingAura 2.6s ease-in-out infinite alternate;
-  will-change: opacity;
+  display: none !important;
 }
 
-[data-theme="dark"] .message.bot.is-streaming::before {
-  background: radial-gradient(ellipse 95% 55% at 42% calc(100% - 65px),
-      rgba(56, 189, 248, 0.28) 0%,
-      rgba(139, 92, 246, 0.18) 26%,
-      rgba(244, 63, 94, 0.08) 50%,
-      rgba(244, 63, 94, 0.03) 72%,
-      rgba(244, 63, 94, 0.008) 88%,
-      transparent 100%);
-  -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 1) 62%, rgba(0, 0, 0, 0.55) 82%, rgba(0, 0, 0, 0) 100%);
-  mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 1) 62%, rgba(0, 0, 0, 0.55) 82%, rgba(0, 0, 0, 0) 100%);
-  filter: blur(30px) !important;
-}
-
-@keyframes modernGeneratingAura {
-  0% {
-    opacity: 0.45;
-  }
-
-  100% {
-    opacity: 0.95;
-  }
-}
-
-/* Modern Ultra-Smooth Glowing Streaming Cursor */
 .streaming-blur-cursor {
-  display: inline-block !important;
-  position: relative !important;
-  width: 3px !important;
-  height: 14.5px !important;
-  margin-left: 4px !important;
-  vertical-align: -2px !important;
-  border-radius: 2px !important;
-  background: linear-gradient(180deg, #38bdf8 0%, #6366f1 55%, #f97316 100%) !important;
-  box-shadow: 0 0 8px rgba(56, 189, 248, 0.65), 0 0 2px rgba(249, 115, 22, 0.4) !important;
-  animation: smoothCursorPulse 0.9s ease-in-out infinite alternate !important;
-  pointer-events: none !important;
-  user-select: none !important;
-  will-change: opacity, transform !important;
+  display: none !important;
 }
 
 .streaming-blur-glow {
   display: none !important;
-}
-
-@keyframes smoothCursorPulse {
-  0% {
-    opacity: 0.3;
-    transform: scaleY(0.85);
-  }
-
-  100% {
-    opacity: 1;
-    transform: scaleY(1.05);
-  }
 }
 
 /* Clean frameless minimal thinking indicator (zero pill clutter) */
@@ -4345,86 +4273,15 @@ body.dark-mode .header-switch-office-agent-btn .header-office-icon-tile {
   letter-spacing: -0.01em;
   white-space: nowrap;
   color: #3f3f46;
-  background-image: linear-gradient(
-    90deg,
-    #71717a 0%,
-    #18181b 38%,
-    #09090b 50%,
-    #18181b 62%,
-    #71717a 100%
-  ) !important;
-  background-size: 240% 100% !important;
-  -webkit-background-clip: text !important;
-  background-clip: text !important;
-  -webkit-text-fill-color: transparent !important;
-  will-change: transform, opacity, filter, background-position;
+  background: none !important;
+  -webkit-text-fill-color: currentColor !important;
+  animation: none !important;
+  filter: none !important;
+  transform: none !important;
 }
 
 [data-theme="dark"] .dpn-waiting-status-text {
   color: #d4d4d8;
-  background-image: linear-gradient(
-    90deg,
-    #71717a 0%,
-    #e4e4e7 38%,
-    #ffffff 50%,
-    #e4e4e7 62%,
-    #71717a 100%
-  ) !important;
-}
-
-.dpn-waiting-status-text.is-initial {
-  animation:
-    dpnWaitGlideInitial 0.36s cubic-bezier(0.22, 1, 0.36, 1) forwards,
-    dpnTextShimmer 2.4s ease-in-out infinite;
-}
-
-.dpn-waiting-status-text.is-entering {
-  animation:
-    dpnWaitGlideIn 0.52s cubic-bezier(0.22, 1, 0.36, 1) forwards,
-    dpnTextShimmer 2.4s ease-in-out infinite;
-}
-
-.dpn-waiting-status-text.is-exiting {
-  animation: dpnWaitGlideOut 0.44s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-}
-
-@keyframes dpnWaitGlideInitial {
-  0% {
-    opacity: 0;
-    transform: translateY(4px);
-    filter: blur(1.5px);
-  }
-  100% {
-    opacity: 1;
-    transform: translateY(0);
-    filter: blur(0);
-  }
-}
-
-@keyframes dpnWaitGlideIn {
-  0% {
-    opacity: 0;
-    transform: translateY(8px);
-    filter: blur(2.5px);
-  }
-  100% {
-    opacity: 1;
-    transform: translateY(0);
-    filter: blur(0);
-  }
-}
-
-@keyframes dpnWaitGlideOut {
-  0% {
-    opacity: 1;
-    transform: translateY(0);
-    filter: blur(0);
-  }
-  100% {
-    opacity: 0;
-    transform: translateY(-8px);
-    filter: blur(2.5px);
-  }
 }
 
 .contextual-waiting-text {
@@ -4433,31 +4290,13 @@ body.dark-mode .header-switch-office-agent-btn .header-office-icon-tile {
   font-weight: 500;
   letter-spacing: -0.01em;
   color: #52525b;
-  background-image: linear-gradient(90deg, #71717a 0%, #09090b 50%, #71717a 100%) !important;
-  background-size: 220% 100% !important;
-  -webkit-background-clip: text !important;
-  background-clip: text !important;
-  -webkit-text-fill-color: transparent !important;
-  animation: waitingPhraseFadeIn 0.38s cubic-bezier(0.22, 1, 0.36, 1), dpnTextShimmer 2.2s linear infinite;
+  background: none !important;
+  -webkit-text-fill-color: currentColor !important;
+  animation: none !important;
 }
 
 [data-theme="dark"] .contextual-waiting-text {
   color: #d4d4d8;
-  background-image: linear-gradient(90deg, #a1a1aa 0%, #ffffff 50%, #a1a1aa 100%) !important;
-  background-size: 220% 100% !important;
-  -webkit-background-clip: text !important;
-  background-clip: text !important;
-  -webkit-text-fill-color: transparent !important;
-}
-
-@keyframes dpnTextShimmer {
-  0% {
-    background-position: 100% 0;
-  }
-
-  100% {
-    background-position: -100% 0;
-  }
 }
 
 /* Browser Agent Live Card */
