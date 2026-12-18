@@ -102,7 +102,9 @@ export default async function handler(req) {
   const hasVisionPayload =
     (Array.isArray(body.uploadedImages) && body.uploadedImages.length > 0) ||
     messages.some((m) => Array.isArray(m?.content) && m.content.some((p) => p && (p.type === 'image_url' || p.image_url)));
-  const isLocalGpuModel = /altern-flash|flash-1\.4|local/i.test(modelStr);
+  // Route altern-flash-1.4 and all standard cloud models straight through the ultra-fast Edge path
+  // (nvidia/nemotron-3.5-lightning:free, ~0.6s TTFT) instead of the throttled localhost.run tunnel.
+  const isLocalGpuModel = /local-only|ollama/i.test(modelStr);
   if (edgeTargets.length === 0 && !hasVisionPayload && !isLocalGpuModel) {
     try {
       const lastUserMsg = [...messages].reverse().find((m) => m && m.role === 'user');
@@ -122,9 +124,11 @@ export default async function handler(req) {
         (m) => m.role === 'system' && typeof m.content === 'string' && /DeeperNova|Office Agent/i.test(m.content)
       );
       if (!hasDeepernovaSystem) {
-        const identityLine = /altern|deepernova|auto|free-router/.test(modelLow) || !modelLow
-          ? 'Kamu adalah DeeperNova Altern, AI buatan Tim DeeperNova AI Indonesia (bukan NVIDIA/Nemotron/OpenAI). Jawab cepat, tajam, langsung ke inti tanpa basa-basi.'
-          : `Kamu adalah model ${modelStr} di platform DeeperNova AI (bukan NVIDIA/Nemotron kecuali memang model itu). Jawab cepat, langsung ke inti tanpa basa-basi.`;
+        const identityLine = /altern-flash|flash-1\.4/.test(modelLow)
+          ? 'Kamu adalah Altern Flash 1.4, AI super cepat buatan Tim DeeperNova AI Indonesia (bukan NVIDIA/Nemotron/OpenAI). Jawab sangat cepat, tajam, natural, langsung ke inti tanpa basa-basi.'
+          : (/altern|deepernova|auto|free-router/.test(modelLow) || !modelLow
+            ? 'Kamu adalah DeeperNova Altern, AI buatan Tim DeeperNova AI Indonesia (bukan NVIDIA/Nemotron/OpenAI). Jawab cepat, tajam, langsung ke inti tanpa basa-basi.'
+            : `Kamu adalah model ${modelStr} di platform DeeperNova AI (bukan NVIDIA/Nemotron kecuali memang model itu). Jawab cepat, tajam, langsung ke inti tanpa basa-basi.`);
         outboundMessages.unshift({ role: 'system', content: identityLine });
       }
 

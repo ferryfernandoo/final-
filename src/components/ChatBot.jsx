@@ -6158,9 +6158,14 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
 
     const startSmoothTyping = () => {
       if (!smoothTimer && !finalized && !subController.signal.aborted) {
-        // 20ms (~50fps) silky-smooth Claude-like typing cadence with stable memoized markdown blocks
-        smoothTimer = setInterval(flushTypingTick, 20);
-        smoothStreamTimerRef.current = smoothTimer;
+        // Flush first characters synchronously (0ms frontend delay) before starting 20ms (~50fps) cadence
+        if (displayedFullText.length === 0 && targetFullText.length > 0) {
+          flushTypingTick();
+        }
+        if (!finalized && !subController.signal.aborted) {
+          smoothTimer = setInterval(flushTypingTick, 20);
+          smoothStreamTimerRef.current = smoothTimer;
+        }
       }
     };
 
@@ -6817,6 +6822,122 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
     scrollToUserMessage(false);
 
     let jobAcceptedOnServer = false;
+
+    // ⚡ ZERO-DELAY DIRECT EDGE STREAMING: skip the 2-hop /api/chat/jobs tunnel round-trip (~3-5s)
+    // for Altern Flash 1.4 and plain text prompts (no upfront search, images, files, or reasoning).
+    // Streams directly from Vercel Edge /api/chat (nvidia/nemotron-3.5-lightning:free, ~0.6-1s TTFT)
+    // with immediate 0ms first-tick flush + 20ms Claude-style blur-in typing.
+    const selectedModelStr = String(selectedModel || '');
+    const isFlashModel = /altern-flash|flash-1\.4/i.test(selectedModelStr);
+    const isFastCloudModel = /altern|deepernova|auto|free-router|lightning|flash|silicon/i.test(selectedModelStr) || !selectedModelStr;
+    const looksLikeToolPrompt = /\b(cari|search|berita|terbaru|hari ini|cuaca|harga|saham|kurs|buatkan gambar|generate image|buka browser|office agent|ingat|ingatkan|reminder)\b/i.test(cleanUserText || '');
+    const canUseInstantEdgeStream =
+      !upfrontSearchQuery &&
+      imagesToPass.length === 0 &&
+      (!attachedFilesForTurn || attachedFilesForTurn.length === 0) &&
+      !effectiveEnableReasoning &&
+      (isFlashModel || (isFastCloudModel && !looksLikeToolPrompt));
+
+    if (canUseInstantEdgeStream) {
+      try {
+        const directResp = await sendMessageToGrok(
+          fullMessage,
+          updatedConversationHistory,
+          userLanguage,
+          streamingConversationId,
+          selectedPersonality,
+          abortController,
+          selectedModel,
+          isAuthenticated,
+          isGuest,
+          userName || user?.name || '',
+          sessionMessageCount + 1,
+          [],
+          false,
+          false,
+          isPrivateTurn
+        );
+        let directAccumulated = '';
+        let directTarget = '';
+        let directDisplayed = '';
+        let directFinished = false;
+        let directTimer = null;
+        const flushDirectTick = () => {
+          if (abortController.signal.aborted) {
+            if (directTimer) { clearInterval(directTimer); directTimer = null; }
+            return;
+          }
+          if (directDisplayed.length < directTarget.length) {
+            const diff = directTarget.length - directDisplayed.length;
+            const step = getSmoothTypingStep(diff, directFinished);
+            directDisplayed += directTarget.slice(directDisplayed.length, directDisplayed.length + step);
+            currentStreamingTextRef.current = directDisplayed;
+            setMessages((prev) =>
+              prev.map((m) => (m.id === placeholderId ? { ...m, text: directDisplayed, isReasoning: false, isThinking: false, isStreaming: true } : m))
+            );
+          } else if (directFinished && directTimer) {
+            clearInterval(directTimer);
+            directTimer = null;
+          }
+        };
+        const startDirectTyping = () => {
+          if (directTimer || abortController.signal.aborted) return;
+          if (directDisplayed.length === 0 && directTarget.length > 0) {
+            flushDirectTick();
+          }
+          if (!abortController.signal.aborted && (!directFinished || directDisplayed.length < directTarget.length)) {
+            directTimer = setInterval(flushDirectTick, 20);
+            typingTimerRef.current = directTimer;
+          }
+        };
+        const directStreamRes = await processStreamingResponse(
+          directResp,
+          (chunk) => {
+            if (chunk?.type === 'content' && chunk.content) {
+              clearLoadingPhaseTimers();
+              directAccumulated += chunk.content;
+              directTarget = sanitizeStreamingText(directAccumulated);
+              startDirectTyping();
+            }
+          },
+          abortController.signal,
+          { isAuthenticated, isGuest, conversationId: streamingConversationId }
+        );
+        const cleanedDirectFinal = cleanResponseText(directAccumulated);
+        if (cleanedDirectFinal && cleanedDirectFinal.trim()) {
+          directTarget = cleanedDirectFinal;
+          directFinished = true;
+          startDirectTyping();
+          let directWait = 0;
+          while (!abortController.signal.aborted && (directDisplayed.length < directTarget.length || directTimer !== null) && directWait < 2500) {
+            directWait++;
+            await new Promise((r) => setTimeout(r, 14));
+          }
+          if (directTimer) { clearInterval(directTimer); directTimer = null; }
+          typingTimerRef.current = null;
+          finishStreaming(placeholderId, cleanedDirectFinal, directStreamRes?.usage || null);
+          if (!isPrivateTurn && streamingConversationId && !aiTitledConversationsRef.current.has(streamingConversationId)) {
+            setTimeout(() => generateChatTitle(streamingConversationId), 250);
+          }
+          return;
+        }
+        if (directTimer) { clearInterval(directTimer); directTimer = null; }
+        typingTimerRef.current = null;
+      } catch (directErr) {
+        if (abortController.signal.aborted || directErr?.name === 'AbortError' || isUserStoppedRef.current) {
+          if (typingTimerRef.current) { clearInterval(typingTimerRef.current); typingTimerRef.current = null; }
+          clearLoadingPhaseTimers();
+          isProcessingRef.current = false;
+          setConvLoading(false);
+          setLoading(false);
+          setLoadingPhase(null);
+          setIsSendGenerating(false);
+          isSendGeneratingRef.current = false;
+          return;
+        }
+        console.warn('[ChatBot] Instant Edge stream fell back to server job:', directErr?.message || directErr);
+      }
+    }
 
     try {
       const startRes = await startServerChatJob({
