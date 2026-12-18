@@ -546,6 +546,8 @@ fn sync_configs_and_push(root_dir: &StdPath, backend_url: &str, search_url: &str
                                 || src.starts_with("/api/proxy-image")
                             {
                                 search_url
+                            } else if dest.contains("/_dte/") {
+                                backend_url
                             } else if src.starts_with("/api/dte")
                                 || src.starts_with("/api/items")
                                 || src.starts_with("/api/admin")

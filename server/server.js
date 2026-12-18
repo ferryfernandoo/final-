@@ -794,6 +794,30 @@ app.use((req, res, next) => {
   next();
 });
 
+// ============== ORDER DTE TRANSPARENT RAW STREAM PROXY (/_dte -> 127.0.0.1:5173) ==============
+// Mounted BEFORE express.json so multipart photo uploads & downloads stream raw bytes untouched.
+app.use('/_dte', async (req, res) => {
+  try {
+    const httpMod = await import('node:http');
+    const headers = { ...req.headers, host: '127.0.0.1:5173' };
+    delete headers['content-length'];
+    if (req.headers['content-length']) headers['content-length'] = req.headers['content-length'];
+    const proxyReq = httpMod.request(
+      { hostname: '127.0.0.1', port: 5173, path: req.url || '/', method: req.method, headers, timeout: 30000 },
+      (proxyRes) => {
+        res.writeHead(proxyRes.statusCode || 502, proxyRes.headers);
+        proxyRes.pipe(res, { end: true });
+      }
+    );
+    proxyReq.on('error', (err) => {
+      if (!res.headersSent) res.status(502).json({ error: 'Order DTE backend unreachable', detail: err.message });
+    });
+    req.pipe(proxyReq, { end: true });
+  } catch (err) {
+    if (!res.headersSent) res.status(502).json({ error: 'Order DTE proxy error' });
+  }
+});
+
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 
