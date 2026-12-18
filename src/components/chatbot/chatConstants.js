@@ -1010,13 +1010,13 @@ export const getSmoothTypingStep = (diff, isFinished = false) => {
   if (diff <= 0) return 0;
 
   if (isFinished) {
-    return Math.min(diff, Math.max(10, Math.ceil(diff / 5)));
+    return Math.min(diff, Math.max(16, Math.ceil(diff / 3)));
   }
 
-  // Smooth 30fps velocity curve: absorbs network bursts into steady, stutter-free flow
-  if (diff <= 10) return Math.min(diff, 2);
-  if (diff <= 36) return 4;
-  if (diff <= 90) return 7;
-  return Math.min(diff, Math.max(9, Math.ceil(diff / 9)));
+  // Smooth ~50fps velocity curve: absorbs network bursts into steady, stutter-free flow
+  if (diff <= 8) return Math.min(diff, 2);
+  if (diff <= 30) return 5;
+  if (diff <= 80) return 9;
+  return Math.min(diff, Math.max(12, Math.ceil(diff / 6)));
 };
 

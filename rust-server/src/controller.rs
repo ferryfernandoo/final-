@@ -666,7 +666,7 @@ async fn check_url_alive(client: &reqwest::Client, url: &str) -> bool {
         return false;
     }
     match tokio::time::timeout(Duration::from_secs(6), client.get(url).send()).await {
-        Ok(Ok(resp)) => resp.status().as_u16() < 520,
+        Ok(Ok(resp)) => resp.status().as_u16() < 500,
         _ => false,
     }
 }
@@ -904,6 +904,7 @@ async fn main() {
             let mut ticker = tokio::time::interval(Duration::from_secs(45));
             ticker.tick().await;
             let mut consecutive_adopted_fails: u32 = 0;
+            let mut consecutive_lhr_fails: u32 = 0;
             loop {
                 ticker.tick().await;
                 let cur = tunnel_state.tunnels.read().await.clone();
@@ -925,8 +926,46 @@ async fn main() {
 
                 if has_managed {
                     if !all_children_alive {
-                        println!("🦀 [Orchestrator] A managed cloudflared process exited -> refreshing tunnels...");
+                        consecutive_lhr_fails = 0;
+                        println!("🦀 [Orchestrator] A managed cloudflared/ssh tunnel process exited -> refreshing tunnels...");
                         let _ = refresh_all_tunnels(&tunnel_state).await;
+                    } else if cur.backend_url.contains(".lhr.life")
+                        || cur.search_url.contains(".lhr.life")
+                        || cur.dte_url.contains(".lhr.life")
+                    {
+                        // localhost.run (*.lhr.life) can drop server-side (HTTP 502 "No tunnel here")
+                        // while ssh.exe stays alive. Probe only *.lhr.life URLs; keep *.trycloudflare.com
+                        // strictly process-liveness checked so local ISP DNS hiccups never rotate them.
+                        let b_ok = if cur.backend_url.contains(".lhr.life") {
+                            check_url_alive(&client, &format!("{}/health", cur.backend_url)).await
+                        } else {
+                            true
+                        };
+                        let s_ok = if cur.search_url.contains(".lhr.life") {
+                            check_url_alive(&client, &format!("{}/api/crawler/status", cur.search_url)).await
+                        } else {
+                            true
+                        };
+                        let d_ok = if cur.dte_url.contains(".lhr.life") {
+                            check_url_alive(&client, &format!("{}/api/ping", cur.dte_url)).await
+                        } else {
+                            true
+                        };
+                        if b_ok && s_ok && d_ok {
+                            consecutive_lhr_fails = 0;
+                        } else {
+                            consecutive_lhr_fails += 1;
+                            if consecutive_lhr_fails >= 2 {
+                                consecutive_lhr_fails = 0;
+                                println!(
+                                    "🦀 [Orchestrator] Managed *.lhr.life tunnel drop (2x, b={}, s={}, d={}) -> refreshing tunnels...",
+                                    b_ok, s_ok, d_ok
+                                );
+                                let _ = refresh_all_tunnels(&tunnel_state).await;
+                            }
+                        }
+                    } else {
+                        consecutive_lhr_fails = 0;
                     }
                     continue;
                 }

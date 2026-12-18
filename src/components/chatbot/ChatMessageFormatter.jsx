@@ -1004,7 +1004,38 @@ export const formatMessageContent = ({
   const result = [];
   const parts = cleanedText.split(/(__CODE_BLOCK_\d+__|__CHART_BLOCK_\d+__|__FORMULA_BLOCK_\d+__|__TABLE_BLOCK_\d+__|__IMAGE_REQUEST_BLOCK_\d+__)/g);
 
-  const renderMarkdownSegment = (markdownText, key) => {
+  // Wrap ONLY the single newest trailing word with a soft blur-in (inline, inside the same paragraph — never orphaned below!)
+  const applyLeadingWordBlur = (children) => {
+    const arr = React.Children.toArray(children);
+    for (let i = arr.length - 1; i >= 0; i--) {
+      const node = arr[i];
+      if (typeof node === 'string') {
+        if (!node.trim()) continue;
+        const m = node.match(/^([\s\S]*?)(\S+\s*)$/);
+        if (!m) return arr;
+        const wordCount = (node.match(/\S+/g) || []).length;
+        const replaced = [...arr];
+        replaced.splice(
+          i,
+          1,
+          m[1],
+          <span key={`dnw-${wordCount}`} className="dn-word-blur-in">{m[2]}</span>
+        );
+        return replaced;
+      }
+      if (React.isValidElement(node) && typeof node.type === 'string' && ['strong', 'em', 'del', 'b', 'i'].includes(node.type)) {
+        const inner = applyLeadingWordBlur(node.props.children);
+        const replaced = [...arr];
+        replaced[i] = React.cloneElement(node, { key: node.key }, inner);
+        return replaced;
+      }
+      return arr;
+    }
+    return arr;
+  };
+
+  const renderMarkdownSegment = (markdownText, key, isTrailingActive = false) => {
+    const dnWrap = (c) => (isStreaming && isTrailingActive ? applyLeadingWordBlur(c) : c);
     const cleanedNormalized = String(markdownText || '')
       .replace(/\[STEP:\s*[^\]]+\]/gi, '')
       .replace(/(\d+)\.(\S)/g, '$1. $2')
@@ -1044,11 +1075,11 @@ export const formatMessageContent = ({
         <ReactMarkdown
           remarkPlugins={[remarkGfm]}
           components={{
-            h1: ({ children }) => <h1 className="ai-heading-1">{children}</h1>,
-            h2: ({ children }) => <h2 className="ai-heading-2">{children}</h2>,
-            h3: ({ children }) => <h3 className="ai-heading-3">{children}</h3>,
-            h4: ({ children }) => <h4 className="ai-heading-4">{children}</h4>,
-            p: ({ children }) => <p className="ai-paragraph">{children}</p>,
+            h1: ({ children }) => <h1 className="ai-heading-1">{dnWrap(children)}</h1>,
+            h2: ({ children }) => <h2 className="ai-heading-2">{dnWrap(children)}</h2>,
+            h3: ({ children }) => <h3 className="ai-heading-3">{dnWrap(children)}</h3>,
+            h4: ({ children }) => <h4 className="ai-heading-4">{dnWrap(children)}</h4>,
+            p: ({ children }) => <p className="ai-paragraph">{dnWrap(children)}</p>,
             strong: ({ children }) => {
               const txt = typeof children === 'string'
                 ? children
@@ -1083,7 +1114,7 @@ export const formatMessageContent = ({
               }
               return <code className="inline-code">{children}</code>;
             },
-            li: ({ children }) => <li className="message-list-item">{children}</li>,
+            li: ({ children }) => <li className="message-list-item">{dnWrap(children)}</li>,
             ul: ({ children }) => <ul className="message-list">{children}</ul>,
             ol: ({ children }) => <ol className="message-list">{children}</ol>,
             table: ({ children }) => <div className="table-container"><table className="markdown-table">{children}</table></div>,
@@ -1098,7 +1129,13 @@ export const formatMessageContent = ({
     );
   };
 
+  let __lastNonEmptyPartIdx = -1;
+  parts.forEach((p, pi) => { if (p && p.trim()) __lastNonEmptyPartIdx = pi; });
+  let __partIdx = -1;
+
   for (const part of parts) {
+    __partIdx++;
+    const isTrailingPart = __partIdx === __lastNonEmptyPartIdx;
     const codeMatch = part.match(/__CODE_BLOCK_(\d+)__/);
     const chartMatch = part.match(/__CHART_BLOCK_(\d+)__/);
     const formulaMatch = part.match(/__FORMULA_BLOCK_(\d+)__/);
@@ -1291,7 +1328,13 @@ export const formatMessageContent = ({
               return;
             }
           }
-          result.push(renderMarkdownSegment(para.trim(), `markdown-${result.length}-${idx}`));
+          result.push(
+            renderMarkdownSegment(
+              para.trim(),
+              `markdown-${result.length}-${idx}`,
+              Boolean(isStreaming && isTrailingPart && idx === paragraphs.length - 1)
+            )
+          );
         });
       }
     }
@@ -1352,14 +1395,6 @@ export const formatMessageContent = ({
     });
   }
 
-  if (isStreaming) {
-    result.push(
-      <span key="streaming-blur-cursor" className="streaming-blur-cursor" aria-hidden="true">
-        <span className="streaming-blur-glow" />
-      </span>
-    );
-  }
-
   return <>{result}</>;
 };
 
@@ -1392,10 +1427,10 @@ const StableMarkdownBlock = React.memo(({
 }));
 
 /**
- * Industry-standard 2-zone streaming renderer (Claude / ChatGPT / Perplexity style):
- *  - Completed paragraphs before the last `\n\n` are memoized with ZERO animation (rock-solid, zero flicker/fog).
- *  - Adaptive 60fps rAF pacer glides the leading edge smoothly without network jitter.
- *  - Only the newly appended trailing characters (frontier) fade in softly (opacity 0 -> 1 in 120ms).
+ * Streaming renderer: completed paragraphs are memoized (zero re-render / zero flicker),
+ * only the active trailing paragraph re-renders, and ONLY its newest word gets an inline soft blur-in
+ * (applied inside renderMarkdownSegment so it never drops onto a separate line).
+ * Typing cadence is already paced by ChatBot.jsx (getSmoothTypingStep interval).
  */
 export const FormattedMessageBody = React.memo(({
   text,
@@ -1412,109 +1447,8 @@ export const FormattedMessageBody = React.memo(({
   setQuizSubmitted
 }) => {
   const fullText = String(text || '');
-  const isFreshBotMsg = Boolean(
-    message &&
-    (message.sender === 'bot' || message.role === 'assistant') &&
-    message.timestamp &&
-    Math.abs(Date.now() - new Date(message.timestamp).getTime()) < 9000
-  );
-  const startLen = (isStreaming || (isFreshBotMsg && fullText.length > 0 && fullText.length < 4000))
-    ? Math.min(fullText.length, isStreaming ? 0 : 2)
-    : fullText.length;
 
-  const [renderedLen, setRenderedLen] = useState(startLen);
-  const displayedLenRef = useRef(startLen);
-  const prevLenRef = useRef(startLen);
-  const chunkSeqRef = useRef(0);
-  const wasStreamingRef = useRef(Boolean(isStreaming || isFreshBotMsg));
-  const targetTextRef = useRef(fullText);
-  const rafRef = useRef(null);
-  const lastFrameRef = useRef(0);
-  targetTextRef.current = fullText;
-
-  if (isStreaming) wasStreamingRef.current = true;
-
-  useEffect(() => {
-    const shouldAnimate = isStreaming || (wasStreamingRef.current && displayedLenRef.current < fullText.length);
-    if (!shouldAnimate) {
-      if (rafRef.current) {
-        cancelAnimationFrame(rafRef.current);
-        rafRef.current = null;
-      }
-      if (displayedLenRef.current !== fullText.length) {
-        displayedLenRef.current = fullText.length;
-        prevLenRef.current = fullText.length;
-        setRenderedLen(fullText.length);
-      }
-      return;
-    }
-
-    if (fullText.length < displayedLenRef.current) {
-      displayedLenRef.current = fullText.length;
-      prevLenRef.current = fullText.length;
-      setRenderedLen(fullText.length);
-    }
-
-    if (rafRef.current) return;
-
-    const tick = (now) => {
-      const target = targetTextRef.current;
-      const cur = displayedLenRef.current;
-      if (cur >= target.length) {
-        rafRef.current = null;
-        if (!isStreaming) wasStreamingRef.current = false;
-        return;
-      }
-
-      // Silky Claude-App cadence (~20ms/tick, ~150-220 chars/sec) — unmistakable smooth glide even on burst chunks!
-      if (lastFrameRef.current && now - lastFrameRef.current < 20) {
-        rafRef.current = requestAnimationFrame(tick);
-        return;
-      }
-      const dt = lastFrameRef.current ? Math.min(50, now - lastFrameRef.current) : 20;
-      lastFrameRef.current = now;
-      const backlog = target.length - cur;
-
-      let step;
-      if (backlog <= 30) {
-        step = Math.max(2, Math.round((dt / 20) * 3));
-      } else if (backlog <= 120) {
-        step = Math.max(4, Math.round((dt / 20) * 6));
-      } else if (backlog <= 360) {
-        step = Math.max(9, Math.round((dt / 20) * 12));
-      } else {
-        step = Math.max(20, Math.ceil(backlog * 0.22));
-      }
-
-      let nextLen = Math.min(target.length, cur + step);
-      // Snap cleanly to whitespace so words appear whole like Claude/ChatGPT
-      if (nextLen < target.length) {
-        const nextSpace = target.indexOf(' ', nextLen);
-        if (nextSpace !== -1 && nextSpace - nextLen <= 7) {
-          nextLen = nextSpace + 1;
-        }
-      }
-
-      if (nextLen > cur) {
-        prevLenRef.current = cur;
-        chunkSeqRef.current += 1;
-        displayedLenRef.current = nextLen;
-        setRenderedLen(nextLen);
-      }
-
-      rafRef.current = requestAnimationFrame(tick);
-    };
-
-    rafRef.current = requestAnimationFrame(tick);
-  }, [fullText, isStreaming]);
-
-  useEffect(() => () => {
-    if (rafRef.current) cancelAnimationFrame(rafRef.current);
-  }, []);
-
-  const isActivelyTyping = isStreaming || renderedLen < fullText.length;
-
-  if (!isActivelyTyping) {
+  if (!isStreaming) {
     return (
       <div className="claude-prose-flow">
         {formatMessageContent({
@@ -1536,25 +1470,11 @@ export const FormattedMessageBody = React.memo(({
     );
   }
 
-  const visibleText = fullText.slice(0, renderedLen);
-  // Check if we're currently inside an unclosed fenced code block
-  const fenceCount = (visibleText.match(/```/g) || []).length;
+  const fenceCount = (fullText.match(/```/g) || []).length;
   const insideCodeFence = fenceCount % 2 === 1;
-  const lastBreak = insideCodeFence ? -1 : visibleText.lastIndexOf('\n\n');
-
-  const stableHistory = lastBreak > 0 ? visibleText.slice(0, lastBreak) : '';
-  const activeTail = lastBreak > 0 ? visibleText.slice(lastBreak + 2) : visibleText;
-  const stableOffset = lastBreak > 0 ? lastBreak + 2 : 0;
-
-  // Inside plain active text (outside code fences), isolate ONLY the newest trailing word for a crisp fade-in
-  const canSplitFrontier = !insideCodeFence && !/[`[\]|*_#<>]/.test(activeTail.slice(-24));
-  const frontierStart = Math.max(0, prevLenRef.current - stableOffset);
-  const committedTail = canSplitFrontier && frontierStart > 0 && frontierStart < activeTail.length
-    ? activeTail.slice(0, frontierStart)
-    : activeTail;
-  const freshToken = canSplitFrontier && frontierStart > 0 && frontierStart < activeTail.length
-    ? activeTail.slice(frontierStart)
-    : '';
+  const lastBreak = insideCodeFence ? -1 : fullText.lastIndexOf('\n\n');
+  const stableHistory = lastBreak > 0 ? fullText.slice(0, lastBreak) : '';
+  const activeTail = lastBreak > 0 ? fullText.slice(lastBreak + 2) : fullText;
 
   return (
     <div className="claude-prose-flow">
@@ -1573,28 +1493,21 @@ export const FormattedMessageBody = React.memo(({
           setQuizSubmitted={setQuizSubmitted}
         />
       )}
-      <div className="dn-active-tail">
-        {committedTail && formatMessageContent({
-          text: committedTail,
-          isStreaming: true,
-          message,
-          messageId: message?.id,
-          userLanguage,
-          onNavigate,
-          handleImageClick,
-          handleUpscaleHD,
-          hdUpscalingMap,
-          quizSelectedAnswers,
-          quizIsSubmitted,
-          setQuizSelections,
-          setQuizSubmitted
-        })}
-        {freshToken && (
-          <span key={chunkSeqRef.current} className="dn-leading-token">{freshToken}</span>
-        )}
-        <span className="dn-stream-caret" aria-hidden="true" />
-      </div>
+      {activeTail && formatMessageContent({
+        text: activeTail,
+        isStreaming: true,
+        message,
+        messageId: message?.id,
+        userLanguage,
+        onNavigate,
+        handleImageClick,
+        handleUpscaleHD,
+        hdUpscalingMap,
+        quizSelectedAnswers,
+        quizIsSubmitted,
+        setQuizSelections,
+        setQuizSubmitted
+      })}
     </div>
   );
 });
-

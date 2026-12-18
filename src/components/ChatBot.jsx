@@ -5595,7 +5595,7 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
             typingTimerRef.current = null;
             finishStreaming(placeholderId, fullText, streamUsage);
           }
-        }, 32);
+        }, 20);
       };
 
       const streamResult = await processStreamingResponse(

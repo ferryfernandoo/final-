@@ -95,6 +95,75 @@ export default async function handler(req) {
   // Fast-path: When keys are stored in the local server's .env (not in Vercel Edge env),
   // forward immediately to /api/upstream/chat with automatic retry and zero Edge delay.
   const edgeTargets = getEdgeFreeLlmTargets();
+
+  // ⚡ DIRECT VERCEL EDGE FAST-PATH: skip the throttled/rotating tunnel hop entirely.
+  // Streams straight from the keyless Kilo gateway (strict NO-reasoning by default) so the first word lands in ~0.6-1s.
+  const modelStr = String(model || '');
+  const hasVisionPayload =
+    (Array.isArray(body.uploadedImages) && body.uploadedImages.length > 0) ||
+    messages.some((m) => Array.isArray(m?.content) && m.content.some((p) => p && (p.type === 'image_url' || p.image_url)));
+  const isLocalGpuModel = /altern-flash|flash-1\.4|local/i.test(modelStr);
+  if (edgeTargets.length === 0 && !hasVisionPayload && !isLocalGpuModel) {
+    try {
+      const lastUserMsg = [...messages].reverse().find((m) => m && m.role === 'user');
+      const lastUserTxt = String(typeof lastUserMsg?.content === 'string' ? lastUserMsg.content : '').toLowerCase();
+      const wantsReasoning =
+        enableReasoning === true ||
+        /r1|reasoner|think|\bo1\b|\bo3\b/i.test(modelStr) ||
+        /mode reasoning|gunakan reasoning|berpikir mendalam/.test(lastUserTxt);
+
+      const modelLow = modelStr.toLowerCase();
+      const kiloModel = /ultra|550b/.test(modelLow)
+        ? 'nvidia/nemotron-3-ultra-550b-a55b:free'
+        : 'nvidia/nemotron-3.5-lightning:free';
+
+      const outboundMessages = messages.map((m) => ({ role: m.role, content: m.content }));
+      const hasDeepernovaSystem = outboundMessages.some(
+        (m) => m.role === 'system' && typeof m.content === 'string' && /DeeperNova|Office Agent/i.test(m.content)
+      );
+      if (!hasDeepernovaSystem) {
+        const identityLine = /altern|deepernova|auto|free-router/.test(modelLow) || !modelLow
+          ? 'Kamu adalah DeeperNova Altern, AI buatan Tim DeeperNova AI Indonesia (bukan NVIDIA/Nemotron/OpenAI). Jawab cepat, tajam, langsung ke inti tanpa basa-basi.'
+          : `Kamu adalah model ${modelStr} di platform DeeperNova AI (bukan NVIDIA/Nemotron kecuali memang model itu). Jawab cepat, langsung ke inti tanpa basa-basi.`;
+        outboundMessages.unshift({ role: 'system', content: identityLine });
+      }
+
+      const kiloPayload = {
+        model: kiloModel,
+        messages: outboundMessages,
+        stream: Boolean(stream),
+        temperature,
+        max_tokens: Math.min(Number(max_tokens) || 4096, 8192)
+      };
+      if (!wantsReasoning) {
+        kiloPayload.reasoning = { effort: 'none', exclude: true };
+        kiloPayload.include_reasoning = false;
+        kiloPayload.chat_template_kwargs = { enable_thinking: false };
+      }
+
+      const kiloResp = await fetch('https://api.kilo.ai/api/gateway/chat/completions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(kiloPayload),
+        signal: AbortSignal.timeout(18000)
+      });
+      if (kiloResp.ok && kiloResp.body) {
+        return new Response(kiloResp.body, {
+          status: 200,
+          headers: {
+            'Content-Type': kiloResp.headers.get('content-type') || (stream ? 'text/event-stream; charset=utf-8' : 'application/json'),
+            'Cache-Control': 'no-cache, no-transform',
+            'X-Accel-Buffering': 'no',
+            'X-DeeperNova-Edge-Path': 'direct-fast',
+            'Access-Control-Allow-Origin': '*'
+          }
+        });
+      }
+    } catch (_fastErr) {
+      // fall through to backend tunnel fallback below
+    }
+  }
+
   if (edgeTargets.length === 0 && FALLBACK_BACKEND_URL) {
     const sameOriginUpstream = new URL('/api/upstream/chat', req.url).toString();
     const payloadStr = JSON.stringify(body);
