@@ -121,7 +121,7 @@ class WebSearchService {
    */
   async _fetchLocalDeeperNova(query, maxResults = 8) {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 1400);
+    const timeoutId = setTimeout(() => controller.abort(), 600);
     try {
       const base = DEEPERNOVA_SEARCH_API_URL.includes('/api/v1')
         ? DEEPERNOVA_SEARCH_API_URL.replace(/\/+$/, '')
@@ -191,7 +191,7 @@ class WebSearchService {
   async _fetchSerpApi(query, maxResults = 8, language = 'id') {
     if (!SERPAPI_KEY) return [];
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 2400);
+    const timeoutId = setTimeout(() => controller.abort(), 1600);
     try {
       const hl = language === 'zh' ? 'zh-cn' : (language === 'en' ? 'en' : 'id');
       const gl = language === 'zh' ? 'cn' : (language === 'en' ? 'us' : 'id');
@@ -988,8 +988,41 @@ class WebSearchService {
       ];
     }
 
-    // Wait for all engines asynchronously with allSettled
-    const settled = await Promise.allSettled(allPromises);
+    // ChatGPT-style hedged fan-out: collect results incrementally and return immediately once
+    // either all engines finish OR 1,100ms elapses with >= 3 results (hard cap 1,650ms).
+    const settled = new Array(allPromises.length).fill({ status: 'rejected', reason: 'timeout' });
+    let completedCount = 0;
+    let totalItemsSoFar = 0;
+    await new Promise((resolve) => {
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        clearTimeout(softTimer);
+        clearTimeout(hardTimer);
+        resolve();
+      };
+      const softTimer = setTimeout(() => {
+        if (totalItemsSoFar >= 3) finish();
+      }, 1100);
+      const hardTimer = setTimeout(finish, 1650);
+
+      allPromises.forEach((p, idx) => {
+        Promise.resolve(p).then(
+          (value) => {
+            settled[idx] = { status: 'fulfilled', value };
+            if (Array.isArray(value)) totalItemsSoFar += value.length;
+            completedCount++;
+            if (completedCount >= allPromises.length) finish();
+          },
+          (reason) => {
+            settled[idx] = { status: 'rejected', reason };
+            completedCount++;
+            if (completedCount >= allPromises.length) finish();
+          }
+        );
+      });
+    });
 
     const merged = [];
     const seenUrls = new Set();
@@ -1054,13 +1087,8 @@ class WebSearchService {
       }
     }
 
-    // If collected images are few, fetch dedicated images
-    if (collectedImages.length < 4) {
-      try {
-        const extraImgs = await this.fetchImages(cleanQ, 8);
-        for (const img of extraImgs) collectImg(img);
-      } catch (_e) { }
-    }
+    // Never block text search synthesis on a sequential extra image-scraping round-trip
+    // (ChatGPT-style instant search: use lead/inline images already returned in parallel).
 
     if (merged.length > 0) {
       const elapsed = Date.now() - startTime;

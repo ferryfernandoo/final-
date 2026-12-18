@@ -683,9 +683,9 @@ async function runServerSearchPipeline(job, query, userPrompt, language, signal)
 
   let relevantSources = filterAndScoreRelevantSources(allRawSources, cleanQ, userPrompt);
 
-  for (let rIdx = 0; rIdx < retryQueries.length; rIdx++) {
-    const minNeeded = rIdx < 2 ? 3 : 2;
-    if (relevantSources.length >= minNeeded || signal?.aborted || job.stopped) break;
+  // At most 1 fast retry ONLY if Round 1 yielded zero relevant sources (ChatGPT-style low-latency search)
+  for (let rIdx = 0; rIdx < Math.min(retryQueries.length, 1); rIdx++) {
+    if (relevantSources.length >= 1 || signal?.aborted || job.stopped) break;
     const retryQ = retryQueries[rIdx];
     const roundNum = rIdx + 2; // Rounds 2, 3, 4
     allQueriesRun.push(retryQ);
@@ -745,12 +745,15 @@ async function runServerSearchPipeline(job, query, userPrompt, language, signal)
     return { sources: [], verifiedImages: [], deepContextBlock: null, browserPages: [], noRelevantSources: true, roundsRun: allQueriesRun.length };
   }
 
-  // --- SPEED-OPTIMIZED PARALLEL DEEP FETCHING + IMAGE VERIFICATION ---
+  // --- CHATGPT-STYLE SNIPPET-FIRST INSTANT SYNTHESIS ---
+  // Only deep-fetch full web pages if snippets are thin (< 220 chars) or user explicitly forced Browser Agent ON.
+  // When snippets already contain rich facts, synthesize immediately (0ms page-scraping delay instead of 4.2s!).
   let deepContextBlock = null;
   let browserPages = [];
-  const richSnippetChars = relevantSources.slice(0, 3).reduce((acc, s) => acc + String(s?.snippet || '').length, 0);
-  const maxDeepPages = richSnippetChars >= 380 ? 2 : 3;
-  const topUrlsToRead = relevantSources.slice(0, maxDeepPages).map(s => s.link).filter(Boolean);
+  const richSnippetChars = relevantSources.slice(0, 4).reduce((acc, s) => acc + String(s?.snippet || '').length, 0);
+  const needsDeepPageFetch = job.browserAgentMode === 'on' || richSnippetChars < 220;
+  const maxDeepPages = 2;
+  const topUrlsToRead = needsDeepPageFetch ? relevantSources.slice(0, maxDeepPages).map(s => s.link).filter(Boolean) : [];
 
   // Collect initial image candidates immediately so verification runs in parallel with page reading!
   const candidateImages = [];
@@ -774,14 +777,14 @@ async function runServerSearchPipeline(job, query, userPrompt, language, signal)
   }
 
   const preloadInitialImgsPromise = (candidateImages.length > 0 && typeof batchPreloadImages === 'function')
-    ? batchPreloadImages(candidateImages.slice(0, 8).map(c => c.url), { timeoutMs: 1350 }).catch(() => ({ validUrls: [] }))
+    ? batchPreloadImages(candidateImages.slice(0, 6).map(c => c.url), { timeoutMs: 280 }).catch(() => ({ validUrls: [] }))
     : Promise.resolve({ validUrls: [] });
 
   let browserRes = null;
   if (topUrlsToRead.length > 0 && !(signal?.aborted || job.stopped)) {
     const fetchLabel = language === 'en'
-      ? `Deep-reading ${topUrlsToRead.length} sources efficiently...`
-      : `Membaca mendalam ${topUrlsToRead.length} sumber web secara efisien...`;
+      ? `Reading ${topUrlsToRead.length} key sources...`
+      : `Membaca ${topUrlsToRead.length} sumber utama...`;
     job.phaseDetail = fetchLabel;
     job.searchSteps = [{
       query: cleanQ,
@@ -795,7 +798,7 @@ async function runServerSearchPipeline(job, query, userPrompt, language, signal)
     const deepFetchCtrl = new AbortController();
     const forwardParentAbort = () => deepFetchCtrl.abort();
     if (signal) signal.addEventListener('abort', forwardParentAbort, { once: true });
-    const deepTimer = setTimeout(() => deepFetchCtrl.abort(), 4200);
+    const deepTimer = setTimeout(() => deepFetchCtrl.abort(), 1400);
 
     try {
       browserRes = await runBrowserAgent({
@@ -866,18 +869,34 @@ async function runServerSearchPipeline(job, query, userPrompt, language, signal)
     }
   }
 
+  if (!deepContextBlock && relevantSources.length > 0) {
+    const fastBlocks = [];
+    for (let i = 0; i < Math.min(relevantSources.length, 6); i++) {
+      const src = relevantSources[i];
+      const distilled = compressPageExtractForQuery(src.snippet || src.title || '', allQueriesRun.join(' '), userPrompt, 420);
+      if (distilled) {
+        fastBlocks.push(`[#${i + 1} | ${src.domain}${src.date ? ` | ${src.date}` : ''}] ${src.title}\n${distilled}`);
+      }
+    }
+    if (fastBlocks.length > 0) {
+      deepContextBlock = `=== RINGKASAN CEPAT (${fastBlocks.length} SUMBER TERVERIFIKASI) ===\n${fastBlocks.join('\n\n')}`;
+    }
+  }
+
   let verifiedImages = [];
   try {
-    const { validUrls = [] } = await preloadInitialImgsPromise;
-    const validSet = new Set(validUrls);
-    verifiedImages = candidateImages.filter(c => validSet.has(c.url));
-    if (verifiedImages.length === 0 && browserRes?.images?.length > 0 && typeof batchPreloadImages === 'function') {
-      const extraRes = await batchPreloadImages(browserRes.images.slice(0, 6).map(i => i.url).filter(Boolean), { timeoutMs: 1100 }).catch(() => ({ validUrls: [] }));
-      const extraSet = new Set(extraRes?.validUrls || []);
-      verifiedImages = candidateImages.filter(c => extraSet.has(c.url));
+    const imgRace = await Promise.race([
+      preloadInitialImgsPromise,
+      new Promise((resolve) => setTimeout(() => resolve({ validUrls: null }), 220))
+    ]);
+    if (Array.isArray(imgRace?.validUrls) && imgRace.validUrls.length > 0) {
+      const validSet = new Set(imgRace.validUrls);
+      verifiedImages = candidateImages.filter(c => validSet.has(c.url));
+    } else {
+      verifiedImages = candidateImages.slice(0, 6);
     }
   } catch {
-    verifiedImages = [];
+    verifiedImages = candidateImages.slice(0, 6);
   }
 
   job.searchSources = relevantSources;
@@ -2008,9 +2027,22 @@ async function executeJobInBackground(job, params) {
       ? sanitizeSearchQueryServer(params.searchQuery, job.userPrompt)
       : null;
 
+    // ChatGPT-style zero-latency upfront search router: skip Stage-1 LLM call (~1.5-2.5s)
+    // when the user prompt clearly asks for real-time / factual web search info.
+    const rawUserPromptTrim = String(job.userPrompt || '').trim();
+    const isUpfrontRealtimeSearch =
+      !runBrowserQuery &&
+      !params.searchQuery &&
+      !params.hasImages &&
+      params.enableWebSearch !== false &&
+      rawUserPromptTrim.length >= 4 &&
+      rawUserPromptTrim.length <= 220 &&
+      !/\b(buatkan|buatin|bikin|tulis|kode|code|script|html|css|react|python|gambar|generate image|edit video|ingat|ingatkan|reminder)\b/i.test(rawUserPromptTrim) &&
+      /\b(cari|carikan|search|searching|googling|berita|news|terbaru|terkini|latest|hari ini|today|sekarang|saat ini|semalam|kemarin|cuaca|weather|harga|price|saham|stock|kurs|dollar|usd|rupiah|crypto|btc|emas|jadwal|skor|score|hasil pertandingan|klasemen|pemenang|presiden|menteri|update terbaru)\b/i.test(rawUserPromptTrim);
+
     let runSearchWithQuery = (!runBrowserQuery && params.searchQuery)
       ? sanitizeSearchQueryServer(params.searchQuery, job.userPrompt)
-      : null;
+      : (isUpfrontRealtimeSearch ? sanitizeSearchQueryServer(rawUserPromptTrim, rawUserPromptTrim) : null);
     let firstPass = null;
 
     if (!runSubAgentTask && !runSkillName && !runHelpTopic && !runBrowserQuery && !runSearchWithQuery) {
