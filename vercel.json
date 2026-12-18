@@ -194,15 +194,15 @@
       "source": "/api/google-search"
     },
     {
-      "destination": "https://68e8443820f8ce.app.lhr.life/api/search",
+      "destination": "https://f63d606d4e713f.app.lhr.life/api/search",
       "source": "/api/search"
     },
     {
-      "destination": "https://68e8443820f8ce.app.lhr.life/api/v1/search",
+      "destination": "https://f63d606d4e713f.app.lhr.life/api/v1/search",
       "source": "/api/v1/search"
     },
     {
-      "destination": "https://68e8443820f8ce.app.lhr.life/api/search",
+      "destination": "https://f63d606d4e713f.app.lhr.life/api/search",
       "source": "/api/v1/search-fast"
     },
     {
