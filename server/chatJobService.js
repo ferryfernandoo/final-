@@ -2027,22 +2027,11 @@ async function executeJobInBackground(job, params) {
       ? sanitizeSearchQueryServer(params.searchQuery, job.userPrompt)
       : null;
 
-    // ChatGPT-style zero-latency upfront search router: skip Stage-1 LLM call (~1.5-2.5s)
-    // when the user prompt clearly asks for real-time / factual web search info.
-    const rawUserPromptTrim = String(job.userPrompt || '').trim();
-    const isUpfrontRealtimeSearch =
-      !runBrowserQuery &&
-      !params.searchQuery &&
-      !params.hasImages &&
-      params.enableWebSearch !== false &&
-      rawUserPromptTrim.length >= 4 &&
-      rawUserPromptTrim.length <= 220 &&
-      !/\b(buatkan|buatin|bikin|tulis|kode|code|script|html|css|react|python|gambar|generate image|edit video|ingat|ingatkan|reminder)\b/i.test(rawUserPromptTrim) &&
-      /\b(cari|carikan|search|searching|googling|berita|news|terbaru|terkini|latest|hari ini|today|sekarang|saat ini|semalam|kemarin|cuaca|weather|harga|price|saham|stock|kurs|dollar|usd|rupiah|crypto|btc|emas|jadwal|skor|score|hasil pertandingan|klasemen|pemenang|presiden|menteri|update terbaru)\b/i.test(rawUserPromptTrim);
-
+    // 100% AI-decided search: params.searchQuery only comes from the AI's own [SEARCH_REQUEST:] flag
+    // (frontend instant Edge handoff). NO keyword matching on the user prompt.
     let runSearchWithQuery = (!runBrowserQuery && params.searchQuery)
       ? sanitizeSearchQueryServer(params.searchQuery, job.userPrompt)
-      : (isUpfrontRealtimeSearch ? sanitizeSearchQueryServer(rawUserPromptTrim, rawUserPromptTrim) : null);
+      : null;
     let firstPass = null;
 
     if (!runSubAgentTask && !runSkillName && !runHelpTopic && !runBrowserQuery && !runSearchWithQuery) {

@@ -123,13 +123,18 @@ export default async function handler(req) {
       const hasDeepernovaSystem = outboundMessages.some(
         (m) => m.role === 'system' && typeof m.content === 'string' && /DeeperNova|Office Agent/i.test(m.content)
       );
+      const nowJkt = new Date().toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', dateStyle: 'full', timeStyle: 'short' });
+      const toolRule = `\nWaktu sekarang: ${nowJkt} WIB. Kamu PUNYA akses internet real-time lewat tool. KAMU SENDIRI yang memutuskan: jika jawaban butuh info terkini/real-time/fakta yang bisa berubah/data yang tidak kamu yakini (berita, harga, cuaca, skor, jadwal, tokoh/jabatan terkini, rilis produk, dll), balas HANYA satu baris persis: [SEARCH_REQUEST: kata kunci pencarian singkat] tanpa teks lain. Jika user minta buat gambar balas HANYA: [IMAGE_REQUEST: deskripsi]. Selain itu jawab langsung. DILARANG bilang tidak punya akses internet/real-time atau meminta maaf karena keterbatasan.`;
+      const alreadyHasToolRule = outboundMessages.some((m) => m.role === 'system' && typeof m.content === 'string' && /SEARCH_REQUEST/.test(m.content));
       if (!hasDeepernovaSystem) {
         const identityLine = /altern-flash|flash-1\.4/.test(modelLow)
           ? 'Kamu adalah Altern Flash 1.4, AI super cepat buatan Tim DeeperNova AI Indonesia (bukan NVIDIA/Nemotron/OpenAI). Jawab sangat cepat, tajam, natural, langsung ke inti tanpa basa-basi.'
           : (/altern|deepernova|auto|free-router/.test(modelLow) || !modelLow
             ? 'Kamu adalah DeeperNova Altern, AI buatan Tim DeeperNova AI Indonesia (bukan NVIDIA/Nemotron/OpenAI). Jawab cepat, tajam, langsung ke inti tanpa basa-basi.'
             : `Kamu adalah model ${modelStr} di platform DeeperNova AI (bukan NVIDIA/Nemotron kecuali memang model itu). Jawab cepat, tajam, langsung ke inti tanpa basa-basi.`);
-        outboundMessages.unshift({ role: 'system', content: identityLine });
+        outboundMessages.unshift({ role: 'system', content: identityLine + (alreadyHasToolRule ? '' : toolRule) });
+      } else if (!alreadyHasToolRule) {
+        outboundMessages.unshift({ role: 'system', content: toolRule.trim() });
       }
 
       const kiloPayload = {

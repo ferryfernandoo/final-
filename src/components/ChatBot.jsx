@@ -6830,14 +6830,15 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
     const selectedModelStr = String(selectedModel || '');
     const isFlashModel = /altern-flash|flash-1\.4/i.test(selectedModelStr);
     const isFastCloudModel = /altern|deepernova|auto|free-router|lightning|flash|silicon/i.test(selectedModelStr) || !selectedModelStr;
-    const looksLikeToolPrompt = /(?:https?:\/\/|www\.|\b(?:cari|carikan|search|searching|googling|berita|news|terbaru|terkini|latest|hari ini|today|sekarang|saat ini|semalam|kemarin|besok|minggu ini|bulan ini|tahun ini|2025|2026|2027|cuaca|weather|suhu|harga|price|saham|stock|kurs|dollar|usd|rupiah|idr|crypto|btc|emas|jadwal|schedule|skor|score|hasil|pertandingan|klasemen|pemenang|presiden|menteri|ceo|kapan|update|info terbaru|cek|cekkan|di internet|di google|di web|website|situs|link|buatkan gambar|bikin gambar|generate image|buka browser|office agent|ingat|ingatkan|reminder|buatkan file|bikin file|buatin web|buatin aplikasi|subagent|export|download|excel|word|pdf|ppt)\b)/i.test(cleanUserText || '');
+    // NO keyword matching: the AI itself decides whether it needs web search / tools by emitting a flag
+    // (e.g. [SEARCH_REQUEST: ...]) at the very start of its reply, which is handed off to the server job below.
+    let aiDecidedSearchQuery = null;
     const canUseInstantEdgeStream =
       !upfrontSearchQuery &&
       imagesToPass.length === 0 &&
       (!attachedFilesForTurn || attachedFilesForTurn.length === 0) &&
       !effectiveEnableReasoning &&
-      (isFlashModel || isFastCloudModel) &&
-      !looksLikeToolPrompt;
+      (isFlashModel || isFastCloudModel);
 
     if (canUseInstantEdgeStream) {
       try {
@@ -6904,6 +6905,8 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
                 directNeedsServerTool = true;
                 if (directTimer) { clearInterval(directTimer); directTimer = null; }
                 typingTimerRef.current = null;
+                const sq = trimmedAcc.match(/^\[SEARCH_REQUEST:\s*([^\]\n]+)\]/i);
+                if (sq && sq[1] && sq[1].trim()) aiDecidedSearchQuery = sq[1].trim();
                 return;
               }
               // Hold the first few chars while checking if the response begins with a '[' tool flag
@@ -6974,7 +6977,7 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
         userMessageId: userMessageForChat.id,
         assistantMessageId: placeholderId,
         userPrompt: cleanUserText || fullMessage,
-        searchQuery: upfrontSearchQuery || null,
+        searchQuery: aiDecidedSearchQuery || upfrontSearchQuery || null,
         abortController
       });
 
