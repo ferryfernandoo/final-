@@ -38,5 +38,29 @@
         </div>
       </div>
     </div>
+    <div id="dte-new-account-banner" style="display:none;position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:99999;width:calc(100% - 24px);max-width:460px;background:linear-gradient(135deg,#fffbeb 0%,#fef3c7 100%);border:2px solid #f59e0b;border-radius:14px;padding:12px 14px;box-shadow:0 12px 28px rgba(15,23,42,0.18);color:#78350f;font-family:Plus Jakarta Sans,Inter,-apple-system,sans-serif;align-items:flex-start;gap:10px;">
+      <div style="font-size:20px;line-height:1.1;flex-shrink:0;">⚠️</div>
+      <div style="flex:1;font-size:13.5px;line-height:1.45;">
+        <strong style="color:#92400e;font-size:14px;display:block;margin-bottom:2px;">PENTING — Wajib Bikin Akun Baru</strong>
+        Karena ada pembaruan sistem, semua operator wajib <strong>buat akun baru</strong> terlebih dahulu sebelum login. Silakan klik tombol <strong>Daftar / Buat Akun</strong>.
+      </div>
+      <button type="button" aria-label="Tutup" onclick="this.parentElement.setAttribute('data-closed','1');this.parentElement.style.display='none';" style="background:transparent;border:none;color:#92400e;font-size:18px;font-weight:800;cursor:pointer;padding:0 4px;line-height:1;">×</button>
+    </div>
+    <script>
+      (function () {
+        function syncBanner() {
+          var el = document.getElementById('dte-new-account-banner');
+          if (!el || el.getAttribute('data-closed') === '1') return;
+          var hasToken = false;
+          try {
+            hasToken = Boolean(localStorage.getItem('token') || localStorage.getItem('dte_token') || sessionStorage.getItem('token'));
+          } catch (e) {}
+          el.style.display = hasToken ? 'none' : 'flex';
+        }
+        syncBanner();
+        setInterval(syncBanner, 700);
+        window.addEventListener('storage', syncBanner);
+      })();
+    </script>
   </body>
 </html>
