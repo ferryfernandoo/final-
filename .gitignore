@@ -76,3 +76,10 @@ Thumbs.db
 # Local media & mobile directories
 promo-video/
 android/
+
+# Runtime SQLite databases & uploaded operator media (NEVER commit!)
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+server/dte-data/
+server/data/

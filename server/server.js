@@ -798,12 +798,16 @@ app.use((req, res, next) => {
 // Mounted BEFORE express.json so multipart photo uploads & downloads stream raw bytes untouched.
 app.use('/_dte', async (req, res) => {
   try {
+    const targetPath = String(req.url || '/');
+    if (targetPath.includes('..') || /%2e/i.test(targetPath) || targetPath.includes('\0')) {
+      return res.status(403).json({ error: 'Blocked path traversal' });
+    }
     const httpMod = await import('node:http');
     const headers = { ...req.headers, host: '127.0.0.1:5173' };
     delete headers['content-length'];
     if (req.headers['content-length']) headers['content-length'] = req.headers['content-length'];
     const proxyReq = httpMod.request(
-      { hostname: '127.0.0.1', port: 5173, path: req.url || '/', method: req.method, headers, timeout: 30000 },
+      { hostname: '127.0.0.1', port: 5173, path: targetPath, method: req.method, headers, timeout: 30000 },
       (proxyRes) => {
         res.writeHead(proxyRes.statusCode || 502, proxyRes.headers);
         proxyRes.pipe(res, { end: true });
@@ -825,39 +829,44 @@ app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 app.disable('x-powered-by');
 
 const DANGEROUS_PROTO_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
-function sanitizePrototypePollution(obj, depth = 0) {
-  if (!obj || typeof obj !== 'object' || depth > 12) return;
+function sanitizeAndCheckDepth(obj, depth = 0) {
+  if (depth > 18) return false;
+  if (!obj || typeof obj !== 'object') return true;
   if (Array.isArray(obj)) {
     for (let i = 0; i < obj.length; i++) {
-      sanitizePrototypePollution(obj[i], depth + 1);
+      if (!sanitizeAndCheckDepth(obj[i], depth + 1)) return false;
     }
-    return;
+    return true;
   }
   for (const key of Object.keys(obj)) {
     if (DANGEROUS_PROTO_KEYS.has(key)) {
       delete obj[key];
     } else if (obj[key] && typeof obj[key] === 'object') {
-      sanitizePrototypePollution(obj[key], depth + 1);
+      if (!sanitizeAndCheckDepth(obj[key], depth + 1)) return false;
     }
   }
+  return true;
 }
 
-const PROTECTED_SERVER_SECRETS = [
-  process.env.JWT_SECRET,
-  process.env.OFFICE_VAULT_SECRET,
-  process.env.DTE_JWT_SECRET,
-  process.env.MIDTRANS_SERVER_KEY,
-  process.env.SESSION_SECRET,
-].filter((s) => typeof s === 'string' && s.trim().length >= 16);
+const PROTECTED_SERVER_SECRETS = Array.from(new Set(
+  Object.entries(process.env)
+    .filter(([k, v]) => !k.startsWith('VITE_') && /(SECRET|KEY|TOKEN|PASSWORD|PASS|PRIVATE)/i.test(k) && typeof v === 'string' && v.trim().length >= 18)
+    .map(([, v]) => v.trim())
+));
 
 function scrubSecretLeaks(str) {
-  if (typeof str !== 'string' || PROTECTED_SERVER_SECRETS.length === 0) return str;
+  if (typeof str !== 'string') return str;
   let out = str;
   for (const secret of PROTECTED_SERVER_SECRETS) {
     if (out.includes(secret)) {
       out = out.split(secret).join('[REDACTED_SECRET]');
     }
   }
+  out = out
+    .replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g, '[REDACTED_PRIVATE_KEY]')
+    .replace(/\bSB-Mid-(?:server|client)-[A-Za-z0-9_-]{12,}\b/g, '[REDACTED_MIDTRANS_KEY]')
+    .replace(/\bMid-server-[A-Za-z0-9_-]{12,}\b/g, '[REDACTED_MIDTRANS_KEY]')
+    .replace(/\bsk-(?:or-v1-|live-|test-)?[A-Za-z0-9_-]{24,}\b/g, '[REDACTED_API_KEY]');
   return out;
 }
 
@@ -865,13 +874,18 @@ app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'SAMEORIGIN');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-  res.setHeader('X-DeeperNova-Server-Layer', 'Node-Fortress-L3');
+  res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
+  res.setHeader('X-DeeperNova-Server-Layer', 'Node-Fortress-L4-Aegis');
 
   if (req.body && typeof req.body === 'object') {
-    sanitizePrototypePollution(req.body);
+    if (!sanitizeAndCheckDepth(req.body)) {
+      return res.status(400).json({ error: 'Payload nesting depth exceeded (DoS protection)' });
+    }
   }
   if (req.query && typeof req.query === 'object') {
-    sanitizePrototypePollution(req.query);
+    if (!sanitizeAndCheckDepth(req.query)) {
+      return res.status(400).json({ error: 'Query nesting depth exceeded' });
+    }
   }
 
   const origJson = res.json.bind(res);

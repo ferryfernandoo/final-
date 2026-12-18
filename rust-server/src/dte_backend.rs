@@ -397,13 +397,10 @@ async fn login_handler(
     }
 
     for (id, uname, pass_hash, role, name, machine, shift_group) in rows {
-        let is_nando_fb = uname == "nando"
-            && (raw_pass == "user" || trimmed_pass == "user" || raw_pass == "nando" || trimmed_pass == "nando");
-        let is_admin_fb = uname == "admin" && (raw_pass == "admin" || trimmed_pass == "admin");
         let hash_ok = bcrypt::verify(&raw_pass, &pass_hash).unwrap_or(false)
             || (trimmed_pass != raw_pass && bcrypt::verify(&trimmed_pass, &pass_hash).unwrap_or(false));
 
-        if hash_ok || is_nando_fb || is_admin_fb {
+        if hash_ok {
             let auto_ns = role != "admin" && is_non_shift_person(&uname, &name);
             let final_group = if auto_ns {
                 "NS".to_string()
@@ -1448,7 +1445,14 @@ async fn main() {
         .build()
         .expect("Failed to build HTTP client");
 
-    let jwt_secret = env::var("DTE_JWT_SECRET").unwrap_or_else(|_| "super_secret_key_for_jwt_gajah_tunggal".into());
+    let jwt_secret = env::var("DTE_JWT_SECRET")
+        .ok()
+        .filter(|s| s.trim().len() >= 16)
+        .unwrap_or_else(|| {
+            use std::time::{SystemTime, UNIX_EPOCH};
+            let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+            format!("ephemeral_dte_{}_{}", nanos, std::process::id())
+        });
     let state = Arc::new(DteState {
         db: Mutex::new(conn),
         client,

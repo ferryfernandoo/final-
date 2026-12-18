@@ -49,29 +49,74 @@ fn is_localhost_ip(ip: &str) -> bool {
     ip == "127.0.0.1" || ip == "::1" || ip == "localhost"
 }
 
+fn decode_twice_lower(raw: &str) -> String {
+    let mut s = raw.to_ascii_lowercase();
+    for _ in 0..2 {
+        s = s
+            .replace("%25", "%")
+            .replace("%2e", ".")
+            .replace("%2f", "/")
+            .replace("%5c", "\\")
+            .replace("%3c", "<")
+            .replace("%3e", ">")
+            .replace("%24", "$")
+            .replace("%7b", "{")
+            .replace("%7d", "}")
+            .replace("%20", " ");
+    }
+    s
+}
+
+fn is_scanner_user_agent(ua: &str) -> bool {
+    let u = ua.to_ascii_lowercase();
+    for bot in [
+        "sqlmap", "nikto", "nuclei", "acunetix", "nessus", "masscan",
+        "zgrab", "dirbuster", "gobuster", "ffuf", "wpscan", "burpsuite",
+        "commix", "xsstrike", "dalfox", "hydra", "medusa", "metasploit",
+        "havij", "arachni", "feroxbuster", "jaeles",
+    ] {
+        if u.contains(bot) {
+            return true;
+        }
+    }
+    false
+}
+
 fn is_exploit_probe(path: &str, query: &str) -> bool {
-    let p = path.to_ascii_lowercase();
-    let q = query.to_ascii_lowercase();
+    let p = decode_twice_lower(path);
+    let q = decode_twice_lower(query);
     let combined = format!("{}?{}", p, q);
 
-    // 1. NUL bytes & Path Traversal
+    // 1. NUL bytes & Path Traversal (including double-encoded bypasses)
     if combined.contains("%00")
         || combined.contains('\0')
         || p.contains("..")
-        || p.contains("%2e%2e")
         || p.contains("..\\")
         || p.contains("/etc/passwd")
         || p.contains("/proc/self")
+        || p.contains("win.ini")
     {
         return true;
     }
 
-    // 2. Sensitive server file probes
+    // 2. Sensitive server file & recon probes
     for bad in [
         "/.env",
         "/.git",
+        "/.htaccess",
+        "/.ds_store",
         "/database.sqlite",
         "/deepernova.db",
+        "/backup.sql",
+        "/dump.sql",
+        "/id_rsa",
+        "/web.config",
+        "/server-status",
+        "/actuator",
+        "/phpinfo",
+        "/composer.json",
+        "/cargo.toml",
+        "/package-lock.json",
         "/wp-login.php",
         "/wp-admin",
         "/phpmyadmin",
@@ -84,15 +129,15 @@ fn is_exploit_probe(path: &str, query: &str) -> bool {
         }
     }
 
-    // 3. Prototype Pollution, RCE, JNDI/Log4Shell, Cloud Metadata SSRF, SQLi & XSS signatures
+    // 3. Prototype Pollution, RCE, JNDI/Log4Shell, Cloud Metadata SSRF, GraphQL introspection, SQLi & XSS
     for sig in [
         "__proto__",
         "constructor[",
         "constructor.",
         "${jndi:",
-        "%24%7bjndi",
         "child_process",
         "169.254.169.254",
+        "__schema",
     ] {
         if combined.contains(sig) {
             return true;
@@ -152,6 +197,46 @@ pub async fn shield_middleware(req: Request, next: Next) -> Response {
             })),
         )
             .into_response();
+    }
+
+    // 0a. HTTP Request Smuggling (CL.TE / TE.CL) & Header Flood guard
+    let hdrs = req.headers();
+    if hdrs.contains_key(header::CONTENT_LENGTH) && hdrs.contains_key(header::TRANSFER_ENCODING) {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "Ambiguous framing headers blocked", "code": "SMUGGLING_BLOCKED" })),
+        )
+            .into_response();
+    }
+    if hdrs.len() > 64 || hdrs.values().any(|v| v.as_bytes().len() > 8192) {
+        return (
+            StatusCode::REQUEST_HEADER_FIELDS_TOO_LARGE,
+            Json(json!({ "error": "Request headers too large", "code": "HEADER_LIMIT" })),
+        )
+            .into_response();
+    }
+
+    // 0b. Automated AI/vuln scanner User-Agent & Header Injection guard
+    if let Some(ua) = hdrs.get(header::USER_AGENT).and_then(|v| v.to_str().ok()) {
+        if is_scanner_user_agent(ua) || ua.contains("${jndi:") || ua.contains('\0') {
+            return (
+                StatusCode::FORBIDDEN,
+                Json(json!({ "error": "Automated scanner blocked by DeeperNova Aegis L10", "code": "SCANNER_BLOCKED" })),
+            )
+                .into_response();
+        }
+    }
+    for key in ["referer", "x-forwarded-host", "origin"] {
+        if let Some(val) = hdrs.get(key).and_then(|v| v.to_str().ok()) {
+            let low = val.to_ascii_lowercase();
+            if low.contains("${jndi:") || low.contains("169.254.169.254") || low.contains('\0') {
+                return (
+                    StatusCode::FORBIDDEN,
+                    Json(json!({ "error": "Malicious header blocked by DeeperNova Aegis L10", "code": "HEADER_INJECTION" })),
+                )
+                    .into_response();
+            }
+        }
     }
 
     let ip = extract_client_ip(&req);
@@ -257,9 +342,13 @@ pub async fn shield_middleware(req: Request, next: Next) -> Response {
         .or_insert_with(|| HeaderValue::from_static("strict-origin-when-cross-origin"));
     h.entry(HeaderName::from_static("permissions-policy"))
         .or_insert_with(|| HeaderValue::from_static("camera=(self), microphone=(self), geolocation=()"));
+    h.entry(HeaderName::from_static("x-permitted-cross-domain-policies"))
+        .or_insert_with(|| HeaderValue::from_static("none"));
+    h.entry(HeaderName::from_static("cross-origin-opener-policy"))
+        .or_insert_with(|| HeaderValue::from_static("same-origin-allow-popups"));
     h.insert(
         HeaderName::from_static("x-deepernova-shield"),
-        HeaderValue::from_static("Rust-ZeroTrust-L7-256bit"),
+        HeaderValue::from_static("Rust-Aegis-L10-256bit"),
     );
     resp
 }
