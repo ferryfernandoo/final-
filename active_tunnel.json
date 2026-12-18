@@ -1,15 +1,15 @@
 {
-  "aiUrl": "https://percentage-fingers-southwest-api.trycloudflare.com",
-  "backend": "https://percentage-fingers-southwest-api.trycloudflare.com",
+  "aiUrl": "https://dd73919e57fa98.app.lhr.life",
+  "backend": "https://dd73919e57fa98.app.lhr.life",
   "backendPort": 3001,
-  "backendUrl": "https://percentage-fingers-southwest-api.trycloudflare.com",
+  "backendUrl": "https://dd73919e57fa98.app.lhr.life",
   "dtePort": 5173,
-  "dteUrl": "https://remember-artwork-touched-long.trycloudflare.com",
+  "dteUrl": "https://dd73919e57fa98.app.lhr.life",
   "mode": "RUST_ORCHESTRATOR_LIVE",
-  "orderDte": "https://remember-artwork-touched-long.trycloudflare.com",
-  "search": "https://wearing-tall-indicates-pop.trycloudflare.com",
+  "orderDte": "https://dd73919e57fa98.app.lhr.life",
+  "search": "https://2f95f600c9a137.app.lhr.life",
   "searchEnginePort": 4000,
-  "searchEngineUrl": "https://wearing-tall-indicates-pop.trycloudflare.com",
+  "searchEngineUrl": "https://2f95f600c9a137.app.lhr.life",
   "status": "LIVE",
-  "updatedAt": 1797553920
+  "updatedAt": 1797610268
 }

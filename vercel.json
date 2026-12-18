@@ -142,15 +142,15 @@
   ],
   "rewrites": [
     {
-      "destination": "https://percentage-fingers-southwest-api.trycloudflare.com/api/chat/jobs/start",
+      "destination": "https://dd73919e57fa98.app.lhr.life/api/chat/jobs/start",
       "source": "/api/chat/jobs/start"
     },
     {
-      "destination": "https://percentage-fingers-southwest-api.trycloudflare.com/api/chat/jobs/active",
+      "destination": "https://dd73919e57fa98.app.lhr.life/api/chat/jobs/active",
       "source": "/api/chat/jobs/active"
     },
     {
-      "destination": "https://percentage-fingers-southwest-api.trycloudflare.com/api/chat/jobs/sync",
+      "destination": "https://dd73919e57fa98.app.lhr.life/api/chat/jobs/sync",
       "source": "/api/chat/jobs/sync"
     },
     {
@@ -158,11 +158,11 @@
       "source": "/api/chat/jobs/:jobId/stream"
     },
     {
-      "destination": "https://percentage-fingers-southwest-api.trycloudflare.com/api/chat/jobs/stream/:sessionId",
+      "destination": "https://dd73919e57fa98.app.lhr.life/api/chat/jobs/stream/:sessionId",
       "source": "/api/chat/jobs/stream/:sessionId"
     },
     {
-      "destination": "https://percentage-fingers-southwest-api.trycloudflare.com/api/chat/jobs/:jobId",
+      "destination": "https://dd73919e57fa98.app.lhr.life/api/chat/jobs/:jobId",
       "source": "/api/chat/jobs/:jobId"
     },
     {
@@ -174,7 +174,7 @@
       "source": "/api/subagent/orchestrate"
     },
     {
-      "destination": "https://percentage-fingers-southwest-api.trycloudflare.com/api/chat/stop",
+      "destination": "https://dd73919e57fa98.app.lhr.life/api/chat/stop",
       "source": "/api/chat/stop"
     },
     {
@@ -194,23 +194,23 @@
       "source": "/api/google-search"
     },
     {
-      "destination": "https://wearing-tall-indicates-pop.trycloudflare.com/api/search",
+      "destination": "https://dd73919e57fa98.app.lhr.life/api/search",
       "source": "/api/search"
     },
     {
-      "destination": "https://wearing-tall-indicates-pop.trycloudflare.com/api/v1/search",
+      "destination": "https://dd73919e57fa98.app.lhr.life/api/v1/search",
       "source": "/api/v1/search"
     },
     {
-      "destination": "https://wearing-tall-indicates-pop.trycloudflare.com/api/search",
+      "destination": "https://dd73919e57fa98.app.lhr.life/api/search",
       "source": "/api/v1/search-fast"
     },
     {
-      "destination": "https://wearing-tall-indicates-pop.trycloudflare.com/api/v1/images",
+      "destination": "https://2f95f600c9a137.app.lhr.life/api/v1/images",
       "source": "/api/v1/images"
     },
     {
-      "destination": "https://wearing-tall-indicates-pop.trycloudflare.com/api/v1/images",
+      "destination": "https://2f95f600c9a137.app.lhr.life/api/v1/images",
       "source": "/api/images"
     },
     {
@@ -218,31 +218,31 @@
       "source": "/api/suggestions"
     },
     {
-      "destination": "https://wearing-tall-indicates-pop.trycloudflare.com/api/suggestions/trending",
+      "destination": "https://2f95f600c9a137.app.lhr.life/api/suggestions/trending",
       "source": "/api/suggestions/trending"
     },
     {
-      "destination": "https://wearing-tall-indicates-pop.trycloudflare.com/api/images/crawl",
+      "destination": "https://2f95f600c9a137.app.lhr.life/api/images/crawl",
       "source": "/api/images/crawl"
     },
     {
-      "destination": "https://wearing-tall-indicates-pop.trycloudflare.com/api/images/recent",
+      "destination": "https://2f95f600c9a137.app.lhr.life/api/images/recent",
       "source": "/api/images/recent"
     },
     {
-      "destination": "https://wearing-tall-indicates-pop.trycloudflare.com/api/images/stats",
+      "destination": "https://2f95f600c9a137.app.lhr.life/api/images/stats",
       "source": "/api/images/stats"
     },
     {
-      "destination": "https://wearing-tall-indicates-pop.trycloudflare.com/api/v1/health",
+      "destination": "https://2f95f600c9a137.app.lhr.life/api/v1/health",
       "source": "/api/v1/health"
     },
     {
-      "destination": "https://wearing-tall-indicates-pop.trycloudflare.com/api/v1/news",
+      "destination": "https://2f95f600c9a137.app.lhr.life/api/v1/news",
       "source": "/api/v1/news"
     },
     {
-      "destination": "https://wearing-tall-indicates-pop.trycloudflare.com/api/tunnel/info",
+      "destination": "https://2f95f600c9a137.app.lhr.life/api/tunnel/info",
       "source": "/api/tunnel/info"
     },
     {
@@ -254,23 +254,23 @@
       "source": "/api/status"
     },
     {
-      "destination": "https://percentage-fingers-southwest-api.trycloudflare.com/api/agent",
+      "destination": "https://dd73919e57fa98.app.lhr.life/api/agent",
       "source": "/api/agent"
     },
     {
-      "destination": "https://percentage-fingers-southwest-api.trycloudflare.com/api/agent/:path*",
+      "destination": "https://dd73919e57fa98.app.lhr.life/api/agent/:path*",
       "source": "/api/agent/:path*"
     },
     {
-      "destination": "https://percentage-fingers-southwest-api.trycloudflare.com/api/auth/me",
+      "destination": "https://dd73919e57fa98.app.lhr.life/api/auth/me",
       "source": "/api/auth/me"
     },
     {
-      "destination": "https://percentage-fingers-southwest-api.trycloudflare.com/api/conversations",
+      "destination": "https://dd73919e57fa98.app.lhr.life/api/conversations",
       "source": "/api/conversations"
     },
     {
-      "destination": "https://percentage-fingers-southwest-api.trycloudflare.com/api/conversations/:path*",
+      "destination": "https://dd73919e57fa98.app.lhr.life/api/conversations/:path*",
       "source": "/api/conversations/:path*"
     },
     {
@@ -342,119 +342,119 @@
       "source": "/dte/:path*"
     },
     {
-      "destination": "https://remember-artwork-touched-long.trycloudflare.com/api/ping",
+      "destination": "https://dd73919e57fa98.app.lhr.life/api/ping",
       "source": "/api/ping"
     },
     {
-      "destination": "https://remember-artwork-touched-long.trycloudflare.com/api/ping",
+      "destination": "https://dd73919e57fa98.app.lhr.life/api/ping",
       "source": "/api/dte/ping"
     },
     {
-      "destination": "https://percentage-fingers-southwest-api.trycloudflare.com/api/auth/:path*",
+      "destination": "https://dd73919e57fa98.app.lhr.life/api/auth/:path*",
       "source": "/api/auth/:path*"
     },
     {
-      "destination": "https://remember-artwork-touched-long.trycloudflare.com/api/items",
+      "destination": "https://dd73919e57fa98.app.lhr.life/api/items",
       "source": "/api/items"
     },
     {
-      "destination": "https://remember-artwork-touched-long.trycloudflare.com/api/items/:path*",
+      "destination": "https://dd73919e57fa98.app.lhr.life/api/items/:path*",
       "source": "/api/items/:path*"
     },
     {
-      "destination": "https://remember-artwork-touched-long.trycloudflare.com/api/admin",
+      "destination": "https://dd73919e57fa98.app.lhr.life/api/admin",
       "source": "/api/admin"
     },
     {
-      "destination": "https://remember-artwork-touched-long.trycloudflare.com/api/admin/:path*",
+      "destination": "https://dd73919e57fa98.app.lhr.life/api/admin/:path*",
       "source": "/api/admin/:path*"
     },
     {
-      "destination": "https://remember-artwork-touched-long.trycloudflare.com/api/requests",
+      "destination": "https://dd73919e57fa98.app.lhr.life/api/requests",
       "source": "/api/requests"
     },
     {
-      "destination": "https://remember-artwork-touched-long.trycloudflare.com/api/requests/:path*",
+      "destination": "https://dd73919e57fa98.app.lhr.life/api/requests/:path*",
       "source": "/api/requests/:path*"
     },
     {
-      "destination": "https://remember-artwork-touched-long.trycloudflare.com/api/:path*",
+      "destination": "https://dd73919e57fa98.app.lhr.life/api/:path*",
       "source": "/api/dte/:path*"
     },
     {
-      "destination": "https://remember-artwork-touched-long.trycloudflare.com/uploads/:path*",
+      "destination": "https://dd73919e57fa98.app.lhr.life/uploads/:path*",
       "source": "/uploads/:path*"
     },
     {
-      "destination": "https://wearing-tall-indicates-pop.trycloudflare.com/api/ai/:path*",
+      "destination": "https://2f95f600c9a137.app.lhr.life/api/ai/:path*",
       "source": "/api/ai/:path*"
     },
     {
-      "destination": "https://wearing-tall-indicates-pop.trycloudflare.com/api/news",
+      "destination": "https://2f95f600c9a137.app.lhr.life/api/news",
       "source": "/api/news"
     },
     {
-      "destination": "https://wearing-tall-indicates-pop.trycloudflare.com/api/news/:path*",
+      "destination": "https://2f95f600c9a137.app.lhr.life/api/news/:path*",
       "source": "/api/news/:path*"
     },
     {
-      "destination": "https://wearing-tall-indicates-pop.trycloudflare.com/api/tokoh",
+      "destination": "https://2f95f600c9a137.app.lhr.life/api/tokoh",
       "source": "/api/tokoh"
     },
     {
-      "destination": "https://wearing-tall-indicates-pop.trycloudflare.com/api/tokoh/:path*",
+      "destination": "https://2f95f600c9a137.app.lhr.life/api/tokoh/:path*",
       "source": "/api/tokoh/:path*"
     },
     {
-      "destination": "https://wearing-tall-indicates-pop.trycloudflare.com/api/geo",
+      "destination": "https://2f95f600c9a137.app.lhr.life/api/geo",
       "source": "/api/geo"
     },
     {
-      "destination": "https://wearing-tall-indicates-pop.trycloudflare.com/api/geo/:path*",
+      "destination": "https://2f95f600c9a137.app.lhr.life/api/geo/:path*",
       "source": "/api/geo/:path*"
     },
     {
-      "destination": "https://wearing-tall-indicates-pop.trycloudflare.com/api/crawl",
+      "destination": "https://2f95f600c9a137.app.lhr.life/api/crawl",
       "source": "/api/crawl"
     },
     {
-      "destination": "https://wearing-tall-indicates-pop.trycloudflare.com/api/crawl/:path*",
+      "destination": "https://2f95f600c9a137.app.lhr.life/api/crawl/:path*",
       "source": "/api/crawl/:path*"
     },
     {
-      "destination": "https://wearing-tall-indicates-pop.trycloudflare.com/api/economics",
+      "destination": "https://2f95f600c9a137.app.lhr.life/api/economics",
       "source": "/api/economics"
     },
     {
-      "destination": "https://wearing-tall-indicates-pop.trycloudflare.com/api/economics/:path*",
+      "destination": "https://2f95f600c9a137.app.lhr.life/api/economics/:path*",
       "source": "/api/economics/:path*"
     },
     {
-      "destination": "https://wearing-tall-indicates-pop.trycloudflare.com/api/proxy-image",
+      "destination": "https://2f95f600c9a137.app.lhr.life/api/proxy-image",
       "source": "/api/proxy-image"
     },
     {
-      "destination": "https://percentage-fingers-southwest-api.trycloudflare.com/api/:path*",
+      "destination": "https://dd73919e57fa98.app.lhr.life/api/:path*",
       "source": "/api/upstream/:path*"
     },
     {
-      "destination": "https://percentage-fingers-southwest-api.trycloudflare.com/api/:path*",
+      "destination": "https://dd73919e57fa98.app.lhr.life/api/:path*",
       "source": "/api/:path*"
     },
     {
-      "destination": "https://percentage-fingers-southwest-api.trycloudflare.com/auth/:path*",
+      "destination": "https://dd73919e57fa98.app.lhr.life/auth/:path*",
       "source": "/auth/:path*"
     },
     {
-      "destination": "https://percentage-fingers-southwest-api.trycloudflare.com/v1/:path*",
+      "destination": "https://dd73919e57fa98.app.lhr.life/v1/:path*",
       "source": "/v1/:path*"
     },
     {
-      "destination": "https://percentage-fingers-southwest-api.trycloudflare.com/download/:path*",
+      "destination": "https://dd73919e57fa98.app.lhr.life/download/:path*",
       "source": "/download/:path*"
     },
     {
-      "destination": "https://percentage-fingers-southwest-api.trycloudflare.com/watermarked/:path*",
+      "destination": "https://dd73919e57fa98.app.lhr.life/watermarked/:path*",
       "source": "/watermarked/:path*"
     },
     {

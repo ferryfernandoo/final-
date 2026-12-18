@@ -1,4 +1,4 @@
-const FALLBACK_BACKEND_URL = 'https://percentage-fingers-southwest-api.trycloudflare.com';
+const FALLBACK_BACKEND_URL = 'https://dd73919e57fa98.app.lhr.life';
 
 export const config = {
   runtime: 'edge',

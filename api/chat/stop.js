@@ -1,6 +1,6 @@
 export const config = { runtime: 'edge' };
 
-const FALLBACK_BACKEND_URL = process.env.PUBLIC_BACKEND_URL || 'https://percentage-fingers-southwest-api.trycloudflare.com';
+const FALLBACK_BACKEND_URL = process.env.PUBLIC_BACKEND_URL || 'https://dd73919e57fa98.app.lhr.life';
 
 export default async function handler(req) {
   if (req.method === 'OPTIONS') {

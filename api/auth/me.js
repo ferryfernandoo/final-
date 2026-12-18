@@ -1,6 +1,6 @@
 export const config = { runtime: 'edge' };
 
-const BACKEND_ORIGIN = 'https://percentage-fingers-southwest-api.trycloudflare.com';
+const BACKEND_ORIGIN = 'https://dd73919e57fa98.app.lhr.life';
 
 export default async function handler(req) {
   try {
