@@ -60,6 +60,15 @@ export function extractDeliverableFilesFromText(rawText = '') {
     }
   );
 
+  // 4. Natural prose filename right before a fenced code block (e.g. "isi file `catatan.txt`:\n```...```")
+  cleaned.replace(
+    /(?:file|berkas|dokumen|download|unduh|simpan)\s+`([a-zA-Z0-9_.-]+\.[a-zA-Z0-9]{1,8})`[^\n`]{0,80}\r?\n+\s*```[a-zA-Z0-9_+-]*\r?\n([\s\S]*?)```/gi,
+    (full, fname, body) => {
+      pushFile(fname, body);
+      return full;
+    }
+  );
+
   return { cleanedText: cleaned.replace(/\n{3,}/g, '\n\n').trim(), files };
 }
 
