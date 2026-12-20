@@ -1,4 +1,4 @@
-const FALLBACK_SEARCH_URL = 'https://cognitive-telecom-plugin-favorite.trycloudflare.com';
+const FALLBACK_SEARCH_URL = 'https://basket-kirk-validation-phrase.trycloudflare.com';
 
 export const config = {
   runtime: 'edge',
