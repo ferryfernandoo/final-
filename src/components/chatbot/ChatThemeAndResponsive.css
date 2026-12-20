@@ -2765,11 +2765,11 @@
   .input-form::before {
     content: '' !important;
     display: block !important;
-    position: absolute !important;
+    position: fixed !important;
     left: 0 !important;
     right: 0 !important;
     bottom: 0 !important;
-    height: 170px !important;
+    height: 150px !important;
     background: linear-gradient(180deg, rgba(15, 23, 42, 0) 0%, rgba(15, 23, 42, 0.1) 52%, rgba(15, 23, 42, 0.28) 100%) !important;
     backdrop-filter: blur(20px) saturate(135%) !important;
     -webkit-backdrop-filter: blur(20px) saturate(135%) !important;
