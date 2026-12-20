@@ -8,6 +8,12 @@ import {
 } from '../../services/deepernovaSttService';
 
 const VOICE_BAR_COUNT = 24;
+const PRIMARY_MODEL_IDS = [
+  'deepernova-altern',
+  'altern-flash-1.4',
+  'gpt-oss-120b',
+  'nemotron-3.5-lightning'
+];
 
 const noop = () => { };
 
@@ -67,6 +73,7 @@ const ChatComposerCard = ({
   const [isFocused, setIsFocused] = useState(false);
   const [isKeyboardReadyForExpand, setIsKeyboardReadyForExpand] = useState(false);
   const [specModalModel, setSpecModalModel] = useState(null);
+  const [showAllModels, setShowAllModels] = useState(false);
   const expandDelayTimerRef = useRef(null);
 
   // Record-First Audio-Reactive Voice Silhouette Recorder State
@@ -1361,7 +1368,16 @@ const ChatComposerCard = ({
             </div>
           </div>
           <div className="model-dropdown-list">
-            {DEEPERNOVA_MODELS.map((m) => {
+            {(() => {
+              const primaryModels = PRIMARY_MODEL_IDS
+                .map((id) => DEEPERNOVA_MODELS.find((m) => m.id === id))
+                .filter(Boolean);
+              const extraModels = DEEPERNOVA_MODELS.filter((m) => !PRIMARY_MODEL_IDS.includes(m.id));
+              const isSelectedExtra = extraModels.some((m) => m.id === selectedModel);
+              const visibleModels = (showAllModels || isSelectedExtra)
+                ? [...primaryModels, ...extraModels]
+                : primaryModels;
+              return visibleModels.map((m) => {
               const isModelReasoningOn = (reasoningByModel && m.id in reasoningByModel)
                 ? reasoningByModel[m.id] === true
                 : false;
@@ -1426,7 +1442,43 @@ const ChatComposerCard = ({
                   </button>
                 </div>
               );
-            })}
+            });
+            })()}
+            {DEEPERNOVA_MODELS.length > PRIMARY_MODEL_IDS.length && (
+              <button
+                type="button"
+                className="model-option-more-btn"
+                onMouseDown={handleKeepFocusMouseDown}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setShowAllModels((prev) => !prev);
+                }}
+                style={{
+                  width: '100%',
+                  marginTop: '6px',
+                  padding: '8px 12px',
+                  borderRadius: '10px',
+                  border: '1px dashed rgba(148, 163, 184, 0.45)',
+                  background: 'rgba(148, 163, 184, 0.08)',
+                  color: 'inherit',
+                  fontSize: '12.5px',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '6px'
+                }}
+              >
+                <span>
+                  {showAllModels
+                    ? (userLanguage === 'id' ? 'Sembunyikan model lainnya' : 'Show fewer models')
+                    : (userLanguage === 'id'
+                      ? `Lebih banyak model (${DEEPERNOVA_MODELS.length - PRIMARY_MODEL_IDS.length})`
+                      : `More models (${DEEPERNOVA_MODELS.length - PRIMARY_MODEL_IDS.length})`)}
+                </span>
+              </button>
+            )}
           </div>
         </div>
       )}
