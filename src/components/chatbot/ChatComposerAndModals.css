@@ -1652,6 +1652,32 @@
     margin: 0 auto !important;
     padding: 16px 24px 24px 24px !important;
     background: transparent !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    position: sticky !important;
+    bottom: 0 !important;
+    z-index: 100 !important;
+  }
+
+  .input-form::before {
+    content: '' !important;
+    display: block !important;
+    position: fixed !important;
+    left: 0 !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    height: 170px !important;
+    background: linear-gradient(180deg, rgba(15, 23, 42, 0) 0%, rgba(15, 23, 42, 0.22) 48%, rgba(15, 23, 42, 0.56) 100%) !important;
+    backdrop-filter: blur(26px) saturate(140%) !important;
+    -webkit-backdrop-filter: blur(26px) saturate(140%) !important;
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0%, black 52%, black 100%) !important;
+    mask-image: linear-gradient(to bottom, transparent 0%, black 52%, black 100%) !important;
+    pointer-events: none !important;
+    z-index: -1 !important;
+  }
+
+  [data-theme="dark"] .input-form::before {
+    background: linear-gradient(180deg, rgba(4, 4, 8, 0) 0%, rgba(6, 6, 10, 0.72) 48%, rgba(2, 2, 4, 0.96) 100%) !important;
   }
 
   .input-container {
@@ -2239,7 +2265,7 @@
   align-items: stretch !important;
   justify-content: flex-start !important;
   width: 100% !important;
-  background: linear-gradient(180deg, rgba(241, 245, 249, 0.62) 0%, rgba(203, 213, 225, 0.86) 55%, rgba(148, 163, 184, 0.94) 100%) !important;
+  background: linear-gradient(180deg, rgba(226, 232, 240, 0.68) 0%, rgba(186, 198, 214, 0.88) 55%, rgba(132, 147, 168, 0.95) 100%) !important;
   backdrop-filter: blur(44px) saturate(165%) !important;
   -webkit-backdrop-filter: blur(44px) saturate(165%) !important;
   border: 1px solid rgba(15, 23, 42, 0.1) !important;
@@ -2285,7 +2311,7 @@
 }
 
 [data-theme="dark"] .input-container.claude-style {
-  background: linear-gradient(180deg, rgba(24, 24, 30, 0.56) 0%, rgba(14, 14, 18, 0.86) 55%, rgba(6, 6, 9, 0.97) 100%) !important;
+  background: linear-gradient(180deg, rgba(20, 20, 26, 0.66) 0%, rgba(11, 11, 15, 0.9) 55%, rgba(4, 4, 6, 0.98) 100%) !important;
   backdrop-filter: blur(48px) saturate(160%) !important;
   -webkit-backdrop-filter: blur(48px) saturate(160%) !important;
   border: 1px solid rgba(255, 255, 255, 0.11) !important;
