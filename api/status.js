@@ -1,4 +1,4 @@
-const FALLBACK_SEARCH_URL = 'https://lifetime-und-adams-routers.trycloudflare.com';
+const FALLBACK_SEARCH_URL = 'https://saw-inform-depth-generators.trycloudflare.com';
 
 export const config = {
   runtime: 'edge',

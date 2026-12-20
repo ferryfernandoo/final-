@@ -1,4 +1,4 @@
-const FALLBACK_BACKEND_URL = 'https://spring-latter-adopted-tank.trycloudflare.com';
+const FALLBACK_BACKEND_URL = 'https://rugs-area-grades-terrace.trycloudflare.com';
 
 export const config = {
   runtime: 'edge',
