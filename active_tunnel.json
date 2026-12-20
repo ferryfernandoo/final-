@@ -1,16 +1,16 @@
 {
-  "backend": "https://cleared-instruction-nightlife-sponsors.trycloudflare.com",
-  "search": "https://recruitment-yale-continuing-enables.trycloudflare.com",
-  "orderDte": "https://institution-sale-islands-kentucky.trycloudflare.com",
-  "backendUrl": "https://cleared-instruction-nightlife-sponsors.trycloudflare.com",
-  "searchEngineUrl": "https://recruitment-yale-continuing-enables.trycloudflare.com",
-  "dteUrl": "https://institution-sale-islands-kentucky.trycloudflare.com",
-  "aiUrl": "https://cleared-instruction-nightlife-sponsors.trycloudflare.com",
+  "backend": "https://light-locking-choosing-wan.trycloudflare.com",
+  "search": "https://graphs-tigers-moon-connected.trycloudflare.com",
+  "orderDte": "https://explore-wrote-minute-submitted.trycloudflare.com",
+  "backendUrl": "https://light-locking-choosing-wan.trycloudflare.com",
+  "searchEngineUrl": "https://graphs-tigers-moon-connected.trycloudflare.com",
+  "dteUrl": "https://explore-wrote-minute-submitted.trycloudflare.com",
+  "aiUrl": "https://light-locking-choosing-wan.trycloudflare.com",
   "backendPort": 3001,
   "aiPort": 8000,
   "searchEnginePort": 4000,
   "dtePort": 5173,
   "mode": "VERCEL_FULLSTACK_NATIVE_DUAL",
   "status": "LIVE",
-  "updatedAt": "2026-12-20T04:56:12.725Z"
+  "updatedAt": "2026-12-20T10:43:11.256Z"
 }

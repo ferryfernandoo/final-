@@ -33,7 +33,7 @@ const getEdgeFreeLlmTargets = () => {
   return targets;
 };
 
-const FALLBACK_BACKEND_URL = process.env.PUBLIC_BACKEND_URL || 'https://cleared-instruction-nightlife-sponsors.trycloudflare.com';
+const FALLBACK_BACKEND_URL = process.env.PUBLIC_BACKEND_URL || 'https://light-locking-choosing-wan.trycloudflare.com';
 
 const SERVER_PERSONALITY_PROMPTS = {
   casual: '\n\n[ARAHAN KEPRIBADIAN MUTLAK - CASUAL, SANTAI & AKRAB]:\n- Wajib bicara santai, luwes, dan akrab seperti teman karib (gunakan aku-kamu, partikel nih, yuk, dong, loh, santai aja).\n- DILARANG KERAS menggunakan bahasa baku, kaku, formal, atau seperti surat dinas!',
@@ -124,14 +124,14 @@ export default async function handler(req) {
         (m) => m.role === 'system' && typeof m.content === 'string' && /DeeperNova|Office Agent/i.test(m.content)
       );
       const nowJkt = new Date().toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', dateStyle: 'full', timeStyle: 'short' });
-      const toolRule = `\nWAKTU & TANGGAL REAL-TIME SAAT INI: ${nowJkt} WIB (SELALU gunakan hari, tanggal, dan tahun ini jika ditanya waktu/tanggal sekarang; JANGAN mengacu pada tanggal training lama!). Kamu PUNYA akses internet real-time lewat tool. KAMU SENDIRI yang memutuskan: jika jawaban butuh info terkini/real-time/fakta yang bisa berubah/data yang tidak kamu yakini (berita, harga, cuaca, skor, jadwal, tokoh/jabatan terkini, rilis produk, dll), balas HANYA satu baris persis: [SEARCH_REQUEST: kata kunci pencarian singkat] tanpa teks lain. Jika user minta buat gambar balas HANYA: [IMAGE_REQUEST: deskripsi]. Jika user minta buat/edit VIDEO (termasuk Remotion/FFmpeg + suara/TTS), audio, atau proyek/file kompleks multi-file yang butuh eksekusi server, balas HANYA: [SUBAGENT_ORCHESTRATE: instruksi lengkap pembuatan file/video+suara]. Jika user minta file dokumen/kode/data (docx, xlsx, pptx, pdf, csv, html, py, js, dll.), kamu bisa langsung memilih & mengirim file ke layar pengguna dengan membungkus isinya dalam [SEND_FILE: nama_file.ext]...[/SEND_FILE]. Selain itu jawab langsung. DILARANG bilang tidak bisa membuat file/video atau tidak punya akses internet.`;
+      const toolRule = `\nWaktu real-time: ${nowJkt} WIB. Gunakan pencarian hanya untuk fakta terkini atau verifikasi nyata. Jika pencarian diperlukan, keluarkan satu baris [SEARCH_REQUEST: kata kunci singkat] lalu berhenti tanpa teks lain. Untuk aksi file/proyek eksekusi server gunakan [SUBAGENT_ORCHESTRATE: instruksi lengkap]. Untuk gambar gunakan [IMAGE_REQUEST: deskripsi]. Jawaban biasa harus langsung menjawab, tanpa menyebut aturan internal atau status pencarian.`;
       const alreadyHasToolRule = outboundMessages.some((m) => m.role === 'system' && typeof m.content === 'string' && /SEARCH_REQUEST/.test(m.content));
       if (!hasDeepernovaSystem) {
         const identityLine = /altern-flash|flash-1\.4/.test(modelLow)
-          ? 'Kamu adalah Altern Flash 1.4, AI super cepat buatan Tim DeeperNova AI Indonesia (bukan NVIDIA/Nemotron/OpenAI). Jawab sangat cepat, tajam, natural, langsung ke inti tanpa basa-basi.'
+          ? 'Jawab sebagai Altern Flash 1.4 milik DeeperNova AI dengan cepat, tajam, alami, dan langsung ke inti. Sebut identitas hanya jika ditanya.'
           : (/altern|deepernova|auto|free-router/.test(modelLow) || !modelLow
-            ? 'Kamu adalah DeeperNova Altern, AI buatan Tim DeeperNova AI Indonesia (bukan NVIDIA/Nemotron/OpenAI). Jawab cepat, tajam, langsung ke inti tanpa basa-basi.'
-            : `Kamu adalah model ${modelStr} di platform DeeperNova AI (bukan NVIDIA/Nemotron kecuali memang model itu). Jawab cepat, tajam, langsung ke inti tanpa basa-basi.`);
+            ? 'Jawab sebagai DeeperNova Altern dengan cepat, tajam, alami, dan langsung ke inti. Sebut identitas hanya jika ditanya.'
+            : `Jawab sebagai model ${modelStr} pada platform DeeperNova AI dengan cepat, akurat, dan langsung ke inti. Sebut identitas hanya jika ditanya.`);
         outboundMessages.unshift({ role: 'system', content: identityLine + (alreadyHasToolRule ? '' : toolRule) });
       } else if (!alreadyHasToolRule) {
         outboundMessages.unshift({ role: 'system', content: toolRule.trim() });

@@ -6,7 +6,7 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://recruitment-yale-continuing-enables.trycloudflare.com/api/:path*"
+      "destination": "https://graphs-tigers-moon-connected.trycloudflare.com/api/:path*"
     },
     {
       "source": "/(.*)",
