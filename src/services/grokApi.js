@@ -1610,7 +1610,8 @@ export const subscribeToServerChatJob = async (jobId, callbacks = {}, options = 
   }
 
   // Phase 2: Resilient visibility-aware polling until server job reaches terminal state
-  const pollDeadline = Date.now() + 5 * 60 * 1000;
+  // Search/Browser/Agent jobs can legitimately run longer than 5 minutes, so do not
+  // terminate recovery just because the SSE socket temporarily disconnected.
   let wakeupResolve = null;
   const triggerWake = () => {
     if (wakeupResolve) {
@@ -1631,7 +1632,7 @@ export const subscribeToServerChatJob = async (jobId, callbacks = {}, options = 
   abortSignal?.addEventListener?.('abort', onAbortWake, { once: true });
 
   try {
-    while (!terminal && !abortSignal?.aborted && Date.now() < pollDeadline) {
+    while (!terminal && !abortSignal?.aborted) {
       try {
         const snap = await fetchServerChatJobSnapshot(jobId);
         if (snap) {
