@@ -236,29 +236,41 @@ export default function BillingModal({
   const celebBadge = getTierBadgeLabel(activeOrder?.planId || activeOrder?.plan_id) || getTierBadgeLabel(subscription) || 'PRO';
 
   return (
-    <div className="dpn-pay-backdrop" onClick={onClose}>
-      <div className="dpn-pay-shell" onClick={(e) => e.stopPropagation()}>
-        <div className="dpn-pay-top">
-          <div className="dpn-pay-brand">
-            <div className={`dpn-pay-avatar-wrap ${activeTierBadge ? 'is-gold' : ''}`}>
-              <img src={user?.picture || '/logo192.png'} alt="DeeperNova" className="dpn-pay-logo" />
-            </div>
-            <div>
-              <div className="dpn-pay-title-row">
-                <h2>DeeperNova Pro</h2>
-                {activeTierBadge && <span className="dpn-gold-pill">{activeTierBadge}</span>}
+    <div className="dpn-pay-backdrop">
+      <div className="dpn-pay-shell">
+        <header className="dpn-pay-topbar">
+          <div className="dpn-pay-topbar-inner">
+            <div className="dpn-pay-brand">
+              <div className={`dpn-pay-avatar-wrap ${activeTierBadge ? 'is-gold' : ''}`}>
+                <img src={user?.picture || '/logo192.png'} alt="DeeperNova" className="dpn-pay-logo" />
               </div>
-              <p className="dpn-pay-subtitle">
-                Saldo VM: <strong>{subscription?.creditsBalance || 0} Kredit</strong>
-                {' · '}
-                Model Pro hari ini: <strong>{usage?.proMessagesUsed ?? 0}/{usage?.proMessagesLimit ?? 15}</strong>
-                {' · '}
-                Altern Flash: <strong style={{ color: '#059669' }}>Unlimited</strong>
-              </p>
+              <div>
+                <div className="dpn-pay-title-row">
+                  <h2>DeeperNova Pro</h2>
+                  {activeTierBadge && <span className="dpn-gold-pill">{activeTierBadge}</span>}
+                </div>
+                <p className="dpn-pay-subtitle">
+                  Saldo VM: <strong>{subscription?.creditsBalance || 0} Kredit</strong>
+                  {' · '}
+                  Model Pro hari ini: <strong>{usage?.proMessagesUsed ?? 0}/{usage?.proMessagesLimit ?? 15}</strong>
+                  {' · '}
+                  Altern Flash: <strong style={{ color: '#059669' }}>Unlimited</strong>
+                </p>
+              </div>
             </div>
+            <button type="button" className="dpn-pay-back-btn" onClick={onClose}>
+              ← Kembali
+            </button>
           </div>
-          <button type="button" className="dpn-pay-close" onClick={onClose} aria-label="Tutup">✕</button>
-        </div>
+        </header>
+
+        <main className="dpn-pay-container">
+          {!paidSuccess && !activeOrder && (
+            <div className="dpn-pay-hero-header">
+              <h1>Tingkatkan Paket DeeperNova AI</h1>
+              <p>Akses penuh model Pro, kredit Office Agent Cloud VM, dan pemrosesan prioritas dengan pembayaran QRIS instan.</p>
+            </div>
+          )}
 
         {errorMsg && (
           <div className="dpn-pay-alert">
@@ -447,6 +459,7 @@ export default function BillingModal({
             </div>
           </div>
         )}
+        </main>
       </div>
     </div>
   );
