@@ -164,7 +164,26 @@ export default function BillingModal({
     };
   }, [open, activeOrder?.id, activeOrder?.status, apiHeaders, onPaymentSuccess, syncGlobalSubscription]);
 
+  const isLoggedInAccount = Boolean(
+    user &&
+    !user.guest &&
+    !user.isGuest &&
+    (user.id || (user.email && user.email !== 'guest@deepernova.com'))
+  );
+
+  const openLoginScreen = () => {
+    onClose?.();
+    try {
+      window.dispatchEvent(new Event('dpn-open-login'));
+    } catch { }
+  };
+
   const handleCreateQris = async (planId) => {
+    if (!isLoggedInAccount) {
+      setErrorMsg('Anda harus masuk atau membuat akun terlebih dahulu sebelum upgrade paket.');
+      openLoginScreen();
+      return;
+    }
     setCreatingPlanId(planId);
     setErrorMsg('');
     setPaidSuccess(false);
@@ -345,7 +364,19 @@ export default function BillingModal({
             </div>
           </div>
         ) : (
-          <div className="dpn-pay-plans-grid">
+          <>
+            {!isLoggedInAccount && (
+              <div className="dpn-pay-auth-gate">
+                <div className="dpn-pay-auth-gate-text">
+                  <strong>Wajib Login / Buat Akun</strong>
+                  <span>Anda harus masuk atau membuat akun terlebih dahulu sebelum upgrade paket Pro.</span>
+                </div>
+                <button type="button" className="dpn-pay-auth-gate-btn" onClick={openLoginScreen}>
+                  Masuk / Buat Akun →
+                </button>
+              </div>
+            )}
+            <div className="dpn-pay-plans-grid">
             {loading && plans.length === 0 ? (
               <div className="dpn-pay-loading-box">Memuat paket...</div>
             ) : (
@@ -375,16 +406,19 @@ export default function BillingModal({
                     type="button"
                     className={plan.highlight ? 'dpn-pay-cta-primary' : 'dpn-pay-cta-light'}
                     disabled={Boolean(creatingPlanId)}
-                    onClick={() => handleCreateQris(plan.id)}
+                    onClick={() => (isLoggedInAccount ? handleCreateQris(plan.id) : openLoginScreen())}
                   >
-                    {creatingPlanId === plan.id
-                      ? 'Menyiapkan QRIS...'
-                      : `Pilih & Bayar QRIS`}
+                    {!isLoggedInAccount
+                      ? 'Masuk / Buat Akun untuk Upgrade'
+                      : creatingPlanId === plan.id
+                        ? 'Menyiapkan QRIS...'
+                        : 'Pilih & Bayar QRIS'}
                   </button>
                 </div>
               ))
             )}
-          </div>
+            </div>
+          </>
         )}
 
         {!paidSuccess && !activeOrder && (

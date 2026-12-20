@@ -336,7 +336,12 @@ function App() {
   // 1. Initialize Global Mobile Phone Back Button & Gesture Manager
   useEffect(() => {
     const cleanup = initMobileNavigation();
-    return cleanup;
+    const onOpenLogin = () => setShowLoginView(true);
+    window.addEventListener('dpn-open-login', onOpenLogin);
+    return () => {
+      cleanup?.();
+      window.removeEventListener('dpn-open-login', onOpenLogin);
+    };
   }, []);
 
   // 2. Back handler for App-level modal overlays (Login & Cloud Sync)

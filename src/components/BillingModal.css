@@ -371,6 +371,44 @@
   text-align: center;
 }
 
+.dpn-pay-auth-gate {
+  margin-bottom: 14px;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);
+  border: 1px solid #f59e0b;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.dpn-pay-auth-gate-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12.5px;
+  color: #78350f;
+}
+
+.dpn-pay-auth-gate-text strong {
+  font-size: 13px;
+  color: #92400e;
+}
+
+.dpn-pay-auth-gate-btn {
+  padding: 8px 14px;
+  border-radius: 10px;
+  border: none;
+  background: #0f172a;
+  color: #ffffff;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
 .dpn-pay-qris-footer-strip {
   margin-top: 16px;
   padding: 14px 16px;

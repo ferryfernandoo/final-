@@ -346,6 +346,13 @@ router.get('/plans', (req, res) => {
 router.post('/create-qris', async (req, res) => {
   try {
     const ownerKey = resolveBillingOwner(req);
+    if (!ownerKey || ownerKey.startsWith('guest_')) {
+      return res.status(401).json({
+        success: false,
+        requireAuth: true,
+        error: 'Silakan login atau buat akun terlebih dahulu sebelum melakukan upgrade paket.'
+      });
+    }
     const planId = String(req.body?.planId || 'pro_10k').trim();
     const userEmail = String(req.body?.email || '').trim().slice(0, 120);
     const plan = BILLING_PLANS.find((p) => p.id === planId);
