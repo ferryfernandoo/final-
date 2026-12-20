@@ -1,49 +1,74 @@
 @echo off
 setlocal enabledelayedexpansion
-title DEEPERNOVA AI - 1-Click Auto Deploy
+title DEEPERNOVA AI - Rust Master Orchestrator (All Products)
 cd /d "%~dp0"
 color 0A
 
 cls
 echo.
 echo  ================================================================
-echo     DEEPERNOVA AI ECOSYSTEM  -  1-CLICK AUTO DEPLOYER
+echo     DEEPERNOVA AI ECOSYSTEM  -  RUST MASTER ORCHESTRATOR
 echo  ================================================================
 echo.
-echo   Direktori:
-echo     AI Engine     : F:\llm deepernova
-echo     Backend Server: %~dp0
-echo     Search Engine : C:\deepernova-search-main
-echo     DTE Server    : F:\order dte\server
-echo     DTE Frontend  : F:\order dte\user
+echo   Direktori Aktif : %~dp0
+echo   Data Search DB  : D:\deepernova-data\search_engine.db
 echo.
-echo   Proses otomatis:
-echo     1. Nyalakan semua server (AI Engine, Search, Backend, Frontend, DTE)
-echo     2. Buka Cloudflare Tunnel + tangkap URL publik
-echo     3. Update konfigurasi (.env, apiConfig, vercel.json)
-echo     4. Build frontend (npm run build)
-echo     5. Git commit + push ke GitHub (Vercel live)
+echo   Layanan yang dijalankan otomatis oleh Orchestrator (:3099):
+echo     - Rust Core Edge          (:3001)
+echo     - Node/Puppeteer Worker   (:3002)
+echo     - Rust AI Gateway         (:3005)
+echo     - Rust Office Agent       (:3006)
+echo     - Rust Search + Crawler   (:4000)
+echo     - Rust Order DTE Backend  (:5000)
+echo     - Rust Order DTE Edge     (:5173)
+echo     - Rust GPU LLM Altern 1.4 (:8000)
+echo     - 2 Tunnel Bersih (Backend + Search) + Auto-Sync Vercel
 echo.
 echo  ================================================================
 echo.
 
-:: Cek Node.js
-where node >nul 2>&1
-if %errorlevel% neq 0 (
+:: Bersihkan proses sisa / zombie agar tidak bentrok port atau tunnel
+echo [1/3] Membersihkan proses DeeperNova lama yang nyangkut...
+taskkill /F /IM deepernova-rust-controller.exe >nul 2>&1
+taskkill /F /IM deepernova-rust-core.exe >nul 2>&1
+taskkill /F /IM deepernova-rust-gateway.exe >nul 2>&1
+taskkill /F /IM deepernova-rust-office.exe >nul 2>&1
+taskkill /F /IM deepernova-rust-search.exe >nul 2>&1
+taskkill /F /IM deepernova-rust-dte.exe >nul 2>&1
+taskkill /F /IM deepernova-rust-dte-edge.exe >nul 2>&1
+taskkill /F /IM deepernova-rust-llm.exe >nul 2>&1
+taskkill /F /IM cloudflared.exe >nul 2>&1
+taskkill /F /IM llama-server.exe >nul 2>&1
+timeout /t 1 /nobreak >nul
+
+:: Cek binary Rust Master Orchestrator
+set "CTRL_EXE=%~dp0rust-server\target\release\deepernova-rust-controller.exe"
+if not exist "%CTRL_EXE%" (
     color 0C
-    echo [ERROR] Node.js tidak ditemukan!
-    echo         Download dari: https://nodejs.org/
+    echo [ERROR] Binary Orchestrator tidak ditemukan:
+    echo         %CTRL_EXE%
     pause
     exit /b 1
 )
 
-:: Jalankan orchestrator
-node scripts\auto_start_all.mjs
+:: Cek Node.js untuk Worker :3002
+where node >nul 2>&1
+if %errorlevel% neq 0 (
+    color 0C
+    echo [ERROR] Node.js tidak ditemukan!
+    pause
+    exit /b 1
+)
+
+echo [2/3] Menjalankan DeeperNova Rust Master Orchestrator...
+echo [3/3] Biarkan jendela ini terbuka selama server aktif (Ctrl+C untuk berhenti).
+echo.
+"%CTRL_EXE%"
 
 if %errorlevel% neq 0 (
     color 0C
     echo.
-    echo  [ERROR] Auto-Start gagal! Cek output di atas.
+    echo  [ERROR] Orchestrator berhenti dengan error! Cek output di atas.
     echo.
 )
 
