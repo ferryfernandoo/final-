@@ -6894,27 +6894,40 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
             typingTimerRef.current = directTimer;
           }
         };
+        const extractToolFlag = (rawStr) => {
+          const t = String(rawStr || '').trimStart().replace(/^[`"'*]+/, '').trimStart();
+          const isTool = /^\[(?:SEARCH_REQUEST|EXECUTE_SEARCH|SEARCH_WEB|GOOGLE_SEARCH|WEB_SEARCH|SEARCH|IMAGE_REQUEST|SUBAGENT_ORCHESTRATE|BROWSER_AGENT|RECALL_MEMORY|SEARCH_MEMORY|SEARCH_SESSION|REMINDER_REQUEST):/i.test(t);
+          if (!isTool) return { isTool: false, searchQuery: null };
+          const sq = t.match(/^\[(?:SEARCH_REQUEST|EXECUTE_SEARCH|SEARCH_WEB|GOOGLE_SEARCH|WEB_SEARCH|SEARCH):\s*([^\]\n]+)\]/i);
+          return { isTool: true, searchQuery: sq && sq[1] ? sq[1].trim() : null };
+        };
         const directStreamRes = await processStreamingResponse(
           directResp,
           (chunk) => {
             if (chunk?.type === 'content' && chunk.content) {
               directAccumulated += chunk.content;
-              const trimmedAcc = directAccumulated.trimStart();
+              if (directNeedsServerTool) {
+                if (!aiDecidedSearchQuery) {
+                  const recheck = extractToolFlag(directAccumulated);
+                  if (recheck.searchQuery) aiDecidedSearchQuery = recheck.searchQuery;
+                }
+                return;
+              }
+              const flagCheck = extractToolFlag(directAccumulated);
               // If the model requests a server-side tool (search, image, subagent, browser, memory, reminder),
               // hand off immediately to startServerChatJob so it executes cleanly instead of being dropped.
-              if (/^\[(?:SEARCH_REQUEST|IMAGE_REQUEST|SUBAGENT_ORCHESTRATE|BROWSER_AGENT|RECALL_MEMORY|SEARCH_MEMORY|SEARCH_SESSION|REMINDER_REQUEST):/i.test(trimmedAcc)) {
+              if (flagCheck.isTool) {
                 directNeedsServerTool = true;
+                if (flagCheck.searchQuery) aiDecidedSearchQuery = flagCheck.searchQuery;
                 if (directTimer) { clearInterval(directTimer); directTimer = null; }
                 typingTimerRef.current = null;
-                const sq = trimmedAcc.match(/^\[SEARCH_REQUEST:\s*([^\]\n]+)\]/i);
-                if (sq && sq[1] && sq[1].trim()) aiDecidedSearchQuery = sq[1].trim();
                 return;
               }
               // Hold the first few chars while checking if the response begins with a '[' tool flag
-              if (directDisplayed.length === 0 && trimmedAcc.startsWith('[') && trimmedAcc.length < 28 && !trimmedAcc.includes(']')) {
+              const trimmedAcc = directAccumulated.trimStart().replace(/^[`"'*]+/, '').trimStart();
+              if (directDisplayed.length === 0 && trimmedAcc.startsWith('[') && trimmedAcc.length < 32 && !trimmedAcc.includes(']')) {
                 return;
               }
-              if (directNeedsServerTool) return;
               clearLoadingPhaseTimers();
               directTarget = sanitizeStreamingText(directAccumulated);
               startDirectTyping();
@@ -6923,6 +6936,10 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
           abortController.signal,
           { isAuthenticated, isGuest, conversationId: streamingConversationId }
         );
+        if (directNeedsServerTool && !aiDecidedSearchQuery) {
+          const finalFlag = extractToolFlag(directAccumulated);
+          if (finalFlag.searchQuery) aiDecidedSearchQuery = finalFlag.searchQuery;
+        }
         const cleanedDirectFinal = directNeedsServerTool ? '' : cleanResponseText(directAccumulated);
         if (cleanedDirectFinal && cleanedDirectFinal.trim()) {
           directTarget = cleanedDirectFinal;
