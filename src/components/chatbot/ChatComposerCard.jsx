@@ -661,8 +661,9 @@ const ChatComposerCard = ({
   const hasText = Boolean((inputValue || '').trim().length > 0 || textQueue.length > 0);
   const hasAttachments = uploadedFiles.length > 0 || uploadedImages.length > 0;
   const canSend = hasText || hasAttachments;
+  const isMobile = isMobileTouchViewport();
   const isExpanded = Boolean(
-    (isFocused && (!isMobileTouchViewport() || isKeyboardReadyForExpand)) ||
+    (isMobile && isFocused && isKeyboardReadyForExpand) ||
     hasText ||
     hasAttachments ||
     showInputMenu ||
@@ -671,6 +672,39 @@ const ChatComposerCard = ({
     isSttListening ||
     isVoiceModeActive
   );
+
+  // Desktop always-standby: auto-focus input on mount and route any printable keystroke
+  // straight into the composer while keeping the box compact until text is typed.
+  useEffect(() => {
+    if (typeof window === 'undefined' || isMobileTouchViewport()) return;
+    const focusTimer = setTimeout(() => {
+      const el = textareaElementRef?.current || cardRef.current?.querySelector('textarea');
+      const active = document.activeElement;
+      const isOtherInput = active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.isContentEditable);
+      if (el && !isOtherInput) {
+        try { el.focus({ preventScroll: true }); } catch { }
+      }
+    }, 80);
+
+    const onGlobalKeyDown = (e) => {
+      if (isMobileTouchViewport()) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key.length !== 1) return;
+      const active = document.activeElement;
+      if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.tagName === 'SELECT' || active.isContentEditable)) {
+        return;
+      }
+      const el = textareaElementRef?.current || cardRef.current?.querySelector('textarea');
+      if (el) {
+        try { el.focus({ preventScroll: true }); } catch { }
+      }
+    };
+    window.addEventListener('keydown', onGlobalKeyDown);
+    return () => {
+      clearTimeout(focusTimer);
+      window.removeEventListener('keydown', onGlobalKeyDown);
+    };
+  }, [textareaElementRef]);
 
   const blurComposerInputs = () => {
     const activeEl = document.activeElement;
@@ -711,7 +745,17 @@ const ChatComposerCard = ({
     if (globalThis.heroTextareaRef) {
       globalThis.heroTextareaRef.style.height = '';
     }
-    blurComposerInputs();
+    if (!isMobileTouchViewport()) {
+      // Keep desktop composer standby-ready after sending while collapsing back cleanly
+      requestAnimationFrame(() => {
+        const el = textareaElementRef?.current || cardRef.current?.querySelector('textarea');
+        if (el) {
+          try { el.focus({ preventScroll: true }); } catch { }
+        }
+      });
+    } else {
+      blurComposerInputs();
+    }
   };
 
   // Keep textarea height collapsed cleanly when idle and auto-sized when expanded
@@ -1153,7 +1197,17 @@ const ChatComposerCard = ({
                   if (nextOpen) {
                     // Drop mobile soft keyboard cleanly so user sees the model list unobstructed
                     setIsFocused(false);
-                    blurComposerInputs();
+                    if (!isMobileTouchViewport()) {
+      // Keep desktop composer standby-ready after sending while collapsing back cleanly
+      requestAnimationFrame(() => {
+        const el = textareaElementRef?.current || cardRef.current?.querySelector('textarea');
+        if (el) {
+          try { el.focus({ preventScroll: true }); } catch { }
+        }
+      });
+    } else {
+      blurComposerInputs();
+    }
                     setShowModelMenu(true);
                   } else {
                     setShowModelMenu(false);
