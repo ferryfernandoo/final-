@@ -9541,6 +9541,8 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
       handleToggleAutoVoice={handleToggleAutoVoice}
       handleOpenCamera={handleOpenCamera}
       setShowGlobalMemorySettings={setShowGlobalMemorySettings}
+      isLoggedIn={Boolean(isAuthenticated && !isGuest && user?.id)}
+      onOpenLogin={() => window.dispatchEvent(new Event('dpn-open-login'))}
       onOpenBilling={() => setShowBillingModal(true)}
     />
   );

@@ -48,6 +48,8 @@ export const ChatEmptyHero = React.memo(({
   handleToggleAutoVoice,
   handleOpenCamera,
   setShowGlobalMemorySettings,
+  isLoggedIn = false,
+  onOpenLogin,
   onOpenBilling
 }) => {
   const [tierLabel, setTierLabel] = React.useState(() => {
@@ -148,28 +150,28 @@ export const ChatEmptyHero = React.memo(({
         ))}
       </div>
       <div className="meta-hero-header-wrap">
-        {onOpenBilling && (
+        {(onOpenBilling || onOpenLogin) && (
           <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 14, position: 'relative', zIndex: 5 }}>
             <button
               type="button"
-              onClick={onOpenBilling}
+              onClick={isLoggedIn ? onOpenBilling : (onOpenLogin || (() => window.dispatchEvent(new Event('dpn-open-login'))))}
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: 8,
                 padding: '7px 16px',
                 borderRadius: 999,
-                border: tierLabel
+                border: (isLoggedIn && tierLabel)
                   ? '1.5px solid rgba(245, 158, 11, 0.7)'
                   : '1px solid rgba(15, 23, 42, 0.12)',
-                background: tierLabel
+                background: (isLoggedIn && tierLabel)
                   ? 'linear-gradient(135deg, #fef9c3 0%, #fde047 45%, #f59e0b 100%)'
                   : 'rgba(255, 255, 255, 0.94)',
-                color: tierLabel ? '#451a03' : '#0f172a',
+                color: (isLoggedIn && tierLabel) ? '#451a03' : '#0f172a',
                 fontSize: 12.5,
                 fontWeight: 800,
                 letterSpacing: '-0.01em',
-                boxShadow: tierLabel
+                boxShadow: (isLoggedIn && tierLabel)
                   ? '0 8px 24px rgba(245, 158, 11, 0.35)'
                   : '0 6px 20px rgba(15, 23, 42, 0.10)',
                 cursor: 'pointer',
@@ -177,20 +179,20 @@ export const ChatEmptyHero = React.memo(({
                 transition: 'transform 0.14s ease, box-shadow 0.14s ease'
               }}
             >
-              <span style={{ fontSize: 14 }}>👑</span>
-              <span>{tierLabel ? vipSalute : 'DeeperNova Premium'}</span>
+              <span style={{ fontSize: 14 }}>{isLoggedIn ? '👑' : '🔑'}</span>
+              <span>{!isLoggedIn ? 'Masuk / Buat Akun' : (tierLabel ? vipSalute : 'Upgrade Plan')}</span>
               <span style={{
                 padding: '2px 8px',
                 borderRadius: 999,
-                background: tierLabel
+                background: (isLoggedIn && tierLabel)
                   ? 'rgba(69, 26, 3, 0.12)'
-                  : 'linear-gradient(135deg, #fde047, #f59e0b)',
-                color: '#451a03',
+                  : (!isLoggedIn ? '#0f172a' : 'linear-gradient(135deg, #fde047, #f59e0b)'),
+                color: !isLoggedIn ? '#ffffff' : '#451a03',
                 fontSize: 10.5,
                 fontWeight: 900,
                 letterSpacing: '0.05em'
               }}>
-                {tierLabel || 'PRO Rp 10rb'}
+                {!isLoggedIn ? 'LOGIN' : (tierLabel || 'PRO Rp 10rb')}
               </span>
             </button>
           </div>

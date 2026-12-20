@@ -701,7 +701,11 @@ export const ChatSidebar = React.memo(({
                   type="button"
                   onClick={() => {
                     setShowSidebarProfileMenu(false);
-                    window.dispatchEvent(new Event('dpn-open-billing'));
+                    if (!isAuthenticated || isGuest) {
+                      window.dispatchEvent(new Event('dpn-open-login'));
+                    } else {
+                      window.dispatchEvent(new Event('dpn-open-billing'));
+                    }
                   }}
                   style={{
                     width: '100%',
@@ -715,7 +719,9 @@ export const ChatSidebar = React.memo(({
                     cursor: 'pointer'
                   }}
                 >
-                  {proTierBadge ? '💎 Kelola Paket / Top-Up Kredit' : '👑 Upgrade Pro (Rp 10rb/bln)'}
+                  {(!isAuthenticated || isGuest)
+                    ? '🔑 Login / Buat Akun'
+                    : (proTierBadge ? '💎 Kelola Paket / Top-Up Kredit' : '👑 Upgrade Plan (Rp 10rb/bln)')}
                 </button>
                 {proTierBadge && (
                   <button

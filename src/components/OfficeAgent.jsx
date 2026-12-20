@@ -2814,7 +2814,13 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
         <div className="gb-drawer-footer">
           <button
             type="button"
-            onClick={() => setBillingOpen(true)}
+            onClick={() => {
+              if (!user || user.guest || user.isGuest || !user.id) {
+                window.dispatchEvent(new Event('dpn-open-login'));
+              } else {
+                setBillingOpen(true);
+              }
+            }}
             style={{
               width: '100%',
               marginBottom: 8,
@@ -2831,8 +2837,10 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
               justifyContent: 'space-between'
             }}
           >
-            <span>💎 Upgrade / Top-Up</span>
-            <span style={{ fontSize: 11, padding: '2px 7px', borderRadius: 999, background: '#0ea5e9', color: '#fff' }}>Rp 10rb</span>
+            <span>{(!user || user.guest || user.isGuest || !user.id) ? '🔑 Login / Buat Akun' : '💎 Upgrade Plan / Top-Up'}</span>
+            <span style={{ fontSize: 11, padding: '2px 7px', borderRadius: 999, background: '#0ea5e9', color: '#fff' }}>
+              {(!user || user.guest || user.isGuest || !user.id) ? 'LOGIN' : 'Rp 10rb'}
+            </span>
           </button>
           {!creditStatus.isAuthenticated && !creditStatus.unlimited ? (
             <div
