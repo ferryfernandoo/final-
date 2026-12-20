@@ -1,7 +1,7 @@
 // ============================================================
 // Deepernova AI ChatBot — Memoized Meta AI / ChatGPT Sidebar
 // ============================================================
-import React, { useMemo, useState, useEffect } from 'react';
+import React, { useMemo, useState, useEffect, useRef } from 'react';
 import { API_BASE_URL } from '../../apiConfig';
 import { getDeviceId } from '../../services/realtimeSyncService';
 
