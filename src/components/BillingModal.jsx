@@ -299,7 +299,25 @@ export default function BillingModal({
                 <div className="dpn-pay-qr-loading">Menyiapkan QRIS...</div>
               )}
               <div className="dpn-pay-qr-caption">
-                Scan dengan GoPay, DANA, OVO, ShopeePay, atau m-Banking
+                <strong>QRIS</strong> — Bisa transfer / bayar pakai bank &amp; e-wallet di bawah ini:
+              </div>
+              <div className="dpn-pay-bank-logos" aria-label="Metode Pembayaran Didukung">
+                <span className="dpn-bank-pill is-seabank">
+                  <svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="#FF5722"/><path d="M6 12c2-3 6-3 8 0" stroke="#fff" strokeWidth="2" fill="none" strokeLinecap="round"/></svg>
+                  SeaBank
+                </span>
+                <span className="dpn-bank-pill is-danamon">
+                  <svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><rect width="20" height="20" rx="5" fill="#F97316"/><path d="M5 10h10M10 5l5 5-5 5" stroke="#fff" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round"/></svg>
+                  Danamon
+                </span>
+                <span className="dpn-bank-pill is-dana">
+                  <svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="#118EEA"/><path d="M5.5 10c1.6-1.4 3.2-1.4 4.5 0s2.9 1.4 4.5 0" stroke="#fff" strokeWidth="2" fill="none" strokeLinecap="round"/></svg>
+                  DANA
+                </span>
+                <span className="dpn-bank-pill is-ovo">
+                  <svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="#4C3494"/><circle cx="10" cy="10" r="4" stroke="#fff" strokeWidth="2.2" fill="none"/></svg>
+                  OVO
+                </span>
               </div>
             </div>
 
@@ -366,6 +384,33 @@ export default function BillingModal({
                 </div>
               ))
             )}
+          </div>
+        )}
+
+        {!paidSuccess && !activeOrder && (
+          <div className="dpn-pay-qris-footer-strip">
+            <div className="dpn-pay-qris-footer-text">
+              <span className="dpn-qris-badge-tag">QRIS</span>
+              <span>Bisa transfer / bayar pakai bank &amp; e-wallet ini:</span>
+            </div>
+            <div className="dpn-pay-bank-logos" aria-label="Bank dan E-Wallet Didukung">
+              <span className="dpn-bank-pill is-seabank">
+                <svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="#FF5722"/><path d="M6 12c2-3 6-3 8 0" stroke="#fff" strokeWidth="2" fill="none" strokeLinecap="round"/></svg>
+                SeaBank
+              </span>
+              <span className="dpn-bank-pill is-danamon">
+                <svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><rect width="20" height="20" rx="5" fill="#F97316"/><path d="M5 10h10M10 5l5 5-5 5" stroke="#fff" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round"/></svg>
+                Danamon
+              </span>
+              <span className="dpn-bank-pill is-dana">
+                <svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="#118EEA"/><path d="M5.5 10c1.6-1.4 3.2-1.4 4.5 0s2.9 1.4 4.5 0" stroke="#fff" strokeWidth="2" fill="none" strokeLinecap="round"/></svg>
+                DANA
+              </span>
+              <span className="dpn-bank-pill is-ovo">
+                <svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="#4C3494"/><circle cx="10" cy="10" r="4" stroke="#fff" strokeWidth="2.2" fill="none"/></svg>
+                OVO
+              </span>
+            </div>
           </div>
         )}
       </div>
