@@ -1,4 +1,4 @@
-﻿/* ===== UPLOADED IMAGES SECTION ===== */
+/* ===== UPLOADED IMAGES SECTION ===== */
 .uploaded-images-container {
   padding: 12px 24px;
   background: #ffffff;
@@ -245,7 +245,7 @@
   flex-direction: column;
   gap: 0;
   padding: 20px 24px;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0) 0%, rgba(15, 23, 42, 0.08) 45%, rgba(15, 23, 42, 0.22) 100%);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0) 0%, rgba(15, 23, 42, 0.16) 45%, rgba(15, 23, 42, 0.42) 100%);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   border-top: none;
@@ -286,7 +286,7 @@
   left: 0;
   right: 0;
   height: 150px;
-  background: linear-gradient(180deg, transparent 0%, rgba(15, 23, 42, 0.14) 60%, rgba(15, 23, 42, 0.28) 100%);
+  background: linear-gradient(180deg, transparent 0%, rgba(15, 23, 42, 0.24) 55%, rgba(15, 23, 42, 0.48) 100%);
   backdrop-filter: blur(22px);
   -webkit-backdrop-filter: blur(22px);
   -webkit-mask-image: linear-gradient(to bottom, transparent 0%, black 55%, black 100%);
