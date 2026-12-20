@@ -1,4 +1,4 @@
-const FALLBACK_BACKEND_URL = 'https://rugs-area-grades-terrace.trycloudflare.com';
+const FALLBACK_BACKEND_URL = 'https://cleared-instruction-nightlife-sponsors.trycloudflare.com';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
