@@ -1373,8 +1373,7 @@ const ChatComposerCard = ({
                 .map((id) => DEEPERNOVA_MODELS.find((m) => m.id === id))
                 .filter(Boolean);
               const extraModels = DEEPERNOVA_MODELS.filter((m) => !PRIMARY_MODEL_IDS.includes(m.id));
-              const isSelectedExtra = extraModels.some((m) => m.id === selectedModel);
-              const visibleModels = (showAllModels || isSelectedExtra)
+              const visibleModels = showAllModels
                 ? [...primaryModels, ...extraModels]
                 : primaryModels;
               return visibleModels.map((m) => {
