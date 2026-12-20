@@ -1,6 +1,6 @@
 const FALLBACK_BACKEND_URL =
   (typeof globalThis !== 'undefined' && globalThis.process?.env?.PUBLIC_BACKEND_URL) ||
-  'https://marsh-que-attachment-flexible.trycloudflare.com';
+  'https://spring-latter-adopted-tank.trycloudflare.com';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',

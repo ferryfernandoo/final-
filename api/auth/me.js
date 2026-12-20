@@ -1,6 +1,6 @@
 export const config = { runtime: 'edge' };
 
-const BACKEND_ORIGIN = 'https://marsh-que-attachment-flexible.trycloudflare.com';
+const BACKEND_ORIGIN = 'https://spring-latter-adopted-tank.trycloudflare.com';
 
 export default async function handler(req) {
   try {

@@ -1,4 +1,4 @@
-const FALLBACK_SEARCH_URL = 'https://basket-kirk-validation-phrase.trycloudflare.com';
+const FALLBACK_SEARCH_URL = 'https://lifetime-und-adams-routers.trycloudflare.com';
 
 export const config = {
   runtime: 'edge',

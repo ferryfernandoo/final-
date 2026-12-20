@@ -1,4 +1,4 @@
-const FALLBACK_BACKEND_URL = 'https://marsh-que-attachment-flexible.trycloudflare.com';
+const FALLBACK_BACKEND_URL = 'https://spring-latter-adopted-tank.trycloudflare.com';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
