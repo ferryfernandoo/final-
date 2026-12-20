@@ -2770,9 +2770,9 @@
     right: 0 !important;
     bottom: 0 !important;
     height: 170px !important;
-    background: linear-gradient(180deg, rgba(15, 23, 42, 0) 0%, rgba(15, 23, 42, 0.22) 48%, rgba(15, 23, 42, 0.56) 100%) !important;
-    backdrop-filter: blur(26px) saturate(140%) !important;
-    -webkit-backdrop-filter: blur(26px) saturate(140%) !important;
+    background: linear-gradient(180deg, rgba(15, 23, 42, 0) 0%, rgba(15, 23, 42, 0.1) 52%, rgba(15, 23, 42, 0.28) 100%) !important;
+    backdrop-filter: blur(20px) saturate(135%) !important;
+    -webkit-backdrop-filter: blur(20px) saturate(135%) !important;
     -webkit-mask-image: linear-gradient(to bottom, transparent 0%, black 52%, black 100%) !important;
     mask-image: linear-gradient(to bottom, transparent 0%, black 52%, black 100%) !important;
     pointer-events: none !important;
@@ -2780,7 +2780,7 @@
   }
 
   [data-theme="dark"] .input-form::before {
-    background: linear-gradient(180deg, rgba(4, 4, 8, 0) 0%, rgba(6, 6, 10, 0.72) 48%, rgba(2, 2, 4, 0.96) 100%) !important;
+    background: linear-gradient(180deg, rgba(4, 4, 8, 0) 0%, rgba(8, 8, 12, 0.28) 52%, rgba(6, 6, 10, 0.56) 100%) !important;
   }
 
   /* Quick Scroll to Bottom Button: moves up alongside input bar above virtual keyboard */
