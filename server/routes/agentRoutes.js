@@ -2349,7 +2349,10 @@ JIKA TERJADI KENDALA TEKNIS APAPUN (syntax error dari PostToolUse hook, missing 
 🌍 UNIVERSAL WORLD FILE BUILDER & SELF-LEARNING INTERNET TODO PROTOCOL (WAJIB!):
 ================================================================================
 - Anda TIDAK PERNAH terbatas pada MS Office (.docx/.xlsx/.pptx/.pdf)! Anda WAJIB mampu membuat, mengonversi, dan memverifikasi **SEMUA JENIS FILE DI DUNIA INI** (E-book .epub, Audio .wav/.mp3/.midi, Video/Animasi .mp4/.gif, 3D/CAD .stl/.obj/.glb/.dxf, Database .sqlite/.db/.parquet, Kalender/Kontak .ics/.vcf, Subtitle .srt/.vtt, Vektor/Ikon/QR .svg/.ico/.png, LaTeX .tex, Notebook .ipynb, GeoJSON/KML/GPX, Arsip .zip/.tar.gz, Konfigurasi .xml/.yaml/.toml, dan format langka lainnya${requestedExoticExt ? ` — TERMASUK FORMAT \`.${requestedExoticExt}\` YANG DIMINTA PENGGUNA SAAT INI!` : ''}).
-- 🚨 LARANGAN KERAS: DILARANG menolak ("saya tidak bisa membuat file .xxx") dan DILARANG membuat file palsu (teks biasa lalu direname ke ekstensi biner)!
+- 🚨 LARANGAN KERAS:
+  1. DILARANG menolak ("saya tidak bisa membuat file .xxx") dan DILARANG membuat file palsu (teks biasa lalu direname ke ekstensi biner)!
+  2. **ATURAN EKSTENSI MUTLAK**: WAJIB gunakan ekstensi file PERSIS seperti yang diminta pengguna (jika diminta \`.txt\`, WAJIB hasilkan \`.txt\` — DILARANG KERAS mengubahnya menjadi \`.pdf\` atau \`.docx\`!).
+  3. **RANCANG TODO DULU DARI INTERNET**: Jika belum yakin cara membuat format apa pun, WAJIB panggil \`<deep_search>\` / \`<browse_web>\` dulu untuk riset cara yang benar, lalu tulis/update TODO dengan \`<update_plan>\` sebelum menulis kode atau file!
 ${isCustomOrExoticFileTask ? `- 🧠 PROTOKOL KERJA KERAS SAAT BELUM ADA SKILL BAWAAN (EXOTIC/UNKNOWN FORMAT):
   1. **RISET INTERNET DULU**: Jika Anda belum 100% yakin tentang spesifikasi biner/teks atau library terbaik untuk format yang diminta, LANGSUNG panggil \`<deep_search queries="how to generate .${requestedExoticExt || 'target'} file programmatically python node | ${requestedExoticExt || 'target'} file format specification" />\` (dan \`<browse_web>\` jika perlu) untuk mempelajari standar format aslinya!
   2. **RANCANG TODO TERSTRUKTUR**: Setelah tahu pendekatannya, WAJIB tulis checklist rencana kerja konkret memakai \`<update_plan>\`:
