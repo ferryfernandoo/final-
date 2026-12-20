@@ -99,9 +99,90 @@ export const ChatSidebar = React.memo(({
     return [...publicConvs].sort((a, b) => parseConvTimestamp(b) - parseConvTimestamp(a));
   }, [conversations, parseConvTimestamp]);
 
+  // Interactive touch swipe: swipe right from left edge/screen to open, drag left on sidebar to close smoothly
+  const [dragOffsetX, setDragOffsetX] = useState(0);
+  const [isDraggingSidebar, setIsDraggingSidebar] = useState(false);
+  const sidebarTouchRef = useRef({ startX: 0, startY: 0, active: false, lockedAxis: null });
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || sidebarOpen) return;
+    let startX = 0;
+    let startY = 0;
+    let tracking = false;
+    const onTouchStart = (e) => {
+      if (window.innerWidth >= 769 || e.touches.length !== 1) return;
+      const t = e.touches[0];
+      // Allow opening from left edge (<= 56px) or any clear rightward swipe not inside horizontal-scroll containers
+      const target = e.target;
+      if (target && target.closest && target.closest('pre, code, .table-container, input, textarea')) return;
+      startX = t.clientX;
+      startY = t.clientY;
+      tracking = startX <= 72;
+    };
+    const onTouchEnd = (e) => {
+      if (!tracking || e.changedTouches.length !== 1) return;
+      tracking = false;
+      const t = e.changedTouches[0];
+      const dx = t.clientX - startX;
+      const dy = Math.abs(t.clientY - startY);
+      if (dx > 50 && dx > dy * 1.35) {
+        setSidebarOpen(true);
+      }
+    };
+    window.addEventListener('touchstart', onTouchStart, { passive: true });
+    window.addEventListener('touchend', onTouchEnd, { passive: true });
+    return () => {
+      window.removeEventListener('touchstart', onTouchStart);
+      window.removeEventListener('touchend', onTouchEnd);
+    };
+  }, [sidebarOpen, setSidebarOpen]);
+
+  const handleSidebarTouchStart = (e) => {
+    if (typeof window === 'undefined' || window.innerWidth >= 769 || !sidebarOpen || e.touches.length !== 1) return;
+    const t = e.touches[0];
+    sidebarTouchRef.current = { startX: t.clientX, startY: t.clientY, active: true, lockedAxis: null };
+  };
+
+  const handleSidebarTouchMove = (e) => {
+    const st = sidebarTouchRef.current;
+    if (!st.active || e.touches.length !== 1) return;
+    const t = e.touches[0];
+    const dx = t.clientX - st.startX;
+    const dy = t.clientY - st.startY;
+    if (!st.lockedAxis) {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      st.lockedAxis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+    }
+    if (st.lockedAxis === 'x' && dx < 0) {
+      setIsDraggingSidebar(true);
+      setDragOffsetX(Math.max(dx, -320));
+    }
+  };
+
+  const handleSidebarTouchEnd = () => {
+    const st = sidebarTouchRef.current;
+    if (!st.active) return;
+    st.active = false;
+    if (isDraggingSidebar && dragOffsetX < -65) {
+      setSidebarOpen(false);
+    }
+    setIsDraggingSidebar(false);
+    setDragOffsetX(0);
+  };
+
   return (
     <>
-      <div className={`sidebar meta-ai-sidebar ${sidebarOpen ? 'open' : 'closed'}`}>
+      <div
+        className={`sidebar meta-ai-sidebar ${sidebarOpen ? 'open' : 'closed'}`}
+        onTouchStart={handleSidebarTouchStart}
+        onTouchMove={handleSidebarTouchMove}
+        onTouchEnd={handleSidebarTouchEnd}
+        onTouchCancel={handleSidebarTouchEnd}
+        style={isDraggingSidebar ? {
+          transform: `translateX(${dragOffsetX}px)`,
+          transition: 'none'
+        } : undefined}
+      >
         {/* Top Header: Rotating Gradient Logo Orb & Collapse Sidebar Button */}
         <div className="meta-sidebar-top-bar">
           <div
