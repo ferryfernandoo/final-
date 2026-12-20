@@ -2239,9 +2239,9 @@
   align-items: stretch !important;
   justify-content: flex-start !important;
   width: 100% !important;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.72) 0%, rgba(226, 232, 240, 0.9) 58%, rgba(203, 213, 225, 0.96) 100%) !important;
-  backdrop-filter: blur(22px) saturate(150%) !important;
-  -webkit-backdrop-filter: blur(22px) saturate(150%) !important;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.52) 0%, rgba(226, 232, 240, 0.84) 55%, rgba(203, 213, 225, 0.96) 100%) !important;
+  backdrop-filter: blur(44px) saturate(165%) !important;
+  -webkit-backdrop-filter: blur(44px) saturate(165%) !important;
   border: 1px solid rgba(15, 23, 42, 0.1) !important;
   border-radius: 28px !important;
   padding: 8px 10px !important;
@@ -2285,9 +2285,9 @@
 }
 
 [data-theme="dark"] .input-container.claude-style {
-  background: linear-gradient(180deg, rgba(32, 32, 38, 0.68) 0%, rgba(18, 18, 22, 0.88) 55%, rgba(10, 10, 13, 0.96) 100%) !important;
-  backdrop-filter: blur(24px) saturate(145%) !important;
-  -webkit-backdrop-filter: blur(24px) saturate(145%) !important;
+  background: linear-gradient(180deg, rgba(32, 32, 38, 0.48) 0%, rgba(18, 18, 22, 0.82) 55%, rgba(10, 10, 13, 0.96) 100%) !important;
+  backdrop-filter: blur(48px) saturate(160%) !important;
+  -webkit-backdrop-filter: blur(48px) saturate(160%) !important;
   border: 1px solid rgba(255, 255, 255, 0.11) !important;
   box-shadow:
     0 10px 30px -6px rgba(0, 0, 0, 0.65),
