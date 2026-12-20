@@ -1,4 +1,4 @@
-const FALLBACK_BACKEND_URL = 'https://synthetic-thanksgiving-advancement-equipment.trycloudflare.com';
+const FALLBACK_BACKEND_URL = 'https://tramadol-kansas-cathedral-golden.trycloudflare.com';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',

@@ -1,16 +1,16 @@
 {
-  "backend": "https://synthetic-thanksgiving-advancement-equipment.trycloudflare.com",
-  "search": "https://tract-fiber-arrives-toys.trycloudflare.com",
-  "orderDte": "https://digest-prepaid-winner-plot.trycloudflare.com",
-  "backendUrl": "https://synthetic-thanksgiving-advancement-equipment.trycloudflare.com",
-  "searchEngineUrl": "https://tract-fiber-arrives-toys.trycloudflare.com",
-  "dteUrl": "https://digest-prepaid-winner-plot.trycloudflare.com",
-  "aiUrl": "https://synthetic-thanksgiving-advancement-equipment.trycloudflare.com",
+  "backend": "https://tramadol-kansas-cathedral-golden.trycloudflare.com",
+  "search": "https://leave-ratings-guam-careful.trycloudflare.com",
+  "orderDte": "https://mercury-consecutive-tribute-dealer.trycloudflare.com",
+  "backendUrl": "https://tramadol-kansas-cathedral-golden.trycloudflare.com",
+  "searchEngineUrl": "https://leave-ratings-guam-careful.trycloudflare.com",
+  "dteUrl": "https://mercury-consecutive-tribute-dealer.trycloudflare.com",
+  "aiUrl": "https://tramadol-kansas-cathedral-golden.trycloudflare.com",
   "backendPort": 3001,
   "aiPort": 8000,
   "searchEnginePort": 4000,
   "dtePort": 5173,
   "mode": "VERCEL_FULLSTACK_NATIVE_DUAL",
   "status": "LIVE",
-  "updatedAt": "2026-12-20T13:28:10.247Z"
+  "updatedAt": "2026-12-20T23:47:18.675Z"
 }

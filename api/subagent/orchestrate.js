@@ -1,4 +1,4 @@
-const FALLBACK_BACKEND_URL = 'https://synthetic-thanksgiving-advancement-equipment.trycloudflare.com';
+const FALLBACK_BACKEND_URL = 'https://tramadol-kansas-cathedral-golden.trycloudflare.com';
 
 export const config = {
   runtime: 'edge',
