@@ -1,4 +1,4 @@
-const FALLBACK_SEARCH_URL = 'https://graphs-tigers-moon-connected.trycloudflare.com';
+const FALLBACK_SEARCH_URL = 'https://became-consequently-around-islands.trycloudflare.com';
 
 export const config = {
   runtime: 'edge',

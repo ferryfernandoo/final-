@@ -1,16 +1,15 @@
 {
-  "backend": "https://light-locking-choosing-wan.trycloudflare.com",
-  "search": "https://graphs-tigers-moon-connected.trycloudflare.com",
-  "orderDte": "https://explore-wrote-minute-submitted.trycloudflare.com",
-  "backendUrl": "https://light-locking-choosing-wan.trycloudflare.com",
-  "searchEngineUrl": "https://graphs-tigers-moon-connected.trycloudflare.com",
-  "dteUrl": "https://explore-wrote-minute-submitted.trycloudflare.com",
-  "aiUrl": "https://light-locking-choosing-wan.trycloudflare.com",
+  "aiUrl": "https://loops-appear-economy-randy.trycloudflare.com",
+  "backend": "https://loops-appear-economy-randy.trycloudflare.com",
   "backendPort": 3001,
-  "aiPort": 8000,
-  "searchEnginePort": 4000,
+  "backendUrl": "https://loops-appear-economy-randy.trycloudflare.com",
   "dtePort": 5173,
-  "mode": "VERCEL_FULLSTACK_NATIVE_DUAL",
+  "dteUrl": "https://loops-appear-economy-randy.trycloudflare.com",
+  "mode": "RUST_ORCHESTRATOR_LIVE",
+  "orderDte": "https://loops-appear-economy-randy.trycloudflare.com",
+  "search": "https://became-consequently-around-islands.trycloudflare.com",
+  "searchEnginePort": 4000,
+  "searchEngineUrl": "https://became-consequently-around-islands.trycloudflare.com",
   "status": "LIVE",
-  "updatedAt": "2026-12-20T10:43:11.256Z"
+  "updatedAt": 1797764264
 }

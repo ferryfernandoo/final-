@@ -1,7 +1,6 @@
 {
   "headers": [
     {
-      "source": "/(.*)",
       "headers": [
         {
           "key": "X-Content-Type-Options",
@@ -35,73 +34,73 @@
           "key": "Content-Security-Policy",
           "value": "default-src 'self' https: data: blob: 'unsafe-inline' 'unsafe-eval'; connect-src 'self' https: wss: blob: data:; frame-ancestors 'none'; object-src 'none'; base-uri 'self';"
         }
-      ]
+      ],
+      "source": "/(.*)"
     },
     {
-      "source": "/(index.html)?",
       "headers": [
         {
           "key": "Cache-Control",
           "value": "no-cache, no-store, must-revalidate, max-age=0"
         }
-      ]
+      ],
+      "source": "/(index.html)?"
     },
     {
-      "source": "/search/(index.html)?",
       "headers": [
         {
           "key": "Cache-Control",
           "value": "no-cache, no-store, must-revalidate, max-age=0"
         }
-      ]
+      ],
+      "source": "/search/(index.html)?"
     },
     {
-      "source": "/search/assets/(.*)",
       "headers": [
         {
           "key": "Cache-Control",
           "value": "public, max-age=31536000, immutable"
         }
-      ]
+      ],
+      "source": "/search/assets/(.*)"
     },
     {
-      "source": "/dte",
       "headers": [
         {
           "key": "Cache-Control",
           "value": "no-cache, no-store, must-revalidate, max-age=0"
         }
-      ]
+      ],
+      "source": "/dte"
     },
     {
-      "source": "/dte/(index.html|operator|admin)?",
       "headers": [
         {
           "key": "Cache-Control",
           "value": "no-cache, no-store, must-revalidate, max-age=0"
         }
-      ]
+      ],
+      "source": "/dte/(index.html|operator|admin)?"
     },
     {
-      "source": "/dte/assets/(.*)",
       "headers": [
         {
           "key": "Cache-Control",
           "value": "public, max-age=31536000, immutable"
         }
-      ]
+      ],
+      "source": "/dte/assets/(.*)"
     },
     {
-      "source": "/assets/(.*)",
       "headers": [
         {
           "key": "Cache-Control",
           "value": "public, max-age=31536000, immutable"
         }
-      ]
+      ],
+      "source": "/assets/(.*)"
     },
     {
-      "source": "/ceo.jpg",
       "headers": [
         {
           "key": "Cache-Control",
@@ -111,10 +110,10 @@
           "key": "X-Robots-Tag",
           "value": "index, follow, max-image-preview:large"
         }
-      ]
+      ],
+      "source": "/ceo.jpg"
     },
     {
-      "source": "/api/(.*)",
       "headers": [
         {
           "key": "X-Robots-Tag",
@@ -124,10 +123,10 @@
           "key": "Cache-Control",
           "value": "no-store, no-cache, must-revalidate, max-age=0"
         }
-      ]
+      ],
+      "source": "/api/(.*)"
     },
     {
-      "source": "/auth/(.*)",
       "headers": [
         {
           "key": "X-Robots-Tag",
@@ -137,329 +136,330 @@
           "key": "Cache-Control",
           "value": "no-store, no-cache, must-revalidate, max-age=0"
         }
-      ]
+      ],
+      "source": "/auth/(.*)"
     }
   ],
   "rewrites": [
     {
-      "source": "/api/chat/jobs/start",
-      "destination": "https://light-locking-choosing-wan.trycloudflare.com/api/chat/jobs/start"
+      "destination": "https://loops-appear-economy-randy.trycloudflare.com/api/chat/jobs/start",
+      "source": "/api/chat/jobs/start"
     },
     {
-      "source": "/api/chat/jobs/active",
-      "destination": "https://light-locking-choosing-wan.trycloudflare.com/api/chat/jobs/active"
+      "destination": "https://loops-appear-economy-randy.trycloudflare.com/api/chat/jobs/active",
+      "source": "/api/chat/jobs/active"
     },
     {
-      "source": "/api/chat/jobs/sync",
-      "destination": "https://light-locking-choosing-wan.trycloudflare.com/api/chat/jobs/sync"
+      "destination": "https://loops-appear-economy-randy.trycloudflare.com/api/chat/jobs/sync",
+      "source": "/api/chat/jobs/sync"
     },
     {
-      "source": "/api/chat/jobs/:jobId/stream",
-      "destination": "/api/chat/jobs/stream?jobId=:jobId"
+      "destination": "/api/chat/jobs/stream?jobId=:jobId",
+      "source": "/api/chat/jobs/:jobId/stream"
     },
     {
-      "source": "/api/chat/jobs/stream/:sessionId",
-      "destination": "https://light-locking-choosing-wan.trycloudflare.com/api/chat/jobs/stream/:sessionId"
+      "destination": "https://loops-appear-economy-randy.trycloudflare.com/api/chat/jobs/stream/:sessionId",
+      "source": "/api/chat/jobs/stream/:sessionId"
     },
     {
-      "source": "/api/chat/jobs/:jobId",
-      "destination": "https://light-locking-choosing-wan.trycloudflare.com/api/chat/jobs/:jobId"
+      "destination": "https://loops-appear-economy-randy.trycloudflare.com/api/chat/jobs/:jobId",
+      "source": "/api/chat/jobs/:jobId"
     },
     {
-      "source": "/api/chat",
-      "destination": "/api/chat"
+      "destination": "/api/chat",
+      "source": "/api/chat"
     },
     {
-      "source": "/api/subagent/orchestrate",
-      "destination": "/api/subagent/orchestrate"
+      "destination": "/api/subagent/orchestrate",
+      "source": "/api/subagent/orchestrate"
     },
     {
-      "source": "/api/chat/stop",
-      "destination": "https://light-locking-choosing-wan.trycloudflare.com/api/chat/stop"
+      "destination": "https://loops-appear-economy-randy.trycloudflare.com/api/chat/stop",
+      "source": "/api/chat/stop"
     },
     {
-      "source": "/api/ping",
-      "destination": "/api/ping"
+      "destination": "/api/ping",
+      "source": "/api/ping"
     },
     {
-      "source": "/api/token-usage/:path*",
-      "destination": "/api/token-usage/:path*"
+      "destination": "/api/token-usage/:path*",
+      "source": "/api/token-usage/:path*"
     },
     {
-      "source": "/api/serp-search",
-      "destination": "/api/serp-search"
+      "destination": "/api/serp-search",
+      "source": "/api/serp-search"
     },
     {
-      "source": "/api/google-search",
-      "destination": "/api/serp-search"
+      "destination": "/api/serp-search",
+      "source": "/api/google-search"
     },
     {
-      "source": "/api/search",
-      "destination": "/api/search"
+      "destination": "/api/search",
+      "source": "/api/search"
     },
     {
-      "source": "/api/v1/search",
-      "destination": "/api/search"
+      "destination": "/api/search",
+      "source": "/api/v1/search"
     },
     {
-      "source": "/api/v1/search-fast",
-      "destination": "/api/search"
+      "destination": "/api/search",
+      "source": "/api/v1/search-fast"
     },
     {
-      "source": "/api/v1/images",
-      "destination": "https://graphs-tigers-moon-connected.trycloudflare.com/api/v1/images"
+      "destination": "https://became-consequently-around-islands.trycloudflare.com/api/v1/images",
+      "source": "/api/v1/images"
     },
     {
-      "source": "/api/images",
-      "destination": "https://graphs-tigers-moon-connected.trycloudflare.com/api/v1/images"
+      "destination": "https://became-consequently-around-islands.trycloudflare.com/api/v1/images",
+      "source": "/api/images"
     },
     {
-      "source": "/api/suggestions",
-      "destination": "/api/suggestions"
+      "destination": "/api/suggestions",
+      "source": "/api/suggestions"
     },
     {
-      "source": "/api/suggestions/trending",
-      "destination": "https://graphs-tigers-moon-connected.trycloudflare.com/api/suggestions/trending"
+      "destination": "https://became-consequently-around-islands.trycloudflare.com/api/suggestions/trending",
+      "source": "/api/suggestions/trending"
     },
     {
-      "source": "/api/images/crawl",
-      "destination": "https://graphs-tigers-moon-connected.trycloudflare.com/api/images/crawl"
+      "destination": "https://became-consequently-around-islands.trycloudflare.com/api/images/crawl",
+      "source": "/api/images/crawl"
     },
     {
-      "source": "/api/images/recent",
-      "destination": "https://graphs-tigers-moon-connected.trycloudflare.com/api/images/recent"
+      "destination": "https://became-consequently-around-islands.trycloudflare.com/api/images/recent",
+      "source": "/api/images/recent"
     },
     {
-      "source": "/api/images/stats",
-      "destination": "https://graphs-tigers-moon-connected.trycloudflare.com/api/images/stats"
+      "destination": "https://became-consequently-around-islands.trycloudflare.com/api/images/stats",
+      "source": "/api/images/stats"
     },
     {
-      "source": "/api/v1/health",
-      "destination": "https://graphs-tigers-moon-connected.trycloudflare.com/api/v1/health"
+      "destination": "https://became-consequently-around-islands.trycloudflare.com/api/v1/health",
+      "source": "/api/v1/health"
     },
     {
-      "source": "/api/v1/news",
-      "destination": "https://graphs-tigers-moon-connected.trycloudflare.com/api/v1/news"
+      "destination": "https://became-consequently-around-islands.trycloudflare.com/api/v1/news",
+      "source": "/api/v1/news"
     },
     {
-      "source": "/api/tunnel/info",
-      "destination": "https://graphs-tigers-moon-connected.trycloudflare.com/api/tunnel/info"
+      "destination": "https://became-consequently-around-islands.trycloudflare.com/api/tunnel/info",
+      "source": "/api/tunnel/info"
     },
     {
-      "source": "/api/v1/suggest",
-      "destination": "/api/suggestions"
+      "destination": "/api/suggestions",
+      "source": "/api/v1/suggest"
     },
     {
-      "source": "/api/status",
-      "destination": "/api/status"
+      "destination": "/api/status",
+      "source": "/api/status"
     },
     {
-      "source": "/api/agent",
-      "destination": "https://light-locking-choosing-wan.trycloudflare.com/api/agent"
+      "destination": "https://loops-appear-economy-randy.trycloudflare.com/api/agent",
+      "source": "/api/agent"
     },
     {
-      "source": "/api/agent/:path*",
-      "destination": "https://light-locking-choosing-wan.trycloudflare.com/api/agent/:path*"
+      "destination": "https://loops-appear-economy-randy.trycloudflare.com/api/agent/:path*",
+      "source": "/api/agent/:path*"
     },
     {
-      "source": "/api/auth/me",
-      "destination": "https://light-locking-choosing-wan.trycloudflare.com/api/auth/me"
+      "destination": "https://loops-appear-economy-randy.trycloudflare.com/api/auth/me",
+      "source": "/api/auth/me"
     },
     {
-      "source": "/api/conversations",
-      "destination": "https://light-locking-choosing-wan.trycloudflare.com/api/conversations"
+      "destination": "https://loops-appear-economy-randy.trycloudflare.com/api/conversations",
+      "source": "/api/conversations"
     },
     {
-      "source": "/api/conversations/:path*",
-      "destination": "https://light-locking-choosing-wan.trycloudflare.com/api/conversations/:path*"
+      "destination": "https://loops-appear-economy-randy.trycloudflare.com/api/conversations/:path*",
+      "source": "/api/conversations/:path*"
     },
     {
-      "source": "/search",
-      "destination": "/search/index.html"
+      "destination": "/search/index.html",
+      "source": "/search"
     },
     {
-      "source": "/search/",
-      "destination": "/search/index.html"
+      "destination": "/search/index.html",
+      "source": "/search/"
     },
     {
-      "source": "/search/assets/:path*",
-      "destination": "/search/assets/:path*"
+      "destination": "/search/assets/:path*",
+      "source": "/search/assets/:path*"
     },
     {
-      "source": "/search/icons/:path*",
-      "destination": "/search/icons/:path*"
+      "destination": "/search/icons/:path*",
+      "source": "/search/icons/:path*"
     },
     {
-      "source": "/search/manifest.json",
-      "destination": "/search/manifest.json"
+      "destination": "/search/manifest.json",
+      "source": "/search/manifest.json"
     },
     {
-      "source": "/search/sw.js",
-      "destination": "/search/sw.js"
+      "destination": "/search/sw.js",
+      "source": "/search/sw.js"
     },
     {
-      "source": "/search/favicon.png",
-      "destination": "/search/favicon.png"
+      "destination": "/search/favicon.png",
+      "source": "/search/favicon.png"
     },
     {
-      "source": "/search/:path*",
-      "destination": "/search/index.html"
+      "destination": "/search/index.html",
+      "source": "/search/:path*"
     },
     {
-      "source": "/dte",
-      "destination": "/dte/index.html"
+      "destination": "/dte/index.html",
+      "source": "/dte"
     },
     {
-      "source": "/dte/",
-      "destination": "/dte/index.html"
+      "destination": "/dte/index.html",
+      "source": "/dte/"
     },
     {
-      "source": "/dte/assets/:path*",
-      "destination": "/dte/assets/:path*"
+      "destination": "/dte/assets/:path*",
+      "source": "/dte/assets/:path*"
     },
     {
-      "source": "/dte/icons/:path*",
-      "destination": "/dte/icons/:path*"
+      "destination": "/dte/icons/:path*",
+      "source": "/dte/icons/:path*"
     },
     {
-      "source": "/dte/manifest.json",
-      "destination": "/dte/manifest.json"
+      "destination": "/dte/manifest.json",
+      "source": "/dte/manifest.json"
     },
     {
-      "source": "/dte/favicon.svg",
-      "destination": "/dte/favicon.svg"
+      "destination": "/dte/favicon.svg",
+      "source": "/dte/favicon.svg"
     },
     {
-      "source": "/dte/favicon.png",
-      "destination": "/dte/favicon.png"
+      "destination": "/dte/favicon.png",
+      "source": "/dte/favicon.png"
     },
     {
-      "source": "/dte/favicon.ico",
-      "destination": "/dte/favicon.ico"
+      "destination": "/dte/favicon.ico",
+      "source": "/dte/favicon.ico"
     },
     {
-      "source": "/dte/:path*",
-      "destination": "/dte/index.html"
+      "destination": "/dte/index.html",
+      "source": "/dte/:path*"
     },
     {
-      "source": "/api/ping",
-      "destination": "https://explore-wrote-minute-submitted.trycloudflare.com/api/ping"
+      "destination": "https://loops-appear-economy-randy.trycloudflare.com/api/ping",
+      "source": "/api/ping"
     },
     {
-      "source": "/api/dte/ping",
-      "destination": "https://explore-wrote-minute-submitted.trycloudflare.com/api/ping"
+      "destination": "https://loops-appear-economy-randy.trycloudflare.com/api/ping",
+      "source": "/api/dte/ping"
     },
     {
-      "source": "/api/auth/:path*",
-      "destination": "https://light-locking-choosing-wan.trycloudflare.com/api/auth/:path*"
+      "destination": "https://loops-appear-economy-randy.trycloudflare.com/api/auth/:path*",
+      "source": "/api/auth/:path*"
     },
     {
-      "source": "/api/items",
-      "destination": "https://explore-wrote-minute-submitted.trycloudflare.com/api/items"
+      "destination": "https://loops-appear-economy-randy.trycloudflare.com/api/items",
+      "source": "/api/items"
     },
     {
-      "source": "/api/items/:path*",
-      "destination": "https://explore-wrote-minute-submitted.trycloudflare.com/api/items/:path*"
+      "destination": "https://loops-appear-economy-randy.trycloudflare.com/api/items/:path*",
+      "source": "/api/items/:path*"
     },
     {
-      "source": "/api/admin",
-      "destination": "https://explore-wrote-minute-submitted.trycloudflare.com/api/admin"
+      "destination": "https://loops-appear-economy-randy.trycloudflare.com/api/admin",
+      "source": "/api/admin"
     },
     {
-      "source": "/api/admin/:path*",
-      "destination": "https://explore-wrote-minute-submitted.trycloudflare.com/api/admin/:path*"
+      "destination": "https://loops-appear-economy-randy.trycloudflare.com/api/admin/:path*",
+      "source": "/api/admin/:path*"
     },
     {
-      "source": "/api/requests",
-      "destination": "https://explore-wrote-minute-submitted.trycloudflare.com/api/requests"
+      "destination": "https://loops-appear-economy-randy.trycloudflare.com/api/requests",
+      "source": "/api/requests"
     },
     {
-      "source": "/api/requests/:path*",
-      "destination": "https://explore-wrote-minute-submitted.trycloudflare.com/api/requests/:path*"
+      "destination": "https://loops-appear-economy-randy.trycloudflare.com/api/requests/:path*",
+      "source": "/api/requests/:path*"
     },
     {
-      "source": "/api/dte/:path*",
-      "destination": "https://explore-wrote-minute-submitted.trycloudflare.com/api/:path*"
+      "destination": "https://loops-appear-economy-randy.trycloudflare.com/api/:path*",
+      "source": "/api/dte/:path*"
     },
     {
-      "source": "/uploads/:path*",
-      "destination": "https://explore-wrote-minute-submitted.trycloudflare.com/uploads/:path*"
+      "destination": "https://loops-appear-economy-randy.trycloudflare.com/uploads/:path*",
+      "source": "/uploads/:path*"
     },
     {
-      "source": "/api/ai/:path*",
-      "destination": "https://graphs-tigers-moon-connected.trycloudflare.com/api/ai/:path*"
+      "destination": "https://became-consequently-around-islands.trycloudflare.com/api/ai/:path*",
+      "source": "/api/ai/:path*"
     },
     {
-      "source": "/api/news",
-      "destination": "https://graphs-tigers-moon-connected.trycloudflare.com/api/news"
+      "destination": "https://became-consequently-around-islands.trycloudflare.com/api/news",
+      "source": "/api/news"
     },
     {
-      "source": "/api/news/:path*",
-      "destination": "https://graphs-tigers-moon-connected.trycloudflare.com/api/news/:path*"
+      "destination": "https://became-consequently-around-islands.trycloudflare.com/api/news/:path*",
+      "source": "/api/news/:path*"
     },
     {
-      "source": "/api/tokoh",
-      "destination": "https://graphs-tigers-moon-connected.trycloudflare.com/api/tokoh"
+      "destination": "https://became-consequently-around-islands.trycloudflare.com/api/tokoh",
+      "source": "/api/tokoh"
     },
     {
-      "source": "/api/tokoh/:path*",
-      "destination": "https://graphs-tigers-moon-connected.trycloudflare.com/api/tokoh/:path*"
+      "destination": "https://became-consequently-around-islands.trycloudflare.com/api/tokoh/:path*",
+      "source": "/api/tokoh/:path*"
     },
     {
-      "source": "/api/geo",
-      "destination": "https://graphs-tigers-moon-connected.trycloudflare.com/api/geo"
+      "destination": "https://became-consequently-around-islands.trycloudflare.com/api/geo",
+      "source": "/api/geo"
     },
     {
-      "source": "/api/geo/:path*",
-      "destination": "https://graphs-tigers-moon-connected.trycloudflare.com/api/geo/:path*"
+      "destination": "https://became-consequently-around-islands.trycloudflare.com/api/geo/:path*",
+      "source": "/api/geo/:path*"
     },
     {
-      "source": "/api/crawl",
-      "destination": "https://graphs-tigers-moon-connected.trycloudflare.com/api/crawl"
+      "destination": "https://became-consequently-around-islands.trycloudflare.com/api/crawl",
+      "source": "/api/crawl"
     },
     {
-      "source": "/api/crawl/:path*",
-      "destination": "https://graphs-tigers-moon-connected.trycloudflare.com/api/crawl/:path*"
+      "destination": "https://became-consequently-around-islands.trycloudflare.com/api/crawl/:path*",
+      "source": "/api/crawl/:path*"
     },
     {
-      "source": "/api/economics",
-      "destination": "https://graphs-tigers-moon-connected.trycloudflare.com/api/economics"
+      "destination": "https://became-consequently-around-islands.trycloudflare.com/api/economics",
+      "source": "/api/economics"
     },
     {
-      "source": "/api/economics/:path*",
-      "destination": "https://graphs-tigers-moon-connected.trycloudflare.com/api/economics/:path*"
+      "destination": "https://became-consequently-around-islands.trycloudflare.com/api/economics/:path*",
+      "source": "/api/economics/:path*"
     },
     {
-      "source": "/api/proxy-image",
-      "destination": "https://graphs-tigers-moon-connected.trycloudflare.com/api/proxy-image"
+      "destination": "https://became-consequently-around-islands.trycloudflare.com/api/proxy-image",
+      "source": "/api/proxy-image"
     },
     {
-      "source": "/api/upstream/:path*",
-      "destination": "https://light-locking-choosing-wan.trycloudflare.com/api/:path*"
+      "destination": "https://loops-appear-economy-randy.trycloudflare.com/api/:path*",
+      "source": "/api/upstream/:path*"
     },
     {
-      "source": "/api/:path*",
-      "destination": "https://light-locking-choosing-wan.trycloudflare.com/api/:path*"
+      "destination": "https://loops-appear-economy-randy.trycloudflare.com/api/:path*",
+      "source": "/api/:path*"
     },
     {
-      "source": "/auth/:path*",
-      "destination": "https://light-locking-choosing-wan.trycloudflare.com/auth/:path*"
+      "destination": "https://loops-appear-economy-randy.trycloudflare.com/auth/:path*",
+      "source": "/auth/:path*"
     },
     {
-      "source": "/v1/:path*",
-      "destination": "https://light-locking-choosing-wan.trycloudflare.com/v1/:path*"
+      "destination": "https://loops-appear-economy-randy.trycloudflare.com/v1/:path*",
+      "source": "/v1/:path*"
     },
     {
-      "source": "/download/:path*",
-      "destination": "https://light-locking-choosing-wan.trycloudflare.com/download/:path*"
+      "destination": "https://loops-appear-economy-randy.trycloudflare.com/download/:path*",
+      "source": "/download/:path*"
     },
     {
-      "source": "/watermarked/:path*",
-      "destination": "https://light-locking-choosing-wan.trycloudflare.com/watermarked/:path*"
+      "destination": "https://loops-appear-economy-randy.trycloudflare.com/watermarked/:path*",
+      "source": "/watermarked/:path*"
     },
     {
-      "source": "/((?!assets/|search/|dte/|api/|auth/|v1/|download/|order-dte\\.apk|DPN-Search\\.apk|deepernova-ai\\.apk|watermarked/|ceo\\.jpg|robots\\.txt|sitemap\\.xml|favicon|logo|llms\\.txt|ai-info\\.json|google|\\.well-known/).*)",
-      "destination": "/index.html"
+      "destination": "/index.html",
+      "source": "/((?!assets/|search/|dte/|api/|auth/|v1/|download/|order-dte\\.apk|DPN-Search\\.apk|deepernova-ai\\.apk|watermarked/|ceo\\.jpg|robots\\.txt|sitemap\\.xml|favicon|logo|llms\\.txt|ai-info\\.json|google|\\.well-known/).*)"
     }
   ]
 }

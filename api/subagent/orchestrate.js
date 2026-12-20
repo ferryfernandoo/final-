@@ -1,4 +1,4 @@
-const FALLBACK_BACKEND_URL = 'https://light-locking-choosing-wan.trycloudflare.com';
+const FALLBACK_BACKEND_URL = 'https://loops-appear-economy-randy.trycloudflare.com';
 
 export const config = {
   runtime: 'edge',
