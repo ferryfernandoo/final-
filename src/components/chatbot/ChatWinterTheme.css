@@ -215,13 +215,6 @@
   pointer-events: none;
   z-index: 7;
   filter: drop-shadow(0 4px 8px rgba(14, 165, 233, 0.24));
-  transform-origin: bottom center;
-  animation: dpnSnowmanBob 3.4s ease-in-out infinite;
-}
-
-@keyframes dpnSnowmanBob {
-  0%, 100% { transform: translateY(0) rotate(-2deg); }
-  50% { transform: translateY(-2px) rotate(2deg); }
 }
 
 /* ============================================================================
