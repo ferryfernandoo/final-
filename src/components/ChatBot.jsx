@@ -428,14 +428,14 @@ const ChatBot = ({ onLogout, onLoginRequest, user, isAuthenticated, isGuest, onN
   const [showModelMenu, setShowModelMenu] = useState(false); // Show/hide model selection dropdown
   const [selectedModel, setSelectedModel] = useState(() => {
     try {
-      const saved = localStorage.getItem('deepernova_selected_model') || 'qwen2.5-vl-72b';
+      const saved = localStorage.getItem('deepernova_selected_model') || 'altern-flash-1.4';
       const clean = sanitizeSelectedModelId(saved);
       if (clean !== saved) {
         localStorage.setItem('deepernova_selected_model', clean);
       }
       return clean;
     } catch (e) {
-      return 'qwen2.5-vl-72b';
+      return 'altern-flash-1.4';
     }
   });
   const [reasoningByModel, setReasoningByModel] = useState(() => {

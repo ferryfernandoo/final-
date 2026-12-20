@@ -443,7 +443,7 @@ export const DEEPERNOVA_MODELS = [
 ];
 
 export const AVAILABLE_MODELS = DEEPERNOVA_MODELS;
-export const DEFAULT_MODEL_ID = 'deepernova-altern';
+export const DEFAULT_MODEL_ID = 'altern-flash-1.4';
 
 const LEGACY_MODEL_REDIRECTS = {
   'deepernova-boron-1.1': 'qwen2.5-vl-72b',
