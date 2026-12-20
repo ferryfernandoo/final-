@@ -1,12 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 44" preserveAspectRatio="none" fill="none">
   <defs>
     <linearGradient id="capSnow" x1="0" y1="0" x2="0" y2="1" gradientUnits="objectBoundingBox">
-      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.98" />
-      <stop offset="58%" stop-color="#e3f3ff" stop-opacity="0.95" />
-      <stop offset="100%" stop-color="#bae2fa" stop-opacity="0.88" />
+      <stop offset="0%" stop-color="#e0f2fe" stop-opacity="0.98" />
+      <stop offset="45%" stop-color="#7dd3fc" stop-opacity="0.95" />
+      <stop offset="100%" stop-color="#0ea5e9" stop-opacity="0.92" />
     </linearGradient>
     <filter id="capGlow" x="-4%" y="-15%" width="108%" height="145%">
-      <feDropShadow dx="0" dy="2.5" stdDeviation="2.2" flood-color="#38bdf8" flood-opacity="0.22" />
+      <feDropShadow dx="0" dy="2.5" stdDeviation="2.6" flood-color="#0284c7" flood-opacity="0.34" />
     </filter>
   </defs>
 

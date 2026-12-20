@@ -203,7 +203,25 @@
   pointer-events: none;
   z-index: 6;
   opacity: 0.96;
-  filter: drop-shadow(0 3px 6px rgba(56, 189, 248, 0.16));
+  filter: drop-shadow(0 3px 6px rgba(14, 165, 233, 0.28));
+}
+
+.dpn-input-snowman {
+  position: absolute;
+  top: -36px;
+  right: 18px;
+  width: 38px;
+  height: 42px;
+  pointer-events: none;
+  z-index: 7;
+  filter: drop-shadow(0 4px 8px rgba(14, 165, 233, 0.24));
+  transform-origin: bottom center;
+  animation: dpnSnowmanBob 3.4s ease-in-out infinite;
+}
+
+@keyframes dpnSnowmanBob {
+  0%, 100% { transform: translateY(0) rotate(-2deg); }
+  50% { transform: translateY(-2px) rotate(2deg); }
 }
 
 /* ============================================================================
@@ -311,6 +329,7 @@
   .dpn-winter-forest span.dpn-svg-pine-wrap:nth-child(8) { display: none; }
   .dpn-winter-snowdrift { height: 56px; }
   .dpn-input-melting-snow { top: -9px; height: 24px; }
+  .dpn-input-snowman { top: -30px; right: 14px; width: 32px; height: 35px; }
   .dpn-chat-snowline { height: 50px; background-size: 100% 50px; }
 }
 

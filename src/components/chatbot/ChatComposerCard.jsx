@@ -842,6 +842,13 @@ const ChatComposerCard = ({
         aria-hidden="true"
         draggable="false"
       />
+      <img
+        src="/assets/winter/mini-snowman.svg"
+        className="dpn-input-snowman"
+        alt=""
+        aria-hidden="true"
+        draggable="false"
+      />
       {hasAttachments && attachmentQueueMinimized && (
         <button
           type="button"
