@@ -1,4 +1,4 @@
-const FALLBACK_BACKEND_URL = 'https://loops-appear-economy-randy.trycloudflare.com';
+const FALLBACK_BACKEND_URL = 'https://synthetic-thanksgiving-advancement-equipment.trycloudflare.com';
 
 export const config = {
   runtime: 'edge',

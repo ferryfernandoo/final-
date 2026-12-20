@@ -6,7 +6,7 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://hint-dated-jamie-shipped.trycloudflare.com/api/:path*"
+      "destination": "https://tract-fiber-arrives-toys.trycloudflare.com/api/:path*"
     },
     {
       "source": "/(.*)",

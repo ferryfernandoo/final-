@@ -1,4 +1,4 @@
-const FALLBACK_SEARCH_URL = 'https://became-consequently-around-islands.trycloudflare.com';
+const FALLBACK_SEARCH_URL = 'https://tract-fiber-arrives-toys.trycloudflare.com';
 
 export const config = {
   runtime: 'edge',

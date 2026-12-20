@@ -1,4 +1,4 @@
-const FALLBACK_BACKEND_URL = 'https://loops-appear-economy-randy.trycloudflare.com';
+const FALLBACK_BACKEND_URL = 'https://synthetic-thanksgiving-advancement-equipment.trycloudflare.com';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
