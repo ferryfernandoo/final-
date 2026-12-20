@@ -327,9 +327,9 @@ const RETRY_CONFIG = {
 
 // Timeout configuration
 const TIMEOUT_CONFIG = {
-  fetchTimeoutMs: 90000, // 90 seconds for initial fetch (AI may take time to start responding)
-  streamReadTimeoutMs: 150000, // 150 seconds for stream reading (long answers need more time)
-  connectionIdleTimeoutMs: 45000, // 45 seconds of no data = timeout (generous for slow connections)
+  fetchTimeoutMs: 120000, // 120 seconds for initial fetch (Kilo/FreeLLM cold start can be slow)
+  streamReadTimeoutMs: 300000, // 5 minutes for long search synthesis answers
+  connectionIdleTimeoutMs: 120000, // 2 minutes; search results may arrive in slow bursts
 };
 
 // Exponential backoff retry helper
@@ -1248,9 +1248,23 @@ export const processStreamingResponse = async (response, onChunk, abortSignal = 
       return { fullText, usage: streamUsage, aborted: true };
     }
 
-    // Re-throw with more context
-    if (err.message.includes('timeout') || err.message.includes('idle')) {
+    // Re-throw with more context, but preserve partial/complete text instead of breaking search UI
+    if (err.message?.includes('timeout') || err.message?.includes('idle')) {
+      if (fullText.trim() || totalReasoningText.trim()) {
+        clearIdleTimeout();
+        console.warn('[GROK_API] Stream interrupted after partial response; preserving received text.', err.message);
+        if (!fullText.trim() && totalReasoningText.trim()) {
+          const fallbackAns = extractResponseFromReasoning(totalReasoningText);
+          if (fallbackAns) fullText = fallbackAns;
+        }
+        return { fullText, usage: streamUsage, interrupted: true };
+      }
       throw new Error(`Connection lost during streaming: ${err.message}`);
+    }
+
+    if (fullText.trim()) {
+      console.warn('[GROK_API] Stream connection dropped after partial response; preserving received text.', err.message);
+      return { fullText, usage: streamUsage, interrupted: true };
     }
 
     throw err;
@@ -1293,6 +1307,7 @@ export const startServerChatJob = async ({
     try {
       globalMemory = localStorage.getItem('guest_global_memory') || '';
     } catch (_) { }
+ 
   }
 
   const built = buildBackendChatPayload({

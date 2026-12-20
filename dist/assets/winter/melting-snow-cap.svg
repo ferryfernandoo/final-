@@ -1,12 +1,17 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 44" preserveAspectRatio="none" fill="none">
   <defs>
-    <linearGradient id="capSnow" x1="0" y1="0" x2="0" y2="1" gradientUnits="objectBoundingBox">
-      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.98" />
-      <stop offset="58%" stop-color="#e3f3ff" stop-opacity="0.95" />
-      <stop offset="100%" stop-color="#bae2fa" stop-opacity="0.88" />
+    <linearGradient id="capSnow" x1="0" y1="0" x2="0.15" y2="1" gradientUnits="objectBoundingBox">
+      <stop offset="0%" stop-color="#7dd3fc" stop-opacity="0.92" />
+      <stop offset="45%" stop-color="#38bdf8" stop-opacity="0.9" />
+      <stop offset="85%" stop-color="#0ea5e9" stop-opacity="0.92" />
+      <stop offset="100%" stop-color="#0369a1" stop-opacity="0.95" />
+    </linearGradient>
+    <linearGradient id="iceInner" x1="0" y1="0" x2="0" y2="1" gradientUnits="objectBoundingBox">
+      <stop offset="0%" stop-color="#e0f2fe" stop-opacity="0.55" />
+      <stop offset="100%" stop-color="#0284c7" stop-opacity="0.15" />
     </linearGradient>
     <filter id="capGlow" x="-4%" y="-15%" width="108%" height="145%">
-      <feDropShadow dx="0" dy="2.5" stdDeviation="2.2" flood-color="#38bdf8" flood-opacity="0.22" />
+      <feDropShadow dx="0" dy="2.5" stdDeviation="2.6" flood-color="#0284c7" flood-opacity="0.4" />
     </filter>
   </defs>
 
@@ -35,7 +40,26 @@
        C58 19 55 35 47 35 C39 35 36 21 24 21
        C14 21 10 18 16 14 Z"
     fill="url(#capSnow)"
+    stroke="#bae6fd"
+    stroke-width="0.9"
+    stroke-opacity="0.7"
   />
+
+  <!-- Realistic Ice Crystal Facets & Refraction Lines -->
+  <path
+    d="M36 12 Q82 8 134 13 Q198 7 262 12 Q340 8 418 12 Q502 7 584 12 Q625 10 652 15"
+    stroke="url(#iceInner)"
+    stroke-width="2.2"
+    stroke-linecap="round"
+    fill="none"
+  />
+  <g stroke="#e0f2fe" stroke-width="0.9" stroke-opacity="0.55" stroke-linecap="round">
+    <path d="M95 9 L106 17 L102 24" />
+    <path d="M214 8 L225 16 L221 24" />
+    <path d="M356 8 L345 16 L341 26" />
+    <path d="M482 9 L492 17 L490 25" />
+    <path d="M594 8 L582 16 L577 25" />
+  </g>
 
   <!-- Tiny Glossy Ice Specular Highlights on Drips -->
   <g fill="#ffffff" opacity="0.88">
