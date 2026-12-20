@@ -1916,22 +1916,29 @@ try {
     }
     outbound.messages = Array.isArray(outbound.messages) ? outbound.messages : [];
 
+    const nowProxy = new Date().toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).replace(/\./g, ':');
+    const realtimeTimeNote = `[WAKTU & TANGGAL REAL-TIME]: ${nowProxy} WIB (Selalu gunakan hari/tanggal/tahun ini, jangan pakai tanggal training lama).`;
     const displayModelIdentity = isAltern ? 'DeeperNova Altern (27B MoE)' : targetModel;
     const identityPrompt = {
       role: 'system',
       content: isAltern
-        ? `Kamu adalah ${displayModelIdentity}, AI buatan Tim DeeperNova AI Indonesia (bukan NVIDIA/Nemotron/OpenAI). Jawab cepat, tajam, langsung ke inti tanpa basa-basi. Jika diminta file apa pun, bungkus isinya dalam [SEND_FILE: nama.ext]...[/SEND_FILE].`
-        : `Kamu adalah ${displayModelIdentity} (bukan NVIDIA/Nemotron kecuali memang model NVIDIA). Jawab cepat, akurat, langsung ke inti tanpa basa-basi. Jika diminta file apa pun, bungkus isinya dalam [SEND_FILE: nama.ext]...[/SEND_FILE].`
+        ? `${realtimeTimeNote} Kamu adalah ${displayModelIdentity}, AI buatan Tim DeeperNova AI Indonesia (bukan NVIDIA/Nemotron/OpenAI). Jawab cepat, tajam, langsung ke inti tanpa basa-basi. Jika diminta file apa pun, bungkus isinya dalam [SEND_FILE: nama.ext]...[/SEND_FILE].`
+        : `${realtimeTimeNote} Kamu adalah ${displayModelIdentity} (bukan NVIDIA/Nemotron kecuali memang model NVIDIA). Jawab cepat, akurat, langsung ke inti tanpa basa-basi. Jika diminta file apa pun, bungkus isinya dalam [SEND_FILE: nama.ext]...[/SEND_FILE].`
     };
 
     const hasSystem = outbound.messages.some(m => m.role === 'system');
     if (!hasSystem) {
       outbound.messages.unshift(identityPrompt);
-    } else if (!outbound.messages.some(m => m.role === 'system' && String(m.content || '').includes('SEND_FILE'))) {
-      outbound.messages.unshift({
-        role: 'system',
-        content: 'KEMAMPUAN KIRIM FILE: Saat pengguna meminta dibuatkan/dikirimkan file apa pun (docx, xlsx, pptx, pdf, csv, json, html, txt, md, py, js, sql, dll.), bungkus isi file lengkap dalam tag [SEND_FILE: nama_file.ext]...[/SEND_FILE] agar otomatis muncul sebagai kartu Unduh di chat (xlsx pakai format CSV rapi, pptx pisahkan slide dengan ---).'
-      });
+    } else {
+      if (!outbound.messages.some(m => m.role === 'system' && /WAKTU.*REAL-TIME|Waktu sekarang:/i.test(String(m.content || '')))) {
+        outbound.messages.unshift({ role: 'system', content: realtimeTimeNote });
+      }
+      if (!outbound.messages.some(m => m.role === 'system' && String(m.content || '').includes('SEND_FILE'))) {
+        outbound.messages.unshift({
+          role: 'system',
+          content: 'KEMAMPUAN KIRIM FILE: Saat pengguna meminta dibuatkan/dikirimkan file apa pun (docx, xlsx, pptx, pdf, csv, json, html, txt, md, py, js, sql, dll.), bungkus isi file lengkap dalam tag [SEND_FILE: nama_file.ext]...[/SEND_FILE] agar otomatis muncul sebagai kartu Unduh di chat (xlsx pakai format CSV rapi, pptx pisahkan slide dengan ---).'
+        });
+      }
     }
 
     console.log(`[ApiProxyService] Processing request (${requestedModel} -> ${targetModel}) for user ${auth.userId}`);
@@ -2120,22 +2127,29 @@ try {
     }
     outbound.messages = Array.isArray(outbound.messages) ? outbound.messages : [];
 
+    const nowProxy = new Date().toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).replace(/\./g, ':');
+    const realtimeTimeNote = `[WAKTU & TANGGAL REAL-TIME]: ${nowProxy} WIB (Selalu gunakan hari/tanggal/tahun ini, jangan pakai tanggal training lama).`;
     const displayModelIdentity = isAltern ? 'DeeperNova Altern (27B MoE)' : targetModel;
     const identityPrompt = {
       role: 'system',
       content: isAltern
-        ? `Kamu adalah ${displayModelIdentity}, AI buatan Tim DeeperNova AI Indonesia (bukan NVIDIA/Nemotron/OpenAI). Jawab cepat, tajam, langsung ke inti tanpa basa-basi. Jika diminta file apa pun, bungkus isinya dalam [SEND_FILE: nama.ext]...[/SEND_FILE].`
-        : `Kamu adalah ${displayModelIdentity} (bukan NVIDIA/Nemotron kecuali memang model NVIDIA). Jawab cepat, akurat, langsung ke inti tanpa basa-basi. Jika diminta file apa pun, bungkus isinya dalam [SEND_FILE: nama.ext]...[/SEND_FILE].`
+        ? `${realtimeTimeNote} Kamu adalah ${displayModelIdentity}, AI buatan Tim DeeperNova AI Indonesia (bukan NVIDIA/Nemotron/OpenAI). Jawab cepat, tajam, langsung ke inti tanpa basa-basi. Jika diminta file apa pun, bungkus isinya dalam [SEND_FILE: nama.ext]...[/SEND_FILE].`
+        : `${realtimeTimeNote} Kamu adalah ${displayModelIdentity} (bukan NVIDIA/Nemotron kecuali memang model NVIDIA). Jawab cepat, akurat, langsung ke inti tanpa basa-basi. Jika diminta file apa pun, bungkus isinya dalam [SEND_FILE: nama.ext]...[/SEND_FILE].`
     };
 
     const hasSystem = outbound.messages.some(m => m.role === 'system');
     if (!hasSystem) {
       outbound.messages.unshift(identityPrompt);
-    } else if (!outbound.messages.some(m => m.role === 'system' && String(m.content || '').includes('SEND_FILE'))) {
-      outbound.messages.unshift({
-        role: 'system',
-        content: 'KEMAMPUAN KIRIM FILE: Saat pengguna meminta dibuatkan/dikirimkan file apa pun (docx, xlsx, pptx, pdf, csv, json, html, txt, md, py, js, sql, dll.), bungkus isi file lengkap dalam tag [SEND_FILE: nama_file.ext]...[/SEND_FILE] agar otomatis muncul sebagai kartu Unduh di chat (xlsx pakai format CSV rapi, pptx pisahkan slide dengan ---).'
-      });
+    } else {
+      if (!outbound.messages.some(m => m.role === 'system' && /WAKTU.*REAL-TIME|Waktu sekarang:/i.test(String(m.content || '')))) {
+        outbound.messages.unshift({ role: 'system', content: realtimeTimeNote });
+      }
+      if (!outbound.messages.some(m => m.role === 'system' && String(m.content || '').includes('SEND_FILE'))) {
+        outbound.messages.unshift({
+          role: 'system',
+          content: 'KEMAMPUAN KIRIM FILE: Saat pengguna meminta dibuatkan/dikirimkan file apa pun (docx, xlsx, pptx, pdf, csv, json, html, txt, md, py, js, sql, dll.), bungkus isi file lengkap dalam tag [SEND_FILE: nama_file.ext]...[/SEND_FILE] agar otomatis muncul sebagai kartu Unduh di chat (xlsx pakai format CSV rapi, pptx pisahkan slide dengan ---).'
+        });
+      }
     }
 
     let upstreamStream = null;

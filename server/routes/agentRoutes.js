@@ -2287,7 +2287,7 @@ JIKA TERJADI KENDALA TEKNIS APAPUN (syntax error dari PostToolUse hook, missing 
     const codexWeekday = nowCodex.toLocaleDateString('id-ID', { timeZone: 'Asia/Jakarta', weekday: 'long' });
     const codexDate = nowCodex.toLocaleDateString('id-ID', { timeZone: 'Asia/Jakarta', day: 'numeric', month: 'long', year: 'numeric' });
     const codexTime = nowCodex.toLocaleTimeString('id-ID', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit', hour12: false }).replace(/\./g, ':');
-    effortInstruction += `\n[WAKTU REAL-TIME DEEPERNOVA CODEX]: Hari ${codexWeekday}, ${codexDate}, pukul ${codexTime} WIB.\n`;
+    effortInstruction += `\n[WAKTU & TANGGAL REAL-TIME DEEPERNOVA CODEX]: Hari ${codexWeekday}, ${codexDate}, pukul ${codexTime} WIB. SELALU gunakan hari, tanggal, dan tahun ini sebagai waktu sekarang — JANGAN pernah mengacu pada tanggal knowledge cutoff lama!\n`;
     if (autoVerify === false) {
       effortInstruction += `[CODEX SETTING]: Auto-verify dimatikan oleh pengguna — prioritaskan kecepatan pembuatan kode/berkas.\n`;
     }

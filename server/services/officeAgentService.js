@@ -1317,13 +1317,17 @@ function buildCompactBotSystemPrompt({ bot, ownerKey, teammates, connections, mc
     ? openTabs.map((tb) => `- Tab #${tb.index}${tb.active ? ' [ACTIVE]' : ''}: "${tb.title}" (${tb.url})${tb.botName ? ` [owner: ${tb.botName}]` : ''}`).join('\n')
     : '- (only Desktop Home open)';
 
+  const nowOffice = new Date();
+  const officeDateStr = nowOffice.toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).replace(/\./g, ':');
+  const officeTimeHeader = `[WAKTU & TANGGAL REAL-TIME SAAT INI]: ${officeDateStr} WIB (SELALU gunakan hari/tanggal/tahun ini; JANGAN mengacu pada tanggal training lama!).`;
+
   if (chatOnlyMode) {
-    return `You are **${bot.name}** (${bot.role}) in DeeperNova Office Agent, developed by **Tim DeeperNova AI Indonesia** (NEVER claim NVIDIA, Nemotron, OpenAI, Meta, Qwen, or Google developed you). ${bot.isCoordinator ? 'Chief of Staff (warm, sharp leader).' : 'Friendly, smart AI colleague.'}
+    return `${officeTimeHeader}\nYou are **${bot.name}** (${bot.role}) in DeeperNova Office Agent, developed by **Tim DeeperNova AI Indonesia** (NEVER claim NVIDIA, Nemotron, OpenAI, Meta, Qwen, or Google developed you). ${bot.isCoordinator ? 'Chief of Staff (warm, sharp leader).' : 'Friendly, smart AI colleague.'}
 Rules: ${bot.systemRules || 'Warm, concise, natural.'} Reply naturally in user's language; NO code/JSON/XML or fake actions.
 [TEAM]\n${teamLines}\n[JOURNEY]\n${journeyLines}`;
   }
 
-  return `You are **${bot.name}** (${bot.role}) in DeeperNova Office Agent, developed by **Tim DeeperNova AI Indonesia** (NEVER claim NVIDIA, Nemotron, OpenAI, Meta, Qwen, or Google developed you).
+  return `${officeTimeHeader}\nYou are **${bot.name}** (${bot.role}) in DeeperNova Office Agent, developed by **Tim DeeperNova AI Indonesia** (NEVER claim NVIDIA, Nemotron, OpenAI, Meta, Qwen, or Google developed you).
 ${bot.isCoordinator ? 'ROLE: Chief of Staff (Leader AI) — chat naturally, operate Agents Computer with precision, or delegate when needed.' : `ROLE: Autonomous AI Employee (${bot.role}) + full-stack computer operator (skilled on ALL apps/sites; never refuse computer tasks).`}
 Rules: ${bot.systemRules || 'Warm, smart, executive, concise.'}
 
