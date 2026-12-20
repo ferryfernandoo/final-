@@ -4391,59 +4391,62 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
     }
   };
 
-  // Generate chat title using AI for all users (MAX ONCE per session to save tokens)
+  // Generate/update chat room title using AI (strictly 2 words summarizing the latest topic)
   const generateChatTitle = async (convId) => {
     if (!convId) return;
 
-    // Skip if already manually named or AI title already generated for this session
-    if (manuallyNamedConversationsRef.current.has(convId) || aiTitledConversationsRef.current.has(convId)) {
+    // Respect only explicit manual renames by the user
+    if (manuallyNamedConversationsRef.current.has(convId)) {
       return;
     }
 
-    // Immediately flag session so we never re-trigger API call
-    aiTitledConversationsRef.current.add(convId);
+    const latestList = Array.isArray(conversationsRef.current) && conversationsRef.current.length > 0
+      ? conversationsRef.current
+      : conversations;
+    const targetConv = latestList.find((c) => c.id === convId);
+    const convMessages = (targetConv?.messages || []).filter((m) => m && (m.text || m.content));
+    if (convMessages.length < 2) return;
 
-    const targetConv = conversations.find((c) => c.id === convId);
-    const convMessages = targetConv?.messages || [];
-    if (convMessages.length < 2) return; // Need at least 1 exchange
-
-    // Instant local fallback title
-    const userMsg = convMessages.find((m) => m.sender === 'user');
-    const fallbackTitle = userMsg ? userMsg.text.split('\n')[0].substring(0, 45).trim() : 'Chat Baru';
-
-    // If session already has a custom title, keep it
-    const defaultPlaceholderTitles = new Set(['Chat Baru', 'New Chat', 'Chat', 'Percakapan AI', 'Obrolan AI', 'AI Chat']);
-    if (targetConv?.title && !defaultPlaceholderTitles.has(targetConv.title.trim())) {
-      return;
-    }
+    // Instant 2-word fallback from the latest user prompt
+    const latestUserMsg = [...convMessages].reverse().find((m) => m.sender === 'user' || m.role === 'user');
+    const rawUserLine = String(latestUserMsg?.text || latestUserMsg?.content || '').split('\n')[0].trim();
+    const fallbackWords = rawUserLine.replace(/[^\p{L}\p{N}\s]/gu, ' ').trim().split(/\s+/).filter(Boolean).slice(0, 2);
+    const fallbackTitle = fallbackWords.length > 0 ? fallbackWords.join(' ') : 'Chat Baru';
 
     try {
-      const contextMessages = convMessages.slice(-4).map((m) => {
-        const prefix = m.sender === 'user' ? 'User' : 'AI';
-        return `${prefix}: ${m.text.substring(0, 70)}`;
+      const contextMessages = convMessages.slice(-2).map((m) => {
+        const prefix = (m.sender === 'user' || m.role === 'user') ? 'User' : 'AI';
+        return `${prefix}: ${String(m.text || m.content || '').slice(0, 140)}`;
       }).join('\n');
 
       const titlePrompt = userLanguage === 'en'
-        ? `Generate a SHORT (2-4 words max) memorable chat title in English for this conversation:\n\n${contextMessages}\n\nRespond ONLY with the title, nothing else. No quotes, no explanation.`
-        : `Generate a SHORT (2-4 words max) memorable chat title in Indonesian for this conversation:\n\n${contextMessages}\n\nRespond ONLY with the title, nothing else. No quotes, no explanation.`;
+        ? `Summarize the LAST topic below into EXACTLY 2 words for a room name:\n\n${contextMessages}\n\nReply ONLY with 2 words. No punctuation, no quotes, no explanation.`
+        : `Simpulkan BAHASAN TERAKHIR di bawah ini menjadi TEPAT 2 KATA saja untuk nama room agar user mudah ingat:\n\n${contextMessages}\n\nBalas HANYA 2 kata saja. Tanpa tanda kutip, tanpa titik, tanpa penjelasan.`;
 
-      const apiBaseUrl = API_BASE_URL;
-      const response = await fetch(`${apiBaseUrl}/api/chat`, {
+      const response = await fetch(`${API_BASE_URL}/api/chat`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
         body: JSON.stringify({
-          model: 'north-mini-code',
+          model: 'altern-flash-1.4',
+          stream: false,
           messages: [{ role: 'user', content: titlePrompt }],
-          temperature: 0.3,
-          max_tokens: 15,
+          temperature: 0.2,
+          max_tokens: 12,
         }),
       });
 
       if (response.ok) {
         const data = await response.json();
         let generatedTitle = data.choices?.[0]?.message?.content?.trim() || '';
-        generatedTitle = generatedTitle.replace(/^["']|["']$/g, '').trim();
+        generatedTitle = generatedTitle
+          .replace(/^["'`*#-]+|["'`*#-]+$/g, '')
+          .replace(/[^\p{L}\p{N}\s-]/gu, ' ')
+          .trim()
+          .split(/\s+/)
+          .filter(Boolean)
+          .slice(0, 2)
+          .join(' ');
         if (!generatedTitle) generatedTitle = fallbackTitle;
 
         setConversations((prev) =>
@@ -6096,9 +6099,7 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
 
       if (!isPrivateTurn) {
         setTimeout(() => {
-          if (!aiTitledConversationsRef.current.has(sessionId)) {
-            generateChatTitle(sessionId);
-          }
+          generateChatTitle(sessionId);
         }, 250);
       }
 
@@ -6935,7 +6936,7 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
           if (directTimer) { clearInterval(directTimer); directTimer = null; }
           typingTimerRef.current = null;
           finishStreaming(placeholderId, cleanedDirectFinal, directStreamRes?.usage || null);
-          if (!isPrivateTurn && streamingConversationId && !aiTitledConversationsRef.current.has(streamingConversationId)) {
+          if (!isPrivateTurn && streamingConversationId) {
             setTimeout(() => generateChatTitle(streamingConversationId), 250);
           }
           return;
