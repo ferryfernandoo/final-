@@ -240,35 +240,35 @@ export default function BillingModal({
       <div className="dpn-pay-shell">
         <header className="dpn-pay-topbar">
           <div className="dpn-pay-topbar-inner">
-            <div className="dpn-pay-brand">
-              <div className={`dpn-pay-avatar-wrap ${activeTierBadge ? 'is-gold' : ''}`}>
-                <img src={user?.picture || '/logo192.png'} alt="DeeperNova" className="dpn-pay-logo" />
+            <div className="dpn-pay-nav-left">
+              <button type="button" className="dpn-pay-back-btn" onClick={onClose} aria-label="Kembali">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+              </button>
+              <img src="/logo192.png" alt="DeeperNova" className="dpn-pay-brand-mark" />
+              <span className="dpn-pay-brand-word">DeeperNova</span>
+              <span className="dpn-pay-one-tag">{activeTierBadge || 'Pro'}</span>
+            </div>
+
+            <div className="dpn-pay-nav-right">
+              <div className="dpn-pay-status-chip">
+                <span>Saldo <strong>{subscription?.creditsBalance || 0}</strong> Kredit</span>
+                <span className="dpn-pay-dot-sep">•</span>
+                <span>Pro <strong>{usage?.proMessagesUsed ?? 0}/{usage?.proMessagesLimit ?? 15}</strong></span>
+                <span className="dpn-pay-dot-sep">•</span>
+                <span className="dpn-pay-unlimited-txt">Flash Unlimited</span>
               </div>
-              <div>
-                <div className="dpn-pay-title-row">
-                  <h2>DeeperNova Pro</h2>
-                  {activeTierBadge && <span className="dpn-gold-pill">{activeTierBadge}</span>}
-                </div>
-                <p className="dpn-pay-subtitle">
-                  Saldo VM: <strong>{subscription?.creditsBalance || 0} Kredit</strong>
-                  {' · '}
-                  Model Pro hari ini: <strong>{usage?.proMessagesUsed ?? 0}/{usage?.proMessagesLimit ?? 15}</strong>
-                  {' · '}
-                  Altern Flash: <strong style={{ color: '#059669' }}>Unlimited</strong>
-                </p>
+              <div className={`dpn-pay-avatar-wrap ${activeTierBadge ? 'is-gold' : ''}`}>
+                <img src={user?.picture || '/logo192.png'} alt={user?.name || 'Akun'} className="dpn-pay-logo" />
               </div>
             </div>
-            <button type="button" className="dpn-pay-back-btn" onClick={onClose}>
-              ← Kembali
-            </button>
           </div>
         </header>
 
         <main className="dpn-pay-container">
           {!paidSuccess && !activeOrder && (
             <div className="dpn-pay-hero-header">
-              <h1>Tingkatkan Paket DeeperNova AI</h1>
-              <p>Akses penuh model Pro, kredit Office Agent Cloud VM, dan pemrosesan prioritas dengan pembayaran QRIS instan.</p>
+              <h1>Dapatkan lebih banyak dari DeeperNova AI</h1>
+              <p>Upgrade ke paket Pro untuk akses model premium, kredit Office Agent Cloud VM, dan pembayaran QRIS instan.</p>
             </div>
           )}
 
@@ -334,19 +334,19 @@ export default function BillingModal({
               </div>
               <div className="dpn-pay-bank-logos" aria-label="Metode Pembayaran Didukung">
                 <span className="dpn-bank-pill is-seabank">
-                  <svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="#FF5722"/><path d="M6 12c2-3 6-3 8 0" stroke="#fff" strokeWidth="2" fill="none" strokeLinecap="round"/></svg>
+                  <svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="#FF5722" /><path d="M6 12c2-3 6-3 8 0" stroke="#fff" strokeWidth="2" fill="none" strokeLinecap="round" /></svg>
                   SeaBank
                 </span>
                 <span className="dpn-bank-pill is-danamon">
-                  <svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><rect width="20" height="20" rx="5" fill="#F97316"/><path d="M5 10h10M10 5l5 5-5 5" stroke="#fff" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round"/></svg>
+                  <svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><rect width="20" height="20" rx="5" fill="#F97316" /><path d="M5 10h10M10 5l5 5-5 5" stroke="#fff" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round" /></svg>
                   Danamon
                 </span>
                 <span className="dpn-bank-pill is-dana">
-                  <svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="#118EEA"/><path d="M5.5 10c1.6-1.4 3.2-1.4 4.5 0s2.9 1.4 4.5 0" stroke="#fff" strokeWidth="2" fill="none" strokeLinecap="round"/></svg>
+                  <svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="#118EEA" /><path d="M5.5 10c1.6-1.4 3.2-1.4 4.5 0s2.9 1.4 4.5 0" stroke="#fff" strokeWidth="2" fill="none" strokeLinecap="round" /></svg>
                   DANA
                 </span>
                 <span className="dpn-bank-pill is-ovo">
-                  <svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="#4C3494"/><circle cx="10" cy="10" r="4" stroke="#fff" strokeWidth="2.2" fill="none"/></svg>
+                  <svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="#4C3494" /><circle cx="10" cy="10" r="4" stroke="#fff" strokeWidth="2.2" fill="none" /></svg>
                   OVO
                 </span>
               </div>
@@ -389,46 +389,46 @@ export default function BillingModal({
               </div>
             )}
             <div className="dpn-pay-plans-grid">
-            {loading && plans.length === 0 ? (
-              <div className="dpn-pay-loading-box">Memuat paket...</div>
-            ) : (
-              plans.map((plan) => (
-                <div key={plan.id} className={`dpn-pay-card ${plan.highlight ? 'is-featured' : ''}`}>
-                  <div className="dpn-pay-card-top">
-                    <span className="dpn-pay-card-badge">{plan.badge}</span>
-                    <h3>{plan.name}</h3>
-                    {plan.tagline && <p className="dpn-pay-card-tagline">{plan.tagline}</p>}
+              {loading && plans.length === 0 ? (
+                <div className="dpn-pay-loading-box">Memuat paket...</div>
+              ) : (
+                plans.map((plan) => (
+                  <div key={plan.id} className={`dpn-pay-card ${plan.highlight ? 'is-featured' : ''}`}>
+                    <div className="dpn-pay-card-top">
+                      <span className="dpn-pay-card-badge">{plan.badge}</span>
+                      <h3>{plan.name}</h3>
+                      {plan.tagline && <p className="dpn-pay-card-tagline">{plan.tagline}</p>}
+                    </div>
+
+                    <div className="dpn-pay-price-block">
+                      <span className="dpn-pay-price-num">{formatRp(plan.priceIdr)}</span>
+                      <span className="dpn-pay-price-period">{plan.periodLabel}</span>
+                    </div>
+
+                    <ul className="dpn-pay-feature-list">
+                      {(plan.features || []).map((feat, i) => (
+                        <li key={i}>
+                          <span className="dpn-check-icon">✓</span>
+                          <span>{feat}</span>
+                        </li>
+                      ))}
+                    </ul>
+
+                    <button
+                      type="button"
+                      className={plan.highlight ? 'dpn-pay-cta-primary' : 'dpn-pay-cta-light'}
+                      disabled={Boolean(creatingPlanId)}
+                      onClick={() => (isLoggedInAccount ? handleCreateQris(plan.id) : openLoginScreen())}
+                    >
+                      {!isLoggedInAccount
+                        ? 'Masuk / Buat Akun untuk Upgrade'
+                        : creatingPlanId === plan.id
+                          ? 'Menyiapkan QRIS...'
+                          : 'Pilih & Bayar QRIS'}
+                    </button>
                   </div>
-
-                  <div className="dpn-pay-price-block">
-                    <span className="dpn-pay-price-num">{formatRp(plan.priceIdr)}</span>
-                    <span className="dpn-pay-price-period">{plan.periodLabel}</span>
-                  </div>
-
-                  <ul className="dpn-pay-feature-list">
-                    {(plan.features || []).map((feat, i) => (
-                      <li key={i}>
-                        <span className="dpn-check-icon">✓</span>
-                        <span>{feat}</span>
-                      </li>
-                    ))}
-                  </ul>
-
-                  <button
-                    type="button"
-                    className={plan.highlight ? 'dpn-pay-cta-primary' : 'dpn-pay-cta-light'}
-                    disabled={Boolean(creatingPlanId)}
-                    onClick={() => (isLoggedInAccount ? handleCreateQris(plan.id) : openLoginScreen())}
-                  >
-                    {!isLoggedInAccount
-                      ? 'Masuk / Buat Akun untuk Upgrade'
-                      : creatingPlanId === plan.id
-                        ? 'Menyiapkan QRIS...'
-                        : 'Pilih & Bayar QRIS'}
-                  </button>
-                </div>
-              ))
-            )}
+                ))
+              )}
             </div>
           </>
         )}
@@ -441,19 +441,19 @@ export default function BillingModal({
             </div>
             <div className="dpn-pay-bank-logos" aria-label="Bank dan E-Wallet Didukung">
               <span className="dpn-bank-pill is-seabank">
-                <svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="#FF5722"/><path d="M6 12c2-3 6-3 8 0" stroke="#fff" strokeWidth="2" fill="none" strokeLinecap="round"/></svg>
+                <svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="#FF5722" /><path d="M6 12c2-3 6-3 8 0" stroke="#fff" strokeWidth="2" fill="none" strokeLinecap="round" /></svg>
                 SeaBank
               </span>
               <span className="dpn-bank-pill is-danamon">
-                <svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><rect width="20" height="20" rx="5" fill="#F97316"/><path d="M5 10h10M10 5l5 5-5 5" stroke="#fff" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round"/></svg>
+                <svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><rect width="20" height="20" rx="5" fill="#F97316" /><path d="M5 10h10M10 5l5 5-5 5" stroke="#fff" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round" /></svg>
                 Danamon
               </span>
               <span className="dpn-bank-pill is-dana">
-                <svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="#118EEA"/><path d="M5.5 10c1.6-1.4 3.2-1.4 4.5 0s2.9 1.4 4.5 0" stroke="#fff" strokeWidth="2" fill="none" strokeLinecap="round"/></svg>
+                <svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="#118EEA" /><path d="M5.5 10c1.6-1.4 3.2-1.4 4.5 0s2.9 1.4 4.5 0" stroke="#fff" strokeWidth="2" fill="none" strokeLinecap="round" /></svg>
                 DANA
               </span>
               <span className="dpn-bank-pill is-ovo">
-                <svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="#4C3494"/><circle cx="10" cy="10" r="4" stroke="#fff" strokeWidth="2.2" fill="none"/></svg>
+                <svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="#4C3494" /><circle cx="10" cy="10" r="4" stroke="#fff" strokeWidth="2.2" fill="none" /></svg>
                 OVO
               </span>
             </div>

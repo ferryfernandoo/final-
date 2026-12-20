@@ -2,8 +2,8 @@
   position: fixed;
   inset: 0;
   z-index: 10000;
-  background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
-  color: #0f172a;
+  background: #ffffff;
+  color: #202124;
   overflow-y: auto;
   display: block;
   padding: 0;
@@ -11,7 +11,7 @@
 }
 
 @keyframes dpnPayIn {
-  from { opacity: 0; transform: translateY(8px); }
+  from { opacity: 0; transform: translateY(6px); }
   to { opacity: 1; transform: translateY(0); }
 }
 
@@ -23,26 +23,30 @@
   max-height: none;
   overflow: visible;
   border-radius: 0;
-  background: transparent !important;
-  color: #0f172a !important;
+  background: #ffffff !important;
+  color: #202124 !important;
   border: none;
   box-shadow: none;
-  padding: 0 0 64px;
-  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  padding: 0 0 72px;
+  font-family: "Google Sans", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }
 
 .dpn-pay-topbar {
   position: sticky;
   top: 0;
   z-index: 20;
-  background: rgba(255, 255, 255, 0.88);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  border-bottom: 1px solid #e2e8f0;
-  padding: 14px 28px;
+  height: 60px;
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid #e8eaed;
+  padding: 0 24px;
+  display: flex;
+  align-items: center;
 }
 
 .dpn-pay-topbar-inner {
+  width: 100%;
   max-width: 1120px;
   margin: 0 auto;
   display: flex;
@@ -51,55 +55,119 @@
   gap: 16px;
 }
 
+.dpn-pay-nav-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
 .dpn-pay-back-btn {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 14px;
-  border-radius: 10px;
-  border: 1px solid #e2e8f0;
-  background: #ffffff;
-  color: #0f172a;
-  font-size: 13px;
-  font-weight: 600;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  color: #5f6368;
   cursor: pointer;
-  transition: background 0.15s ease, border-color 0.15s ease;
+  transition: background 0.15s ease, color 0.15s ease;
 }
 
 .dpn-pay-back-btn:hover {
-  background: #f1f5f9;
-  border-color: #cbd5e1;
+  background: #f1f3f4;
+  color: #202124;
+}
+
+.dpn-pay-brand-mark {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  object-fit: cover;
+}
+
+.dpn-pay-brand-word {
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: #202124;
+}
+
+.dpn-pay-one-tag {
+  font-size: 12px;
+  font-weight: 700;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: #e8f0fe;
+  color: #1a73e8;
+  letter-spacing: 0.01em;
+}
+
+.dpn-pay-nav-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.dpn-pay-status-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: #f8f9fa;
+  border: 1px solid #e8eaed;
+  font-size: 12.5px;
+  color: #5f6368;
+}
+
+.dpn-pay-status-chip strong {
+  color: #202124;
+  font-weight: 600;
+}
+
+.dpn-pay-dot-sep {
+  color: #bdc1c6;
+}
+
+.dpn-pay-unlimited-txt {
+  color: #1e8e3e;
+  font-weight: 600;
 }
 
 .dpn-pay-container {
-  max-width: 1120px;
+  max-width: 1060px;
   margin: 0 auto;
-  padding: 36px 28px 0;
+  padding: 40px 24px 0;
 }
 
 .dpn-pay-hero-header {
   text-align: center;
   max-width: 640px;
-  margin: 0 auto 32px;
+  margin: 0 auto 36px;
 }
 
 .dpn-pay-hero-header h1 {
-  margin: 0 0 8px;
-  font-size: 32px;
-  font-weight: 850;
-  letter-spacing: -0.03em;
-  color: #0f172a;
+  margin: 0 0 10px;
+  font-size: 34px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  color: #202124;
+  line-height: 1.2;
 }
 
 .dpn-pay-hero-header p {
   margin: 0;
-  font-size: 14.5px;
+  font-size: 15px;
   line-height: 1.55;
-  color: #64748b;
+  color: #5f6368;
 }
 
 @media (max-width: 780px) {
-  .dpn-pay-topbar { padding: 12px 16px; }
+  .dpn-pay-topbar { padding: 0 14px; height: 56px; }
+  .dpn-pay-status-chip { display: none; }
   .dpn-pay-container { padding: 24px 16px 0; }
   .dpn-pay-hero-header h1 { font-size: 24px; }
 }
@@ -119,11 +187,11 @@
 }
 
 .dpn-pay-avatar-wrap {
-  width: 46px;
-  height: 46px;
+  width: 34px;
+  height: 34px;
   border-radius: 50%;
   padding: 2px;
-  background: #e2e8f0;
+  background: #dadce0;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -228,100 +296,100 @@
 .dpn-pay-card {
   display: flex;
   flex-direction: column;
-  padding: 22px 20px;
-  border-radius: 22px;
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
+  padding: 28px 24px;
+  border-radius: 20px;
+  background: #ffffff;
+  border: 1px solid #dadce0;
   transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
 }
 
 .dpn-pay-card:hover {
   transform: translateY(-2px);
-  box-shadow: 0 14px 32px rgba(15, 23, 42, 0.06);
+  box-shadow: 0 12px 28px rgba(60, 64, 67, 0.1);
 }
 
 .dpn-pay-card.is-featured {
   background: #ffffff;
-  border: 2px solid #0f172a;
-  box-shadow: 0 18px 42px rgba(15, 23, 42, 0.1);
+  border: 2px solid #1a73e8;
+  box-shadow: 0 14px 36px rgba(26, 115, 232, 0.12);
 }
 
 .dpn-pay-card-badge {
   display: inline-block;
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  padding: 4px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  padding: 4px 11px;
   border-radius: 999px;
-  background: #e2e8f0;
-  color: #334155;
-  margin-bottom: 10px;
+  background: #f1f3f4;
+  color: #3c4043;
+  margin-bottom: 12px;
 }
 
 .dpn-pay-card.is-featured .dpn-pay-card-badge {
-  background: linear-gradient(135deg, #fde047, #f59e0b);
-  color: #451a03;
+  background: #e8f0fe;
+  color: #1967d2;
 }
 
 .dpn-pay-card-top h3 {
-  margin: 0 0 4px;
-  font-size: 18px;
-  font-weight: 800;
-  color: #0f172a;
+  margin: 0 0 6px;
+  font-size: 20px;
+  font-weight: 600;
+  color: #202124;
 }
 
 .dpn-pay-card-tagline {
   margin: 0;
-  font-size: 12.5px;
-  line-height: 1.45;
-  color: #64748b;
-  min-height: 36px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #5f6368;
+  min-height: 38px;
 }
 
 .dpn-pay-price-block {
-  margin: 16px 0 18px;
-  padding-bottom: 16px;
-  border-bottom: 1px solid #e2e8f0;
+  margin: 18px 0 20px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid #e8eaed;
   display: flex;
   align-items: baseline;
   gap: 6px;
 }
 
 .dpn-pay-price-num {
-  font-size: 28px;
-  font-weight: 900;
-  letter-spacing: -0.03em;
-  color: #0f172a;
+  font-size: 32px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  color: #202124;
 }
 
 .dpn-pay-price-period {
-  font-size: 12.5px;
-  color: #64748b;
+  font-size: 13px;
+  color: #5f6368;
   font-weight: 500;
 }
 
 .dpn-pay-feature-list {
   list-style: none;
   padding: 0;
-  margin: 0 0 20px;
+  margin: 0 0 24px;
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 9px;
-  font-size: 12.5px;
-  line-height: 1.45;
-  color: #334155;
+  gap: 10px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: #3c4043;
 }
 
 .dpn-pay-feature-list li {
   display: flex;
   align-items: flex-start;
-  gap: 8px;
+  gap: 10px;
 }
 
 .dpn-check-icon {
-  color: #0ea5e9;
-  font-weight: 900;
+  color: #1a73e8;
+  font-weight: 700;
   flex-shrink: 0;
 }
 
@@ -332,34 +400,35 @@
   align-items: center;
   justify-content: center;
   width: 100%;
-  padding: 12px 16px;
-  border-radius: 14px;
-  font-size: 13.5px;
-  font-weight: 700;
+  padding: 12px 20px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 600;
   cursor: pointer;
   border: none;
   transition: transform 0.14s ease, box-shadow 0.14s ease, background 0.14s ease;
 }
 
 .dpn-pay-cta-primary {
-  background: #0f172a;
+  background: #1a73e8;
   color: #ffffff;
-  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.18);
+  box-shadow: 0 2px 8px rgba(26, 115, 232, 0.25);
 }
 
 .dpn-pay-cta-primary:hover {
-  background: #1e293b;
-  transform: translateY(-1px);
+  background: #1557b0;
+  box-shadow: 0 4px 12px rgba(26, 115, 232, 0.32);
 }
 
 .dpn-pay-cta-light {
   background: #ffffff;
-  color: #0f172a;
-  border: 1px solid #cbd5e1;
+  color: #1a73e8;
+  border: 1px solid #dadce0;
 }
 
 .dpn-pay-cta-light:hover {
-  background: #f1f5f9;
+  background: #f8f9fa;
+  border-color: #1a73e8;
 }
 
 .dpn-pay-cta-gold {
@@ -559,9 +628,17 @@
 }
 
 @keyframes dpnLivePulse {
-  0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7); }
-  70% { box-shadow: 0 0 0 8px rgba(16, 185, 129, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+  0% {
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7);
+  }
+
+  70% {
+    box-shadow: 0 0 0 8px rgba(16, 185, 129, 0);
+  }
+
+  100% {
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0);
+  }
 }
 
 .dpn-pay-qris-btns {
@@ -602,8 +679,15 @@
 }
 
 @keyframes dpnConfettiFall {
-  0% { transform: translateY(-10px) rotate(0deg); opacity: 1; }
-  100% { transform: translateY(380px) rotate(540deg); opacity: 0; }
+  0% {
+    transform: translateY(-10px) rotate(0deg);
+    opacity: 1;
+  }
+
+  100% {
+    transform: translateY(380px) rotate(540deg);
+    opacity: 0;
+  }
 }
 
 .dpn-celeb-crown-wrap {
@@ -622,8 +706,17 @@
 }
 
 @keyframes dpnGoldGlow {
-  0%, 100% { box-shadow: 0 0 26px rgba(245, 158, 11, 0.48); transform: scale(1); }
-  50% { box-shadow: 0 0 42px rgba(245, 158, 11, 0.78); transform: scale(1.04); }
+
+  0%,
+  100% {
+    box-shadow: 0 0 26px rgba(245, 158, 11, 0.48);
+    transform: scale(1);
+  }
+
+  50% {
+    box-shadow: 0 0 42px rgba(245, 158, 11, 0.78);
+    transform: scale(1.04);
+  }
 }
 
 .dpn-celeb-gold-ring img {
