@@ -121,7 +121,7 @@ class WebSearchService {
    */
   async _fetchLocalDeeperNova(query, maxResults = 8) {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 600);
+    const timeoutId = setTimeout(() => controller.abort(), 1800);
     try {
       const base = DEEPERNOVA_SEARCH_API_URL.includes('/api/v1')
         ? DEEPERNOVA_SEARCH_API_URL.replace(/\/+$/, '')
