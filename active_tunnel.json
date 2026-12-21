@@ -1,16 +1,15 @@
 {
-  "backend": "https://thu-supporting-son-signs.trycloudflare.com",
-  "search": "https://breathing-candles-notices-strike.trycloudflare.com",
-  "orderDte": "https://individuals-cad-wiring-public.trycloudflare.com",
-  "backendUrl": "https://thu-supporting-son-signs.trycloudflare.com",
-  "searchEngineUrl": "https://breathing-candles-notices-strike.trycloudflare.com",
-  "dteUrl": "https://individuals-cad-wiring-public.trycloudflare.com",
-  "aiUrl": "https://thu-supporting-son-signs.trycloudflare.com",
+  "aiUrl": "https://genes-scoop-activities-relocation.trycloudflare.com",
+  "backend": "https://genes-scoop-activities-relocation.trycloudflare.com",
   "backendPort": 3001,
-  "aiPort": 8000,
-  "searchEnginePort": 4000,
+  "backendUrl": "https://genes-scoop-activities-relocation.trycloudflare.com",
   "dtePort": 5173,
-  "mode": "VERCEL_FULLSTACK_NATIVE_DUAL",
+  "dteUrl": "https://genes-scoop-activities-relocation.trycloudflare.com",
+  "mode": "RUST_ORCHESTRATOR_LIVE",
+  "orderDte": "https://genes-scoop-activities-relocation.trycloudflare.com",
+  "search": "https://hop-twenty-mazda-site.trycloudflare.com",
+  "searchEnginePort": 4000,
+  "searchEngineUrl": "https://hop-twenty-mazda-site.trycloudflare.com",
   "status": "LIVE",
-  "updatedAt": "2026-12-21T23:55:45.548Z"
+  "updatedAt": 1797897584
 }

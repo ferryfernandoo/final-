@@ -1,6 +1,6 @@
 export const config = { runtime: 'edge' };
 
-const BACKEND_ORIGIN = 'https://thu-supporting-son-signs.trycloudflare.com';
+const BACKEND_ORIGIN = 'https://genes-scoop-activities-relocation.trycloudflare.com';
 
 export default async function handler(req) {
   try {

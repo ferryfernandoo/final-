@@ -1,4 +1,4 @@
-const FALLBACK_SEARCH_URL = 'https://breathing-candles-notices-strike.trycloudflare.com';
+const FALLBACK_SEARCH_URL = 'https://hop-twenty-mazda-site.trycloudflare.com';
 
 export const config = {
   runtime: 'edge',
