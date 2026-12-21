@@ -1,4 +1,4 @@
-const FALLBACK_BACKEND_URL = 'https://strengths-underlying-festival-deleted.trycloudflare.com';
+const FALLBACK_BACKEND_URL = 'https://fresh-newbie-related-science.trycloudflare.com';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',

@@ -1,16 +1,16 @@
 {
-  "backend": "https://strengths-underlying-festival-deleted.trycloudflare.com",
-  "search": "https://attachment-comparable-yang-sole.trycloudflare.com",
-  "orderDte": "https://fabrics-chicago-insulation-fate.trycloudflare.com",
-  "backendUrl": "https://strengths-underlying-festival-deleted.trycloudflare.com",
-  "searchEngineUrl": "https://attachment-comparable-yang-sole.trycloudflare.com",
-  "dteUrl": "https://fabrics-chicago-insulation-fate.trycloudflare.com",
-  "aiUrl": "https://strengths-underlying-festival-deleted.trycloudflare.com",
+  "backend": "https://fresh-newbie-related-science.trycloudflare.com",
+  "search": "https://appointments-fired-project-society.trycloudflare.com",
+  "orderDte": "https://builder-consult-emails-different.trycloudflare.com",
+  "backendUrl": "https://fresh-newbie-related-science.trycloudflare.com",
+  "searchEngineUrl": "https://appointments-fired-project-society.trycloudflare.com",
+  "dteUrl": "https://builder-consult-emails-different.trycloudflare.com",
+  "aiUrl": "https://fresh-newbie-related-science.trycloudflare.com",
   "backendPort": 3001,
   "aiPort": 8000,
   "searchEnginePort": 4000,
   "dtePort": 5173,
   "mode": "VERCEL_FULLSTACK_NATIVE_DUAL",
   "status": "LIVE",
-  "updatedAt": "2026-12-21T00:13:35.733Z"
+  "updatedAt": "2026-12-21T23:48:43.499Z"
 }
