@@ -1289,7 +1289,7 @@ async function streamLlmToJob(job, messages, options = {}, externalSignal) {
       // Hold back rendering if leading characters OR active trailing line starts a partial flag tag
       const trimmedLead = rawText.trimStart();
       const tailLine = trimmedLead.split(/\r?\n/).pop()?.trimStart() || trimmedLead;
-      const partialFlagRe = /^\[(?:S|SE|SEA|SEAR|SEARC|SEARCH|GO|GOO|GOOG|GOOGL|GOOGLE|SK|SKI|SKIL|SKILL|SU|SUB|SUBA|SUBAG|SUBAGE|SUBAGEN|SUBAGENT|SUB_|SA|SAN|SAND|SANDB|SANDBO|SANDBOX|SC|SCR|SCRA|SCRAP|SCRAPE|A|AC|ACT|ACTI|ACTIV|ACTIVA|ACTIVAT|ACTIVATE|AG|AGE|AGEN|AGENT|E|EX|EXE|EXEC|EXECU|EXECUT|EXECUTE|W|WE|WEB|B|BR|BRO|BROW|BROWS|BROWSE|BROWSER|O|OP|OPE|OPEN|F|FE|FET|FETC|FETCH|C|CR|CRA|CRAW|CRAWL|H|HE|HEL|HELP|R|RE|REA|READ|REC|RECA|RECAL|RECALL|M|ME|MEM|MEMO|MEMOR|MEMORY|P|PL|PLA|PLAN|CO|COD|CODE|U|US|USE)(?:_[A-Z]*)?(?::[^\]]*)?$/i;
+      const partialFlagRe = /^\[(?:S|SE|SEA|SEAR|SEARC|SEARCH|GO|GOO|GOOG|GOOGL|GOOGLE|SK|SKI|SKIL|SKILL|SU|SUB|SUBA|SUBAG|SUBAGE|SUBAGEN|SUBAGENT|SUB_|SA|SAN|SAND|SANDB|SANDBO|SANDBOX|SC|SCR|SCRA|CRAW|CRAWL|H|HE|HEL|HELP|R|RE|REA|READ|REC|RECA|RECAL|RECALL|M|ME|MEM|MEMO|MEMOR|MEMORY|P|PL|PLA|PLAN|CO|COD|CODE|U|US|USE)(?:_[A-Z]*)?(?::[^\]]*)?$/i;
       const partialXmlRe = /^<(?:subagent|web_search|search_memory|search_session|search_request|search|read_help|help_guide|read_skill|fetch_url|browse_web)(?:_orchestrate)?[^>]*$/i;
       if (partialFlagRe.test(trimmedLead) || partialXmlRe.test(trimmedLead) || (rawText.length <= 650 && (partialFlagRe.test(tailLine) || partialXmlRe.test(tailLine)))) {
         return;
@@ -1647,7 +1647,7 @@ function isCasualOrCapabilityQuestion(prompt = '') {
   const clean = String(prompt || '').trim().toLowerCase();
   if (!clean) return false;
   // If user is clearly issuing a concrete build/create/execute/search command with a specific deliverable/query, it's NOT casual!
-  const hasConcreteExecutionVerb = /\b(tolong\s+(?:buat|bikin|buatin|bikinin|eksekusi|jalan|cari(?:in|kan)?|search|scrape|crawl|fetch|buka|cek|perbaiki|edit|ubah|hit|tembak)|(?:bisa|coba|mau)\s+(?:cari(?:in|kan)?|search(?:ing)?|google|browsing|cek\s+(?:harga|berita|info|kurs|cuaca|jadwal|fakta)|hit|tembak))\b/i.test(clean);
+  const hasConcreteExecutionVerb = /\b(?:tolong\s+(?:buat|bikin|buatin|bikinkan|eksekusi|jalan|cari(?:in|kan)?|search|scrape|crawl|fetch|buka|cek|perbaiki|edit|ubah|hit|tembak)|(?:bisa|coba|mau)\s+(?:cari(?:in|kan)?|search(?:ing)?|google|browsing|cek\s+(?:harga|berita|info|kurs|cuaca|jadwal|fakta)|hit|tembak))\b/i.test(clean);
   if (hasConcreteExecutionVerb) return false;
 
   if (clean.length <= 95) {
@@ -1719,6 +1719,7 @@ function wantsDeepSandboxWebTask(prompt = '') {
  */
 function detectApiHitOrSandboxIntent(userPrompt = '', preparedMessages = []) {
   const raw = String(userPrompt || '').trim();
+  const low = raw.toLowerCase();
   if (!raw || raw.length < 4) return null;
   if (isSimpleAcknowledgementPrompt(raw) || isCasualOrCapabilityQuestion(raw) || isDeferredExecutionPrompt(raw)) {
     return null;
@@ -1792,13 +1793,12 @@ function isFalseCapabilityRefusal(rawText = '', job) {
     return false;
   }
 
-  return /(?:(?:maaf[,!\s]+)?(?:saya|aku|kami|ai(?:\s+ini)?)\s+(?:tidak|tak|ga|gak|ngga|nggak|belum)\s+(?:bisa|dapat|mampu|sanggup|memungkinkan|diizinkan|punya\s+(?:akses|kemampuan|alat|fitur)|memiliki\s+(?:akses|kemampuan|alat|tools?|fitur))|tidak\s+(?:memiliki|punya|ada)\s+(?:alat|tools?|perangkat|fitur|akses|kemampuan|kapabilitas|tombol\s+["']?download)|tidak\s+(?:dapat|bisa|mampu|memungkinkan)\s+(?:bagi\s+(?:saya|aku)|secara\s+langsung|untuk\s+(?:melakukan|menjalankan|menghubungi|mengakses|memanggil|menembak|membuat|mengirim))|(?:hanya|sekadar|hanyalah)\s+(?:model\s+bahasa|ai\s+(?:berbasis\s+)?teks|asisten\s+(?:virtual|ai|teks))|sebagai\s+(?:model\s+bahasa|ai(?:\s+teks)?|asisten\s+(?:ai|virtual))[,\s]+(?:saya|aku)\s+(?:tidak|belum|ga|gak)|(?:di\s+luar|melampaui)\s+(?:kemampuan|kapabilitas|batas(?:an)?)\s+(?:saya|aku)|(?:silakan|kamu\s+bisa|anda\s+(?:bisa|dapat))\s+(?:mencoba(?:nya)?|menjalankan(?:nya)?|mengeksekusi(?:nya)?|menggunakan\s+(?:postman|insomnia|curl|terminal))\s+sendiri|(?:i\s+)?(?:do\s+not|don't|cannot|can't|am\s+unable\s+to)\s+(?:have\s+(?:the\s+)?(?:special\s+)?(?:tools?|ability|capability|access)|directly\s+(?:create|generate|send|export|fetch|crawl|scrape|browse|access|open|call|hit|make)|make\s+(?:http|api|external|network)\s+requests?|hit\s+(?:the\s+)?(?:api|endpoint)|create\s+(?:binary\s+)?(?:docx?|xlsx?|pptx?|pdf)\s+files?|fetch|crawl|scrape|browse|open\s+(?:urls?|links?|websites?|web\s*pages?)|access\s+(?:external\s+)?(?:urls?|websites?|the\s+internet|live\s+web|endpoints?|apis?)|execute\s+code|run\s+(?:code|scripts?|commands?))|as\s+an\s+ai(?:\s+language)?\s+model,?\s+i\s+(?:cannot|can't|do\s+not|don't|am\s+unable))/i.test(rawText);
+  return /(?:(?:maaf[,!\s]+)?(?:saya|aku|kami|ai(?:\s+ini)?)\s+(?:tidak|tak|ga|gak|nggak|belum)\s+(?:bisa|dapat|mampu|memungkinkan|diizinkan|punya\s+(?:akses|kemampuan|alat|fitur)|memiliki\s+(?:akses|kemampuan|alat|tools?|fitur))|tidak\s+(?:memiliki|punya|ada)\s+(?:alat|tools?|perangkat|fitur|akses|kemampuan|kapabilitas|tombol\s+["']?download)|tidak\s+(?:dapat|bisa|mampu|memungkinkan)\s+(?:bagi\s+(?:saya|aku)|secara\s+langsung|untuk\s+(?:melakukan|menjalankan|menghubungi|mengakses|memanggil|menembak|membuat|mengirim))|(?:hanya|sekadar|hanyalah)\s+(?:model\s+bahasa|ai\s+(?:berbasis\s+)?teks|asisten\s+(?:virtual|ai|teks))|sebagai\s+(?:model\s+bahasa|ai(?:\s+teks)?|asisten\s+(?:ai|virtual))[,\s]+(?:saya|aku)\s+(?:tidak|belum|ga|gak)|(?:di\s+luar|melampaui)\s+(?:kemampuan|kapabilitas|batas(?:an)?)\s+(?:saya|aku)|(?:silakan|kamu\s+bisa|anda\s+(?:bisa|dapat))\s+(?:mencoba(?:nya)?|menjalankan(?:nya)?|mengeksekusi(?:nya)?|menggunakan\s+(?:postman|insomnia|curl|terminal))\s+sendiri|(?:i\s+)?(?:do\s+not|don't|cannot|can't|am\s+unable\s+to)\s+(?:have\s+(?:the\s+)?(?:special\s+)?(?:tools?|ability|capability|access)|directly\s+(?:create|generate|send|ekspor|export|crawl|scrape|browse|access|open|call|hit|make)|make\s+(?:http|api|external|network)\s+requests?|hit\s+(?:the\s+)?(?:api|endpoint)|create\s+(?:binary\s+)?(?:docx?|xlsx?|pptx?|pdf|jadipdf|zip|website|web\s*app|aplikasi|game|kalkulator|dashboard|skrip|script|proyek|project|remotion|ffmpeg)\s+files?|fetch|crawl|scrape|browse|open\s+(?:urls?|links?|websites?|web\s*pages?)|access\s+(?:external\s+)?(?:urls?|websites?|the\s+internet|live\s+web|endpoints?|apis?)|execute\s+code|run\s+(?:code|scripts?|commands?))|as\s+an\s+ai(?:\s+language)?\s+model,?\s+i\s+(?:cannot|can't|do\s+not|don't|am\s+unable))/i.test(rawText);
 }
 
 /**
  * Zero-Token Multi-Turn Sub-Agent & Search Enforcement Guards:
  * Prevents LLM on Turn 2+ from faking "[EKSEKUTIF SUKSES]" / "[Eksekusi Sub-Agent Selesai]" /
- * "(simulasi search)" or claiming files/actions were executed without emitting a real flag.
  */
 function detectMissedSearchIntent(rawText = '', job = {}) {
   const prompt = String(job?.userPrompt || '').trim();
@@ -1864,7 +1864,7 @@ function detectUnfulfilledActionOrFakeExecution(rawText = '', job = {}, priorRoo
     /\b(?:maaf|mohon\s+maaf|sorry|unfortunately)\b[^.\n]{0,80}\b(?:tidak\s+(?:bisa|dapat|mampu|mendukung)|ga\s*bisa|gak\s*bisa|belum\s+(?:bisa|mendukung)|cannot|can't|unable\s+to|don't\s+support)\b[^.\n]{0,90}\b(?:membuat|bikin|menghasilkan|generate|create|render|ekspor|export|konversi|convert|mengunduh|download|file|berkas|format|biner|binary|audio|video|3d|ebook|epub|stl|wav|mp3|midi|calendar|ics|vcard|tex|latex|ipynb|geojson|xml|yaml|toml|tar|gz|docx?|jadidocx|xlsx?|jadixlsx|pptx?|jadipptx|pdf|jadipdf|zip|website|web\s*app|aplikasi|game|kalkulator|dashboard|skrip|script|proyek|project|remotion|ffmpeg)\b/i.test(ans) ||
     /\b(?:sebagai\s+(?:model\s+)?(?:ai|bahasa)|as\s+an?\s+(?:ai|language\s+model))\b[^.\n]{0,80}\b(?:tidak\s+(?:bisa|dapat|memiliki\s+akses)|hanya\s+(?:bisa|dapat)\s+(?:menghasilkan|memberikan)\s+teks|cannot|unable)\b/i.test(ans);
 
-  if (refusalSurrenderClaim && /\b(buat(?:kan|in|lah)?|bikin(?:kan|in|lah)?|generate|create|build|convert|konversi|export|render|file|berkas|\.[a-z][a-z0-9]{1,6})\b/i.test(prompt)) {
+  if (refusalSurrenderClaim && /\b(buat(?:kan|in|lah)?|bikin(?:kan|in|lah)?|generate|create|build|convert|konversi|export|render|ubah|perbaiki|revisi)\b/i.test(prompt)) {
     return {
       reason: 'anti_refusal_auto_agent',
       taskDescription: prompt
@@ -2180,33 +2180,6 @@ async function executeJobInBackground(job, params) {
       }
 
       if (
-        !runSubAgentTask &&
-        !runSearchWithQuery &&
-        !runBrowserQuery &&
-        !runSkillName &&
-        !runHelpTopic &&
-        !runMemoryQuery &&
-        !runSessionSearchQuery &&
-        firstPass &&
-        !firstPass.usedStandbyFallback &&
-        !params.hasImages &&
-        !isCasualQuestion &&
-        isFalseCapabilityRefusal(firstPass.rawText, job)
-      ) {
-        // UNIVERSAL ANTI-"GABISA" SELF-HEALING GUARD:
-        // Whenever the chat LLM tries to surrender or say "saya tidak bisa / keterbatasan AI",
-        // NEVER show "ga bisa" to the user — immediately wipe and hand off to Autonomous Sub-Agent!
-        job.text = '';
-        job.reasoningText = '';
-        broadcastJobEvent(job, 'content_delta', { text: '' });
-        if (canRunSubAgent) {
-          const detectedApi = detectApiHitOrSandboxIntent(job.userPrompt, params.preparedMessages);
-          isApiExecutionTask = Boolean(detectedApi?.isApiExecution || /\b(api|endpoint|curl|webhook|request|post|get|header|bearer)\b/i.test(job.userPrompt || ''));
-          runSubAgentTask = detectedApi?.taskDescription || `${job.userPrompt}${promptUrls.length ? ` (Target URL: ${promptUrls.join(', ')})` : ''}`;
-        } else if (params.enableWebSearch !== false) {
-          runSearchWithQuery = sanitizeSearchQueryServer(job.userPrompt, job.userPrompt);
-        }
-      } else if (
         !runSubAgentTask &&
         !runSearchWithQuery &&
         !runBrowserQuery &&
@@ -2709,6 +2682,64 @@ async function executeJobInBackground(job, params) {
         job.subAgentData = buildSubAgentSnapshot('completed', 3);
         job.text = '';
       }
+    } else if (runSearchWithQuery) {
+      job.text = '';
+      job.reasoningText = '';
+      job.reasoningDuration = null;
+      const searchResult = await runServerSearchPipeline(
+        job,
+        runSearchWithQuery,
+        job.userPrompt,
+        job.language || 'id',
+        signal
+      );
+      if (signal.aborted || job.stopped) {
+        throw Object.assign(new Error('Stopped by user'), { name: 'AbortError' });
+      }
+      job.status = 'thinking';
+      job.phaseDetail = job.language === 'en'
+        ? 'Synthesizing verified search results...'
+        : 'Menyusun jawaban dari hasil pencarian terverifikasi...';
+      broadcastJobEvent(job, 'status', { status: 'thinking', phaseDetail: job.phaseDetail });
+      flushJobToDb(job, true);
+      const searchConclusionMessages = buildSearchConclusionMessages(
+        job,
+        searchResult.sources,
+        searchResult.verifiedImages,
+        searchResult.deepContextBlock,
+        {
+          preparedMessages: params.preparedMessages,
+          recentConversationSummary: buildRecentConversationSummary(params.preparedMessages),
+          noRelevantSources: searchResult.noRelevantSources,
+          canDeepSearchEscalate: false
+        }
+      );
+      const conclusionPass = await streamLlmToJob(
+        job,
+        searchConclusionMessages,
+        {
+          model: job.model,
+          enableReasoning: false,
+          hasImages: false,
+          temperature: 0.4,
+          maxTokens: 4096,
+          detectSearchFlag: false,
+          detectSubAgentOnly: false
+        },
+        signal
+      );
+      if (signal.aborted || job.stopped) {
+        throw Object.assign(new Error('Stopped by user'), { name: 'AbortError' });
+      }
+      job.text = replaceCitationsServer(
+        cleanAssistantFinalText(conclusionPass?.rawText || job.text, job.model),
+        searchResult.sources
+      );
+      if (!job.text.trim()) {
+        job.text = searchResult.noRelevantSources
+          ? 'Maaf, saya belum menemukan sumber web terverifikasi untuk pertanyaan ini.'
+          : 'Maaf, hasil pencarian belum bisa disusun menjadi jawaban saat ini.';
+      }
     } else if (runBrowserQuery) {
       job.text = '';
       job.reasoningText = '';
@@ -2786,7 +2817,7 @@ async function executeJobInBackground(job, params) {
       broadcastJobEvent(job, 'status', { status: 'thinking', phaseDetail: job.phaseDetail, browserPages: bPages });
       flushJobToDb(job, true);
 
-      const browserConclusionMessages = buildSearchConclusionMessages(job, bSources, verifiedImages, browserRes?.llmContextBlock || null, {
+      const browserConclusionMessages = buildSearchConclusionMessages(job, bSources, bImages, browserRes?.llmContextBlock || null, {
         preparedMessages: params.preparedMessages,
         recentConversationSummary: buildRecentConversationSummary(params.preparedMessages)
       });
@@ -2859,7 +2890,7 @@ async function executeJobInBackground(job, params) {
         job.phaseDetail = escSteps[0].title;
         job.subAgentData = {
           status: 'running',
-          taskDescription: escalatedTask,
+          taskDescription: escalateBrowserToSandboxTask,
           sandboxSessionId,
           currentStage: 1,
           elapsedSec: '0.1',
@@ -2871,7 +2902,7 @@ async function executeJobInBackground(job, params) {
         await deps.executeAutonomousAgentRun({
           sessionId: sandboxSessionId,
           chatSessionId: job.sessionId,
-          prompt: `${job.userPrompt || escalatedTask}\n\n[AI_ORCHESTRATOR_INTENT]: ${escalatedTask}\n\n[PRELIMINARY_WEB_RESEARCH]:\n${String(deepContextBlock || '(Pencarian cepat awal belum menemukan sumber relevan.)').slice(0, 3500)}`,
+          prompt: `${job.userPrompt || escalateBrowserToSandboxTask}\n\n[AI_ORCHESTRATOR_INTENT]: ${escalateBrowserToSandboxTask}\n\n[PRELIMINARY_WEB_RESEARCH]:\n${String(browserRes?.llmContextBlock || '(Pencarian cepat awal belum menemukan sumber relevan.)').slice(0, 3500)}`,
           model: job.model || 'nemotron-3.5-lightning',
           history: sharedAgentHistory,
           effort: 'high',
@@ -2907,7 +2938,7 @@ async function executeJobInBackground(job, params) {
             }
             job.subAgentData = {
               status: ev === 'done' ? 'completed' : 'running',
-              taskDescription: escalatedTask,
+              taskDescription: escalateBrowserToSandboxTask,
               sandboxSessionId,
               currentStage: ev === 'done' ? 3 : (escFiles.length > 0 ? 2 : 1),
               elapsedSec: ((Date.now() - escStartMs) / 1000).toFixed(1),
@@ -2931,7 +2962,7 @@ async function executeJobInBackground(job, params) {
         };
         job.text = '';
       } else {
-        let finalSearchText = replaceCitationsServer(cleanAssistantFinalText(conclusionPass?.rawText || job.text, job.model), sources);
+        let finalSearchText = replaceCitationsServer(cleanAssistantFinalText(conclusionPass?.rawText || job.text, job.model), bSources);
         if (!finalSearchText || !finalSearchText.trim()) {
           finalSearchText = job.language === 'en'
             ? 'I do not have verified information on this topic right now.'
