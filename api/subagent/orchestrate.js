@@ -1,4 +1,4 @@
-const FALLBACK_BACKEND_URL = 'https://tramadol-kansas-cathedral-golden.trycloudflare.com';
+const FALLBACK_BACKEND_URL = 'https://strengths-underlying-festival-deleted.trycloudflare.com';
 
 export const config = {
   runtime: 'edge',

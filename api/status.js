@@ -1,4 +1,4 @@
-const FALLBACK_SEARCH_URL = 'https://leave-ratings-guam-careful.trycloudflare.com';
+const FALLBACK_SEARCH_URL = 'https://attachment-comparable-yang-sole.trycloudflare.com';
 
 export const config = {
   runtime: 'edge',

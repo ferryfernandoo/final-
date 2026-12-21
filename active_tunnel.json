@@ -1,16 +1,16 @@
 {
-  "backend": "https://tramadol-kansas-cathedral-golden.trycloudflare.com",
-  "search": "https://leave-ratings-guam-careful.trycloudflare.com",
-  "orderDte": "https://mercury-consecutive-tribute-dealer.trycloudflare.com",
-  "backendUrl": "https://tramadol-kansas-cathedral-golden.trycloudflare.com",
-  "searchEngineUrl": "https://leave-ratings-guam-careful.trycloudflare.com",
-  "dteUrl": "https://mercury-consecutive-tribute-dealer.trycloudflare.com",
-  "aiUrl": "https://tramadol-kansas-cathedral-golden.trycloudflare.com",
+  "backend": "https://strengths-underlying-festival-deleted.trycloudflare.com",
+  "search": "https://attachment-comparable-yang-sole.trycloudflare.com",
+  "orderDte": "https://fabrics-chicago-insulation-fate.trycloudflare.com",
+  "backendUrl": "https://strengths-underlying-festival-deleted.trycloudflare.com",
+  "searchEngineUrl": "https://attachment-comparable-yang-sole.trycloudflare.com",
+  "dteUrl": "https://fabrics-chicago-insulation-fate.trycloudflare.com",
+  "aiUrl": "https://strengths-underlying-festival-deleted.trycloudflare.com",
   "backendPort": 3001,
   "aiPort": 8000,
   "searchEnginePort": 4000,
   "dtePort": 5173,
   "mode": "VERCEL_FULLSTACK_NATIVE_DUAL",
   "status": "LIVE",
-  "updatedAt": "2026-12-20T23:47:18.675Z"
+  "updatedAt": "2026-12-21T00:13:35.733Z"
 }
