@@ -1,16 +1,16 @@
 {
-  "backend": "https://fresh-newbie-related-science.trycloudflare.com",
-  "search": "https://appointments-fired-project-society.trycloudflare.com",
-  "orderDte": "https://builder-consult-emails-different.trycloudflare.com",
-  "backendUrl": "https://fresh-newbie-related-science.trycloudflare.com",
-  "searchEngineUrl": "https://appointments-fired-project-society.trycloudflare.com",
-  "dteUrl": "https://builder-consult-emails-different.trycloudflare.com",
-  "aiUrl": "https://fresh-newbie-related-science.trycloudflare.com",
+  "backend": "https://thu-supporting-son-signs.trycloudflare.com",
+  "search": "https://breathing-candles-notices-strike.trycloudflare.com",
+  "orderDte": "https://individuals-cad-wiring-public.trycloudflare.com",
+  "backendUrl": "https://thu-supporting-son-signs.trycloudflare.com",
+  "searchEngineUrl": "https://breathing-candles-notices-strike.trycloudflare.com",
+  "dteUrl": "https://individuals-cad-wiring-public.trycloudflare.com",
+  "aiUrl": "https://thu-supporting-son-signs.trycloudflare.com",
   "backendPort": 3001,
   "aiPort": 8000,
   "searchEnginePort": 4000,
   "dtePort": 5173,
   "mode": "VERCEL_FULLSTACK_NATIVE_DUAL",
   "status": "LIVE",
-  "updatedAt": "2026-12-21T23:48:43.499Z"
+  "updatedAt": "2026-12-21T23:55:45.548Z"
 }

@@ -1,4 +1,4 @@
-const FALLBACK_BACKEND_URL = 'https://fresh-newbie-related-science.trycloudflare.com';
+const FALLBACK_BACKEND_URL = 'https://thu-supporting-son-signs.trycloudflare.com';
 
 export const config = {
   runtime: 'edge',

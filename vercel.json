@@ -143,15 +143,15 @@
   "rewrites": [
     {
       "source": "/api/chat/jobs/start",
-      "destination": "https://fresh-newbie-related-science.trycloudflare.com/api/chat/jobs/start"
+      "destination": "https://thu-supporting-son-signs.trycloudflare.com/api/chat/jobs/start"
     },
     {
       "source": "/api/chat/jobs/active",
-      "destination": "https://fresh-newbie-related-science.trycloudflare.com/api/chat/jobs/active"
+      "destination": "https://thu-supporting-son-signs.trycloudflare.com/api/chat/jobs/active"
     },
     {
       "source": "/api/chat/jobs/sync",
-      "destination": "https://fresh-newbie-related-science.trycloudflare.com/api/chat/jobs/sync"
+      "destination": "https://thu-supporting-son-signs.trycloudflare.com/api/chat/jobs/sync"
     },
     {
       "source": "/api/chat/jobs/:jobId/stream",
@@ -159,11 +159,11 @@
     },
     {
       "source": "/api/chat/jobs/stream/:sessionId",
-      "destination": "https://fresh-newbie-related-science.trycloudflare.com/api/chat/jobs/stream/:sessionId"
+      "destination": "https://thu-supporting-son-signs.trycloudflare.com/api/chat/jobs/stream/:sessionId"
     },
     {
       "source": "/api/chat/jobs/:jobId",
-      "destination": "https://fresh-newbie-related-science.trycloudflare.com/api/chat/jobs/:jobId"
+      "destination": "https://thu-supporting-son-signs.trycloudflare.com/api/chat/jobs/:jobId"
     },
     {
       "source": "/api/chat",
@@ -175,7 +175,7 @@
     },
     {
       "source": "/api/chat/stop",
-      "destination": "https://fresh-newbie-related-science.trycloudflare.com/api/chat/stop"
+      "destination": "https://thu-supporting-son-signs.trycloudflare.com/api/chat/stop"
     },
     {
       "source": "/api/ping",
@@ -195,23 +195,23 @@
     },
     {
       "source": "/api/search",
-      "destination": "https://appointments-fired-project-society.trycloudflare.com/api/search"
+      "destination": "https://breathing-candles-notices-strike.trycloudflare.com/api/search"
     },
     {
       "source": "/api/v1/search",
-      "destination": "https://appointments-fired-project-society.trycloudflare.com/api/v1/search"
+      "destination": "https://breathing-candles-notices-strike.trycloudflare.com/api/v1/search"
     },
     {
       "source": "/api/v1/search-fast",
-      "destination": "https://appointments-fired-project-society.trycloudflare.com/api/v1/search"
+      "destination": "https://breathing-candles-notices-strike.trycloudflare.com/api/v1/search"
     },
     {
       "source": "/api/v1/images",
-      "destination": "https://appointments-fired-project-society.trycloudflare.com/api/v1/images"
+      "destination": "https://breathing-candles-notices-strike.trycloudflare.com/api/v1/images"
     },
     {
       "source": "/api/images",
-      "destination": "https://appointments-fired-project-society.trycloudflare.com/api/v1/images"
+      "destination": "https://breathing-candles-notices-strike.trycloudflare.com/api/v1/images"
     },
     {
       "source": "/api/suggestions",
@@ -219,31 +219,31 @@
     },
     {
       "source": "/api/suggestions/trending",
-      "destination": "https://appointments-fired-project-society.trycloudflare.com/api/suggestions/trending"
+      "destination": "https://breathing-candles-notices-strike.trycloudflare.com/api/suggestions/trending"
     },
     {
       "source": "/api/images/crawl",
-      "destination": "https://appointments-fired-project-society.trycloudflare.com/api/images/crawl"
+      "destination": "https://breathing-candles-notices-strike.trycloudflare.com/api/images/crawl"
     },
     {
       "source": "/api/images/recent",
-      "destination": "https://appointments-fired-project-society.trycloudflare.com/api/images/recent"
+      "destination": "https://breathing-candles-notices-strike.trycloudflare.com/api/images/recent"
     },
     {
       "source": "/api/images/stats",
-      "destination": "https://appointments-fired-project-society.trycloudflare.com/api/images/stats"
+      "destination": "https://breathing-candles-notices-strike.trycloudflare.com/api/images/stats"
     },
     {
       "source": "/api/v1/health",
-      "destination": "https://appointments-fired-project-society.trycloudflare.com/api/v1/health"
+      "destination": "https://breathing-candles-notices-strike.trycloudflare.com/api/v1/health"
     },
     {
       "source": "/api/v1/news",
-      "destination": "https://appointments-fired-project-society.trycloudflare.com/api/v1/news"
+      "destination": "https://breathing-candles-notices-strike.trycloudflare.com/api/v1/news"
     },
     {
       "source": "/api/tunnel/info",
-      "destination": "https://appointments-fired-project-society.trycloudflare.com/api/tunnel/info"
+      "destination": "https://breathing-candles-notices-strike.trycloudflare.com/api/tunnel/info"
     },
     {
       "source": "/api/v1/suggest",
@@ -255,23 +255,23 @@
     },
     {
       "source": "/api/agent",
-      "destination": "https://fresh-newbie-related-science.trycloudflare.com/api/agent"
+      "destination": "https://thu-supporting-son-signs.trycloudflare.com/api/agent"
     },
     {
       "source": "/api/agent/:path*",
-      "destination": "https://fresh-newbie-related-science.trycloudflare.com/api/agent/:path*"
+      "destination": "https://thu-supporting-son-signs.trycloudflare.com/api/agent/:path*"
     },
     {
       "source": "/api/auth/me",
-      "destination": "https://fresh-newbie-related-science.trycloudflare.com/api/auth/me"
+      "destination": "https://thu-supporting-son-signs.trycloudflare.com/api/auth/me"
     },
     {
       "source": "/api/conversations",
-      "destination": "https://fresh-newbie-related-science.trycloudflare.com/api/conversations"
+      "destination": "https://thu-supporting-son-signs.trycloudflare.com/api/conversations"
     },
     {
       "source": "/api/conversations/:path*",
-      "destination": "https://fresh-newbie-related-science.trycloudflare.com/api/conversations/:path*"
+      "destination": "https://thu-supporting-son-signs.trycloudflare.com/api/conversations/:path*"
     },
     {
       "source": "/search",
@@ -343,119 +343,119 @@
     },
     {
       "source": "/api/ping",
-      "destination": "https://builder-consult-emails-different.trycloudflare.com/api/ping"
+      "destination": "https://individuals-cad-wiring-public.trycloudflare.com/api/ping"
     },
     {
       "source": "/api/dte/ping",
-      "destination": "https://builder-consult-emails-different.trycloudflare.com/api/ping"
+      "destination": "https://individuals-cad-wiring-public.trycloudflare.com/api/ping"
     },
     {
       "source": "/api/auth/:path*",
-      "destination": "https://fresh-newbie-related-science.trycloudflare.com/api/auth/:path*"
+      "destination": "https://thu-supporting-son-signs.trycloudflare.com/api/auth/:path*"
     },
     {
       "source": "/api/items",
-      "destination": "https://builder-consult-emails-different.trycloudflare.com/api/items"
+      "destination": "https://individuals-cad-wiring-public.trycloudflare.com/api/items"
     },
     {
       "source": "/api/items/:path*",
-      "destination": "https://builder-consult-emails-different.trycloudflare.com/api/items/:path*"
+      "destination": "https://individuals-cad-wiring-public.trycloudflare.com/api/items/:path*"
     },
     {
       "source": "/api/admin",
-      "destination": "https://builder-consult-emails-different.trycloudflare.com/api/admin"
+      "destination": "https://individuals-cad-wiring-public.trycloudflare.com/api/admin"
     },
     {
       "source": "/api/admin/:path*",
-      "destination": "https://builder-consult-emails-different.trycloudflare.com/api/admin/:path*"
+      "destination": "https://individuals-cad-wiring-public.trycloudflare.com/api/admin/:path*"
     },
     {
       "source": "/api/requests",
-      "destination": "https://builder-consult-emails-different.trycloudflare.com/api/requests"
+      "destination": "https://individuals-cad-wiring-public.trycloudflare.com/api/requests"
     },
     {
       "source": "/api/requests/:path*",
-      "destination": "https://builder-consult-emails-different.trycloudflare.com/api/requests/:path*"
+      "destination": "https://individuals-cad-wiring-public.trycloudflare.com/api/requests/:path*"
     },
     {
       "source": "/api/dte/:path*",
-      "destination": "https://builder-consult-emails-different.trycloudflare.com/api/:path*"
+      "destination": "https://individuals-cad-wiring-public.trycloudflare.com/api/:path*"
     },
     {
       "source": "/uploads/:path*",
-      "destination": "https://builder-consult-emails-different.trycloudflare.com/uploads/:path*"
+      "destination": "https://individuals-cad-wiring-public.trycloudflare.com/uploads/:path*"
     },
     {
       "source": "/api/ai/:path*",
-      "destination": "https://appointments-fired-project-society.trycloudflare.com/api/ai/:path*"
+      "destination": "https://breathing-candles-notices-strike.trycloudflare.com/api/ai/:path*"
     },
     {
       "source": "/api/news",
-      "destination": "https://appointments-fired-project-society.trycloudflare.com/api/news"
+      "destination": "https://breathing-candles-notices-strike.trycloudflare.com/api/news"
     },
     {
       "source": "/api/news/:path*",
-      "destination": "https://appointments-fired-project-society.trycloudflare.com/api/news/:path*"
+      "destination": "https://breathing-candles-notices-strike.trycloudflare.com/api/news/:path*"
     },
     {
       "source": "/api/tokoh",
-      "destination": "https://appointments-fired-project-society.trycloudflare.com/api/tokoh"
+      "destination": "https://breathing-candles-notices-strike.trycloudflare.com/api/tokoh"
     },
     {
       "source": "/api/tokoh/:path*",
-      "destination": "https://appointments-fired-project-society.trycloudflare.com/api/tokoh/:path*"
+      "destination": "https://breathing-candles-notices-strike.trycloudflare.com/api/tokoh/:path*"
     },
     {
       "source": "/api/geo",
-      "destination": "https://appointments-fired-project-society.trycloudflare.com/api/geo"
+      "destination": "https://breathing-candles-notices-strike.trycloudflare.com/api/geo"
     },
     {
       "source": "/api/geo/:path*",
-      "destination": "https://appointments-fired-project-society.trycloudflare.com/api/geo/:path*"
+      "destination": "https://breathing-candles-notices-strike.trycloudflare.com/api/geo/:path*"
     },
     {
       "source": "/api/crawl",
-      "destination": "https://appointments-fired-project-society.trycloudflare.com/api/crawl"
+      "destination": "https://breathing-candles-notices-strike.trycloudflare.com/api/crawl"
     },
     {
       "source": "/api/crawl/:path*",
-      "destination": "https://appointments-fired-project-society.trycloudflare.com/api/crawl/:path*"
+      "destination": "https://breathing-candles-notices-strike.trycloudflare.com/api/crawl/:path*"
     },
     {
       "source": "/api/economics",
-      "destination": "https://appointments-fired-project-society.trycloudflare.com/api/economics"
+      "destination": "https://breathing-candles-notices-strike.trycloudflare.com/api/economics"
     },
     {
       "source": "/api/economics/:path*",
-      "destination": "https://appointments-fired-project-society.trycloudflare.com/api/economics/:path*"
+      "destination": "https://breathing-candles-notices-strike.trycloudflare.com/api/economics/:path*"
     },
     {
       "source": "/api/proxy-image",
-      "destination": "https://appointments-fired-project-society.trycloudflare.com/api/proxy-image"
+      "destination": "https://breathing-candles-notices-strike.trycloudflare.com/api/proxy-image"
     },
     {
       "source": "/api/upstream/:path*",
-      "destination": "https://fresh-newbie-related-science.trycloudflare.com/api/:path*"
+      "destination": "https://thu-supporting-son-signs.trycloudflare.com/api/:path*"
     },
     {
       "source": "/api/:path*",
-      "destination": "https://fresh-newbie-related-science.trycloudflare.com/api/:path*"
+      "destination": "https://thu-supporting-son-signs.trycloudflare.com/api/:path*"
     },
     {
       "source": "/auth/:path*",
-      "destination": "https://fresh-newbie-related-science.trycloudflare.com/auth/:path*"
+      "destination": "https://thu-supporting-son-signs.trycloudflare.com/auth/:path*"
     },
     {
       "source": "/v1/:path*",
-      "destination": "https://fresh-newbie-related-science.trycloudflare.com/v1/:path*"
+      "destination": "https://thu-supporting-son-signs.trycloudflare.com/v1/:path*"
     },
     {
       "source": "/download/:path*",
-      "destination": "https://fresh-newbie-related-science.trycloudflare.com/download/:path*"
+      "destination": "https://thu-supporting-son-signs.trycloudflare.com/download/:path*"
     },
     {
       "source": "/watermarked/:path*",
-      "destination": "https://fresh-newbie-related-science.trycloudflare.com/watermarked/:path*"
+      "destination": "https://thu-supporting-son-signs.trycloudflare.com/watermarked/:path*"
     },
     {
       "source": "/((?!assets/|search/|dte/|api/|auth/|v1/|download/|order-dte\\.apk|DPN-Search\\.apk|deepernova-ai\\.apk|watermarked/|ceo\\.jpg|robots\\.txt|sitemap\\.xml|favicon|logo|llms\\.txt|ai-info\\.json|google|\\.well-known/).*)",
