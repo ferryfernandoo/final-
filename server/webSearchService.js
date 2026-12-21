@@ -988,8 +988,8 @@ class WebSearchService {
       ];
     }
 
-    // ChatGPT-style hedged fan-out: collect results incrementally and return immediately once
-    // either all engines finish OR 1,100ms elapses with >= 3 results (hard cap 1,650ms).
+    // Keep fast responses when enough results arrive; when providers are failing, allow slower
+    // independent fallbacks (RSS/Wikipedia/Bing) to finish before declaring search empty.
     const settled = new Array(allPromises.length).fill({ status: 'rejected', reason: 'timeout' });
     let completedCount = 0;
     let totalItemsSoFar = 0;
@@ -1005,7 +1005,7 @@ class WebSearchService {
       const softTimer = setTimeout(() => {
         if (totalItemsSoFar >= 3) finish();
       }, 1100);
-      const hardTimer = setTimeout(finish, 1650);
+      const hardTimer = setTimeout(finish, 4500);
 
       allPromises.forEach((p, idx) => {
         Promise.resolve(p).then(

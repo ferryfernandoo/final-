@@ -303,19 +303,48 @@ export default async function handler(req) {
 
       const ctrl = new AbortController();
       const tOut = setTimeout(() => ctrl.abort(), 2800);
-      const [googleResp, wikiResp] = await Promise.allSettled([
+      const bingCtrl = new AbortController();
+      const bingTimeout = setTimeout(() => bingCtrl.abort(), 2800);
+      const localSearchCtrl = new AbortController();
+      const localSearchTimeout = setTimeout(() => localSearchCtrl.abort(), 4200);
+      const localSearchUrl = new URL(`/api/search?q=${enc}&limit=6`, req.url);
+      const bingNewsUrl = `https://www.bing.com/news/search?q=${enc}&format=rss`;
+      const [googleResp, wikiResp, localSearchResp, bingResp] = await Promise.allSettled([
         fetch(googleNewsUrl, {
           headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36' },
           signal: ctrl.signal
         }),
         fetch(`https://${effLanguage === 'en' ? 'en' : 'id'}.wikipedia.org/w/api.php?action=query&list=search&srsearch=${enc}&utf8=&format=json&srlimit=2`, {
           signal: ctrl.signal
+        }),
+        fetch(localSearchUrl, {
+          headers: { 'Accept': 'application/json' },
+          signal: localSearchCtrl.signal
+        }),
+        fetch(bingNewsUrl, {
+          headers: { 'User-Agent': 'Mozilla/5.0', 'Accept': 'application/rss+xml, application/xml, text/xml' },
+          signal: bingCtrl.signal
         })
       ]);
       clearTimeout(tOut);
+      clearTimeout(bingTimeout);
+      clearTimeout(localSearchTimeout);
 
-      let searchContext = `\n\n[DATA HASIL PENCARIAN REAL-TIME TERKINI GOOGLE & WEB - "${searchQuery}"]:\n`;
+      let searchContext = `\n\n[DATA HASIL PENCARIAN WEB & INDEKS DEEPERNOVA - "${searchQuery}"]:\n`;
       let foundCount = 0;
+
+      if (localSearchResp.status === 'fulfilled' && localSearchResp.value.ok) {
+        const localPayload = await localSearchResp.value.json().catch(() => null);
+        const localResults = localPayload?.data?.organic_results || localPayload?.results || localPayload?.data?.results || [];
+        for (const result of (Array.isArray(localResults) ? localResults : []).slice(0, 6)) {
+          const title = String(result?.title || '').trim();
+          const link = String(result?.url || result?.link || '').trim();
+          if (!title || !link) continue;
+          const snippet = String(result?.snippet || result?.description || result?.content || title).replace(/\s+/g, ' ').trim();
+          foundCount++;
+          searchContext += `[${foundCount}] [DeeperNova Search] ${title}\nURL: ${link}\nRingkasan: ${snippet}\n`;
+        }
+      }
 
       if (googleResp.status === 'fulfilled' && googleResp.value.ok) {
         const xml = await googleResp.value.text();
@@ -343,6 +372,20 @@ export default async function handler(req) {
             const wSnippet = (w.snippet || '').replace(/<[^>]+>/g, ' ').trim();
             searchContext += `[${foundCount}] [Wikipedia] ${wTitle}\nURL: ${wLink}\nRingkasan: ${wSnippet}\n`;
           }
+        }
+      }
+
+      if (bingResp.status === 'fulfilled' && bingResp.value.ok) {
+        const xml = await bingResp.value.text();
+        const items = [...xml.matchAll(/<item>([\s\S]*?)<\/item>/gi)];
+        for (const match of items.slice(0, 4)) {
+          const itemXml = match[1];
+          const title = itemXml.match(/<title>([\s\S]*?)<\/title>/i)?.[1]?.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/gi, '$1').replace(/<[^>]+>/g, '').trim();
+          const link = itemXml.match(/<link>([\s\S]*?)<\/link>/i)?.[1]?.trim();
+          const description = itemXml.match(/<description>([\s\S]*?)<\/description>/i)?.[1]?.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/gi, '$1').replace(/<[^>]+>/g, ' ').trim();
+          if (!title || !link) continue;
+          foundCount++;
+          searchContext += `[${foundCount}] [Bing News] ${title}\nURL: ${link}\nRingkasan: ${description || title}\n`;
         }
       }
 

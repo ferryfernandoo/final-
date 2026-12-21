@@ -195,15 +195,15 @@
     },
     {
       "source": "/api/search",
-      "destination": "/api/search"
+      "destination": "https://leave-ratings-guam-careful.trycloudflare.com/api/search"
     },
     {
       "source": "/api/v1/search",
-      "destination": "/api/search"
+      "destination": "https://leave-ratings-guam-careful.trycloudflare.com/api/v1/search"
     },
     {
       "source": "/api/v1/search-fast",
-      "destination": "/api/search"
+      "destination": "https://leave-ratings-guam-careful.trycloudflare.com/api/v1/search"
     },
     {
       "source": "/api/v1/images",

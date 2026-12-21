@@ -300,9 +300,9 @@ function buildVercelConfig(backendUrl, searchEngineUrl, dteUrl) {
       { source: '/api/token-usage/:path*', destination: '/api/token-usage/:path*' },
       { source: '/api/serp-search', destination: '/api/serp-search' },
       { source: '/api/google-search', destination: '/api/serp-search' },
-      { source: '/api/search', destination: '/api/search' },
-      { source: '/api/v1/search', destination: '/api/search' },
-      { source: '/api/v1/search-fast', destination: '/api/search' },
+      { source: '/api/search', destination: `${searchEngineUrl}/api/search` },
+      { source: '/api/v1/search', destination: `${searchEngineUrl}/api/v1/search` },
+      { source: '/api/v1/search-fast', destination: `${searchEngineUrl}/api/v1/search` },
       { source: '/api/v1/images', destination: `${searchEngineUrl}/api/v1/images` },
       { source: '/api/images', destination: `${searchEngineUrl}/api/v1/images` },
       { source: '/api/suggestions', destination: '/api/suggestions' },
@@ -418,9 +418,9 @@ function updateAllConfigs(backendUrl, searchEngineUrl, dteUrl, aiUrl = null) {
         (r) =>
           r.destination !== '/api/chat/jobs/stream?jobId=:jobId' &&
           r.destination !== '/api/serp-search' &&
-          r.destination !== '/api/search' &&
           r.destination !== '/api/suggestions' &&
-          r.destination !== '/api/status'
+          r.destination !== '/api/status' &&
+          !['/api/search', '/api/v1/search', '/api/v1/search-fast'].includes(r.source)
       );
       // Ensure /api/search & /api/v1/search route directly to searchEngineUrl when Edge /api/search.js is absent
       vercelConfig.rewrites.unshift(

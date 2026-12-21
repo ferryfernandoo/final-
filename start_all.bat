@@ -12,6 +12,7 @@ echo  ================================================================
 echo.
 echo   Direktori Aktif : %~dp0
 echo   Data Search DB  : D:\deepernova-data\search_engine.db
+echo   Search API      : http://127.0.0.1:4000/api/v1/search
 echo.
 echo   Layanan yang dijalankan otomatis oleh Orchestrator (:3099):
 echo     - Rust Core Edge          (:3001)
@@ -39,6 +40,7 @@ taskkill /F /IM deepernova-rust-dte-edge.exe >nul 2>&1
 taskkill /F /IM deepernova-rust-llm.exe >nul 2>&1
 taskkill /F /IM cloudflared.exe >nul 2>&1
 taskkill /F /IM llama-server.exe >nul 2>&1
+powershell -NoProfile -ExecutionPolicy Bypass -Command "Get-CimInstance Win32_Process | Where-Object { $_.Name -ieq 'node.exe' -and $_.CommandLine -match 'server[/\\]+server\.js' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }" >nul 2>&1
 timeout /t 1 /nobreak >nul
 
 :: Cek binary Rust Master Orchestrator
@@ -50,6 +52,21 @@ if not exist "%CTRL_EXE%" (
     pause
     exit /b 1
 )
+
+:: Validasi binary Search Engine agar AI tidak berjalan tanpa mesin pencari internal
+set "SEARCH_EXE=%~dp0rust-server\target\release\deepernova-rust-search.exe"
+if not exist "%SEARCH_EXE%" (
+    color 0C
+    echo [ERROR] Binary DeeperNova Search tidak ditemukan:
+    echo         %SEARCH_EXE%
+    echo         Build Rust release terlebih dahulu agar fallback search internal tersedia.
+    pause
+    exit /b 1
+)
+
+:: Paksa worker memakai Rust Search lokal sebagai fallback utama
+set "DEEPERNOVA_SEARCH_API_URL=http://127.0.0.1:4000/api/v1"
+set "SEARCH_DB_PATH=D:\deepernova-data\search_engine.db"
 
 :: Cek Node.js untuk Worker :3002
 where node >nul 2>&1
