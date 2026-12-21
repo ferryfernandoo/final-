@@ -660,9 +660,9 @@ export const cleanResponseText = (text, options = {}) => {
   cleaned = cleaned.replace(/\[RECALL_MEMORY:[\s\S]*?\]/g, '');
   cleaned = cleaned.replace(/\[(MEMORY_SAVE|MEMORY_UPDATE|MEMORY_DELETE|MEMORY_RECALL):[\s\S]*?\]/gi, '');
   cleaned = cleaned.replace(/<\/?reasoning>/gi, '');
-  cleaned = cleaned.replace(/\[STEP:\s*[^\]]+\]/gi, '');
-  cleaned = cleaned.replace(/\[Sumber\s*#?\d+\s*\|\s*Mesin:[^\]]+\]\n?/gi, '');
-  cleaned = cleaned.replace(/^(?:Judul|URL|Kutipan Teks & Bukti Fakta):\s*[^\n]*\n?/gmi, '');
+  cleaned = cleaned.replace(/<(?:system|instructions?|rules?|internal)>[\s\S]*?<\/\s*(?:system|instructions?|rules?|internal)>\s*/gi, '');
+  cleaned = cleaned.replace(/\[(?:IDENTITAS MUTLAK|WAKTU(?: &| DAN)? TANGGAL REAL-TIME(?: SAAT INI)?|ARAHAN KEPRIBADIAN MUTLAK|INFORMASI PLATFORM DEEPERNOVA|DIREKTIF(?: SISTEM)? MUTLAK|PETUNJUK SINTESIS|MODE DARURAT)[^\]]*\][^\n]*(?:\n|$)/gi, '');
+  cleaned = cleaned.replace(/\[(?:IDENTITAS MUTLAK|WAKTU(?: &| DAN)? TANGGAL REAL-TIME)[^\]]*\]\s*/gi, '');
 
   const preserveCodeSections = (input) => {
     const map = new Map();

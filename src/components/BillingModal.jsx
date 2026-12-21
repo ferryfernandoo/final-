@@ -272,67 +272,174 @@ export default function BillingModal({
             </div>
           )}
 
-        {errorMsg && (
-          <div className="dpn-pay-alert">
-            <span>{errorMsg}</span>
-          </div>
-        )}
-
-        {paidSuccess && activeOrder ? (
-          <div className="dpn-pay-celebration">
-            <div className="dpn-confetti-layer" aria-hidden="true">
-              {CONFETTI_PIECES.map((c) => (
-                <span
-                  key={c.id}
-                  className="dpn-confetti-piece"
-                  style={{
-                    left: c.left,
-                    animationDelay: c.delay,
-                    animationDuration: c.duration,
-                    background: c.color
-                  }}
-                />
-              ))}
+          {errorMsg && (
+            <div className="dpn-pay-alert">
+              <span>{errorMsg}</span>
             </div>
+          )}
 
-            <div className="dpn-celeb-crown-wrap">
-              <div className="dpn-celeb-gold-ring">
-                <img src={user?.picture || '/logo192.png'} alt="VIP Member" />
+          {paidSuccess && activeOrder ? (
+            <div className="dpn-pay-celebration">
+              <div className="dpn-confetti-layer" aria-hidden="true">
+                {CONFETTI_PIECES.map((c) => (
+                  <span
+                    key={c.id}
+                    className="dpn-confetti-piece"
+                    style={{
+                      left: c.left,
+                      animationDelay: c.delay,
+                      animationDuration: c.duration,
+                      background: c.color
+                    }}
+                  />
+                ))}
               </div>
-              <span className="dpn-celeb-crown">👑</span>
-            </div>
 
-            <span className="dpn-gold-pill is-large">MEMBER {celebBadge} AKTIF</span>
-            <h3>Selamat Datang di DeeperNova {celebBadge}!</h3>
-            <p>
-              Terima kasih telah menjadi bagian istimewa kami. Lingkaran profil emas, lencana <strong>{celebBadge}</strong>,
-              dan <strong>+{activeOrder.creditsGrant || activeOrder.credits_grant} kredit eksklusif</strong> kini langsung aktif di akun Anda.
-            </p>
-
-            <button type="button" className="dpn-pay-cta-gold" onClick={onClose}>
-              Mulai Nikmati Akses {celebBadge} →
-            </button>
-          </div>
-        ) : activeOrder ? (
-          <div className="dpn-pay-qris-clean">
-            <div className="dpn-pay-qris-head">
-              <div>
-                <div className="dpn-pay-qris-plan">{activeOrder.planName}</div>
-                <div className="dpn-pay-qris-amount">{formatRp(activeOrder.amountIdr || activeOrder.amount_idr)}</div>
+              <div className="dpn-celeb-crown-wrap">
+                <div className="dpn-celeb-gold-ring">
+                  <img src={user?.picture || '/logo192.png'} alt="VIP Member" />
+                </div>
+                <span className="dpn-celeb-crown">👑</span>
               </div>
-              <div className="dpn-pay-timer-pill">⏱ {formatCountdown(timeLeftMs)}</div>
-            </div>
 
-            <div className="dpn-pay-qr-card">
-              {activeOrder.qrisUrl ? (
-                <img src={activeOrder.qrisUrl} alt="Kode QRIS Pembayaran" />
-              ) : (
-                <div className="dpn-pay-qr-loading">Menyiapkan QRIS...</div>
+              <span className="dpn-gold-pill is-large">MEMBER {celebBadge} AKTIF</span>
+              <h3>Selamat Datang di DeeperNova {celebBadge}!</h3>
+              <p>
+                Terima kasih telah menjadi bagian istimewa kami. Lingkaran profil emas, lencana <strong>{celebBadge}</strong>,
+                dan <strong>+{activeOrder.creditsGrant || activeOrder.credits_grant} kredit eksklusif</strong> kini langsung aktif di akun Anda.
+              </p>
+
+              <button type="button" className="dpn-pay-cta-gold" onClick={onClose}>
+                Mulai Nikmati Akses {celebBadge} →
+              </button>
+            </div>
+          ) : activeOrder ? (
+            <div className="dpn-pay-qris-clean">
+              <div className="dpn-pay-qris-head">
+                <div>
+                  <div className="dpn-pay-qris-plan">{activeOrder.planName}</div>
+                  <div className="dpn-pay-qris-amount">{formatRp(activeOrder.amountIdr || activeOrder.amount_idr)}</div>
+                </div>
+                <div className="dpn-pay-timer-pill">⏱ {formatCountdown(timeLeftMs)}</div>
+              </div>
+
+              <div className="dpn-pay-qr-card">
+                {activeOrder.qrisUrl ? (
+                  <img src={activeOrder.qrisUrl} alt="Kode QRIS Pembayaran" />
+                ) : (
+                  <div className="dpn-pay-qr-loading">Menyiapkan QRIS...</div>
+                )}
+                <div className="dpn-pay-qr-caption">
+                  <strong>QRIS</strong> — Bisa transfer / bayar pakai bank &amp; e-wallet di bawah ini:
+                </div>
+                <div className="dpn-pay-bank-logos" aria-label="Metode Pembayaran Didukung">
+                  <span className="dpn-bank-pill is-seabank">
+                    <svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="#FF5722" /><path d="M6 12c2-3 6-3 8 0" stroke="#fff" strokeWidth="2" fill="none" strokeLinecap="round" /></svg>
+                    SeaBank
+                  </span>
+                  <span className="dpn-bank-pill is-danamon">
+                    <svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><rect width="20" height="20" rx="5" fill="#F97316" /><path d="M5 10h10M10 5l5 5-5 5" stroke="#fff" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                    Danamon
+                  </span>
+                  <span className="dpn-bank-pill is-dana">
+                    <svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="#118EEA" /><path d="M5.5 10c1.6-1.4 3.2-1.4 4.5 0s2.9 1.4 4.5 0" stroke="#fff" strokeWidth="2" fill="none" strokeLinecap="round" /></svg>
+                    DANA
+                  </span>
+                  <span className="dpn-bank-pill is-ovo">
+                    <svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="#4C3494" /><circle cx="10" cy="10" r="4" stroke="#fff" strokeWidth="2.2" fill="none" /></svg>
+                    OVO
+                  </span>
+                </div>
+              </div>
+
+              <div className="dpn-pay-status-live">
+                <span className="dpn-live-dot" />
+                <span>Menunggu pembayaran — otomatis aktif begitu selesai bayar</span>
+              </div>
+
+              <div className="dpn-pay-qris-btns">
+                <button
+                  type="button"
+                  className="dpn-pay-cta-primary"
+                  disabled={downloadingQr}
+                  onClick={handleDownloadQris}
+                >
+                  {downloadingQr ? 'Mengunduh...' : '⬇ Unduh Kode QRIS'}
+                </button>
+                <button
+                  type="button"
+                  className="dpn-pay-cta-light"
+                  onClick={() => setActiveOrder(null)}
+                >
+                  ← Pilih Paket Lain
+                </button>
+              </div>
+            </div>
+          ) : (
+            <>
+              {!isLoggedInAccount && (
+                <div className="dpn-pay-auth-gate">
+                  <div className="dpn-pay-auth-gate-text">
+                    <strong>Wajib Login / Buat Akun</strong>
+                    <span>Anda harus masuk atau membuat akun terlebih dahulu sebelum upgrade paket Pro.</span>
+                  </div>
+                  <button type="button" className="dpn-pay-auth-gate-btn" onClick={openLoginScreen}>
+                    Masuk / Buat Akun →
+                  </button>
+                </div>
               )}
-              <div className="dpn-pay-qr-caption">
-                <strong>QRIS</strong> — Bisa transfer / bayar pakai bank &amp; e-wallet di bawah ini:
+              <div className="dpn-pay-plans-grid">
+                {loading && plans.length === 0 ? (
+                  <div className="dpn-pay-loading-box">Memuat paket...</div>
+                ) : (
+                  plans.map((plan) => (
+                    <div key={plan.id} className={`dpn-pay-card ${plan.highlight ? 'is-featured' : ''}`}>
+                      <div className="dpn-pay-card-top">
+                        <span className="dpn-pay-card-badge">{plan.badge}</span>
+                        <h3>{plan.name}</h3>
+                        {plan.tagline && <p className="dpn-pay-card-tagline">{plan.tagline}</p>}
+                      </div>
+
+                      <div className="dpn-pay-price-block">
+                        <span className="dpn-pay-price-num">{formatRp(plan.priceIdr)}</span>
+                        <span className="dpn-pay-price-period">{plan.periodLabel}</span>
+                      </div>
+
+                      <ul className="dpn-pay-feature-list">
+                        {(plan.features || []).map((feat, i) => (
+                          <li key={i}>
+                            <span className="dpn-check-icon">✓</span>
+                            <span>{feat}</span>
+                          </li>
+                        ))}
+                      </ul>
+
+                      <button
+                        type="button"
+                        className={plan.highlight ? 'dpn-pay-cta-primary' : 'dpn-pay-cta-light'}
+                        disabled={Boolean(creatingPlanId)}
+                        onClick={() => (isLoggedInAccount ? handleCreateQris(plan.id) : openLoginScreen())}
+                      >
+                        {!isLoggedInAccount
+                          ? 'Masuk / Buat Akun untuk Upgrade'
+                          : creatingPlanId === plan.id
+                            ? 'Menyiapkan QRIS...'
+                            : 'Pilih & Bayar QRIS'}
+                      </button>
+                    </div>
+                  ))
+                )}
               </div>
-              <div className="dpn-pay-bank-logos" aria-label="Metode Pembayaran Didukung">
+            </>
+          )}
+
+          {!paidSuccess && !activeOrder && (
+            <div className="dpn-pay-qris-footer-strip">
+              <div className="dpn-pay-qris-footer-text">
+                <span className="dpn-qris-badge-tag">QRIS</span>
+                <span>Bisa transfer / bayar pakai bank &amp; e-wallet ini:</span>
+              </div>
+              <div className="dpn-pay-bank-logos" aria-label="Bank dan E-Wallet Didukung">
                 <span className="dpn-bank-pill is-seabank">
                   <svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="#FF5722" /><path d="M6 12c2-3 6-3 8 0" stroke="#fff" strokeWidth="2" fill="none" strokeLinecap="round" /></svg>
                   SeaBank
@@ -351,114 +458,7 @@ export default function BillingModal({
                 </span>
               </div>
             </div>
-
-            <div className="dpn-pay-status-live">
-              <span className="dpn-live-dot" />
-              <span>Menunggu pembayaran — otomatis aktif begitu selesai bayar</span>
-            </div>
-
-            <div className="dpn-pay-qris-btns">
-              <button
-                type="button"
-                className="dpn-pay-cta-primary"
-                disabled={downloadingQr}
-                onClick={handleDownloadQris}
-              >
-                {downloadingQr ? 'Mengunduh...' : '⬇ Unduh Kode QRIS'}
-              </button>
-              <button
-                type="button"
-                className="dpn-pay-cta-light"
-                onClick={() => setActiveOrder(null)}
-              >
-                ← Pilih Paket Lain
-              </button>
-            </div>
-          </div>
-        ) : (
-          <>
-            {!isLoggedInAccount && (
-              <div className="dpn-pay-auth-gate">
-                <div className="dpn-pay-auth-gate-text">
-                  <strong>Wajib Login / Buat Akun</strong>
-                  <span>Anda harus masuk atau membuat akun terlebih dahulu sebelum upgrade paket Pro.</span>
-                </div>
-                <button type="button" className="dpn-pay-auth-gate-btn" onClick={openLoginScreen}>
-                  Masuk / Buat Akun →
-                </button>
-              </div>
-            )}
-            <div className="dpn-pay-plans-grid">
-              {loading && plans.length === 0 ? (
-                <div className="dpn-pay-loading-box">Memuat paket...</div>
-              ) : (
-                plans.map((plan) => (
-                  <div key={plan.id} className={`dpn-pay-card ${plan.highlight ? 'is-featured' : ''}`}>
-                    <div className="dpn-pay-card-top">
-                      <span className="dpn-pay-card-badge">{plan.badge}</span>
-                      <h3>{plan.name}</h3>
-                      {plan.tagline && <p className="dpn-pay-card-tagline">{plan.tagline}</p>}
-                    </div>
-
-                    <div className="dpn-pay-price-block">
-                      <span className="dpn-pay-price-num">{formatRp(plan.priceIdr)}</span>
-                      <span className="dpn-pay-price-period">{plan.periodLabel}</span>
-                    </div>
-
-                    <ul className="dpn-pay-feature-list">
-                      {(plan.features || []).map((feat, i) => (
-                        <li key={i}>
-                          <span className="dpn-check-icon">✓</span>
-                          <span>{feat}</span>
-                        </li>
-                      ))}
-                    </ul>
-
-                    <button
-                      type="button"
-                      className={plan.highlight ? 'dpn-pay-cta-primary' : 'dpn-pay-cta-light'}
-                      disabled={Boolean(creatingPlanId)}
-                      onClick={() => (isLoggedInAccount ? handleCreateQris(plan.id) : openLoginScreen())}
-                    >
-                      {!isLoggedInAccount
-                        ? 'Masuk / Buat Akun untuk Upgrade'
-                        : creatingPlanId === plan.id
-                          ? 'Menyiapkan QRIS...'
-                          : 'Pilih & Bayar QRIS'}
-                    </button>
-                  </div>
-                ))
-              )}
-            </div>
-          </>
-        )}
-
-        {!paidSuccess && !activeOrder && (
-          <div className="dpn-pay-qris-footer-strip">
-            <div className="dpn-pay-qris-footer-text">
-              <span className="dpn-qris-badge-tag">QRIS</span>
-              <span>Bisa transfer / bayar pakai bank &amp; e-wallet ini:</span>
-            </div>
-            <div className="dpn-pay-bank-logos" aria-label="Bank dan E-Wallet Didukung">
-              <span className="dpn-bank-pill is-seabank">
-                <svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="#FF5722" /><path d="M6 12c2-3 6-3 8 0" stroke="#fff" strokeWidth="2" fill="none" strokeLinecap="round" /></svg>
-                SeaBank
-              </span>
-              <span className="dpn-bank-pill is-danamon">
-                <svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><rect width="20" height="20" rx="5" fill="#F97316" /><path d="M5 10h10M10 5l5 5-5 5" stroke="#fff" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round" /></svg>
-                Danamon
-              </span>
-              <span className="dpn-bank-pill is-dana">
-                <svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="#118EEA" /><path d="M5.5 10c1.6-1.4 3.2-1.4 4.5 0s2.9 1.4 4.5 0" stroke="#fff" strokeWidth="2" fill="none" strokeLinecap="round" /></svg>
-                DANA
-              </span>
-              <span className="dpn-bank-pill is-ovo">
-                <svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="#4C3494" /><circle cx="10" cy="10" r="4" stroke="#fff" strokeWidth="2.2" fill="none" /></svg>
-                OVO
-              </span>
-            </div>
-          </div>
-        )}
+          )}
         </main>
       </div>
     </div>
