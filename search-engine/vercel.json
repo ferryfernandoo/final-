@@ -6,7 +6,7 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://breathing-candles-notices-strike.trycloudflare.com/api/:path*"
+      "destination": "https://nick-addressed-functional-colon.trycloudflare.com/api/:path*"
     },
     {
       "source": "/(.*)",

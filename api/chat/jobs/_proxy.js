@@ -1,4 +1,4 @@
-const FALLBACK_BACKEND_URL = 'https://genes-scoop-activities-relocation.trycloudflare.com';
+const FALLBACK_BACKEND_URL = 'https://pilot-modem-portraits-dictionary.trycloudflare.com';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
