@@ -70,35 +70,79 @@ function spark(x, y, spread = 30, size = 12) {
 function flyIn(bubble, from) {
   const first = bubble.getBoundingClientRect();
   if (!first.width) return;
-  const wrap = document.createElement('div');
-  wrap.className = 'message user dpn-fx-ghost';
-  wrap.style.width = `${first.width}px`;
-  wrap.appendChild(bubble.cloneNode(true));
-  document.body.appendChild(wrap);
+  const radius = parseFloat(getComputedStyle(bubble).borderTopLeftRadius) || 22;
+  const make = (cls) => {
+    const el = document.createElement('div');
+    el.className = cls;
+    document.body.appendChild(el);
+    return el;
+  };
+  const drops = [make('dpn-liquid-drop'), make('dpn-liquid-drop')];
+  const blob = make('dpn-liquid-blob');
+  const text = document.createElement('div');
+  text.className = 'message user dpn-liquid-text';
+  text.appendChild(bubble.cloneNode(true));
+  text.style.width = `${first.width}px`;
+  blob.appendChild(text);
   bubble.style.visibility = 'hidden';
 
+  // Pegas: melewati sedikit lalu kembali, seperti cairan
+  const spring = (t, damp, freq) => (t >= 1 ? 1 : 1 - Math.exp(-damp * t) * Math.cos(freq * t));
+  const mix = (a, b, k) => a + (b - a) * k;
   const start = performance.now();
-  const sx = from.left + 16;
-  const sy = from.top + 8;
-  const step = (now) => {
-    const t = Math.min((now - start) / 950, 1);
-    const e = t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2; // pelan di awal dan akhir
+  const sx = from.left + from.width / 2;
+  const sy = from.top + from.height / 2;
+  const sw = Math.min(from.width * 0.8, Math.max(first.width * 1.3, 180));
+  const sh = Math.min(from.height, 64);
+
+  const at = (t) => {
     const to = bubble.getBoundingClientRect(); // ikuti posisi walau chat sedang scroll
-    const x = sx + (to.left - sx) * e;
-    const y = sy + (to.top - sy) * e - Math.sin(Math.PI * t) * 14;
-    wrap.style.opacity = `${Math.min(1, 0.35 + t * 2)}`;
-    wrap.style.transform = `translate(${x}px,${y}px) scale(${0.82 + 0.18 * e})`;
-    if (Math.random() < 0.12) spark(x + Math.random() * to.width, y + to.height / 2, 24);
+    return {
+      to,
+      x: mix(sx, to.left + to.width / 2, spring(t, 6, 6.5)),
+      y: mix(sy, to.top + to.height / 2, spring(t, 6.5, 7.5))
+    };
+  };
+
+  const step = (now) => {
+    const t = Math.min((now - start) / 900, 1);
+    const { to, x, y } = at(t);
+    const wobble = Math.sin(t * Math.PI * 3) * (1 - t) * 0.16;
+    const w = mix(sw, to.width, spring(t, 7, 9)) * (1 - wobble);
+    const h = mix(sh, to.height, spring(t, 6, 11)) * (1 + wobble * 1.6);
+    const r = mix(32, radius, t);
+    Object.assign(blob.style, {
+      width: `${w}px`,
+      height: `${h}px`,
+      transform: `translate(${x - w / 2}px, ${y - h / 2}px)`,
+      borderRadius: `${r + wobble * 60}px ${r - wobble * 40}px ${r + wobble * 30}px ${r - wobble * 50}px`
+    });
+    text.style.opacity = `${Math.min(1, Math.max(0, (t - 0.12) * 2.4))}`;
+    drops.forEach((drop, i) => {
+      const lag = at(Math.max(0, t - 0.09 * (i + 1)));
+      const size = (i ? 14 : 24) * Math.sin(Math.PI * Math.min(1, t * 1.5));
+      Object.assign(drop.style, {
+        width: `${Math.max(0, size)}px`,
+        height: `${Math.max(0, size)}px`,
+        transform: `translate(${lag.x - size / 2}px, ${lag.y - size / 2}px)`
+      });
+    });
     if (t < 1 && bubble.isConnected) return requestAnimationFrame(step);
-    wrap.remove();
+    blob.remove();
+    drops.forEach((d) => d.remove());
     bubble.style.visibility = '';
-    for (let i = 0; i < 5; i++) spark(to.left + Math.random() * to.width, to.top + Math.random() * to.height, 28, 12);
     bubble.animate(
-      [{ transform: 'scale(1.015)' }, { transform: 'none' }],
-      { duration: 420, easing: 'ease-out' }
+      [
+        { transform: 'scale(1)' },
+        { transform: 'scale(1.05, .93)' },
+        { transform: 'scale(.975, 1.035)' },
+        { transform: 'scale(1.01, .99)' },
+        { transform: 'scale(1)' }
+      ],
+      { duration: 520, easing: 'ease-out' }
     );
   };
-  requestAnimationFrame(step);
+  step(start);
 }
 
 function startWinterEffects() {
