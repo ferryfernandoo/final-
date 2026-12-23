@@ -21,6 +21,7 @@ import { downloadText } from '../services/universalDownloadService';
 import { reminderService } from '../services/reminderService';
 import { API_BASE_URL } from '../apiConfig';
 import { executeWebSearch, buildGuaranteedReferenceSources, fetchImagesForQuery, sanitizeSearchQuery, detectUpfrontSearchIntent } from '../services/clientSearchService';
+import { buildSearchQuery } from '../services/searchGate';
 import { initRealtimeSync, createTypewriter, getDeviceId } from '../services/realtimeSyncService';
 import { registerBackHandler } from '../services/mobileNavigationService';
 import { detectLanguageSync, detectLanguageAsync, saveLanguage } from '../utils/languageDetector';
@@ -6746,19 +6747,12 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
     const isPrivateTurn = isPrivateSession(streamingConversationId);
     const effectiveEnableReasoning = isReasoningCapable ? isReasoningEnabled : false;
 
-    // 100% AI-FLAG DRIVEN SEARCH: Never force keyword/regex search on the client.
-    // The AI model itself semantically decides whether to emit [SEARCH_REQUEST: ...],
-    // [BROWSER_AGENT: ...], [SEARCH_MEMORY: ...], or [SUBAGENT_ORCHESTRATE: ...].
-    // Refleks search: pertanyaan faktual yang cepat basi langsung dicari tanpa menunggu flag AI
-    const reflexText = String(cleanUserText || '').trim();
-    const needsFreshData =
-      /\b(berita|kurs|cuaca|klasemen|skor pertandingan|harga (emas|saham|bbm|bitcoin)|jadwal (pertandingan|bola|tayang|sholat))\b/i.test(reflexText) ||
-      /\bsiapa\b.{0,30}\b(presiden|wakil presiden|menteri|gubernur|wali ?kota|ceo)\b/i.test(reflexText);
-    const isCreativeOrCoding = /\b(buat|buatkan|bikin|tulis|kode|coding|script|terjemahkan|puisi|cerita)\b/i.test(reflexText);
+    // Semua pesan dicari di web kecuali obrolan santai; keputusan ada di kode, bukan menunggu flag AI
+    const previousUserMsg = [...updatedConversationHistory].reverse()
+      .find((m) => m && m.id !== userMessageForChat.id && (m.sender === 'user' || m.role === 'user'));
     const upfrontSearchQuery =
-      needsFreshData && !isCreativeOrCoding && reflexText.length <= 160 &&
       imagesToPass.length === 0 && !attachedFilesForTurn?.length
-        ? reflexText
+        ? buildSearchQuery(cleanUserText, previousUserMsg?.text || previousUserMsg?.content || '')
         : null;
 
     if (upfrontSearchQuery) {
@@ -6833,6 +6827,13 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
     scrollToUserMessage(false);
 
     let jobAcceptedOnServer = false;
+
+    // Search dijalankan langsung dari front end, lalu AI menjawab berdasarkan hasilnya
+    if (upfrontSearchQuery) {
+      currentConversationHistoryRef.current = updatedConversationHistory;
+      triggerWebSearchIfNeeded(placeholderId, `[SEARCH_REQUEST: ${upfrontSearchQuery}]`);
+      return;
+    }
 
     // ⚡ ZERO-DELAY DIRECT EDGE STREAMING: skip the 2-hop /api/chat/jobs tunnel round-trip (~3-5s)
     // for Altern Flash 1.4 and plain text prompts (no upfront search, images, files, or reasoning).
