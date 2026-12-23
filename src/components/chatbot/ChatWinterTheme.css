@@ -883,3 +883,10 @@ html [data-theme='dark'] .messages-container .message.user .message-content::aft
 @media (prefers-reduced-motion: reduce) {
   .dpn-edit-overlay .dpn-edit-modal, .dpn-edit-overlay .dpn-edit-modal > * { animation: none !important; }
 }
+
+/* Gelombang ledakan saat tetesan pecah */
+.dpn-liquid-ring {
+  position: fixed; pointer-events: none; z-index: 99997; box-sizing: border-box;
+  border: 2.5px solid rgba(96, 165, 250, .8);
+  box-shadow: 0 0 18px rgba(96, 165, 250, .55), inset 0 0 14px rgba(255, 255, 255, .9);
+}
