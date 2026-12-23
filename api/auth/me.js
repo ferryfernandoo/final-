@@ -1,6 +1,6 @@
 export const config = { runtime: 'edge' };
 
-const BACKEND_ORIGIN = 'https://e680f47ebb5cf6.app.lhr.life';
+const BACKEND_ORIGIN = 'https://91ce4c7e2411f4.app.lhr.life';
 
 export default async function handler(req) {
   try {
