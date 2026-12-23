@@ -1,4 +1,4 @@
-const FALLBACK_BACKEND_URL = 'https://dc1697f2f632c9.app.lhr.life';
+const FALLBACK_BACKEND_URL = 'https://a4eb2faec857e9.app.lhr.life';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
