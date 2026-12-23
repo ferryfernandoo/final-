@@ -790,3 +790,41 @@ html [data-theme='dark'] .messages-container .message.user.is-latest-user-ask .m
 }
 html[data-theme='dark'] .messages-container .message.user .message-content::after,
 html [data-theme='dark'] .messages-container .message.user .message-content::after { opacity: .18; }
+
+/* ===== Sidebar lentur: membal saat dibuka, isinya menyusul satu per satu ===== */
+.sidebar.meta-ai-sidebar.open {
+  animation: dpnSideJelly .75s ease-out backwards;
+}
+@media (max-width: 768px) {
+  .sidebar.meta-ai-sidebar.open {
+    transition: transform .6s cubic-bezier(.3, 1.45, .45, 1), opacity .2s ease !important;
+    box-shadow: -48px 0 0 #eef2f9, 16px 0 44px rgba(15, 30, 60, .24) !important; /* menutup celah saat membal */
+  }
+  .sidebar.meta-ai-sidebar.closed {
+    transition: transform .36s cubic-bezier(.5, -.25, .5, 1), opacity .36s ease-in !important;
+  }
+  .sidebar-backdrop { animation: dpnBackdrop .35s ease both; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+}
+.meta-ai-sidebar.open > .meta-sidebar-top-bar { animation: dpnSideItem .55s cubic-bezier(.3, 1.5, .5, 1) 0.060s backwards; }
+.meta-ai-sidebar.open > .meta-sidebar-nav-list { animation: dpnSideItem .55s cubic-bezier(.3, 1.5, .5, 1) 0.115s backwards; }
+.meta-ai-sidebar.open > .meta-sidebar-section-header { animation: dpnSideItem .55s cubic-bezier(.3, 1.5, .5, 1) 0.170s backwards; }
+.meta-ai-sidebar.open > .meta-sidebar-history-container { animation: dpnSideItem .55s cubic-bezier(.3, 1.5, .5, 1) 0.225s backwards; }
+.meta-ai-sidebar.open > .meta-sidebar-footer { animation: dpnSideItem .55s cubic-bezier(.3, 1.5, .5, 1) 0.280s backwards; }
+
+/* Tombol sidebar */
+.header-dock-btn { transition: transform .35s cubic-bezier(.34, 1.8, .6, 1) !important; -webkit-tap-highlight-color: transparent; }
+.header-dock-btn:active { transform: scale(.78) !important; }
+
+@keyframes dpnSideJelly {
+  0% { scale: .9 1; border-radius: 0 90px 90px 0; }
+  40% { scale: 1.035 .995; border-radius: 0 12px 12px 0; }
+  62% { scale: .985 1; border-radius: 0 34px 34px 0; }
+  82% { scale: 1.006 1; }
+  100% { scale: 1 1; }
+}
+@keyframes dpnSideItem { from { opacity: 0; translate: -34px 0; scale: .92; } }
+@keyframes dpnBackdrop { from { opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebar.meta-ai-sidebar.open, .meta-ai-sidebar.open > *, .sidebar-backdrop { animation: none !important; }
+}
