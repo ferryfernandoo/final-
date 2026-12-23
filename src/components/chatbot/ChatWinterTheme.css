@@ -828,3 +828,58 @@ html [data-theme='dark'] .messages-container .message.user .message-content::aft
 @media (prefers-reduced-motion: reduce) {
   .sidebar.meta-ai-sidebar.open, .meta-ai-sidebar.open > *, .sidebar-backdrop { animation: none !important; }
 }
+
+/* ===== Edit pesan: muncul ala Dynamic Island, lalu melebar ke bawah jadi kaca ===== */
+.modal-overlay.dpn-edit-overlay {
+  align-items: flex-start !important;
+  justify-content: center !important;
+  padding: calc(12px + env(safe-area-inset-top, 0px)) 14px 14px !important;
+  background: rgba(20, 40, 75, .26) !important;
+}
+.dpn-edit-overlay .dpn-edit-modal {
+  width: min(560px, 100%);
+  margin: 0;
+  border-radius: 32px;
+  color: #0b2545;
+  background: linear-gradient(150deg, rgba(255, 255, 255, .88), rgba(214, 234, 255, .74) 55%, rgba(226, 218, 255, .76));
+  border: 1px solid rgba(255, 255, 255, .98);
+  -webkit-backdrop-filter: blur(30px) saturate(190%);
+  backdrop-filter: blur(30px) saturate(190%);
+  box-shadow: 0 28px 70px rgba(15, 35, 75, .3), inset 0 2px 2px #fff, inset 0 -14px 30px rgba(96, 165, 250, .18);
+  animation: dpnIsland .85s cubic-bezier(.32, 1.25, .45, 1) !important;
+}
+.dpn-edit-overlay .dpn-edit-head,
+.dpn-edit-overlay .dpn-edit-footer { background: transparent; border-color: rgba(100, 140, 200, .16); }
+.dpn-edit-overlay .dpn-edit-head { animation: dpnIslandItem .4s ease .42s backwards; }
+.dpn-edit-overlay .dpn-edit-body { animation: dpnIslandItem .45s ease .5s backwards; }
+.dpn-edit-overlay .dpn-edit-footer { animation: dpnIslandItem .45s ease .58s backwards; flex-wrap: wrap; }
+.dpn-edit-overlay .dpn-edit-icon { border-radius: 50%; background: rgba(255, 255, 255, .7); box-shadow: inset 0 1px 1px #fff, 0 3px 10px rgba(59, 130, 246, .22); }
+.dpn-edit-overlay .dpn-edit-textarea {
+  border-radius: 22px;
+  border: 1px solid rgba(255, 255, 255, .95);
+  background: rgba(255, 255, 255, .58);
+  box-shadow: inset 0 2px 8px rgba(31, 66, 120, .1);
+  max-height: 34vh;
+  font-size: 16px; /* cegah zoom otomatis di iPhone */
+}
+.dpn-edit-overlay .dpn-edit-textarea:focus { background: rgba(255, 255, 255, .8); border-color: #7cc4ff; box-shadow: 0 0 0 4px rgba(56, 189, 248, .2); }
+.dpn-edit-overlay .dpn-edit-close,
+.dpn-edit-overlay .dpn-edit-btn-cancel,
+.dpn-edit-overlay .dpn-edit-btn-send { border-radius: 999px; transition: transform .35s cubic-bezier(.34, 1.8, .6, 1); }
+.dpn-edit-overlay .dpn-edit-close { background: rgba(255, 255, 255, .6); box-shadow: inset 0 1px 1px #fff; }
+.dpn-edit-overlay .dpn-edit-btn-cancel { background: rgba(255, 255, 255, .65); border-color: #fff; }
+.dpn-edit-overlay .dpn-edit-btn-send { background: linear-gradient(135deg, #38bdf8, #6366f1); box-shadow: inset 0 2px 2px rgba(255, 255, 255, .55), 0 8px 20px rgba(79, 110, 240, .35); }
+.dpn-edit-overlay button:active:not(:disabled) { transform: scale(.88); }
+
+/* titik hitam -> pil (dynamic island) -> turun dan melebar */
+@keyframes dpnIsland {
+  0% { clip-path: inset(0 calc(50% - 18px) calc(100% - 36px) calc(50% - 18px) round 18px); background-color: #05070c; background-image: linear-gradient(#05070c, #05070c); }
+  22%, 36% { clip-path: inset(0 calc(50% - 90px) calc(100% - 38px) calc(50% - 90px) round 19px); background-color: #05070c; background-image: linear-gradient(#05070c, #05070c); }
+  56% { clip-path: inset(0 3% 62% 3% round 34px); }
+  100% { clip-path: inset(0 0 0 0 round 32px); }
+}
+@keyframes dpnIslandItem { from { opacity: 0; translate: 0 -12px; scale: .96; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .dpn-edit-overlay .dpn-edit-modal, .dpn-edit-overlay .dpn-edit-modal > * { animation: none !important; }
+}
