@@ -7474,7 +7474,7 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
   // Executes web search, extracts media/sources, and calls AI to synthesize
   // response in full conversation context without reciting news like a robot.
   // ============================================================
-  async function executeSearchAndSynthesize({ messageId, searchQuery, userPrompt = '', baseHistory = null }) {
+  async function executeSearchAndSynthesize({ messageId, searchQuery, userPrompt = '', baseHistory = null, usedSearches = 0 }) {
     try {
       if (isUserStoppedRef.current) {
         console.log('[ChatBot] Search cancelled early by user stop');
@@ -7484,7 +7484,9 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
       const isGuestMode = Boolean(isGuest || !isAuthenticated || !user);
       const allowMultiStepComparison = isComparisonSearchRequest(userPrompt || searchQuery);
       console.log(`[ChatBot] Executing web search (isGuestMode: ${isGuestMode}, multiStep: ${allowMultiStepComparison}): "${searchQuery}"`);
-      // Cari ulang dengan kata kunci lain sampai ketemu hasil relevan (maksimal 3 kali)
+      // Total jatah search per jawaban = MAX_SEARCHES, dibagi antara variasi otomatis dan kata kunci baru dari AI
+      const MAX_SEARCHES = 3;
+      let searchCount = usedSearches;
       const keywordsOf = (q) => String(q || '').toLowerCase()
         .replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/)
         .filter((w) => w.length > 2 && !/^(yang|dan|apa|siapa|berapa|bagaimana|kapan|dimana|hari|ini|itu|terbaru|terkini|sekarang|tolong|cari|the|what|who)$/.test(w));
@@ -7499,12 +7501,14 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
         wanted.join(' '),
         `${wanted.join(' ')} ${new Date().getFullYear()}`,
         userPrompt
-      ].map((q) => String(q || '').trim()).filter(Boolean))].slice(0, 3);
+      ].map((q) => String(q || '').trim()).filter(Boolean))].slice(0, usedSearches ? 1 : 2);
 
       let searchData = null;
       let resultsList = [];
       let aiOverviewText = '';
       for (const query of variants) {
+        if (searchCount >= MAX_SEARCHES) break;
+        searchCount += 1;
         let attempt = null;
         try {
           attempt = await executeWebSearch(query, {
@@ -7883,8 +7887,10 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
       const dayNameId = nowTime.toLocaleDateString('id-ID', { timeZone: 'Asia/Jakarta', weekday: 'long' });
       const dateFormattedId = nowTime.toLocaleDateString('id-ID', { timeZone: 'Asia/Jakarta', day: 'numeric', month: 'long', year: 'numeric' });
 
+      const canSearchAgain = searchCount < MAX_SEARCHES;
+
       // Build a clear, focused conclusion prompt with strict latest-topic priority and warm, friendly tone
-      let conclusionPrompt = `[INSTRUKSI SISTEM: Waktu saat ini adalah tahun ${currentYear}, hari ${dayNameId}, ${dateFormattedId}. DILARANG mengucapkan terima kasih atas hasil pencarian atau menyebut "terima kasih atas informasinya". Pengguna TIDAK memberikan data ini; data ini didapat otomatis oleh mesin pencari internal. Bersikaplah SANGAT RAMAH, hangat, santun, dan solutif. DILARANG kaku dan DILARANG memanggil dengan sebutan "bro", "cuy", atau bahasa gaul canggung. FOKUS SEPENUHNYA pada Pertanyaan Pengguna terbaru di bawah. JAWAB TUNTAS TOPIK BARU TERSEBUT tanpa mengaitkan ke percakapan lama. LANGSUNG jawab pertanyaan pengguna secara ramah, komprehensif, terstruktur, dan akurat.]\n\n`;
+      let conclusionPrompt = `[INSTRUKSI SISTEM: Waktu saat ini adalah tahun ${currentYear}, hari ${dayNameId}, ${dateFormattedId}. DILARANG mengucapkan terima kasih atas hasil pencarian atau menyebut "terima kasih atas informasinya". Pengguna TIDAK memberikan data ini; data ini didapat otomatis oleh mesin pencari internal. Bersikaplah SANGAT RAMAH, hangat, santun, dan solutif. DILARANG kaku dan DILARANG memanggil dengan sebutan "bro", "cuy", atau bahasa gaul canggung. Pahami Pertanyaan Pengguna sesuai konteks obrolan sebelumnya; kalau topiknya baru, fokus ke topik baru. LANGSUNG jawab pertanyaan pengguna secara ramah, komprehensif, terstruktur, dan akurat.]\n\n`;
       conclusionPrompt += `Pertanyaan Pengguna: "${userQuery}"\n\n`;
       conclusionPrompt += `--- DATA HASIL PENCARIAN WEB TERVERIFIKASI ---\n${accumulatedHistoryContext}\n\n`;
       if (aiOverviewText) {
@@ -7919,9 +7925,14 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
 - STRICT ANTI-HALUSINASI: Hanya nyatakan fakta, angka, tanggal, nama tokoh, dan detail yang BENAR-BENAR ada pada DATA HASIL PENCARIAN WEB di atas. DILARANG mengarang detail yang tidak tertulis di sumber; jika ada detail yang belum disebut sumber, katakan apa adanya.
 - Awali 1-2 kalimat ringkasan inti, gunakan subjudul \`###\`, buat poin berjudul **tebal**, pisahkan paragraf dengan blank line, dan tebalkan angka/tanggal penting.
 - Sajikan penjelasan lengkap dan mengalir dengan sitasi link ringkas \`[Nama Web](URL)\` di akhir kalimat penting (dilarang membuat sitasi untuk URL gambar).
-- Fokus HANYA pada pertanyaan "${userQuery}" di atas dan data web ini; dilarang mengaitkan topik lama atau memicu [SEARCH_REQUEST]/[EXECUTE_SEARCH] lagi.`;
+- Jawab pertanyaan "${userQuery}" sesuai konteks obrolan. Data web yang membahas hal lain WAJIB diabaikan.`;
+      if (canSearchAgain) {
+        conclusionPrompt += `\n\nSEBELUM MENJAWAB, CEK: apakah data web di atas sesuai konteks obrolan dan menjawab pertanyaan? Jika TIDAK, balas HANYA satu baris [SEARCH_REQUEST: kata kunci baru yang berbeda dan memuat subjek obrolan]. Sisa jatah search: ${MAX_SEARCHES - searchCount}.`;
+      } else {
+        conclusionPrompt += `\n\nJatah search HABIS. DILARANG menulis [SEARCH_REQUEST]. Kalau data tidak sesuai konteks, jangan terbawa: bilang singkat belum ketemu, lalu lanjutkan obrolan secara nyambung tanpa mengarang.`;
+      }
       if (resultsList.length === 0) {
-        conclusionPrompt += `\n\nPENCARIAN TIDAK MENEMUKAN HASIL RELEVAN. Katakan terus terang bahwa informasinya belum ditemukan. DILARANG mengarang fakta, angka, atau sumber.`;
+        conclusionPrompt += `\n\nPENCARIAN TIDAK MENEMUKAN HASIL RELEVAN. Jika tidak bisa search lagi, katakan singkat bahwa informasinya belum ditemukan dan tetap nyambung dengan obrolan. DILARANG mengarang fakta, angka, atau sumber.`;
       }
 
       const activePersonalityAppend = PERSONALITIES[selectedPersonality]?.systemPromptAppend || '';
@@ -7946,7 +7957,7 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
           const txt = (msg.text || msg.content || '').trim();
           return !/^\[(?:EXECUTE_SEARCH|SEARCH_REQUEST|SEARCH|WEB_SEARCH):/i.test(txt) && !msg.isSearching;
         })
-        .slice(-2); // Limit to max 2 recent turns to prevent cross-topic pollution
+        .slice(-6); // Cukup untuk memahami pertanyaan lanjutan
 
       const newAbortController = new AbortController();
       abortControllerRef.current = newAbortController;
@@ -8058,9 +8069,33 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
             isSearchReasoning = false;
           }
           finalResponseText += textChunk;
-          startSearchTypingAnimation();
+          const head = finalResponseText.trimStart();
+          const maybeFlag = head.startsWith('[') && (head.length < 17 || /^\[(?:EXECUTE_SEARCH|SEARCH_REQUEST|SEARCH|WEB_SEARCH):/i.test(head));
+          if (!maybeFlag) startSearchTypingAnimation();
         }
       }, newAbortController.signal);
+
+      // AI menilai hasil tidak sesuai konteks: cari lagi dengan kata kunci baru
+      const retryFlag = /\[(?:EXECUTE_SEARCH|SEARCH_REQUEST|SEARCH|WEB_SEARCH):\s*([^\]\n]+)\]/i;
+      const retryMatch = finalResponseText.match(retryFlag);
+      if (retryMatch) {
+        if (searchTypingTimer) {
+          clearInterval(searchTypingTimer);
+          searchTypingTimer = null;
+        }
+        if (isUserStoppedRef.current) return;
+        if (canSearchAgain) {
+          delete searchContextHistoryRef.current[messageId]; // hasil yang melenceng dibuang
+          setMessages((prev) => prev.map((msg) => (msg.id === messageId
+            ? { ...msg, text: '', isSearching: true, isThinking: false, searchQuery: retryMatch[1].trim() }
+            : msg)));
+          await executeSearchAndSynthesize({ messageId, searchQuery: retryMatch[1].trim(), userPrompt, baseHistory, usedSearches: searchCount });
+          return;
+        }
+        finalResponseText = finalResponseText.replace(new RegExp(retryFlag.source, 'gi'), '').trim()
+          || 'Aku belum ketemu informasi yang pas soal itu. Boleh kasih detail tambahan?';
+        searchReasoningText = '';
+      }
 
       searchStreamFinished = true;
       if (isSearchReasoning) {
