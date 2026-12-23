@@ -890,3 +890,16 @@ html [data-theme='dark'] .messages-container .message.user .message-content::aft
   border: 2.5px solid rgba(96, 165, 250, .8);
   box-shadow: 0 0 18px rgba(96, 165, 250, .55), inset 0 0 14px rgba(255, 255, 255, .9);
 }
+
+/* Bubble yang sedang terbang: kaca yang sama dengan bubble di chat */
+.message.user.dpn-fx-ghost { animation: none !important; }
+html .message.user.dpn-fx-ghost .message-content {
+  color: #0b2545 !important;
+  padding: 11px 18px !important;
+  border-radius: 24px 24px 8px 24px !important;
+  background: linear-gradient(145deg, rgba(255, 255, 255, .86), rgba(186, 224, 255, .7) 48%, rgba(199, 196, 255, .66)) !important;
+  border: 1px solid rgba(255, 255, 255, .98) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(190%);
+  backdrop-filter: blur(16px) saturate(190%);
+  box-shadow: 0 14px 32px rgba(59, 110, 200, .28), inset 0 2px 2px #fff, inset 0 -10px 18px rgba(96, 165, 250, .24) !important;
+}
