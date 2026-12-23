@@ -923,3 +923,42 @@ html .message.user.dpn-fx-ghost .message-content {
   .sidebar.meta-ai-sidebar.closed { transition: transform .24s cubic-bezier(.4, 0, .6, 1), opacity 0s linear .24s !important; }
   .sidebar-backdrop { animation: dpnBackdrop .2s ease both; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
 }
+
+/* ============================================================================
+ * MODE RINGAN UNTUK HP
+ * Blur langsung (backdrop-filter) dan animasi tanpa henti adalah sumber patah-patah.
+ * Tampilan kaca dipertahankan lewat gradasi, garis terang, dan kilau.
+ * ============================================================================ */
+@media (max-width: 920px), (pointer: coarse) {
+  *, *::before, *::after {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+  :root { --glass-fill: rgba(255, 255, 255, .9); --glass-strong: rgba(255, 255, 255, .97); }
+  [data-theme='dark'] { --glass-fill: rgba(40, 48, 66, .94); --glass-strong: rgba(28, 33, 46, .98); }
+
+  /* hiasan yang terus bergerak dihentikan */
+  .dpn-winter-garland,
+  .dpn-winter-greeting *:not(.dpn-snowman):not(.dpn-snowman *),
+  .dpn-winter-greeting::before,
+  .dpn-winter-greeting::after,
+  .dpn-chat-winter-scenery *,
+  .dpn-snowman-btn img:not(.jump),
+  .input-container.claude-style:focus-within,
+  .claude-action-btn.send-mode.has-text { animation: none !important; }
+
+  /* selama sidebar terbuka, layar di belakangnya diam total */
+  body:has(.sidebar.meta-ai-sidebar.open) .chatbot-container * { animation-play-state: paused !important; }
+}
+
+@media (max-width: 768px) {
+  .sidebar.meta-ai-sidebar,
+  [data-theme='dark'] .sidebar.meta-ai-sidebar { border-radius: 0 22px 22px 0; contain: layout paint; }
+  .sidebar.meta-ai-sidebar.open {
+    transition: transform .26s cubic-bezier(.2, .8, .2, 1) !important;
+    box-shadow: 6px 0 16px rgba(15, 30, 60, .16) !important;
+  }
+  .sidebar.meta-ai-sidebar.closed { transition: transform .2s ease-in, opacity 0s linear .2s !important; }
+  .meta-ai-sidebar .meta-sidebar-nav-btn,
+  .meta-ai-sidebar .meta-chat-items-list > * { transition: none !important; }
+}
