@@ -1,0 +1,194 @@
+import React, { useState, useEffect } from 'react';
+import { registerBackHandler } from '../services/mobileNavigationService';
+import './DeepernovaUniverse.css';
+
+const DeepernovaUniverse = ({ onNavigate, isAuthenticated = false, isGuest = true, user = null, onLoginRequest }) => {
+  const [searchTerm, setSearchTerm] = useState('');
+  const [showAuthModal, setShowAuthModal] = useState(false);
+
+  useEffect(() => {
+    if (!showAuthModal) return;
+    return registerBackHandler(() => {
+      setShowAuthModal(false);
+      return true;
+    }, 25);
+  }, [showAuthModal]);
+
+  const handleOpenOffice = () => {
+    onNavigate?.('office-agent');
+  };
+
+  const apps = [
+    {
+      id: 'office-agent',
+      title: 'AI Management Office',
+      tag: 'Office Agent & Agents Computer',
+      desc: 'Kantor AI otonom lengkap dengan Chief of Staff, Agents Computer live, rekrutmen karyawan AI, dan otomasi tugas kerja.',
+      icon: 'https://img.icons8.com/fluency/96/cloud-storage.png',
+      badgeColor: '#0890ff',
+      glow: 'rgba(8, 144, 255, 0.45)',
+      action: () => handleOpenOffice()
+    },
+    {
+      id: 'viewer',
+      title: 'File Viewer',
+      tag: 'Universal Document & Media Viewer',
+      desc: 'Pembuka berkas ringan untuk Word (.docx), Excel (.xlsx, .csv), PowerPoint (.pptx), PDF, gambar, media, dan teks langsung di browser.',
+      icon: 'https://img.icons8.com/fluency/96/documents.png',
+      badgeColor: '#0ea5e9',
+      glow: 'rgba(14, 165, 233, 0.4)',
+      action: () => onNavigate?.('viewer')
+    },
+    {
+      id: 'calendar',
+      title: 'AI Calendar & Alarm',
+      tag: 'Native Android Sync',
+      desc: 'Pusat komando jadwal, alarm HP bawaan, dan pengingat AI yang tersinkronisasi otomatis dengan Android Native.',
+      icon: 'https://img.icons8.com/fluency/96/calendar.png',
+      badgeColor: '#8b5cf6',
+      glow: 'rgba(139, 92, 246, 0.4)',
+      action: () => onNavigate?.('calendar')
+    },
+    {
+      id: 'agent',
+      title: 'AI Agent Autonomous',
+      tag: 'Autonomous Multi-Step AI Agent',
+      desc: 'Agen AI otonom canggih dengan penalaran mendalam, otomasi kode, dan eksekusi tugas multi-langkah mandiri.',
+      icon: 'https://img.icons8.com/fluency/96/bot.png',
+      badgeColor: '#007acc',
+      glow: 'rgba(0, 122, 204, 0.5)',
+      action: () => onNavigate?.('agent')
+    }
+  ];
+
+  const filteredApps = apps.filter(app =>
+    app.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    app.desc.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    app.tag.toLowerCase().includes(searchTerm.toLowerCase())
+  );
+
+  return (
+    <div className="universe-futuristic-container">
+      {/* Ambient background glows */}
+      <div className="ambient-glow orb-1"></div>
+      <div className="ambient-glow orb-2"></div>
+      <div className="ambient-glow orb-3"></div>
+
+      {/* Top Header Navigation */}
+      <header className="universe-header-futuristic">
+        <button className="futuristic-back-btn" onClick={() => onNavigate?.('chat')} title="Kembali ke Room Chat">
+          <span className="back-arrow">‹</span>
+          <span className="back-text">Chat AI</span>
+        </button>
+      </header>
+
+      {/* Hero Title Section */}
+      <div className="universe-hero">
+        <div className="hero-icon-wrapper">
+          <img
+            src="https://cdn-icons-png.flaticon.com/512/3212/3212608.png"
+            alt="Universe Logo"
+            className="hero-logo-img"
+            onError={(e) => {
+              e.currentTarget.onerror = null;
+              e.currentTarget.src = "https://img.icons8.com/?size=512&id=YibKslCBYqNN&format=png";
+            }}
+          />
+        </div>
+        <h1 className="hero-title">Deepernova <span className="gradient-text">Universe</span></h1>
+        <p className="hero-subtitle">
+          Ekosistem aplikasi produktivitas dan kreativitas masa depan, dirancang khusus gratis untuk seluruh pelajar & mahasiswa Indonesia.
+        </p>
+
+        {/* Quick Search Filter */}
+        <div className="hero-search-wrapper">
+          <span className="search-icon">🔍</span>
+          <input
+            type="text"
+            className="hero-search-input"
+            placeholder="Cari alat produktivitas..."
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+          />
+          {searchTerm && (
+            <button className="clear-search-btn" onClick={() => setSearchTerm('')}>✕</button>
+          )}
+        </div>
+      </div>
+
+      {/* Futuristic Apps Grid */}
+      <div className="universe-apps-grid">
+        {filteredApps.map((app) => (
+          <div
+            key={app.id}
+            className="futuristic-app-card"
+            onClick={app.action}
+            style={{ '--card-glow': app.glow }}
+            role="button"
+            tabIndex={0}
+          >
+            <div className="card-top-bar" style={{ justifyContent: 'flex-end' }}>
+              <span className="launch-icon">↗</span>
+            </div>
+
+            <div className="app-icon-container">
+              <img src={app.icon} alt={app.title} className="app-icon-img" />
+            </div>
+
+            <div className="app-card-content">
+              <h3>{app.title}</h3>
+              <p>{app.desc}</p>
+            </div>
+
+            <div className="card-footer-action">
+              <span className="action-link-text">Buka Aplikasi</span>
+              <span className="action-arrow">→</span>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Footer Stats Bar */}
+      <footer className="universe-futuristic-footer">
+        <div className="stat-item">
+          <span className="stat-number">4</span>
+          <span className="stat-label">Aplikasi Utama</span>
+        </div>
+        <div className="stat-divider"></div>
+        <div className="stat-item">
+          <span className="stat-number">⚡ 100%</span>
+          <span className="stat-label">Android Native Sync</span>
+        </div>
+        <div className="stat-divider"></div>
+        <div className="stat-item">
+          <span className="stat-number">🎁 Gratis</span>
+          <span className="stat-label">Untuk Pelajar Indonesia</span>
+        </div>
+      </footer>
+
+      {/* Auth Required Modal */}
+      {showAuthModal && (
+        <div className="auth-required-modal-backdrop" onClick={() => setShowAuthModal(false)}>
+          <div className="auth-required-modal-content" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-icon-badge">🔐</div>
+            <h3>Fitur Memerlukan Akun Terdaftar</h3>
+            <p>
+              <strong>AI Management Office</strong> membutuhkan akses akun resmi Deepernova AI.
+              Silakan Login terlebih dahulu untuk membuka fitur ini.
+            </p>
+            <div className="modal-actions">
+              <button className="modal-login-btn" onClick={() => { setShowAuthModal(false); onLoginRequest?.(); }}>
+                🔑 Login Sekarang
+              </button>
+              <button className="modal-cancel-btn" onClick={() => setShowAuthModal(false)}>
+                Batal
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default DeepernovaUniverse;
