@@ -342,47 +342,47 @@
       "source": "/dte/:path*"
     },
     {
-      "destination": "https://a4eb2faec857e9.app.lhr.life/api/ping",
+      "destination": "https://a4eb2faec857e9.app.lhr.life/_dte/api/ping",
       "source": "/api/ping"
     },
     {
-      "destination": "https://a4eb2faec857e9.app.lhr.life/api/ping",
+      "destination": "https://a4eb2faec857e9.app.lhr.life/_dte/api/ping",
       "source": "/api/dte/ping"
     },
     {
-      "destination": "https://a4eb2faec857e9.app.lhr.life/api/auth/:path*",
+      "destination": "https://a4eb2faec857e9.app.lhr.life/_dte/api/auth/:path*",
       "source": "/api/auth/:path*"
     },
     {
-      "destination": "https://a4eb2faec857e9.app.lhr.life/api/items",
+      "destination": "https://a4eb2faec857e9.app.lhr.life/_dte/api/items",
       "source": "/api/items"
     },
     {
-      "destination": "https://a4eb2faec857e9.app.lhr.life/api/items/:path*",
+      "destination": "https://a4eb2faec857e9.app.lhr.life/_dte/api/items/:path*",
       "source": "/api/items/:path*"
     },
     {
-      "destination": "https://a4eb2faec857e9.app.lhr.life/api/admin",
+      "destination": "https://a4eb2faec857e9.app.lhr.life/_dte/api/admin",
       "source": "/api/admin"
     },
     {
-      "destination": "https://a4eb2faec857e9.app.lhr.life/api/admin/:path*",
+      "destination": "https://a4eb2faec857e9.app.lhr.life/_dte/api/admin/:path*",
       "source": "/api/admin/:path*"
     },
     {
-      "destination": "https://a4eb2faec857e9.app.lhr.life/api/requests",
+      "destination": "https://a4eb2faec857e9.app.lhr.life/_dte/api/requests",
       "source": "/api/requests"
     },
     {
-      "destination": "https://a4eb2faec857e9.app.lhr.life/api/requests/:path*",
+      "destination": "https://a4eb2faec857e9.app.lhr.life/_dte/api/requests/:path*",
       "source": "/api/requests/:path*"
     },
     {
-      "destination": "https://a4eb2faec857e9.app.lhr.life/api/:path*",
+      "destination": "https://a4eb2faec857e9.app.lhr.life/_dte/api/:path*",
       "source": "/api/dte/:path*"
     },
     {
-      "destination": "https://a4eb2faec857e9.app.lhr.life/uploads/:path*",
+      "destination": "https://a4eb2faec857e9.app.lhr.life/_dte/uploads/:path*",
       "source": "/uploads/:path*"
     },
     {

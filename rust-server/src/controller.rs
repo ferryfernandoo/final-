@@ -378,7 +378,7 @@ async fn spawn_localhost_run_tunnel(port: u16, label: &str) -> Result<(String, C
     }
 }
 
-async fn spawn_cloudflared_tunnel(root_dir: &StdPath, port: u16, label: &str) -> Result<(String, Child), String> {
+async fn try_spawn_cloudflared_once(root_dir: &StdPath, port: u16, label: &str) -> Result<(String, Child), (String, bool)> {
     let bin = find_cloudflared(root_dir);
     let mut cmd = Command::new(&bin);
     apply_hidden_window(&mut cmd);
@@ -395,9 +395,9 @@ async fn spawn_cloudflared_tunnel(root_dir: &StdPath, port: u16, label: &str) ->
 
     let mut child = cmd
         .spawn()
-        .map_err(|e| format!("[{}] Failed to spawn cloudflared: {}", label, e))?;
+        .map_err(|e| (format!("[{}] Failed to spawn cloudflared: {}", label, e), false))?;
 
-    let stderr = child.stderr.take().ok_or("No stderr on cloudflared")?;
+    let stderr = child.stderr.take().ok_or(("No stderr on cloudflared".to_string(), false))?;
     let mut reader = BufReader::new(stderr).lines();
 
     let mut found_url: Option<String> = None;
@@ -434,45 +434,70 @@ async fn spawn_cloudflared_tunnel(root_dir: &StdPath, port: u16, label: &str) ->
     });
 
     if let Some(url) = found_url {
-        // Verify Cloudflare actually published DNS for this quick tunnel (guards against trycloudflare NXDOMAIN outages)
         let host = url.trim_start_matches("https://").split('/').next().unwrap_or("");
         let doh_client = reqwest::Client::builder()
             .timeout(Duration::from_secs(4))
             .build()
             .unwrap_or_default();
         let mut dns_ok = false;
-        for _ in 0..4 {
+        // Wait up to 14s (7 x 2s) across both 1.1.1.1 and dns.google so slow DNS publish never falsely triggers lhr.life
+        for _ in 0..7 {
             tokio::time::sleep(Duration::from_secs(2)).await;
-            if let Ok(resp) = doh_client
-                .get(format!("https://cloudflare-dns.com/dns-query?name={}&type=A", host))
-                .header("Accept", "application/dns-json")
-                .send()
-                .await
-            {
-                if let Ok(v) = resp.json::<serde_json::Value>().await {
-                    if v.get("Status").and_then(|s| s.as_u64()) == Some(0)
-                        && v.get("Answer").and_then(|a| a.as_array()).map(|a| !a.is_empty()).unwrap_or(false)
-                    {
-                        dns_ok = true;
-                        break;
+            for doh_url in [
+                format!("https://1.1.1.1/dns-query?name={}&type=A", host),
+                format!("https://dns.google/resolve?name={}&type=A", host),
+            ] {
+                if let Ok(resp) = doh_client
+                    .get(&doh_url)
+                    .header("Accept", "application/dns-json")
+                    .send()
+                    .await
+                {
+                    if let Ok(v) = resp.json::<serde_json::Value>().await {
+                        if v.get("Status").and_then(|s| s.as_u64()) == Some(0)
+                            && v.get("Answer").and_then(|a| a.as_array()).map(|a| !a.is_empty()).unwrap_or(false)
+                        {
+                            dns_ok = true;
+                            break;
+                        }
                     }
                 }
             }
+            if dns_ok {
+                break;
+            }
         }
         if dns_ok {
-            println!("🦀 [Orchestrator] Tunnel [{}] ONLINE (DNS verified) -> {}", label, url);
+            println!("🦀 [Orchestrator] Tunnel [{}] ONLINE (Cloudflare DNS verified) -> {}", label, url);
             return Ok((url, child));
         }
-        println!("🦀 [Orchestrator] Tunnel [{}] Cloudflare DNS NXDOMAIN -> switching to instant localhost.run fallback...", label);
         let _ = child.kill().await;
-        spawn_localhost_run_tunnel(port, label).await
+        Err(("Cloudflare DNS NXDOMAIN".to_string(), false))
     } else {
         let _ = child.kill().await;
-        if rate_limited {
-            println!("🦀 [Orchestrator] Tunnel [{}] Cloudflare 429/1015 -> switching to instant localhost.run fallback...", label);
-        }
-        spawn_localhost_run_tunnel(port, label).await
+        Err(("No trycloudflare URL".to_string(), rate_limited))
     }
+}
+
+async fn spawn_cloudflared_tunnel(root_dir: &StdPath, port: u16, label: &str) -> Result<(String, Child), String> {
+    for attempt in 1..=2 {
+        match try_spawn_cloudflared_once(root_dir, port, label).await {
+            Ok(ok) => return Ok(ok),
+            Err((reason, rate_limited)) => {
+                if rate_limited {
+                    println!("🦀 [Orchestrator] Tunnel [{}] Cloudflare 429/1015 -> switching to localhost.run fallback...", label);
+                    break;
+                }
+                if attempt == 1 {
+                    println!("🦀 [Orchestrator] Tunnel [{}] {} on attempt 1 -> retrying cloudflared once...", label, reason);
+                    tokio::time::sleep(Duration::from_secs(1)).await;
+                } else {
+                    println!("🦀 [Orchestrator] Tunnel [{}] {} on attempt 2 -> switching to localhost.run fallback...", label, reason);
+                }
+            }
+        }
+    }
+    spawn_localhost_run_tunnel(port, label).await
 }
 
 fn replace_all_tunnel_urls(content: &str, new_url: &str) -> String {
@@ -529,6 +554,14 @@ fn sync_configs_and_push(root_dir: &StdPath, backend_url: &str, search_url: &str
                     let src = rw.get("source").and_then(|s| s.as_str()).unwrap_or("");
                     if let Some(dest) = rw.get("destination").and_then(|d| d.as_str()) {
                         if dest.contains(".trycloudflare.com") || dest.contains(".lhr.life") {
+                            let is_dte_route = dest.contains("/_dte/")
+                                || src.starts_with("/api/dte")
+                                || src.starts_with("/api/items")
+                                || src.starts_with("/api/admin")
+                                || src.starts_with("/api/requests")
+                                || src.starts_with("/uploads/")
+                                || src == "/api/auth/:path*"
+                                || (src == "/api/ping" && dest.contains("/api/ping"));
                             let target_base = if src == "/api/search"
                                 || src.starts_with("/api/v1/search")
                                 || src.starts_with("/api/v1/images")
@@ -546,20 +579,18 @@ fn sync_configs_and_push(root_dir: &StdPath, backend_url: &str, search_url: &str
                                 || src.starts_with("/api/proxy-image")
                             {
                                 search_url
-                            } else if dest.contains("/_dte/") {
-                                backend_url
-                            } else if src.starts_with("/api/dte")
-                                || src.starts_with("/api/items")
-                                || src.starts_with("/api/admin")
-                                || src.starts_with("/api/requests")
-                                || src.starts_with("/uploads/")
-                                || (src == "/api/ping" && dest.contains("/api/ping"))
-                            {
+                            } else if is_dte_route {
                                 dte_url
                             } else {
                                 backend_url
                             };
-                            let updated = replace_all_tunnel_urls(dest, target_base);
+                            let mut updated = replace_all_tunnel_urls(dest, target_base);
+                            // When DTE rides on the main Backend tunnel, ALWAYS guarantee /_dte/ prefix is intact!
+                            if is_dte_route && dte_url == backend_url && !updated.contains("/_dte/") {
+                                if let Some(after_host) = updated.strip_prefix(target_base) {
+                                    updated = format!("{}/_dte{}", target_base, after_host);
+                                }
+                            }
                             rw["destination"] = json!(updated);
                         }
                     }
@@ -630,12 +661,27 @@ fn sync_configs_and_push(root_dir: &StdPath, backend_url: &str, search_url: &str
         .stderr(Stdio::null())
         .status();
 
-    let push = std::process::Command::new("git")
+    let mut push = std::process::Command::new("git")
         .args(["push", "origin", "main"])
         .current_dir(&root_str)
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .status();
+
+    if !push.as_ref().map(|s| s.success()).unwrap_or(false) {
+        let _ = std::process::Command::new("git")
+            .args(["pull", "--rebase", "--autostash", "origin", "main"])
+            .current_dir(&root_str)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+        push = std::process::Command::new("git")
+            .args(["push", "origin", "main"])
+            .current_dir(&root_str)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+    }
 
     if push.map(|s| s.success()).unwrap_or(false) {
         println!("🦀 [Orchestrator] Synced live tunnels & pushed to origin/main (Vercel deploying)!");
@@ -902,7 +948,7 @@ async fn main() {
             // Tunnel health watchdog every 45s
             // Check actual cloudflared child process liveness first so local ISP DNS hiccups
             // on *.trycloudflare.com NEVER kill healthy tunnels or cause 502 rotation loops!
-            let mut ticker = tokio::time::interval(Duration::from_secs(45));
+            let mut ticker = tokio::time::interval(Duration::from_secs(20));
             ticker.tick().await;
             let mut consecutive_adopted_fails: u32 = 0;
             let mut consecutive_lhr_fails: u32 = 0;
@@ -933,9 +979,8 @@ async fn main() {
                         || cur.search_url.contains(".lhr.life")
                         || cur.dte_url.contains(".lhr.life")
                     {
-                        // localhost.run (*.lhr.life) can drop server-side (HTTP 502 "No tunnel here")
-                        // while ssh.exe stays alive. Probe only *.lhr.life URLs; keep *.trycloudflare.com
-                        // strictly process-liveness checked so local ISP DNS hiccups never rotate them.
+                        // localhost.run (*.lhr.life) drops server-side (HTTP 502 "This tunnel isn't connected")
+                        // while ssh.exe stays alive. Heal immediately on failure and upgrade back to Cloudflare when available.
                         let b_ok = if cur.backend_url.contains(".lhr.life") {
                             check_url_alive(&client, &format!("{}/health", cur.backend_url)).await
                         } else {
@@ -946,23 +991,29 @@ async fn main() {
                         } else {
                             true
                         };
+                        let dte_probe_path = if cur.dte_url == cur.backend_url { "/_dte/api/ping" } else { "/api/ping" };
                         let d_ok = if cur.dte_url.contains(".lhr.life") {
-                            check_url_alive(&client, &format!("{}/api/ping", cur.dte_url)).await
+                            check_url_alive(&client, &format!("{}{}", cur.dte_url, dte_probe_path)).await
                         } else {
                             true
                         };
-                        if b_ok && s_ok && d_ok {
-                            consecutive_lhr_fails = 0;
-                        } else {
+                        let age_secs = now_epoch_secs().saturating_sub(cur.updated_at);
+                        if !b_ok || !s_ok || !d_ok {
                             consecutive_lhr_fails += 1;
-                            if consecutive_lhr_fails >= 2 {
+                            if consecutive_lhr_fails >= 1 {
                                 consecutive_lhr_fails = 0;
                                 println!(
-                                    "🦀 [Orchestrator] Managed *.lhr.life tunnel drop (2x, b={}, s={}, d={}) -> refreshing tunnels...",
+                                    "🦀 [Orchestrator] Managed *.lhr.life tunnel drop (b={}, s={}, d={}) -> refreshing tunnels immediately...",
                                     b_ok, s_ok, d_ok
                                 );
                                 let _ = refresh_all_tunnels(&tunnel_state).await;
                             }
+                        } else if age_secs >= 600 {
+                            consecutive_lhr_fails = 0;
+                            println!("🦀 [Orchestrator] Upgrading *.lhr.life fallback tunnels back to Cloudflare...");
+                            let _ = refresh_all_tunnels(&tunnel_state).await;
+                        } else {
+                            consecutive_lhr_fails = 0;
                         }
                     } else {
                         consecutive_lhr_fails = 0;
