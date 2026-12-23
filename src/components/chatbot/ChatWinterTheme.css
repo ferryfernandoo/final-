@@ -382,3 +382,278 @@
   .dpn-winter-forest img, .dpn-input-snowman, .input-container.claude-style:focus-within,
   .claude-action-btn.send-mode.has-text, .message.bot, .typing-indicator > * { animation: none !important; }
 }
+
+/* Orang-orangan salju yang bisa diklik */
+.dpn-snowman { position: absolute; top: -38px; right: 18px; z-index: 30; width: 40px; height: 44px; }
+.dpn-snowman-btn {
+  width: 100%; height: 100%; padding: 0; border: 0; background: none; cursor: pointer;
+  touch-action: manipulation; -webkit-tap-highlight-color: transparent; position: relative;
+}
+.dpn-snowman-btn::after { content: ''; position: absolute; inset: -6px; } /* area sentuh lebih luas */
+.dpn-snowman-btn img {
+  width: 100%; height: 100%; display: block; transform-origin: bottom center;
+  filter: drop-shadow(0 4px 8px rgba(14, 165, 233, .28));
+  animation: dpnSnowmanIdle 3s ease-in-out infinite;
+}
+.dpn-snowman-btn img.jump { animation: dpnSnowmanJump .6s cubic-bezier(.34, 1.56, .64, 1), dpnSnowmanIdle 3s ease-in-out .6s infinite; }
+
+.dpn-snowman-pop {
+  position: absolute; right: -6px; bottom: calc(100% + 12px);
+  width: max-content; max-width: min(250px, 70vw); padding: 12px 16px;
+  border-radius: 20px; cursor: pointer; text-align: left;
+  font: 600 14px/1.45 -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', sans-serif;
+  color: #0f172a;
+  background: linear-gradient(135deg, rgba(255, 255, 255, .82), rgba(232, 244, 255, .62));
+  -webkit-backdrop-filter: blur(22px) saturate(180%); backdrop-filter: blur(22px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, .85);
+  box-shadow: 0 14px 34px rgba(30, 90, 150, .22), inset 0 1px 0 #fff, inset 0 -8px 18px rgba(147, 197, 253, .16);
+  transform-origin: calc(100% - 26px) 100%;
+  animation: dpnPopIn .45s cubic-bezier(.34, 1.56, .64, 1) both;
+}
+.dpn-snowman-pop::after {
+  content: ''; position: absolute; right: 20px; bottom: -6px; width: 12px; height: 12px;
+  background: rgba(234, 245, 255, .9); border-radius: 0 0 4px 0; transform: rotate(45deg);
+  border-right: 1px solid rgba(255, 255, 255, .85); border-bottom: 1px solid rgba(255, 255, 255, .85);
+}
+.dpn-snowman-pop.closing { animation: dpnPopOut .22s ease-in forwards; }
+
+[data-theme='dark'] .dpn-snowman-pop {
+  color: #f1f5f9; border-color: rgba(255, 255, 255, .16);
+  background: linear-gradient(135deg, rgba(51, 65, 85, .82), rgba(15, 23, 42, .72));
+  box-shadow: 0 14px 34px rgba(0, 0, 0, .45), inset 0 1px 0 rgba(255, 255, 255, .14);
+}
+[data-theme='dark'] .dpn-snowman-pop::after { background: rgba(22, 32, 52, .92); border-color: rgba(255, 255, 255, .16); }
+
+@keyframes dpnSnowmanIdle { 0%, 100% { transform: translateY(0) rotate(-4deg); } 50% { transform: translateY(-4px) rotate(5deg); } }
+@keyframes dpnSnowmanJump { 0% { transform: scale(1); } 30% { transform: translateY(2px) scale(1.18, .8); } 60% { transform: translateY(-12px) scale(.9, 1.14) rotate(8deg); } 100% { transform: scale(1); } }
+@keyframes dpnPopIn { from { opacity: 0; transform: translateY(10px) scale(.6); } to { opacity: 1; transform: none; } }
+@keyframes dpnPopOut { to { opacity: 0; transform: translateY(8px) scale(.85); } }
+
+@media (max-width: 920px) { .dpn-snowman { top: -32px; right: 14px; width: 34px; height: 37px; } }
+@media (prefers-reduced-motion: reduce) { .dpn-snowman-btn img, .dpn-snowman-btn img.jump, .dpn-snowman-pop, .dpn-snowman-pop.closing { animation: none; } }
+
+/* Sidebar gaya Apple "Liquid Glass" */
+.sidebar.meta-ai-sidebar {
+  --lg-fill: rgba(255, 255, 255, .52);
+  --lg-edge: rgba(255, 255, 255, .85);
+  --lg-shine: inset 0 1px 0 rgba(255, 255, 255, .95), inset 0 -1px 0 rgba(255, 255, 255, .35);
+  --lg-shadow: 0 6px 20px rgba(31, 66, 120, .09);
+  isolation: isolate;
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, sans-serif;
+  background:
+    radial-gradient(260px 220px at 0% 0%, rgba(96, 165, 250, .38), transparent 70%),
+    radial-gradient(240px 260px at 100% 38%, rgba(192, 132, 252, .26), transparent 70%),
+    radial-gradient(280px 240px at 10% 100%, rgba(45, 212, 191, .28), transparent 70%),
+    #eef2f9;
+  border-right: 1px solid var(--lg-edge);
+}
+[data-theme='dark'] .sidebar.meta-ai-sidebar {
+  --lg-fill: rgba(255, 255, 255, .07);
+  --lg-edge: rgba(255, 255, 255, .13);
+  --lg-shine: inset 0 1px 0 rgba(255, 255, 255, .14);
+  --lg-shadow: 0 8px 24px rgba(0, 0, 0, .35);
+  background:
+    radial-gradient(260px 220px at 0% 0%, rgba(59, 130, 246, .28), transparent 70%),
+    radial-gradient(240px 260px at 100% 38%, rgba(168, 85, 247, .20), transparent 70%),
+    radial-gradient(280px 240px at 10% 100%, rgba(20, 184, 166, .18), transparent 70%),
+    #0c0e14;
+}
+
+/* Panel kaca: header, menu, footer */
+.meta-ai-sidebar .meta-sidebar-top-bar,
+.meta-ai-sidebar .meta-sidebar-nav-list,
+.meta-ai-sidebar .meta-sidebar-footer,
+[data-theme='dark'] .meta-ai-sidebar .meta-sidebar-footer {
+  margin: 8px 8px 0;
+  border-radius: 20px;
+  background: var(--lg-fill);
+  border: 1px solid var(--lg-edge);
+  box-shadow: var(--lg-shine), var(--lg-shadow);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(24px) saturate(180%);
+}
+.meta-ai-sidebar .meta-sidebar-top-bar { padding: 10px; }
+.meta-ai-sidebar .meta-sidebar-nav-list { padding: 6px; z-index: 20; }
+.meta-ai-sidebar .meta-sidebar-footer { margin-bottom: 8px; padding: 8px 10px; }
+
+.meta-ai-sidebar .meta-sidebar-nav-btn {
+  border-radius: 14px;
+  padding: 9px 10px;
+  transition: background .25s ease, box-shadow .25s ease, transform .25s cubic-bezier(.34, 1.56, .64, 1);
+}
+.meta-ai-sidebar .meta-sidebar-nav-btn:hover,
+.meta-ai-sidebar .meta-sidebar-nav-btn.active {
+  background: var(--lg-fill);
+  box-shadow: var(--lg-shine), 0 2px 10px rgba(31, 66, 120, .10);
+}
+.meta-ai-sidebar .meta-sidebar-nav-btn:active { transform: scale(.965); }
+.meta-ai-sidebar .meta-nav-left-content svg { color: #0a84ff; }
+
+.meta-ai-sidebar .meta-sidebar-search-box { border-radius: 14px; background: var(--lg-fill); border-color: var(--lg-edge); box-shadow: var(--lg-shine); }
+.meta-ai-sidebar .meta-sidebar-section-header { padding: 14px 20px 6px; }
+.meta-ai-sidebar .meta-sidebar-history-container { padding: 2px 8px 6px; }
+.meta-ai-sidebar .meta-chat-items-list > * { border-radius: 14px; transition: background .25s ease, transform .25s cubic-bezier(.34, 1.56, .64, 1); }
+.meta-ai-sidebar .meta-chat-items-list > *:active { transform: scale(.97); }
+
+.meta-ai-sidebar .meta-sidebar-collapse-btn { background: var(--lg-fill); box-shadow: var(--lg-shine); }
+.meta-ai-sidebar .meta-sidebar-brand-sub { color: #5b6b85; }
+
+.meta-ai-sidebar .meta-more-dropdown-card,
+.meta-ai-sidebar .meta-profile-popover {
+  border-radius: 18px;
+  background: rgba(255, 255, 255, .88);
+  border: 1px solid var(--lg-edge);
+  -webkit-backdrop-filter: blur(30px) saturate(180%);
+  backdrop-filter: blur(30px) saturate(180%);
+}
+[data-theme='dark'] .meta-ai-sidebar .meta-more-dropdown-card,
+[data-theme='dark'] .meta-ai-sidebar .meta-profile-popover { background: rgba(30, 34, 46, .92); }
+
+.sidebar.meta-ai-sidebar.closed { border-right: none; }
+
+/* ============================================================================
+ * LIQUID GLASS untuk seluruh tampilan chat
+ * ============================================================================ */
+:root {
+  --glass-fill: rgba(255, 255, 255, .58);
+  --glass-strong: rgba(255, 255, 255, .84);
+  --glass-edge: rgba(255, 255, 255, .9);
+  --glass-line: rgba(125, 160, 200, .24);
+  --glass-shine: inset 0 1px 0 rgba(255, 255, 255, .95), inset 0 -8px 18px rgba(147, 197, 253, .10);
+  --glass-drop: 0 10px 30px rgba(31, 66, 120, .12);
+  --glass-blur: blur(24px) saturate(180%);
+}
+[data-theme='dark'] {
+  --glass-fill: rgba(40, 48, 66, .55);
+  --glass-strong: rgba(28, 33, 46, .88);
+  --glass-edge: rgba(255, 255, 255, .14);
+  --glass-line: rgba(255, 255, 255, .08);
+  --glass-shine: inset 0 1px 0 rgba(255, 255, 255, .12);
+  --glass-drop: 0 12px 34px rgba(0, 0, 0, .4);
+}
+
+/* Latar berwarna supaya efek kaca terlihat */
+.messages-container:not(.empty-hero-active) {
+  background:
+    radial-gradient(520px 380px at 8% 6%, rgba(96, 165, 250, .18), transparent 70%),
+    radial-gradient(480px 380px at 96% 45%, rgba(192, 132, 252, .14), transparent 70%),
+    radial-gradient(520px 380px at 20% 100%, rgba(45, 212, 191, .14), transparent 70%),
+    #f6f9fd !important;
+}
+[data-theme='dark'] .messages-container:not(.empty-hero-active) {
+  background:
+    radial-gradient(520px 380px at 8% 6%, rgba(59, 130, 246, .18), transparent 70%),
+    radial-gradient(480px 380px at 96% 45%, rgba(168, 85, 247, .13), transparent 70%),
+    radial-gradient(520px 380px at 20% 100%, rgba(20, 184, 166, .11), transparent 70%),
+    #0b0f19 !important;
+}
+
+/* Kotak ketik, chip, banner, bubble pengguna, kartu */
+.input-container.claude-style,
+.message.user .message-content,
+.meta-prompt-chips-row > *,
+.meta-suggestion-cards-grid > *,
+.uploaded-file-chip,
+.token-limit-above-input-banner,
+.subagent-files-card,
+.subagent-confirm-card,
+.source-bubble,
+.show-all-bubble,
+.svg-diagram-card,
+.dpn-paste-card,
+.settings-group-card,
+.user-bubble-file-card,
+.scroll-to-bottom-btn,
+.steps-drawer-tab {
+  background: var(--glass-fill) !important;
+  border: 1px solid var(--glass-edge) !important;
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-shine), var(--glass-drop);
+}
+.input-container.claude-style { border-radius: 28px !important; }
+.message.user .message-content { border-radius: 22px !important; }
+
+/* Menu, popover, modal, drawer: lebih pekat supaya teks tetap jelas */
+.modal-content,
+.search-modal-content,
+.sources-modal,
+.source-detail-modal,
+.sources-panel,
+.text-popup-modal,
+.subagent-preview-modal,
+.subagent-tree-drawer,
+.steps-drawer-card,
+.settings-drawer-content,
+.slash-commands-popover,
+.claude-model-dropdown,
+.file-menu-dropdown,
+.input-container.claude-style .dropdown-menu,
+.meta-more-dropdown-card,
+.meta-profile-popover {
+  background: var(--glass-strong) !important;
+  border: 1px solid var(--glass-edge) !important;
+  border-radius: 22px !important;
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-shine), 0 24px 60px rgba(15, 30, 60, .22) !important;
+}
+.modal-header, .modal-footer, .search-modal-header, .settings-drawer-header, .steps-drawer-head {
+  background: transparent !important;
+  border-color: var(--glass-line) !important;
+}
+.modal-overlay, .search-modal-overlay, .text-popup-overlay, .subagent-preview-overlay,
+.steps-drawer-overlay, .modern-feature-modal-overlay, .dpn-edit-overlay {
+  -webkit-backdrop-filter: blur(10px) saturate(140%);
+  backdrop-filter: blur(10px) saturate(140%);
+}
+
+/* Tombol: bentuk pil dan membal saat ditekan */
+.modal-btn-primary, .modal-btn-cancel, .private-modal-btn, .dpn-paste-modal-btn {
+  border-radius: 999px !important;
+  transition: transform .25s cubic-bezier(.34, 1.56, .64, 1);
+}
+.modal-btn-primary:active, .modal-btn-cancel:active, .private-modal-btn:active,
+.dpn-paste-modal-btn:active, .scroll-to-bottom-btn:active { transform: scale(.95); }
+.menu-item, .floating-menu-item, .dropdown-menu-item, .popover-item, .sources-menu-item,
+.meta-popover-item, .meta-more-dropdown-item { border-radius: 14px !important; }
+
+/* Perangkat tanpa dukungan blur tetap terbaca */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root { --glass-fill: rgba(255, 255, 255, .94); --glass-strong: #fff; }
+  [data-theme='dark'] { --glass-fill: rgba(30, 36, 52, .96); --glass-strong: #171c28; }
+}
+
+/* ===== Animasi cair ===== */
+.dpn-liquid-pull { position: fixed; top: 0; width: 120px; height: 100vh; overflow: visible; pointer-events: none; z-index: 99997; }
+.dpn-liquid-pull path {
+  fill: rgba(214, 228, 250, .9);
+  stroke: rgba(255, 255, 255, .95);
+  stroke-width: 1.5;
+  filter: drop-shadow(6px 0 14px rgba(31, 66, 120, .22));
+}
+[data-theme='dark'] .dpn-liquid-pull path { fill: rgba(36, 46, 72, .92); stroke: rgba(255, 255, 255, .16); }
+.sidebar.meta-ai-sidebar.open { cursor: default; }
+
+.dpn-liquid-blob, .dpn-liquid-drop {
+  position: fixed; left: 0; top: 0; pointer-events: none; z-index: 99998;
+  background: linear-gradient(135deg, rgba(255, 255, 255, .86), rgba(196, 228, 255, .66));
+  border: 1px solid rgba(255, 255, 255, .95);
+  -webkit-backdrop-filter: blur(14px) saturate(190%);
+  backdrop-filter: blur(14px) saturate(190%);
+  box-shadow: 0 12px 30px rgba(30, 100, 180, .22), inset 0 2px 1px #fff, inset 0 -10px 18px rgba(96, 165, 250, .25);
+}
+.dpn-liquid-drop { border-radius: 50%; }
+.dpn-liquid-blob { display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.dpn-liquid-text { flex-shrink: 0; margin: 0 !important; padding: 0 !important; animation: none !important; }
+.dpn-liquid-text .message-content {
+  width: 100%; margin: 0 !important;
+  background: transparent !important; border: 0 !important; box-shadow: none !important;
+  -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+}
+.dpn-liquid-text .message-content::before { display: none; }
+[data-theme='dark'] .dpn-liquid-blob, [data-theme='dark'] .dpn-liquid-drop {
+  background: linear-gradient(135deg, rgba(56, 84, 120, .88), rgba(24, 40, 66, .8));
+  border-color: rgba(255, 255, 255, .2);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, .45), inset 0 1px 0 rgba(255, 255, 255, .2);
+}
