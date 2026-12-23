@@ -17,57 +17,15 @@ const DtePortal = lazy(() => import('./components/DtePortal'));
 const ApiMarketplace = lazy(() => import('./components/ApiMarketplace'));
 const CloudSyncModal = lazy(() => import('./components/CloudSyncModal'));
 
+// Gaya .dpn-splash ada di index.html supaya splash awal dan loading halaman tampil sama
 const PageLoaderFallback = () => (
-  <div style={{
-    position: 'fixed',
-    inset: 0,
-    display: 'flex',
-    flexDirection: 'column',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: '14px',
-    background: 'radial-gradient(640px 360px at 50% 35%, rgba(14,165,233,0.16), transparent 70%), #070b14',
-    color: '#f8fafc',
-    fontFamily: 'Inter, system-ui, -apple-system, sans-serif',
-    zIndex: 9999
-  }}>
-    <img
-      src="/logo192.png"
-      alt="DeeperNova AI"
-      width="68"
-      height="68"
-      style={{
-        borderRadius: '18px',
-        boxShadow: '0 12px 36px rgba(14,165,233,0.32)',
-        animation: 'dpnSplashPulse 1.4s ease-in-out infinite'
-      }}
-    />
-    <div style={{
-      fontSize: '20px',
-      fontWeight: 800,
-      letterSpacing: '-0.02em',
-      background: 'linear-gradient(135deg, #ffffff 0%, #7dd3fc 100%)',
-      WebkitBackgroundClip: 'text',
-      WebkitTextFillColor: 'transparent'
-    }}>
-      DeeperNova AI
+  <div className="dpn-splash" role="status" aria-label="Memuat DeeperNova AI">
+    {[[6, 0], [17, 1.6], [29, 0.7], [41, 2.8], [53, 1.1], [64, 3.3], [76, 0.3], [87, 2.1], [95, 1.4]].map(([x, d]) => <b key={x} style={{ left: `${x}%`, animationDelay: `-${d}s` }} />)}
+    <div className="dpn-splash-card">
+      <img className="dpn-splash-man" src="/assets/winter/mini-snowman.svg" alt="" />
+      <div className="dpn-splash-name">DeeperNova AI</div>
+      <div className="dpn-splash-bar"><i /></div>
     </div>
-    <div style={{
-      width: '140px',
-      height: '3px',
-      borderRadius: '999px',
-      background: 'rgba(148,163,184,0.18)',
-      overflow: 'hidden'
-    }}>
-      <div style={{
-        width: '45%',
-        height: '100%',
-        background: 'linear-gradient(90deg, #0ea5e9, #38bdf8, #6366f1)',
-        borderRadius: '999px',
-        animation: 'dpnTopLoadBar 0.85s ease-in-out infinite'
-      }} />
-    </div>
-    <style>{`@keyframes dpnSplashPulse { 0%,100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.05); opacity: 0.9; } } @keyframes dpnTopLoadBar { 0% { transform: translateX(-120%); } 100% { transform: translateX(260%); } }`}</style>
   </div>
 );
 import { ConversationPersistenceService } from './services/conversationPersistenceService'
