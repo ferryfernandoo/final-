@@ -233,8 +233,6 @@ const ChatSidebar = React.memo(({
         panelRef.current?.style.setProperty('transition', 'none', 'important');
         panelRef.current?.style.setProperty('opacity', '1', 'important');
       }
-      // Tanpa ini browser mengambil alih gesekan dan membatalkan sentuhan
-      if (e.cancelable) e.preventDefault();
       if (!frame) frame = requestAnimationFrame(paint);
     };
     const onTouchEnd = () => {
@@ -245,7 +243,7 @@ const ChatSidebar = React.memo(({
       if (open) setSidebarOpen(true);
     };
     window.addEventListener('touchstart', onTouchStart, { passive: true });
-    window.addEventListener('touchmove', onTouchMove, { passive: false });
+    window.addEventListener('touchmove', onTouchMove, { passive: true }); // passive: gulir tidak menunggu JavaScript
     window.addEventListener('touchend', onTouchEnd, { passive: true });
     window.addEventListener('touchcancel', onTouchEnd, { passive: true });
     return () => {
