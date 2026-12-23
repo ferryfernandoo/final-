@@ -20,8 +20,7 @@ import { saveImageToGallery, downloadImageDirectly } from '../services/imageStor
 import { downloadText } from '../services/universalDownloadService';
 import { reminderService } from '../services/reminderService';
 import { API_BASE_URL } from '../apiConfig';
-import { executeWebSearch, buildGuaranteedReferenceSources, fetchImagesForQuery, sanitizeSearchQuery, detectUpfrontSearchIntent } from '../services/clientSearchService';
-import { buildSearchQuery } from '../services/searchGate';
+import { executeWebSearch, buildGuaranteedReferenceSources, fetchImagesForQuery, sanitizeSearchQuery, detectUpfrontSearchIntent, buildSearchQuery } from '../services/clientSearchService';
 import { initRealtimeSync, createTypewriter, getDeviceId } from '../services/realtimeSyncService';
 import { registerBackHandler } from '../services/mobileNavigationService';
 import { detectLanguageSync, detectLanguageAsync, saveLanguage } from '../utils/languageDetector';
