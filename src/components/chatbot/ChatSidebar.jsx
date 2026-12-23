@@ -191,34 +191,55 @@ const ChatSidebar = React.memo(({
     let startX = 0;
     let startY = 0;
     let tracking = false;
+    let axis = null;
+    // Geser dari mana saja di layar, kecuali di elemen yang memang bisa digeser ke samping
+    const blocked = (el) => {
+      if (el?.closest?.('input, textarea, select, [contenteditable="true"], pre, .table-container, [class*="modal"], [class*="overlay"], [class*="drawer"]')) return true;
+      for (let n = el; n && n !== document.body; n = n.parentElement) {
+        if (n.scrollWidth > n.clientWidth + 4 && /auto|scroll/.test(getComputedStyle(n).overflowX)) return true;
+      }
+      return false;
+    };
+    // Sidebar ikut jari selama ditarik
+    const follow = (dx) => {
+      const el = panelRef.current;
+      if (!el) return;
+      const w = el.offsetWidth || 320;
+      const x = Math.min(0, dx - w) + 24 * (1 - Math.exp(-Math.max(0, dx - w) / 80));
+      el.style.setProperty('transition', 'none', 'important');
+      el.style.setProperty('transform', `translate3d(${x}px, 0, 0)`, 'important');
+      el.style.setProperty('opacity', '1', 'important');
+    };
+    const settle = () => ['transition', 'transform', 'opacity'].forEach((p) => panelRef.current?.style.removeProperty(p));
     const onTouchStart = (e) => {
-      if (window.innerWidth >= 769 || e.touches.length !== 1) return;
+      if (window.innerWidth >= 769 || e.touches.length !== 1 || blocked(e.target)) return;
       const t = e.touches[0];
-      // Allow opening from left edge (<= 56px) or any clear rightward swipe not inside horizontal-scroll containers
-      const target = e.target;
-      if (target && target.closest && target.closest('pre, code, .table-container, input, textarea')) return;
       startX = t.clientX;
       startY = t.clientY;
-      tracking = startX <= 72;
+      axis = null;
+      tracking = true;
     };
-    // Saat ditutup: cairan keluar dari tepi kiri mengikuti jari
     const onTouchMove = (e) => {
       if (!tracking || e.touches.length !== 1) return;
       const t = e.touches[0];
       const dx = t.clientX - startX;
-      if (dx > 6 && dx > Math.abs(t.clientY - startY)) pullLiquid(dx, t.clientY);
+      const dy = t.clientY - startY;
+      if (!axis) {
+        if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+        axis = dx > 0 && dx > Math.abs(dy) * 1.2 ? 'x' : 'y';
+        if (axis === 'y') { tracking = false; return; }
+      }
+      follow(Math.max(0, dx));
+      pullLiquid(dx, t.clientY);
     };
-    const onTouchCancel = () => { tracking = false; releaseLiquid(); };
+    const onTouchCancel = () => { tracking = false; releaseLiquid(); settle(); };
     const onTouchEnd = (e) => {
-      if (!tracking || e.changedTouches.length !== 1) return;
+      if (!tracking) return;
       tracking = false;
       releaseLiquid();
+      settle();
       const t = e.changedTouches[0];
-      const dx = t.clientX - startX;
-      const dy = Math.abs(t.clientY - startY);
-      if (dx > 50 && dx > dy * 1.35) {
-        setSidebarOpen(true);
-      }
+      if (axis === 'x' && t.clientX - startX > 60) setSidebarOpen(true);
     };
     window.addEventListener('touchstart', onTouchStart, { passive: true });
     window.addEventListener('touchend', onTouchEnd, { passive: true });
