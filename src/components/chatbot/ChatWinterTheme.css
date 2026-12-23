@@ -962,3 +962,25 @@ html .message.user.dpn-fx-ghost .message-content {
   .meta-ai-sidebar .meta-sidebar-nav-btn,
   .meta-ai-sidebar .meta-chat-items-list > * { transition: none !important; }
 }
+
+/* ===== MODE RINGAN HP: penyebab utama lag adalah blur dan animasi yang jalan terus ===== */
+@media (max-width: 768px), (pointer: coarse) {
+  /* Blur dihitung ulang tiap frame saat sidebar meluncur di atasnya. Warna kacanya tetap. */
+  *, *::before, *::after {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+  :root { --glass-fill: rgba(255, 255, 255, .86); --glass-strong: rgba(255, 255, 255, .97); }
+  /* Hiasan yang menggambar ulang layar terus-menerus dibuat diam */
+  .dpn-winter-forest img,
+  .dpn-winter-garland,
+  .dpn-winter-forest span.dpn-svg-pine-wrap img,
+  .input-container.claude-style:focus-within,
+  .claude-action-btn.send-mode.has-text { animation: none !important; }
+  .input-container.claude-style:focus-within { box-shadow: 0 0 0 2px rgba(56, 189, 248, .4), 0 8px 20px rgba(31, 66, 120, .14) !important; }
+  .dpn-winter-snow i { box-shadow: none; }
+  .dpn-winter-snow i:nth-child(n+7) { display: none; }
+  .sidebar.meta-ai-sidebar { contain: layout style; }
+  /* Gesek ke samping ditangani aplikasi, gulir atas-bawah tetap milik browser */
+  .chatbot-container { touch-action: pan-y; }
+}
