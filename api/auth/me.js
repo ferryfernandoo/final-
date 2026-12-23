@@ -1,6 +1,6 @@
 export const config = { runtime: 'edge' };
 
-const BACKEND_ORIGIN = 'https://pilot-modem-portraits-dictionary.trycloudflare.com';
+const BACKEND_ORIGIN = 'https://dc1697f2f632c9.app.lhr.life';
 
 export default async function handler(req) {
   try {

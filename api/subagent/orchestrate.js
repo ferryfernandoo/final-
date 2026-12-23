@@ -1,4 +1,4 @@
-const FALLBACK_BACKEND_URL = 'https://pilot-modem-portraits-dictionary.trycloudflare.com';
+const FALLBACK_BACKEND_URL = 'https://dc1697f2f632c9.app.lhr.life';
 
 export const config = {
   runtime: 'edge',

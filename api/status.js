@@ -1,4 +1,4 @@
-const FALLBACK_SEARCH_URL = 'https://nick-addressed-functional-colon.trycloudflare.com';
+const FALLBACK_SEARCH_URL = 'https://da4ee1bce1d6b4.app.lhr.life';
 
 export const config = {
   runtime: 'edge',
