@@ -5,7 +5,56 @@ import React, { useMemo, useState, useEffect, useRef } from 'react';
 import { API_BASE_URL } from '../../apiConfig';
 import { getDeviceId } from '../../services/realtimeSyncService';
 
-export const ChatSidebar = React.memo(({
+export // Tonjolan cair di tepi sidebar yang mengikuti jari, lalu memantul balik
+function createLiquidPull(getEdge, panel) {
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  const path = document.createElementNS(NS, 'path');
+  svg.setAttribute('class', 'dpn-liquid-pull');
+  svg.appendChild(path);
+  let width = 0;
+  let y = 0;
+  let frame = 0;
+  const draw = () => {
+    const h = 130 + Math.abs(width) * 1.4;
+    path.setAttribute('d', `M0 ${y - h} C0 ${y - h * 0.45} ${width} ${y - h * 0.42} ${width} ${y} C${width} ${y + h * 0.42} 0 ${y + h * 0.45} 0 ${y + h}Z`);
+    if (panel) {
+      panel.style.transformOrigin = 'left center';
+      panel.style.scale = `${1 + width / 1800} 1`;
+    }
+    svg.style.left = `${getEdge() - 1}px`;
+  };
+  const remove = () => {
+    cancelAnimationFrame(frame);
+    svg.remove();
+    if (panel) panel.style.scale = '';
+  };
+  return {
+    pull(distance, fingerY) {
+      cancelAnimationFrame(frame);
+      if (!svg.isConnected) document.body.appendChild(svg);
+      width = 90 * (1 - Math.exp(-Math.max(0, distance) / 130)); // makin ditarik makin berat
+      y = fingerY;
+      draw();
+    },
+    release() {
+      if (!svg.isConnected) return;
+      cancelAnimationFrame(frame);
+      let speed = 0;
+      const tick = () => {
+        speed = (speed - width * 0.16) * 0.84;
+        width += speed;
+        draw();
+        if (Math.abs(width) > 0.4 || Math.abs(speed) > 0.4) frame = requestAnimationFrame(tick);
+        else remove();
+      };
+      tick();
+    },
+    remove
+  };
+}
+
+const ChatSidebar = React.memo(({
   sidebarOpen,
   setSidebarOpen,
   userLanguage = 'id',
@@ -103,6 +152,39 @@ export const ChatSidebar = React.memo(({
   const [dragOffsetX, setDragOffsetX] = useState(0);
   const [isDraggingSidebar, setIsDraggingSidebar] = useState(false);
   const sidebarTouchRef = useRef({ startX: 0, startY: 0, active: false, lockedAxis: null });
+  const panelRef = useRef(null);
+  const liquidRef = useRef(null);
+
+  const pullLiquid = (distance, fingerY) => {
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    if (!liquidRef.current) {
+      liquidRef.current = createLiquidPull(
+        () => Math.max(0, panelRef.current?.getBoundingClientRect().right || 0),
+        sidebarOpen ? panelRef.current : null
+      );
+    }
+    liquidRef.current.pull(distance, fingerY);
+  };
+  const releaseLiquid = () => {
+    liquidRef.current?.release();
+    liquidRef.current = null;
+  };
+
+  // Desktop: tarik tepi kanan sidebar dengan mouse
+  const handleSidebarMouseDown = (e) => {
+    const rect = panelRef.current?.getBoundingClientRect();
+    if (!rect || e.button !== 0 || rect.right - e.clientX > 18) return;
+    e.preventDefault();
+    const startX = e.clientX;
+    const move = (ev) => pullLiquid(ev.clientX - startX, ev.clientY);
+    const up = () => {
+      releaseLiquid();
+      window.removeEventListener('mousemove', move);
+      window.removeEventListener('mouseup', up);
+    };
+    window.addEventListener('mousemove', move);
+    window.addEventListener('mouseup', up);
+  };
 
   useEffect(() => {
     if (typeof window === 'undefined' || sidebarOpen) return;
@@ -119,9 +201,18 @@ export const ChatSidebar = React.memo(({
       startY = t.clientY;
       tracking = startX <= 72;
     };
+    // Saat ditutup: cairan keluar dari tepi kiri mengikuti jari
+    const onTouchMove = (e) => {
+      if (!tracking || e.touches.length !== 1) return;
+      const t = e.touches[0];
+      const dx = t.clientX - startX;
+      if (dx > 6 && dx > Math.abs(t.clientY - startY)) pullLiquid(dx, t.clientY);
+    };
+    const onTouchCancel = () => { tracking = false; releaseLiquid(); };
     const onTouchEnd = (e) => {
       if (!tracking || e.changedTouches.length !== 1) return;
       tracking = false;
+      releaseLiquid();
       const t = e.changedTouches[0];
       const dx = t.clientX - startX;
       const dy = Math.abs(t.clientY - startY);
@@ -131,7 +222,12 @@ export const ChatSidebar = React.memo(({
     };
     window.addEventListener('touchstart', onTouchStart, { passive: true });
     window.addEventListener('touchend', onTouchEnd, { passive: true });
+    window.addEventListener('touchmove', onTouchMove, { passive: true });
+    window.addEventListener('touchcancel', onTouchCancel, { passive: true });
     return () => {
+      releaseLiquid();
+      window.removeEventListener('touchmove', onTouchMove);
+      window.removeEventListener('touchcancel', onTouchCancel);
       window.removeEventListener('touchstart', onTouchStart);
       window.removeEventListener('touchend', onTouchEnd);
     };
@@ -153,9 +249,15 @@ export const ChatSidebar = React.memo(({
       if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
       st.lockedAxis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
     }
-    if (st.lockedAxis === 'x' && dx < 0) {
+    if (st.lockedAxis !== 'x') return;
+    if (dx < 0) {
+      releaseLiquid();
       setIsDraggingSidebar(true);
       setDragOffsetX(Math.max(dx, -320));
+    } else {
+      setIsDraggingSidebar(false);
+      setDragOffsetX(0);
+      pullLiquid(dx, t.clientY);
     }
   };
 
@@ -163,6 +265,7 @@ export const ChatSidebar = React.memo(({
     const st = sidebarTouchRef.current;
     if (!st.active) return;
     st.active = false;
+    releaseLiquid();
     if (isDraggingSidebar && dragOffsetX < -65) {
       setSidebarOpen(false);
     }
@@ -173,6 +276,8 @@ export const ChatSidebar = React.memo(({
   return (
     <>
       <div
+        ref={panelRef}
+        onMouseDown={handleSidebarMouseDown}
         className={`sidebar meta-ai-sidebar ${sidebarOpen ? 'open' : 'closed'}`}
         onTouchStart={handleSidebarTouchStart}
         onTouchMove={handleSidebarTouchMove}
