@@ -571,7 +571,6 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
   const [promptInput, setPromptInput] = useState('');
   const [selectedModel, setSelectedModel] = useState('nemotron-3.5-lightning');
   const [isSending, setIsSending] = useState(false);
-  const [isListeningVoice, setIsListeningVoice] = useState(false);
   const [runningRoutineId, setRunningRoutineId] = useState('');
 
   // Grok Bot "Teach a Task" (Show-a-Bot) Live Recording Bar
@@ -638,7 +637,6 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
   const [newMemForm, setNewMemForm] = useState({ kind: 'rule', content: '', pinned: true });
 
   const threadEndRef = useRef(null);
-  const recognitionRef = useRef(null);
   const vmImgRef = useRef(null);
   const vmViewportRef = useRef(null);
   const vmTextInputRef = useRef(null);
@@ -1440,33 +1438,6 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
       });
     } catch { }
     await loadBootstrap(activeBotId);
-  };
-
-  // Voice Input Waveform (Web Speech API)
-  const handleToggleVoice = () => {
-    const SpeechRec = typeof window !== 'undefined' && (window.SpeechRecognition || window.webkitSpeechRecognition);
-    if (!SpeechRec) {
-      notify('info', 'Browser ini belum mendukung Web Speech Recognition untuk dikte suara.');
-      return;
-    }
-    if (isListeningVoice && recognitionRef.current) {
-      recognitionRef.current.stop();
-      setIsListeningVoice(false);
-      return;
-    }
-    const rec = new SpeechRec();
-    rec.lang = 'id-ID';
-    rec.interimResults = true;
-    rec.onresult = (ev) => {
-      let transcript = '';
-      for (let i = 0; i < ev.results.length; i++) transcript += ev.results[i][0].transcript;
-      setPromptInput(transcript);
-    };
-    rec.onend = () => setIsListeningVoice(false);
-    rec.onerror = () => setIsListeningVoice(false);
-    recognitionRef.current = rec;
-    setIsListeningVoice(true);
-    rec.start();
   };
 
   // Ultra-low-latency direct input to Live Cloud Computer (click, dblclick, wheel, type, key, tabs)
@@ -3440,14 +3411,6 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
                     onClick={() => designUploadRef.current?.click()}
                   >
                     <CdnIcon name={uploadingAsset ? 'loader-2' : 'paperclip'} size={15} spin={uploadingAsset} />
-                  </button>
-                  <button
-                    type="button"
-                    className={`gb-voice-btn is-icon-only ${isListeningVoice ? 'is-live' : ''}`}
-                    title={isListeningVoice ? t.listening : t.voice}
-                    onClick={handleToggleVoice}
-                  >
-                    <CdnIcon name={isListeningVoice ? 'audio-lines' : 'mic'} size={15} />
                   </button>
                 </div>
                 {isSending ? (
