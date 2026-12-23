@@ -11,6 +11,75 @@ const PRIMARY_MODEL_IDS = [
 
 const noop = () => { };
 
+// Orang-orangan salju: klik untuk memunculkan kata-kata
+const MESSAGES = {
+  id: [
+    'Halo! Aku kedinginan, ajak aku ngobrol dong ⛄',
+    'Semangat ya hari ini. Kamu pasti bisa! ✨',
+    'Jangan lupa minum air. Aku sih takut yang hangat 😄',
+    'Selamat Natal dan tahun baru! 🎄',
+    'Capek? Istirahat sebentar juga bagian dari kerja.',
+    'Ada ide? Ketik saja di bawah, kita kerjakan bareng.',
+    'Pelan-pelan juga tidak apa-apa, asal jalan terus ❄️'
+  ],
+  en: [
+    'Hi! It is chilly out here, chat with me ⛄',
+    'You have got this today ✨',
+    'Drink some water. I avoid anything warm 😄',
+    'Merry Christmas and happy new year! 🎄',
+    'Tired? A short break counts as work too.',
+    'Got an idea? Type it below and we will build it.',
+    'Slow is fine, as long as you keep going ❄️'
+  ],
+  zh: ['你好！外面好冷，陪我聊聊吧 ⛄', '今天也要加油 ✨', '记得喝水哦 😄', '圣诞快乐，新年快乐！🎄', '累了就休息一下。', '有想法就在下面输入吧。', '慢一点没关系 ❄️']
+};
+
+const WinterSnowman = ({ userLanguage = 'id' }) => {
+  const [popup, setPopup] = useState(null); // { text, key, closing }
+  const last = useRef(-1);
+  const timers = useRef([]);
+  const rootRef = useRef(null);
+
+  const clearTimers = () => { timers.current.forEach(clearTimeout); timers.current = []; };
+
+  const close = () => {
+    clearTimers();
+    setPopup((p) => (p ? { ...p, closing: true } : p));
+    timers.current.push(setTimeout(() => setPopup(null), 220));
+  };
+
+  const talk = (e) => {
+    e.stopPropagation();
+    const list = MESSAGES[userLanguage] || MESSAGES.id;
+    let i = Math.floor(Math.random() * list.length);
+    if (i === last.current) i = (i + 1) % list.length;
+    last.current = i;
+    clearTimers();
+    setPopup({ text: list[i], key: Date.now(), closing: false });
+    timers.current.push(setTimeout(close, 4500));
+  };
+
+  useEffect(() => {
+    const onOutside = (e) => { if (rootRef.current && !rootRef.current.contains(e.target)) close(); };
+    document.addEventListener('pointerdown', onOutside);
+    return () => { document.removeEventListener('pointerdown', onOutside); clearTimers(); };
+  }, []);
+
+  return (
+    <div className="dpn-snowman" ref={rootRef}>
+      {popup && (
+        <div key={popup.key} className={`dpn-snowman-pop ${popup.closing ? 'closing' : ''}`} role="status" onClick={close}>
+          {popup.text}
+        </div>
+      )}
+      <button type="button" className="dpn-snowman-btn" onClick={talk} aria-label={userLanguage === 'id' ? 'Sapa orang-orangan salju' : 'Say hi to the snowman'}>
+        <img key={popup?.key || 'idle'} src="/assets/winter/mini-snowman.svg" className={popup ? 'jump' : ''} alt="" draggable="false" />
+      </button>
+    </div>
+  );
+};
+
+
 const ChatComposerCard = ({
   extraClassName = '',
   isConvLoading = false,
@@ -409,13 +478,7 @@ const ChatComposerCard = ({
         aria-hidden="true"
         draggable="false"
       />
-      <img
-        src="/assets/winter/mini-snowman.svg"
-        className="dpn-input-snowman"
-        alt=""
-        aria-hidden="true"
-        draggable="false"
-      />
+      <WinterSnowman userLanguage={userLanguage} />
       {hasAttachments && attachmentQueueMinimized && (
         <button
           type="button"
