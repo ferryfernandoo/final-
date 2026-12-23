@@ -68,108 +68,42 @@ function spark(x, y, spread = 30, size = 12) {
 }
 
 // Tetesan air melesat ke atas -> meledak melebar -> pesan muncul seirama ledakan
+// Bubble dilempar dari kiri kotak ketik ke kanan atas
 function flyIn(bubble, from) {
-  if (!bubble.getBoundingClientRect().width) return;
-  // Matikan animasi CSS bawaan supaya posisi tujuan diam (penyebab goyangan yang dobel)
+  const first = bubble.getBoundingClientRect();
+  if (!first.width) return;
+  const wrap = document.createElement('div');
+  wrap.className = 'message user dpn-fx-ghost';
+  wrap.style.width = `${first.width}px`;
+  wrap.appendChild(bubble.cloneNode(true));
+  document.body.appendChild(wrap);
+  // Matikan animasi CSS bawaan supaya tidak goyang dobel saat mendarat
   const message = bubble.closest('.message');
   if (message) message.style.animation = 'none';
   bubble.style.visibility = 'hidden';
 
-  const make = (cls) => {
-    const el = document.createElement('div');
-    el.className = cls;
-    document.body.appendChild(el);
-    return el;
-  };
-  const place = (el, x, y, w, h, extra = '') => Object.assign(el.style, {
-    width: `${w}px`,
-    height: `${h}px`,
-    transform: `translate(${x - w / 2}px, ${y - h / 2}px) ${extra}`
-  });
-
-  const size = 30;
-  const drop = make('dpn-liquid-drop');
-  const tails = [make('dpn-liquid-drop'), make('dpn-liquid-drop')];
   const start = performance.now();
-  const sx = from.right - 34;
-  const sy = from.top + from.height / 2;
-  const ease = (t) => t * t * (3 - 2 * t);
-
-  const burst = () => {
-    drop.remove();
-    tails.forEach((el) => el.remove());
-    if (!bubble.isConnected) return;
-    const r = bubble.getBoundingClientRect();
-    const cx = r.left + r.width / 2;
-    const cy = r.top + r.height / 2;
-    const timing = { duration: 560, easing: 'linear' };
-    const round = getComputedStyle(bubble).borderRadius;
-
-    // Bubble asli yang mengembang dari ukuran tetesan, jadi tidak ada lompatan posisi
-    bubble.style.visibility = '';
-    bubble.animate(
-      [
-        { transform: `scale(${size / r.width}, ${size / r.height})`, borderRadius: '50%', offset: 0 },
-        { transform: 'scale(1.14, 1.1)', borderRadius: round, offset: 0.34 },
-        { transform: 'scale(.95, .96)', offset: 0.56 },
-        { transform: 'scale(1.03, 1.025)', offset: 0.76 },
-        { transform: 'scale(1)', borderRadius: round, offset: 1 }
-      ],
-      timing
-    );
-    [...bubble.children].forEach((child) => child.animate(
-      [{ opacity: 0, offset: 0 }, { opacity: 0, offset: 0.12 }, { opacity: 1, offset: 0.4 }, { opacity: 1, offset: 1 }],
-      timing
-    ));
-
-    // Gelombang kejut
-    const ring = make('dpn-liquid-ring');
-    Object.assign(ring.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px`, borderRadius: round });
-    ring.animate(
-      [{ transform: 'scale(.3)', opacity: 1 }, { transform: 'scale(1.35, 1.7)', opacity: 0 }],
-      { duration: 480, easing: 'cubic-bezier(.15,.8,.3,1)', fill: 'forwards' }
-    ).onfinish = () => ring.remove();
-
-    // Cipratan
-    for (let i = 0; i < 12; i++) {
-      const dot = make('dpn-liquid-drop');
-      const angle = (Math.PI * 2 * i) / 12 + Math.random() * 0.4;
-      const d = 5 + Math.random() * 9;
-      const dx = Math.cos(angle) * (r.width / 2 + 18 + Math.random() * 26);
-      const dy = Math.sin(angle) * (r.height / 2 + 18 + Math.random() * 26);
-      Object.assign(dot.style, { width: `${d}px`, height: `${d}px` });
-      dot.animate(
-        [
-          { transform: `translate(${cx - d / 2}px, ${cy - d / 2}px) scale(1.3)`, opacity: 1 },
-          { transform: `translate(${cx + dx - d / 2}px, ${cy + dy - d / 2}px) scale(.2)`, opacity: 0 }
-        ],
-        { duration: 380 + Math.random() * 180, easing: 'cubic-bezier(.1,.75,.3,1)', fill: 'forwards' }
-      ).onfinish = () => dot.remove();
-    }
-  };
-
+  const sx = from.left + 16;
+  const sy = from.top + 8;
   const step = (now) => {
-    const t = Math.min((now - start) / 330, 1);
-    if (!bubble.isConnected) return burst();
+    const t = Math.min((now - start) / 950, 1);
+    const e = t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2; // pelan di awal dan akhir
     const to = bubble.getBoundingClientRect(); // ikuti posisi walau chat sedang scroll
-    const tx = to.left + to.width / 2;
-    const ty = to.top + to.height / 2;
-    const point = (k) => ({ x: sx + (tx - sx) * ease(k), y: sy + (ty - sy) * ease(k) });
-    const p = point(t);
-    const before = point(Math.max(0, t - 0.05));
-    // Makin cepat, makin lonjong searah gerak
-    const stretch = 1 + Math.min(1.1, Math.hypot(p.x - before.x, p.y - before.y) / 26);
-    const angle = Math.atan2(p.y - before.y, p.x - before.x) * (180 / Math.PI) + 90;
-    place(drop, p.x, p.y, size, size, `rotate(${angle || 0}deg) scale(${1 / Math.sqrt(stretch)}, ${stretch})`);
-    tails.forEach((el, i) => {
-      const lag = point(Math.max(0, t - 0.12 * (i + 1)));
-      const d = (i ? 9 : 16) * Math.sin(Math.PI * t);
-      place(el, lag.x, lag.y, d, d);
-    });
-    if (t < 1) return requestAnimationFrame(step);
-    burst();
+    const x = sx + (to.left - sx) * e;
+    const y = sy + (to.top - sy) * e - Math.sin(Math.PI * t) * 14;
+    wrap.style.opacity = `${Math.min(1, 0.35 + t * 2)}`;
+    wrap.style.transform = `translate(${x}px,${y}px) scale(${0.82 + 0.18 * e})`;
+    if (Math.random() < 0.12) spark(x + Math.random() * to.width, y + to.height / 2, 24);
+    if (t < 1 && bubble.isConnected) return requestAnimationFrame(step);
+    wrap.remove();
+    bubble.style.visibility = '';
+    for (let i = 0; i < 5; i++) spark(to.left + Math.random() * to.width, to.top + Math.random() * to.height, 28, 12);
+    bubble.animate(
+      [{ transform: 'scale(1.015)' }, { transform: 'none' }],
+      { duration: 420, easing: 'ease-out' }
+    );
   };
-  step(start);
+  requestAnimationFrame(step);
 }
 
 function startWinterEffects() {
