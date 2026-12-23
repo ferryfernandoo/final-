@@ -156,7 +156,7 @@ const ChatSidebar = React.memo(({
   const liquidRef = useRef(null);
 
   const pullLiquid = (distance, fingerY) => {
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    if (window.innerWidth < 769 || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
     if (!liquidRef.current) {
       liquidRef.current = createLiquidPull(
         () => Math.max(0, panelRef.current?.getBoundingClientRect().right || 0),
@@ -192,65 +192,68 @@ const ChatSidebar = React.memo(({
     let startY = 0;
     let tracking = false;
     let axis = null;
-    // Geser dari mana saja di layar, kecuali di elemen yang memang bisa digeser ke samping
+    let width = 320;
+    let dx = 0;
+    let frame = 0;
+    // Geser dari mana saja, kecuali kotak ketik, modal, dan kode/tabel yang memang bisa digeser ke samping
     const blocked = (el) => {
-      if (el?.closest?.('input, textarea, select, [contenteditable="true"], pre, .table-container, [class*="modal"], [class*="overlay"], [class*="drawer"]')) return true;
-      for (let n = el; n && n !== document.body; n = n.parentElement) {
-        if (n.scrollWidth > n.clientWidth + 4 && /auto|scroll/.test(getComputedStyle(n).overflowX)) return true;
-      }
-      return false;
+      if (!el?.closest) return false;
+      if (el.closest('input, textarea, select, [contenteditable="true"], .modal-overlay')) return true;
+      const box = el.closest('pre, .table-container');
+      return Boolean(box && box.scrollWidth > box.clientWidth + 4);
     };
-    // Sidebar ikut jari selama ditarik
-    const follow = (dx) => {
-      const el = panelRef.current;
-      if (!el) return;
-      const w = el.offsetWidth || 320;
-      const x = Math.min(0, dx - w) + 24 * (1 - Math.exp(-Math.max(0, dx - w) / 80));
-      el.style.setProperty('transition', 'none', 'important');
-      el.style.setProperty('transform', `translate3d(${x}px, 0, 0)`, 'important');
-      el.style.setProperty('opacity', '1', 'important');
+    const paint = () => {
+      frame = 0;
+      const x = Math.min(0, dx - width);
+      panelRef.current?.style.setProperty('transform', `translate3d(${x}px, 0, 0)`, 'important');
     };
-    const settle = () => ['transition', 'transform', 'opacity'].forEach((p) => panelRef.current?.style.removeProperty(p));
+    const settle = () => {
+      cancelAnimationFrame(frame);
+      frame = 0;
+      ['transition', 'transform', 'opacity'].forEach((p) => panelRef.current?.style.removeProperty(p));
+    };
     const onTouchStart = (e) => {
       if (window.innerWidth >= 769 || e.touches.length !== 1 || blocked(e.target)) return;
-      const t = e.touches[0];
-      startX = t.clientX;
-      startY = t.clientY;
+      startX = e.touches[0].clientX;
+      startY = e.touches[0].clientY;
+      dx = 0;
       axis = null;
       tracking = true;
     };
     const onTouchMove = (e) => {
       if (!tracking || e.touches.length !== 1) return;
       const t = e.touches[0];
-      const dx = t.clientX - startX;
+      dx = t.clientX - startX;
       const dy = t.clientY - startY;
       if (!axis) {
-        if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
-        axis = dx > 0 && dx > Math.abs(dy) * 1.2 ? 'x' : 'y';
-        if (axis === 'y') { tracking = false; return; }
+        if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
+        if (dx <= 0 || dx < Math.abs(dy)) { tracking = false; return; }
+        axis = 'x';
+        width = panelRef.current?.offsetWidth || 320;
+        panelRef.current?.style.setProperty('transition', 'none', 'important');
+        panelRef.current?.style.setProperty('opacity', '1', 'important');
       }
-      follow(Math.max(0, dx));
-      pullLiquid(dx, t.clientY);
+      // Tanpa ini browser mengambil alih gesekan dan membatalkan sentuhan
+      if (e.cancelable) e.preventDefault();
+      if (!frame) frame = requestAnimationFrame(paint);
     };
-    const onTouchCancel = () => { tracking = false; releaseLiquid(); settle(); };
-    const onTouchEnd = (e) => {
+    const onTouchEnd = () => {
       if (!tracking) return;
       tracking = false;
-      releaseLiquid();
+      const open = axis === 'x' && dx > 55;
       settle();
-      const t = e.changedTouches[0];
-      if (axis === 'x' && t.clientX - startX > 60) setSidebarOpen(true);
+      if (open) setSidebarOpen(true);
     };
     window.addEventListener('touchstart', onTouchStart, { passive: true });
+    window.addEventListener('touchmove', onTouchMove, { passive: false });
     window.addEventListener('touchend', onTouchEnd, { passive: true });
-    window.addEventListener('touchmove', onTouchMove, { passive: true });
-    window.addEventListener('touchcancel', onTouchCancel, { passive: true });
+    window.addEventListener('touchcancel', onTouchEnd, { passive: true });
     return () => {
-      releaseLiquid();
-      window.removeEventListener('touchmove', onTouchMove);
-      window.removeEventListener('touchcancel', onTouchCancel);
+      settle();
       window.removeEventListener('touchstart', onTouchStart);
+      window.removeEventListener('touchmove', onTouchMove);
       window.removeEventListener('touchend', onTouchEnd);
+      window.removeEventListener('touchcancel', onTouchEnd);
     };
   }, [sidebarOpen, setSidebarOpen]);
 
