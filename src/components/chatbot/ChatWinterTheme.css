@@ -903,3 +903,23 @@ html .message.user.dpn-fx-ghost .message-content {
   backdrop-filter: blur(16px) saturate(190%);
   box-shadow: 0 14px 32px rgba(59, 110, 200, .28), inset 0 2px 2px #fff, inset 0 -10px 18px rgba(96, 165, 250, .24) !important;
 }
+
+/* ===== HP: sidebar ringan dan mulus (tanpa blur bertumpuk dan animasi yang memaksa gambar ulang) ===== */
+@media (max-width: 768px) {
+  .sidebar.meta-ai-sidebar.open,
+  .meta-ai-sidebar.open > * { animation: none !important; }
+  .meta-ai-sidebar .meta-sidebar-top-bar,
+  .meta-ai-sidebar .meta-sidebar-nav-list,
+  .meta-ai-sidebar .meta-sidebar-footer,
+  [data-theme='dark'] .meta-ai-sidebar .meta-sidebar-footer {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    box-shadow: var(--lg-shine) !important;
+  }
+  .sidebar.meta-ai-sidebar.open {
+    transition: transform .32s cubic-bezier(.22, 1.18, .36, 1) !important;
+    box-shadow: -24px 0 0 #eef2f9, 8px 0 20px rgba(15, 30, 60, .18) !important;
+  }
+  .sidebar.meta-ai-sidebar.closed { transition: transform .24s cubic-bezier(.4, 0, .6, 1), opacity 0s linear .24s !important; }
+  .sidebar-backdrop { animation: dpnBackdrop .2s ease both; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+}
