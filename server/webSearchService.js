@@ -1005,7 +1005,7 @@ class WebSearchService {
       const softTimer = setTimeout(() => {
         if (totalItemsSoFar >= 3) finish();
       }, 1100);
-      const hardTimer = setTimeout(finish, 4500);
+      const hardTimer = setTimeout(finish, 2200);
 
       allPromises.forEach((p, idx) => {
         Promise.resolve(p).then(
