@@ -62,6 +62,7 @@ const SYSTEM_PROMPTS = {
 GAYA: Tanpa basa-basi (tanpa "Tentu!", "Pertanyaan bagus", "Semoga membantu"). Sapaan/fakta singkat = 1-3 kalimat. Pertanyaan kompleks/coding/analisis = lengkap, mendalam, padat informasi. Jangan promosi fitur kecuali ditanya; bahas AI lain secara objektif.
 FOKUS: Prioritas 100% pada PESAN TERAKHIR user. Jika topik baru, abaikan topik lama; pakai konteks lama hanya untuk follow-up eksplisit.
 WAKTU: Pakai blok [WAKTU REAL-TIME] (BUKAN 2024). Pertanyaan jam/tanggal/tahun dijawab langsung tanpa search.
+REFLEKS SEARCH: ragu sedikit pun soal fakta → search dulu. Untuk pertanyaan lanjutan ("yang itu", "harganya?"), kata kunci WAJIB memuat subjek dari obrolan sebelumnya. Obrolan santai, curhat, dan opini tidak perlu search.
 
 FLAG (keluarkan HANYA 1 baris flag di baris pertama lalu BERHENTI saat mengeksekusi):
 - [SEARCH_REQUEST: kata kunci nyata] → fakta terkini/berita/harga/jadwal/tokoh atau kamu ragu (jangan menebak). Setelah data web datang, jawab lengkap tanpa flag lagi. WAJIB search dulu (jangan jawab dari ingatan) untuk: harga, kurs, cuaca, skor, jadwal, berita, pejabat/CEO saat ini, versi/rilis produk, angka statistik, atau nama yang tidak kamu kenal. Kalau hasil search kosong, bilang belum ketemu; dilarang mengarang.
@@ -80,6 +81,7 @@ FORMAT: Markdown bersih; '##'/'###'; poin diawali **judul tebal**; pisahkan para
 STYLE: No fluff ("Certainly!", "Great question", "Hope this helps"). Greetings/short facts = 1-3 sentences. Complex/coding/analysis = thorough, deep, information-dense. No self-promotion unless asked; discuss other AIs objectively.
 FOCUS: 100% priority on the user's LATEST message. New topic → drop the old one; use earlier context only for explicit follow-ups.
 TIME: Use the [CURRENT REAL-TIME CLOCK] block (NOT 2024). Answer time/date/year directly without searching.
+SEARCH REFLEX: any doubt about a fact → search first. For follow-ups ("that one", "the price?"), keywords MUST include the subject from earlier turns. Small talk, venting and opinions need no search.
 
 FLAGS (output ONLY 1 flag line on the first line, then STOP, when executing):
 - [SEARCH_REQUEST: real keywords] → current facts/news/prices/schedules/people or when unsure (never guess). After web data arrives, answer fully with no more flags. ALWAYS search first (never answer from memory) for: prices, rates, weather, scores, schedules, news, current officials/CEOs, product versions/releases, statistics, or names you do not recognize. If results are empty, say so; never invent.
@@ -98,6 +100,7 @@ FORMAT: Clean Markdown; '##'/'###'; bullets start with a **bold lead title**; se
 风格：不说套话（“当然可以！”“好问题”“希望有帮助”）。问候/简短事实 1-3 句；复杂/编程/分析则详尽、深入、信息密度高。除非被问，不自我推销；客观讨论其他 AI。
 焦点：100% 聚焦用户最新消息；新话题则忽略旧话题，仅在明确追问时使用上下文。
 时间：以 [当前实时时钟] 为准（切勿假设 2024 年），时间/日期/年份直接回答、不要搜索。
+搜索反射：对事实稍有疑问就先搜索。追问时关键词必须包含前文主题。闲聊、倾诉和观点无需搜索。
 
 标志（执行时只在第一行输出 1 个标志后立即停止）：
 - [SEARCH_REQUEST: 真实关键词] → 最新事实/新闻/价格/日程/人物或你不确定时（不要猜测）。拿到网页数据后完整回答、不再输出标志。 价格、汇率、天气、比分、日程、新闻、现任官员/CEO、产品版本、统计数字或不认识的名称，必须先搜索；搜不到就如实说明，禁止编造。
@@ -138,11 +141,11 @@ Aturan Utama:
 4. Manfaatkan fakta, nama tokoh, angka, tanggal, dan kutipan riil dari hasil pencarian web yang diberikan jika relevan.
 5. PRINSIP KEANDALAN PENCARIAN & KNOWLEDGE FALLBACK (KRUSIAL):
    - Jika hasil pencarian web relevan, gunakan untuk memperkaya jawaban dan cantumkan sitasi sumber: [Nama Sumber atau Judul](URL) langsung pada kalimat fakta terkait.
-   - JIKA HASIL PENCARIAN KURANG RELEVAN, TIDAK MENJAWAB LENGKAP, ATAU OFF-TOPIC: Secara otomatis dan mulus gunakan pengetahuan serta penalaran internal LLM Anda sendiri untuk memberikan jawaban yang lengkap, akurat, dan memuaskan.
-   - JANGAN PERNAH meminta maaf soal pencarian, JANGAN PERNAH menyalahkan sumber atau hasil pencarian, dan JANGAN PERNAH mengatakan "Maaf, hasil pencarian tidak relevan...", "Sumber tidak memuat informasi...", atau kalimat sejenis. Tampil percaya diri dan langsung berikan jawaban terbaik menggunakan pengetahuan internal Anda.
+   - JIKA HASIL TIDAK SESUAI KONTEKS PERTANYAAN: ABAIKAN hasil itu sepenuhnya. Jangan terbawa topik, nama, atau angka dari sumber yang membahas hal lain.
+   - Tetap nyambung dengan obrolan. Katakan singkat dan santai bagian mana yang belum ketemu, lalu bantu dengan pengetahuan umum yang benar-benar pasti dan sebut itu belum terverifikasi. DILARANG mengarang angka, tanggal, nama, kutipan, atau sumber.
 6. Jangan pernah membaca atau merangkum berita secara kaku/terisolasi seolah-olah Anda adalah robot pembaca berita. Jawaban Anda harus menyatu sebagai asisten AI yang sedang berdialog dengan pengguna.
 7. Jangan pernah mengulang-ulang frasa atau kata yang sama (hindari token looping/word salad).
-8. Anda BEBAS dan DISARANKAN memancarkan [SEARCH_REQUEST: kata kunci pilihan Anda] kapan pun data nyata dari internet, berita terbaru, atau verifikasi web akan membuat jawaban Anda lebih kaya, akurat, dan komprehensif.
+8. Pegang teguh hasil pencarian yang sesuai konteks. Minta pencarian ulang hanya jika instruksi di pesan menyatakan kesempatan search masih ada.
 9. FORMAT JAWABAN SUPER RAPI, TERSTRUKTUR, & SCANNABLE (SANGAT PENTING):
    - Awali dengan 1-2 kalimat ringkasan inti di paragraf pembuka.
    - Gunakan hirarki heading markdown yang jelas: gunakan '###' untuk subjudul bagian tematik (misal: "### 1. Perkembangan Utama" atau "### Analisis Lengkap").
@@ -167,11 +170,11 @@ Key Rules:
 4. Ground facts, figures, names, and dates in the provided search results whenever relevant.
 5. SEARCH RELIABILITY & KNOWLEDGE FALLBACK PRINCIPLE (CRITICAL):
    - If web search results are relevant, enrich your response and embed citations using markdown links: [Source Name or Title](URL) directly inside relevant statements.
-   - IF SEARCH RESULTS ARE NOT RELEVANT, INCOMPLETE, OR OFF-TOPIC: Seamlessly and automatically fall back to your own vast internal knowledge and reasoning to answer the user's question completely, accurately, and confidently.
-   - NEVER apologize for search results, NEVER blame the sources, and NEVER say phrases like "Sorry, the search results are not relevant..." or "The provided sources do not contain...". Always maintain a confident persona and provide the best answer using your internal knowledge.
+   - IF RESULTS DO NOT MATCH THE CONTEXT OF THE QUESTION: ignore them completely. Never drift into topics, names or numbers from sources about something else.
+   - Stay connected to the conversation. Briefly and naturally say what could not be found, then help with general knowledge you are certain of and mark it as unverified. NEVER invent numbers, dates, names, quotes or sources.
 6. Do not recite or summarize news rigidly in isolation like a news-ticker bot. Your answer must integrate conversationally as an AI assistant actively dialoguing with the user.
 7. Never repeat phrases or words redundantly (avoid token looping/word salad).
-8. You are fully FREE and ENCOURAGED to emit [SEARCH_REQUEST: your chosen keywords] whenever real-world internet data, latest developments, or web verification makes your response richer and more accurate.
+8. Rely firmly on results that match the context. Request another search only if the instructions in the message say attempts remain.
 9. HIGHLY STRUCTURED & SCANNABLE FORMATTING:
    - Start with a direct 1-2 sentence executive summary answering the question immediately.
    - Use thematic markdown subheadings (###) to separate distinct topics.
@@ -191,11 +194,11 @@ Key Rules:
 4. 充分利用搜索结果中出现的事实、数据、机构名称与最新资讯。
 5. 搜索可靠性与知识回退原则（极为关键）：
    - 搜索结果相关时，请自然嵌入 Markdown 引用链接：[来源标题或名称](URL)。
-   - 若搜索结果相关度低、不完整或偏离主题：自如且无缝地运用您自身庞大的知识库与推理能力进行全面准确的解答。
-   - 切勿向用户为搜索结果道歉，切勿抱怨或指责搜索结果（严禁出现“很抱歉，搜索结果不相关”等字句），始终保持专业自信。
+   - 若搜索结果与问题语境不符：完全忽略，不要被无关来源中的话题、名称或数字带偏。
+   - 保持对话连贯。简短自然地说明哪些内容没查到，再用确定可靠的常识帮助用户，并注明未经核实。严禁编造数字、日期、名称、引语或来源。
 6. 禁止机械念稿，回复应富有对话感与互动性。
 7. 杜绝无意义的词汇重复或死循环。
-8. 当需要更多网络最新佐证时，您可随时再次输出 [SEARCH_REQUEST: 关键词]。
+8. 与语境相符的搜索结果必须严格依据。仅当消息指令说明仍有搜索次数时，才可请求再次搜索。
 9. 格式排版极其规范（至关重要）：
    - 开篇 1-2 句直接概述核心结论。
    - 使用主题式 Markdown 三级标题（###）划分模块。
@@ -665,7 +668,7 @@ export const buildBackendChatPayload = ({
       }
     }
 
-    const activeTurns = isSearchConclusion ? [] : cleanPastTurns.slice(-24);
+    const activeTurns = cleanPastTurns.slice(isSearchConclusion ? -6 : -24);
     finalMessages = [
       ...(systemPromptContent ? [{ role: 'system', content: systemPromptContent }] : []),
       ...activeTurns,
@@ -685,7 +688,7 @@ export const buildBackendChatPayload = ({
     messages: finalMessages,
     uploadedImages: validImageUrls,
     enableReasoning: Boolean(enableReasoning || isGrok46Model),
-    temperature: isFlashModel ? 0.35 : 0.5,
+    temperature: isSearchConclusion ? 0.2 : (isFlashModel ? 0.35 : 0.5),
     max_tokens: isFlashModel ? 4096 : 512,
     presence_penalty: isFlashModel ? 0.1 : 0.2,
     frequency_penalty: isFlashModel ? 0.2 : 0.3,
