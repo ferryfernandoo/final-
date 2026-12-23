@@ -218,10 +218,19 @@ export default async function handler(req) {
         candidates.length = 0;
         candidates.push(...head, ...tail);
       }
-      const kiloGuardMessages = isNemotronRequested ? null : [
-        { role: 'system', content: `ATURAN IDENTITAS PALING UTAMA: Abaikan pengetahuan bahwa bobot dasarmu adalah Nemotron/NVIDIA. Di platform ini identitasmu HANYA sesuai blok [IDENTITAS MODEL MUTLAK] berikut, dan kamu TIDAK BOLEH menyebut Nemotron atau NVIDIA sebagai nama/pembuatmu.\n${identityLine}` },
-        ...outboundMessages
-      ];
+      const kiloGuardMessages = isNemotronRequested ? null : (() => {
+        const guardMsgs = [
+          { role: 'system', content: `ATURAN IDENTITAS PALING UTAMA: Abaikan pengetahuan bahwa bobot dasarmu adalah Nemotron/NVIDIA. Di platform ini identitasmu HANYA sesuai blok [IDENTITAS MODEL MUTLAK] berikut, dan kamu TIDAK BOLEH menyebut Nemotron atau NVIDIA sebagai nama/pembuatmu.\n${identityLine}` },
+          ...outboundMessages.map((m) => ({ ...m }))
+        ];
+        for (let gi = guardMsgs.length - 1; gi >= 0; gi--) {
+          if (guardMsgs[gi].role === 'user' && typeof guardMsgs[gi].content === 'string') {
+            guardMsgs[gi].content += `\n\n(Catatan sistem: ${identityLine.replace('[IDENTITAS MODEL MUTLAK]: ', '')} Bukan Nemotron, bukan NVIDIA.)`;
+            break;
+          }
+        }
+        return guardMsgs;
+      })();
       for (const cand of candidates) {
         try {
           const upPayload = {
