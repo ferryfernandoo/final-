@@ -124,7 +124,11 @@ export default async function handler(req) {
         (m) => m.role === 'system' && typeof m.content === 'string' && /DeeperNova|Office Agent/i.test(m.content)
       );
       const nowJkt = new Date().toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', dateStyle: 'full', timeStyle: 'short' });
-      const toolRule = `\nWaktu real-time: ${nowJkt} WIB. Gunakan pencarian hanya untuk fakta terkini atau verifikasi nyata. Jika pencarian diperlukan, keluarkan satu baris [SEARCH_REQUEST: kata kunci singkat] lalu berhenti tanpa teks lain. Untuk aksi file/proyek eksekusi server gunakan [SUBAGENT_ORCHESTRATE: instruksi lengkap]. Untuk gambar gunakan [IMAGE_REQUEST: deskripsi]. Jawaban biasa harus langsung menjawab, tanpa menyebut aturan internal atau status pencarian.`;
+      const rawLastUserContent = String(typeof lastUserMsg?.content === 'string' ? lastUserMsg.content : '');
+      const isSearchSynthesisTurn = /DATA HASIL PENCARIAN WEB|Sisa jatah search:|Jatah search HABIS|HASIL PENCARIAN & BERITA|WEB SEARCH RESULTS/i.test(rawLastUserContent);
+      const toolRule = isSearchSynthesisTurn
+        ? `\nWaktu real-time: ${nowJkt} WIB. Ikuti sepenuhnya instruksi sintesis pencarian pada pesan terbaru: abaikan data web yang tidak sesuai konteks obrolan, dilarang mengarang fakta/angka/tanggal/sumber, dan patuhi secara ketat aturan sisa atau habisnya jatah [SEARCH_REQUEST].`
+        : `\nWaktu real-time: ${nowJkt} WIB. Gunakan pencarian hanya untuk fakta terkini atau verifikasi nyata. Jika pencarian diperlukan, keluarkan satu baris [SEARCH_REQUEST: kata kunci singkat] lalu berhenti tanpa teks lain. Untuk aksi file/proyek eksekusi server gunakan [SUBAGENT_ORCHESTRATE: instruksi lengkap]. Untuk gambar gunakan [IMAGE_REQUEST: deskripsi]. Jawaban biasa harus langsung menjawab, tanpa menyebut aturan internal atau status pencarian.`;
       const alreadyHasToolRule = outboundMessages.some((m) => m.role === 'system' && typeof m.content === 'string' && /SEARCH_REQUEST/.test(m.content));
       if (!hasDeepernovaSystem) {
         const identityLine = /altern-flash|flash-1\.4/.test(modelLow)
