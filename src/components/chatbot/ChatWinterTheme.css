@@ -359,9 +359,11 @@
   33% { box-shadow: 0 0 0 2px rgba(22, 163, 74, .35), 0 10px 28px rgba(22, 163, 74, .18); }
   66% { box-shadow: 0 0 0 2px rgba(234, 179, 8, .45), 0 10px 28px rgba(234, 179, 8, .20); }
 }
-.claude-action-btn.send-mode.has-text { animation: dpnReady 1.4s ease-in-out infinite; }
-.claude-action-btn.send-mode.has-text:active { transform: scale(.82) rotate(-12deg); }
-@keyframes dpnReady { 0%, 100% { scale: 1; } 50% { scale: 1.1; } }
+.claude-action-btn.send-mode { position: relative; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.claude-action-btn.send-mode::after { content: ''; position: absolute; inset: -12px; border-radius: 50%; }
+.claude-action-btn.send-mode.has-text { animation: dpnReady 1.8s ease-out infinite; }
+.claude-action-btn.send-mode.has-text:active { transform: scale(.9); }
+@keyframes dpnReady { from { box-shadow: 0 0 0 0 rgba(220, 38, 38, .35); } to { box-shadow: 0 0 0 9px rgba(220, 38, 38, 0); } }
 
 /* Balasan AI muncul mengembang */
 .message.bot { animation: dpnBotIn .5s cubic-bezier(.22, 1.2, .36, 1) both; }
