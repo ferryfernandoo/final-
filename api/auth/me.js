@@ -1,6 +1,6 @@
 export const config = { runtime: 'edge' };
 
-const BACKEND_ORIGIN = 'https://0a49b7f1ca11a2.app.lhr.life';
+const BACKEND_ORIGIN = 'https://poly-payday-number-arise.trycloudflare.com';
 
 export default async function handler(req) {
   try {

@@ -1,4 +1,4 @@
-const FALLBACK_SEARCH_URL = 'https://0a49b7f1ca11a2.app.lhr.life';
+const FALLBACK_SEARCH_URL = 'https://maple-associate-tamil-crm.trycloudflare.com';
 
 export const config = {
   runtime: 'edge',
