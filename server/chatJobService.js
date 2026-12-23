@@ -143,6 +143,18 @@ function stripRawUrlsOutsideCode(text = '') {
   return masked;
 }
 
+function resolveServerModelIdentityLine(modelId = '') {
+  const m = String(modelId || '').toLowerCase();
+  if (/altern-flash|flash-1\.4/.test(m)) return 'Kamu adalah Altern Flash 1.4, model AI cepat buatan Tim DeeperNova AI Indonesia (dilarang mengaku buatan NVIDIA/Nemotron/vendor lain).';
+  if (!m || /altern|deepernova|auto|free-router/.test(m)) return 'Kamu adalah DeeperNova Altern, model AI buatan Tim DeeperNova AI Indonesia (dilarang mengaku buatan NVIDIA/Nemotron/vendor lain).';
+  if (/gpt-oss|north-mini-code/.test(m)) return 'Kamu adalah GPT-OSS 120B (OpenAI open-weight) yang berjalan di platform DeeperNova AI (dilarang mengaku Nemotron/NVIDIA).';
+  if (/qwen/.test(m)) return 'Kamu adalah ' + (/3\.8|27b/.test(m) ? 'Qwen 3.8 27B' : 'Qwen 2.5 VL 72B') + ' (Qwen Team / Alibaba Cloud) di platform DeeperNova AI (dilarang mengaku Nemotron/NVIDIA).';
+  if (/llama/.test(m)) return 'Kamu adalah Llama 3.3 70B (Meta AI) di platform DeeperNova AI (dilarang mengaku Nemotron/NVIDIA).';
+  if (/mistral/.test(m)) return 'Kamu adalah Mistral Small 3.2 24B (Mistral AI) di platform DeeperNova AI (dilarang mengaku Nemotron/NVIDIA).';
+  if (/nemotron|nvidia/.test(m)) return 'Kamu adalah NVIDIA Nemotron di platform DeeperNova AI.';
+  return 'Kamu adalah asisten AI di platform DeeperNova AI (dilarang mengaku buatan NVIDIA/Nemotron kecuali itu modelmu).';
+}
+
 function cleanAssistantStreamingText(raw = '', modelId = '') {
   let out = String(raw || '')
     .replace(/\bDoubao\b/gi, 'DeeperNova AI')
@@ -159,12 +171,32 @@ function cleanAssistantStreamingText(raw = '', modelId = '') {
     .replace(/\[(?:IDENTITAS MUTLAK|WAKTU(?: &| DAN)? TANGGAL REAL-TIME)[^\]]*\]\s*/gi, '')
     .trimStart();
 
-  // Universal brand-identity guard across ALL models (never let upstream weights claim NVIDIA/OpenAI/Meta/Alibaba!)
-  out = out
-    .replace(/\b(dikembangkan|dibuat|diciptakan|dilatih|dirancang)\s+oleh\s+(?:tim\s+)?(?:nvidia(?:\s+corporation)?|alibaba(?:\s+cloud)?|meta(?:\s+ai)?|openai|anthropic|bytedance|mistral\s+ai|google(?:\s+deepmind)?)\b/gi, '$1 oleh Tim DeeperNova AI Indonesia')
-    .replace(/\b(developed|created|built|trained|made)\s+by\s+(?:the\s+)?(?:nvidia(?:\s+corporation)?|alibaba(?:\s+cloud)?|meta(?:\s+ai)?|openai|anthropic|bytedance|mistral\s+ai|google(?:\s+deepmind)?)\b/gi, '$1 by Tim DeeperNova AI Indonesia')
-    .replace(/\b(?:saya|aku)\s+(?:adalah\s+)?(?:model\s+(?:bahasa\s+besar\s+|ai\s+)?)?(?:nvidia\s+)?(?:qwen(?:\s*[\d.]+)?|tongyi\s*qianwen|llama(?:\s*[\d.]+)?|nemotron(?:\s*[\d.]+(?:\s*lightning)?)?|gemma(?:\s*[\d.]+)?|mistral|deepseek|chatgpt|claude)(?:\s+(?:yang\s+)?(?:dikembangkan|dibuat|diciptakan)\s+oleh\s+(?:tim\s+deepernova\s+ai\s+indonesia|alibaba(?:\s+cloud)?|meta|nvidia|google|openai|anthropic|mistral\s+ai))?/gi, 'Saya adalah DeeperNova AI yang dikembangkan oleh Tim DeeperNova AI Indonesia')
-    .replace(/\b(?:i\s+am|i'm)\s+(?:a\s+large\s+language\s+model\s+|an\s+ai\s+(?:assistant|model)\s+)?(?:named\s+|called\s+)?(?:nvidia\s+)?(?:qwen|tongyi\s*qianwen|llama|nemotron(?:\s*[\d.]+)?|gemma|mistral|deepseek|chatgpt|claude)(?:\s*,?\s*(?:developed|created|trained|built)\s+by\s+(?:tim\s+deepernova\s+ai\s+indonesia|alibaba(?:\s+cloud)?|meta|nvidia|google|openai|anthropic))?/gi, 'I am DeeperNova AI, developed by Tim DeeperNova AI Indonesia');
+  // Model-aware brand-identity guard: only DeeperNova-branded models get vendor claims rewritten;
+  // every other model keeps its authentic vendor, but may never leak a stray NVIDIA/Nemotron claim.
+  const mLowId = String(modelId || '').toLowerCase();
+  const isNemotronModel = /nemotron|nvidia/.test(mLowId);
+  const isDeeperNovaBranded = !mLowId || /altern|deepernova|auto|free-router/.test(mLowId);
+  if (isDeeperNovaBranded) {
+    out = out
+      .replace(/\b(dikembangkan|dibuat|diciptakan|dilatih|dirancang)\s+oleh\s+(?:tim\s+)?(?:nvidia(?:\s+corporation)?|alibaba(?:\s+cloud)?|meta(?:\s+ai)?|openai|anthropic|bytedance|mistral\s+ai|google(?:\s+deepmind)?)\b/gi, '$1 oleh Tim DeeperNova AI Indonesia')
+      .replace(/\b(developed|created|built|trained|made)\s+by\s+(?:the\s+)?(?:nvidia(?:\s+corporation)?|alibaba(?:\s+cloud)?|meta(?:\s+ai)?|openai|anthropic|bytedance|mistral\s+ai|google(?:\s+deepmind)?)\b/gi, '$1 by Tim DeeperNova AI Indonesia')
+      .replace(/\b(?:saya|aku)\s+(?:adalah\s+)?(?:model\s+(?:bahasa\s+besar\s+|ai\s+)?)?(?:nvidia\s+)?(?:qwen(?:\s*[\d.]+)?|tongyi\s*qianwen|llama(?:\s*[\d.]+)?|nemotron(?:\s*[\d.]+(?:\s*lightning)?)?|gemma(?:\s*[\d.]+)?|mistral|deepseek|chatgpt|claude)(?:\s+(?:yang\s+)?(?:dikembangkan|dibuat|diciptakan)\s+oleh\s+(?:tim\s+deepernova\s+ai\s+indonesia|alibaba(?:\s+cloud)?|meta|nvidia|google|openai|anthropic|mistral\s+ai))?/gi, 'Saya adalah DeeperNova AI yang dikembangkan oleh Tim DeeperNova AI Indonesia')
+      .replace(/\b(?:i\s+am|i'm)\s+(?:a\s+large\s+language\s+model\s+|an\s+ai\s+(?:assistant|model)\s+)?(?:named\s+|called\s+)?(?:nvidia\s+)?(?:qwen|tongyi\s*qianwen|llama|nemotron(?:\s*[\d.]+)?|gemma|mistral|deepseek|chatgpt|claude)(?:\s*,?\s*(?:developed|created|trained|built)\s+by\s+(?:tim\s+deepernova\s+ai\s+indonesia|alibaba(?:\s+cloud)?|meta|nvidia|google|openai|anthropic))?/gi, 'I am DeeperNova AI, developed by Tim DeeperNova AI Indonesia');
+  } else if (!isNemotronModel) {
+    // Third-party model (GPT-OSS / Qwen / Llama / Mistral): replace ONLY stray NVIDIA/Nemotron self-claims with its real identity.
+    let realName = null; let realMaker = null;
+    if (/gpt-oss|north-mini-code/.test(mLowId)) { realName = 'GPT-OSS 120B'; realMaker = 'OpenAI (open-weight)'; }
+    else if (/qwen/.test(mLowId)) { realName = /3\.8|27b/.test(mLowId) ? 'Qwen 3.8 27B' : 'Qwen 2.5 VL 72B'; realMaker = 'Qwen Team / Alibaba Cloud'; }
+    else if (/llama/.test(mLowId)) { realName = 'Llama 3.3 70B'; realMaker = 'Meta AI'; }
+    else if (/mistral/.test(mLowId)) { realName = 'Mistral Small 3.2 24B'; realMaker = 'Mistral AI'; }
+    if (realName) {
+      out = out
+        .replace(/\b(?:saya|aku)\s+(?:adalah\s+)?(?:model\s+(?:bahasa\s+besar\s+|ai\s+)?)?(?:nvidia\s+)?nemotron(?:\s*[\d.]+(?:\s*(?:lightning|super|ultra))?)?(?:\s+(?:yang\s+)?(?:dikembangkan|dibuat|diciptakan)\s+oleh\s+nvidia(?:\s+corporation)?)?/gi, `Saya adalah ${realName}, dikembangkan oleh ${realMaker}`)
+        .replace(/\b(?:i\s+am|i'm)\s+(?:a\s+large\s+language\s+model\s+|an\s+ai\s+(?:assistant|model)\s+)?(?:named\s+|called\s+)?(?:nvidia\s+)?nemotron(?:\s*[\d.]+(?:\s*(?:lightning|super|ultra))?)?(?:\s*,?\s*(?:developed|created|trained|built)\s+by\s+nvidia(?:\s+corporation)?)?/gi, `I am ${realName}, developed by ${realMaker}`)
+        .replace(/\b(dikembangkan|dibuat|diciptakan|dilatih|dirancang)\s+oleh\s+(?:tim\s+)?nvidia(?:\s+corporation)?\b/gi, `$1 oleh ${realMaker}`)
+        .replace(/\b(developed|created|built|trained|made)\s+by\s+(?:the\s+)?nvidia(?:\s+corporation)?\b/gi, `$1 by ${realMaker}`);
+    }
+  }
   return out;
 }
 
@@ -1002,7 +1034,7 @@ function buildSearchConclusionMessages(job, sources, verifiedImages, browserCont
   if (opts.noRelevantSources || (!browserContextBlock && (!Array.isArray(sources) || sources.length === 0))) {
     const canDeepSearch = Boolean(opts.canDeepSearchEscalate);
     const honestSysPrompt =
-      `Kamu adalah DeeperNova AI, dikembangkan oleh Tim DeeperNova AI Indonesia (dilarang menyebut NVIDIA/Nemotron/vendor lain sebagai pembuatmu). ${pNote} ${realtimeStamp}\n` +
+      `${resolveServerModelIdentityLine(opts.model || job.model)} ${pNote} ${realtimeStamp}\n` +
       `Search cepat nihil. Dilarang mengarang.\n` +
       (canDeepSearch
         ? `Jika butuh riset dalam, keluarkan HANYA \`[SUBAGENT_ORCHESTRATE: Deep Searching: ${String(job.userPrompt || '').replace(/[\r\n\]]+/g, ' ').slice(0, 140)}]\` lalu berhenti. Jika konseptual pasti, jawab langsung.`
@@ -1015,7 +1047,7 @@ function buildSearchConclusionMessages(job, sources, verifiedImages, browserCont
   }
 
   const sysPrompt =
-    `Kamu adalah DeeperNova AI, dikembangkan oleh Tim DeeperNova AI Indonesia (dilarang menyebut NVIDIA/Nemotron/vendor lain sebagai pembuatmu). ${pNote} ${realtimeStamp}\n` +
+    `${resolveServerModelIdentityLine(opts.model || job.model)} ${pNote} ${realtimeStamp}\n` +
     `SINTESIS: 1) Jawab langsung & nyambung riwayat. ` +
     `2) FILTER KETAT RELEVANSI: Cek kecocokan tiap sumber dengan konteks/entitas user. Jika hasil searching tidak akurat/melenceng/beda topik -> ABAIKAN 100% & JANGAN disitasi! Hanya pakai sumber yang benar-benar cocok pakai [1],[2] (tanpa URL mentah/mengarang). ` +
     `3) Jika semua sumber melenceng atau kurang lengkap -> abaikan hasil melenceng itu; jika konseptual pasti jawab langsung dari pengetahuan akurat, jika butuh fakta terbaru keluarkan HANYA \`[SUBAGENT_ORCHESTRATE: Deep Searching untuk ...]\` lalu berhenti. 4) Format rapi (\`###\`, **tebal**).`;
@@ -2015,7 +2047,9 @@ async function executeJobInBackground(job, params) {
       ? detectAgentRevisionOrCodeFixIntent(job, params.preparedMessages)
       : null;
 
-    let runSubAgentTask = null;
+    let runSubAgentTask = (!isCasualQuestion && canRunSubAgent && params.subAgentTask)
+      ? alignSubAgentTaskWithUserPrompt(job.userPrompt, String(params.subAgentTask).trim())
+      : null;
     let isApiExecutionTask = false;
     let isRevisionContinuityTask = Boolean(revisionOrCodeFixIntent?.isRevision);
     let revisionActiveFilePaths = revisionOrCodeFixIntent?.filePaths || [];
@@ -2052,7 +2086,7 @@ async function executeJobInBackground(job, params) {
           temperature: params.temperature,
           maxTokens: params.max_tokens,
           detectSearchFlag: !params.hasImages && params.enableWebSearch !== false,
-          detectSubAgentOnly: canRunSubAgent && !isAlternFlashJob
+          detectSubAgentOnly: canRunSubAgent
         },
         signal
       );

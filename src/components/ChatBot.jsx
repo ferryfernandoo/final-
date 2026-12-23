@@ -20,7 +20,7 @@ import { saveImageToGallery, downloadImageDirectly } from '../services/imageStor
 import { downloadText } from '../services/universalDownloadService';
 import { reminderService } from '../services/reminderService';
 import { API_BASE_URL } from '../apiConfig';
-import { executeWebSearch, buildGuaranteedReferenceSources, fetchImagesForQuery, sanitizeSearchQuery, detectUpfrontSearchIntent, buildSearchQuery } from '../services/clientSearchService';
+import { executeWebSearch, buildGuaranteedReferenceSources, fetchImagesForQuery, sanitizeSearchQuery, detectUpfrontSearchIntent } from '../services/clientSearchService';
 import { initRealtimeSync, createTypewriter, getDeviceId } from '../services/realtimeSyncService';
 import { registerBackHandler } from '../services/mobileNavigationService';
 import { detectLanguageSync, detectLanguageAsync, saveLanguage } from '../utils/languageDetector';
@@ -6746,13 +6746,10 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
     const isPrivateTurn = isPrivateSession(streamingConversationId);
     const effectiveEnableReasoning = isReasoningCapable ? isReasoningEnabled : false;
 
-    // Semua pesan dicari di web kecuali obrolan santai; keputusan ada di kode, bukan menunggu flag AI
-    const previousUserMsg = [...updatedConversationHistory].reverse()
-      .find((m) => m && m.id !== userMessageForChat.id && (m.sender === 'user' || m.role === 'user'));
-    const upfrontSearchQuery =
-      imagesToPass.length === 0 && !attachedFilesForTurn?.length
-        ? buildSearchQuery(cleanUserText, previousUserMsg?.text || previousUserMsg?.content || '')
-        : null;
+    // 100% AI-DECIDED MULTI-STEP SEARCH & AGENTIC EXECUTION (ZERO REGEX/KEYWORD COCOKOLOGI):
+    // The AI model itself semantically decides whether to emit [SEARCH_REQUEST: ...],
+    // [SUBAGENT_ORCHESTRATE: ...], [IMAGE_REQUEST: ...], [SEND_FILE: ...], or [BROWSER_AGENT: ...].
+    const upfrontSearchQuery = null;
 
     if (upfrontSearchQuery) {
       clearLoadingPhaseTimers();
@@ -6827,29 +6824,18 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
 
     let jobAcceptedOnServer = false;
 
-    // Search dijalankan langsung dari front end, lalu AI menjawab berdasarkan hasilnya
-    if (upfrontSearchQuery) {
-      currentConversationHistoryRef.current = updatedConversationHistory;
-      triggerWebSearchIfNeeded(placeholderId, `[SEARCH_REQUEST: ${upfrontSearchQuery}]`);
-      return;
-    }
-
-    // ⚡ ZERO-DELAY DIRECT EDGE STREAMING: skip the 2-hop /api/chat/jobs tunnel round-trip (~3-5s)
-    // for Altern Flash 1.4 and plain text prompts (no upfront search, images, files, or reasoning).
-    // Streams directly from Vercel Edge /api/chat (nvidia/nemotron-3.5-lightning:free, ~0.6-1s TTFT)
-    // with immediate 0ms first-tick flush + 20ms Claude-style blur-in typing.
-    const selectedModelStr = String(selectedModel || '');
-    const isFlashModel = /altern-flash|flash-1\.4/i.test(selectedModelStr);
-    const isFastCloudModel = /altern|deepernova|auto|free-router|lightning|flash|silicon/i.test(selectedModelStr) || !selectedModelStr;
-    // NO keyword matching: the AI itself decides whether it needs web search / tools by emitting a flag
-    // (e.g. [SEARCH_REQUEST: ...]) at the very start of its reply, which is handed off to the server job below.
+    // ⚡ ZERO-DELAY MULTI-MODEL EDGE STREAMING + FULL AI FLAG EXECUTION:
+    // Routes every model to its authentic upstream weights (<1s TTFT) while letting the AI freely decide
+    // multi-step [SEARCH_REQUEST: ...], full agentic [SUBAGENT_ORCHESTRATE: ...], [IMAGE_REQUEST: ...],
+    // [SEND_FILE: ...], or any server tool!
     let aiDecidedSearchQuery = null;
+    let aiDecidedSubAgentTask = null;
+    let aiDecidedImageRequest = false;
     const canUseInstantEdgeStream =
       !upfrontSearchQuery &&
       imagesToPass.length === 0 &&
       (!attachedFilesForTurn || attachedFilesForTurn.length === 0) &&
-      !effectiveEnableReasoning &&
-      (isFlashModel || isFastCloudModel);
+      !effectiveEnableReasoning;
 
     if (canUseInstantEdgeStream) {
       try {
@@ -6906,10 +6892,17 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
         };
         const extractToolFlag = (rawStr) => {
           const t = String(rawStr || '').trimStart().replace(/^[`"'*]+/, '').trimStart();
-          const isTool = /^\[(?:SEARCH_REQUEST|EXECUTE_SEARCH|SEARCH_WEB|GOOGLE_SEARCH|WEB_SEARCH|SEARCH|IMAGE_REQUEST|SUBAGENT_ORCHESTRATE|BROWSER_AGENT|RECALL_MEMORY|SEARCH_MEMORY|SEARCH_SESSION|REMINDER_REQUEST):/i.test(t);
-          if (!isTool) return { isTool: false, searchQuery: null };
+          const isTool = /^\[(?:SEARCH_REQUEST|EXECUTE_SEARCH|SEARCH_WEB|GOOGLE_SEARCH|WEB_SEARCH|SEARCH|IMAGE_REQUEST|SUBAGENT_ORCHESTRATE|ACTIVATE_SUBAGENT|SUBAGENT_REQUEST|BROWSER_AGENT|RECALL_MEMORY|SEARCH_MEMORY|SEARCH_SESSION|REMINDER_REQUEST|READ_SKILL|READ_HELP):/i.test(t);
+          if (!isTool) return { isTool: false, searchQuery: null, subAgentTask: null, isImage: false };
           const sq = t.match(/^\[(?:SEARCH_REQUEST|EXECUTE_SEARCH|SEARCH_WEB|GOOGLE_SEARCH|WEB_SEARCH|SEARCH):\s*([^\]\n]+)\]/i);
-          return { isTool: true, searchQuery: sq && sq[1] ? sq[1].trim() : null };
+          const sa = t.match(/^\[(?:SUBAGENT_ORCHESTRATE|ACTIVATE_SUBAGENT|SUBAGENT_REQUEST):\s*([\s\S]+?)\]/i);
+          const im = /^\[IMAGE_REQUEST:\s*([^\]\n]+)\]/i.test(t);
+          return {
+            isTool: true,
+            searchQuery: sq && sq[1] ? sq[1].trim() : null,
+            subAgentTask: sa && sa[1] ? sa[1].trim() : null,
+            isImage: im
+          };
         };
         const directStreamRes = await processStreamingResponse(
           directResp,
@@ -6917,25 +6910,27 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
             if (chunk?.type === 'content' && chunk.content) {
               directAccumulated += chunk.content;
               if (directNeedsServerTool) {
-                if (!aiDecidedSearchQuery) {
-                  const recheck = extractToolFlag(directAccumulated);
-                  if (recheck.searchQuery) aiDecidedSearchQuery = recheck.searchQuery;
-                }
+                const recheck = extractToolFlag(directAccumulated);
+                if (!aiDecidedSearchQuery && recheck.searchQuery) aiDecidedSearchQuery = recheck.searchQuery;
+                if (!aiDecidedSubAgentTask && recheck.subAgentTask) aiDecidedSubAgentTask = recheck.subAgentTask;
+                if (!aiDecidedImageRequest && recheck.isImage) aiDecidedImageRequest = true;
                 return;
               }
               const flagCheck = extractToolFlag(directAccumulated);
-              // If the model requests a server-side tool (search, image, subagent, browser, memory, reminder),
-              // hand off immediately to startServerChatJob so it executes cleanly instead of being dropped.
+              // If the model requests a tool (search, image, subagent, browser, memory, reminder),
+              // capture the full flag argument across chunks and execute it directly!
               if (flagCheck.isTool) {
                 directNeedsServerTool = true;
                 if (flagCheck.searchQuery) aiDecidedSearchQuery = flagCheck.searchQuery;
+                if (flagCheck.subAgentTask) aiDecidedSubAgentTask = flagCheck.subAgentTask;
+                if (flagCheck.isImage) aiDecidedImageRequest = true;
                 if (directTimer) { clearInterval(directTimer); directTimer = null; }
                 typingTimerRef.current = null;
                 return;
               }
               // Hold the first few chars while checking if the response begins with a '[' tool flag
               const trimmedAcc = directAccumulated.trimStart().replace(/^[`"'*]+/, '').trimStart();
-              if (directDisplayed.length === 0 && trimmedAcc.startsWith('[') && trimmedAcc.length < 32 && !trimmedAcc.includes(']')) {
+              if (directDisplayed.length === 0 && trimmedAcc.startsWith('[') && trimmedAcc.length < 36 && !trimmedAcc.includes(']')) {
                 return;
               }
               clearLoadingPhaseTimers();
@@ -6946,9 +6941,11 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
           abortController.signal,
           { isAuthenticated, isGuest, conversationId: streamingConversationId }
         );
-        if (directNeedsServerTool && !aiDecidedSearchQuery) {
+        if (directNeedsServerTool) {
           const finalFlag = extractToolFlag(directAccumulated);
-          if (finalFlag.searchQuery) aiDecidedSearchQuery = finalFlag.searchQuery;
+          if (!aiDecidedSearchQuery && finalFlag.searchQuery) aiDecidedSearchQuery = finalFlag.searchQuery;
+          if (!aiDecidedSubAgentTask && finalFlag.subAgentTask) aiDecidedSubAgentTask = finalFlag.subAgentTask;
+          if (!aiDecidedImageRequest && finalFlag.isImage) aiDecidedImageRequest = true;
         }
         const cleanedDirectFinal = directNeedsServerTool ? '' : cleanResponseText(directAccumulated);
         if (cleanedDirectFinal && cleanedDirectFinal.trim()) {
@@ -6963,6 +6960,7 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
           if (directTimer) { clearInterval(directTimer); directTimer = null; }
           typingTimerRef.current = null;
           finishStreaming(placeholderId, cleanedDirectFinal, directStreamRes?.usage || null);
+          triggerInlineImageIfNeeded(placeholderId, directAccumulated);
           if (!isPrivateTurn && streamingConversationId) {
             setTimeout(() => generateChatTitle(streamingConversationId), 250);
           }
@@ -6970,7 +6968,13 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
         }
         if (directTimer) { clearInterval(directTimer); directTimer = null; }
         typingTimerRef.current = null;
+        if (aiDecidedImageRequest) {
+          finishStreaming(placeholderId, '', directStreamRes?.usage || null);
+          triggerInlineImageIfNeeded(placeholderId, directAccumulated);
+          return;
+        }
         if (aiDecidedSearchQuery) {
+          currentConversationHistoryRef.current = updatedConversationHistory;
           triggerWebSearchIfNeeded(placeholderId, `[SEARCH_REQUEST: ${aiDecidedSearchQuery}]`);
           return;
         }
@@ -7010,6 +7014,7 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
         assistantMessageId: placeholderId,
         userPrompt: cleanUserText || fullMessage,
         searchQuery: aiDecidedSearchQuery || upfrontSearchQuery || null,
+        subAgentTask: aiDecidedSubAgentTask || null,
         abortController
       });
 

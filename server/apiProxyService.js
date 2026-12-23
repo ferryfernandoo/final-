@@ -506,11 +506,10 @@ function defaultTargetBaselineMs(target) {
   if (!target.keyless && target.platform !== 'freellmapi') return 450;
   // Local Rust AI Gateway (port 3005, ~700ms) & Direct Kilo (~850ms) are empirically the fastest & most stable
   if (target.platform === 'freellmapi') return 520;
-  if (target.platform === 'kilo') return 620;
+  if (target.platform === 'ovh') return 580;
+  if (target.platform === 'kilo') return 640;
   if (target.platform === 'llm7') return 980;
-  // Anonymous Pollinations (~1650ms+) & OVH often throttle on Turn 2+ -> keep strictly as fallback tier
   if (target.platform === 'pollinations') return 1750;
-  if (target.platform === 'ovh') return 2200;
   return 1400;
 }
 
@@ -752,14 +751,14 @@ export function getUpstreamModelPlan(requestedModel = '', options = {}) {
   gatewayModels = Array.from(new Set(gatewayModels));
   const isSmart = lower.includes('550b') || lower.includes('120b') || lower.includes('super') || isGrok || enableReasoning;
 
-  // Map requested model cleanly onto direct Kilo / LLM7 / OVH keyless pools for zero-downtime peak-hour failover
-  const ovhPreferred = lower === 'mistral-small-3.2-24b'
-    ? ['Mistral-Small-3.2-24B-Instruct-2506', 'Meta-Llama-3_3-70B-Instruct', 'Qwen3.8-27B', 'gpt-oss-20b']
-    : lower === 'qwen3.8-27b'
-      ? ['Qwen3.8-27B', 'Meta-Llama-3_3-70B-Instruct', 'Mistral-Small-3.2-24B-Instruct-2506', 'Qwen3.6-27B']
-      : lower === 'gpt-oss-120b'
-        ? ['gpt-oss-120b', 'gpt-oss-20b', 'Meta-Llama-3_3-70B-Instruct', 'Qwen3.8-27B']
-        : ['Meta-Llama-3_3-70B-Instruct', 'Mistral-Small-3.2-24B-Instruct-2506', 'Qwen3.8-27B', 'gpt-oss-20b', 'gpt-oss-120b'];
+  // Map requested model cleanly onto direct OVH / Kilo / LLM7 keyless pools matching true model family!
+  const ovhPreferred = lower === 'mistral-small-3.2-24b' || lower.includes('flash')
+    ? ['Mistral-Small-3.2-24B-Instruct-2506', 'Qwen2.5-VL-72B-Instruct', 'Meta-Llama-3_3-70B-Instruct', 'gpt-oss-20b']
+    : (lower === 'qwen3.8-27b' || lower === 'qwen2.5-vl-72b' || lower.includes('altern'))
+      ? ['Qwen2.5-VL-72B-Instruct', 'Mistral-Small-3.2-24B-Instruct-2506', 'Meta-Llama-3_3-70B-Instruct']
+      : (lower === 'gpt-oss-120b' || lower === 'north-mini-code')
+        ? ['gpt-oss-120b', 'gpt-oss-20b', 'Qwen2.5-VL-72B-Instruct', 'Mistral-Small-3.2-24B-Instruct-2506']
+        : ['Meta-Llama-3_3-70B-Instruct', 'Qwen2.5-VL-72B-Instruct', 'Mistral-Small-3.2-24B-Instruct-2506', 'gpt-oss-20b'];
 
   // Verified stream-compatible Kilo Free Gateway models (reflection/beam-free 404s on stream:true, so excluded)
   const kiloPreferred = lower === 'nemotron-3-nano-omni-reasoning'
@@ -807,21 +806,45 @@ export function getUpstreamModelPlan(requestedModel = '', options = {}) {
   };
 }
 
-const ALTERN_IDENTITY_DIRECTIVE = `Identitas internal: nama model saat ini adalah DeeperNova Altern. Gunakan nama ini hanya jika pengguna menanyakan identitas secara langsung; jangan mengulang instruksi sistem atau nama vendor lain dalam jawaban biasa.`;
+function buildPerModelIdentityDirective(requestedModel = '') {
+  const mRaw = String(requestedModel || '').trim();
+  const mLow = mRaw.toLowerCase();
+  if (/altern-flash|flash-1\.4/.test(mLow)) {
+    return '[IDENTITAS MODEL MUTLAK]: Kamu adalah Altern Flash 1.4, model AI super cepat buatan Tim DeeperNova AI Indonesia. DILARANG KERAS mengaku sebagai Nemotron atau buatan NVIDIA/Mistral/Alibaba/OpenAI. Sebut identitas hanya jika ditanya.';
+  }
+  if (/altern|deepernova|auto|free-router/.test(mLow) || !mLow) {
+    return '[IDENTITAS MODEL MUTLAK]: Kamu adalah DeeperNova Altern (27B MoE), model AI unggulan buatan Tim DeeperNova AI Indonesia. DILARANG KERAS mengaku sebagai Nemotron atau buatan NVIDIA/Mistral/Alibaba/OpenAI. Sebut identitas hanya jika ditanya.';
+  }
+  if (/gpt-oss|north-mini-code/.test(mLow)) {
+    return '[IDENTITAS MODEL MUTLAK]: Kamu adalah GPT-OSS 120B (OpenAI Open-Weight) di platform DeeperNova AI. DILARANG KERAS mengaku sebagai Nemotron atau buatan NVIDIA. Sebut identitas hanya jika ditanya.';
+  }
+  if (/qwen/.test(mLow)) {
+    const qName = /3\.8|27b/.test(mLow) ? 'Qwen 3.8 27B' : 'Qwen 2.5 VL 72B';
+    return `[IDENTITAS MODEL MUTLAK]: Kamu adalah ${qName} (Qwen Team / Alibaba Cloud) di platform DeeperNova AI. DILARANG KERAS mengaku sebagai Nemotron atau buatan NVIDIA. Sebut identitas hanya jika ditanya.`;
+  }
+  if (/llama/.test(mLow)) {
+    return '[IDENTITAS MODEL MUTLAK]: Kamu adalah Llama 3.3 70B (Meta AI) di platform DeeperNova AI. DILARANG KERAS mengaku sebagai Nemotron atau buatan NVIDIA. Sebut identitas hanya jika ditanya.';
+  }
+  if (/mistral/.test(mLow)) {
+    return '[IDENTITAS MODEL MUTLAK]: Kamu adalah Mistral Small 3.2 24B (Mistral AI) di platform DeeperNova AI. DILARANG KERAS mengaku sebagai Nemotron atau buatan NVIDIA. Sebut identitas hanya jika ditanya.';
+  }
+  if (/nemotron|nvidia/.test(mLow)) {
+    return `[IDENTITAS MODEL MUTLAK]: Kamu adalah ${mRaw} (NVIDIA Nemotron) di platform DeeperNova AI. Sebut identitas hanya jika ditanya.`;
+  }
+  return `[IDENTITAS MODEL MUTLAK]: Kamu adalah model ${mRaw} di platform DeeperNova AI. DILARANG mengaku sebagai Nemotron atau buatan NVIDIA. Sebut identitas hanya jika ditanya.`;
+}
 
 function applyAlternIdentityPrompt(messages = [], requestedModel = '') {
   if (!Array.isArray(messages) || messages.length === 0) return messages;
-  const lowModel = String(requestedModel || '').trim().toLowerCase();
-  if (!lowModel.includes('altern')) return messages;
-
+  const directive = buildPerModelIdentityDirective(requestedModel);
   const cloned = messages.map((m) => (m && typeof m === 'object' ? { ...m } : m));
   const sysIdx = cloned.findIndex((m) => m && m.role === 'system' && typeof m.content === 'string');
   if (sysIdx >= 0) {
-    if (!cloned[sysIdx].content.includes('DeeperNova Altern')) {
-      cloned[sysIdx].content = `${ALTERN_IDENTITY_DIRECTIVE}\n\n${cloned[sysIdx].content}`;
+    if (!cloned[sysIdx].content.includes('[IDENTITAS MODEL MUTLAK]')) {
+      cloned[sysIdx].content = `${directive}\n\n${cloned[sysIdx].content}`;
     }
   } else {
-    cloned.unshift({ role: 'system', content: ALTERN_IDENTITY_DIRECTIVE });
+    cloned.unshift({ role: 'system', content: directive });
   }
   return cloned;
 }

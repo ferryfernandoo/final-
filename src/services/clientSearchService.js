@@ -1439,6 +1439,3 @@ export default {
   API_BASE_URL,
   API_KEY
 };
-
-// Re-export SearchGate dari satu sumber kebenaran (SearchGate.js) agar tidak duplikat
-export { isSmallTalk, buildSearchQuery } from './SearchGate.js';

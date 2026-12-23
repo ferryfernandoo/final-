@@ -3932,6 +3932,7 @@ app.post('/api/chat/jobs/start', express.json({ limit: '50mb' }), (req, res) => 
       enableWebSearch: body.enableWebSearch !== false && !prep.isGrok46Request,
       browserAgentMode: body.browserAgentMode || 'auto',
       searchQuery: body.searchQuery || null,
+      subAgentTask: body.subAgentTask || null,
       hasImages: prep.hasImagesInPayload,
       isPrivate: Boolean(body.isPrivate || String(body.sessionId || body.conversationId || '').startsWith('private_')),
       temperature: body.temperature ?? 0.5,
