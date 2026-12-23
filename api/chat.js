@@ -33,7 +33,7 @@ const getEdgeFreeLlmTargets = () => {
   return targets;
 };
 
-const FALLBACK_BACKEND_URL = process.env.PUBLIC_BACKEND_URL || 'https://78b2faada6e2f9.app.lhr.life';
+const FALLBACK_BACKEND_URL = process.env.PUBLIC_BACKEND_URL || 'https://9c4af6f7982c3d.app.lhr.life';
 
 const SERVER_PERSONALITY_PROMPTS = {
   casual: '\n\n[ARAHAN KEPRIBADIAN MUTLAK - CASUAL, SANTAI & AKRAB]:\n- Wajib bicara santai, luwes, dan akrab seperti teman karib (gunakan aku-kamu, partikel nih, yuk, dong, loh, santai aja).\n- DILARANG KERAS menggunakan bahasa baku, kaku, formal, atau seperti surat dinas!',
@@ -96,14 +96,13 @@ export default async function handler(req) {
   // forward immediately to /api/upstream/chat with automatic retry and zero Edge delay.
   const edgeTargets = getEdgeFreeLlmTargets();
 
-  // ⚡ DIRECT VERCEL EDGE FAST-PATH: skip the throttled/rotating tunnel hop entirely.
-  // Streams straight from the keyless Kilo gateway (strict NO-reasoning by default) so the first word lands in ~0.6-1s.
+  // ⚡ DIRECT VERCEL EDGE MULTI-MODEL FAST-PATH:
+  // Routes each selected model to its authentic upstream family weights (OVH Kepler for GPT-OSS, Qwen, Mistral, Llama, Altern;
+  // Kilo for NVIDIA Nemotron) with instant cross-provider failover, strict per-model identity, and proactive AI-decided multi-step search + agentic flags!
   const modelStr = String(model || '');
   const hasVisionPayload =
     (Array.isArray(body.uploadedImages) && body.uploadedImages.length > 0) ||
     messages.some((m) => Array.isArray(m?.content) && m.content.some((p) => p && (p.type === 'image_url' || p.image_url)));
-  // Route altern-flash-1.4 and all standard cloud models straight through the ultra-fast Edge path
-  // (nvidia/nemotron-3.5-lightning:free, ~0.6s TTFT) instead of the throttled localhost.run tunnel.
   const isLocalGpuModel = /local-only|ollama/i.test(modelStr);
   if (edgeTargets.length === 0 && !hasVisionPayload && !isLocalGpuModel) {
     try {
@@ -115,62 +114,183 @@ export default async function handler(req) {
         /mode reasoning|gunakan reasoning|berpikir mendalam/.test(lastUserTxt);
 
       const modelLow = modelStr.toLowerCase();
-      const kiloModel = /ultra|550b/.test(modelLow)
-        ? 'nvidia/nemotron-3-ultra-550b-a55b:free'
-        : 'nvidia/nemotron-3.5-lightning:free';
+      const isNemotronRequested = /nemotron|nvidia/.test(modelLow);
+
+      const resolveIdentityDirective = (mLow, mRaw) => {
+        if (/altern-flash|flash-1\.4/.test(mLow)) {
+          return '[IDENTITAS MODEL MUTLAK]: Kamu adalah Altern Flash 1.4, model AI super cepat yang dikembangkan oleh Tim DeeperNova AI Indonesia. DILARANG KERAS mengaku buatan NVIDIA, Nemotron, Mistral, Alibaba, Meta, atau OpenAI. Sebut identitasmu hanya jika ditanya.';
+        }
+        if (/altern|deepernova|auto|free-router/.test(mLow) || !mLow) {
+          return '[IDENTITAS MODEL MUTLAK]: Kamu adalah DeeperNova Altern (27B MoE), model AI unggulan yang dikembangkan oleh Tim DeeperNova AI Indonesia. DILARANG KERAS mengaku buatan NVIDIA, Nemotron, Mistral, Alibaba, Meta, atau OpenAI. Sebut identitasmu hanya jika ditanya.';
+        }
+        if (/gpt-oss|north-mini-code/.test(mLow)) {
+          return '[IDENTITAS MODEL MUTLAK]: Kamu adalah GPT-OSS 120B (OpenAI Open-Weight) yang berjalan di platform DeeperNova AI. DILARANG KERAS mengaku sebagai Nemotron atau buatan NVIDIA. Sebut identitasmu hanya jika ditanya.';
+        }
+        if (/qwen/.test(mLow)) {
+          const qName = /3\.8|27b/.test(mLow) ? 'Qwen 3.8 27B' : 'Qwen 2.5 VL 72B';
+          return `[IDENTITAS MODEL MUTLAK]: Kamu adalah ${qName} (dikembangkan oleh Qwen Team / Alibaba Cloud) di platform DeeperNova AI. DILARANG KERAS mengaku sebagai Nemotron atau buatan NVIDIA. Sebut identitasmu hanya jika ditanya.`;
+        }
+        if (/llama/.test(mLow)) {
+          return '[IDENTITAS MODEL MUTLAK]: Kamu adalah Llama 3.3 70B (dikembangkan oleh Meta AI) di platform DeeperNova AI. DILARANG KERAS mengaku sebagai Nemotron atau buatan NVIDIA. Sebut identitasmu hanya jika ditanya.';
+        }
+        if (/mistral/.test(mLow)) {
+          return '[IDENTITAS MODEL MUTLAK]: Kamu adalah Mistral Small 3.2 24B (dikembangkan oleh Mistral AI) di platform DeeperNova AI. DILARANG KERAS mengaku sebagai Nemotron atau buatan NVIDIA. Sebut identitasmu hanya jika ditanya.';
+        }
+        if (isNemotronRequested) {
+          const nName = /ultra|550b/.test(mLow) ? 'NVIDIA Nemotron 3 Ultra 550B' : (/super/.test(mLow) ? 'NVIDIA Nemotron 3.5 Super' : 'NVIDIA Nemotron 3.5 Lightning');
+          return `[IDENTITAS MODEL MUTLAK]: Kamu adalah ${nName} (dikembangkan oleh NVIDIA) di platform DeeperNova AI. Sebut identitasmu hanya jika ditanya.`;
+        }
+        return `[IDENTITAS MODEL MUTLAK]: Kamu adalah model ${mRaw} di platform DeeperNova AI. DILARANG mengaku sebagai Nemotron atau buatan NVIDIA. Sebut identitasmu hanya jika ditanya.`;
+      };
 
       const outboundMessages = messages.map((m) => ({ role: m.role, content: m.content }));
-      const hasDeepernovaSystem = outboundMessages.some(
-        (m) => m.role === 'system' && typeof m.content === 'string' && /DeeperNova|Office Agent/i.test(m.content)
-      );
       const nowJkt = new Date().toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', dateStyle: 'full', timeStyle: 'short' });
       const rawLastUserContent = String(typeof lastUserMsg?.content === 'string' ? lastUserMsg.content : '');
       const isSearchSynthesisTurn = /DATA HASIL PENCARIAN WEB|Sisa jatah search:|Jatah search HABIS|HASIL PENCARIAN & BERITA|WEB SEARCH RESULTS/i.test(rawLastUserContent);
       const toolRule = isSearchSynthesisTurn
-        ? `\nWaktu real-time: ${nowJkt} WIB. Ikuti sepenuhnya instruksi sintesis pencarian pada pesan terbaru: abaikan data web yang tidak sesuai konteks obrolan, dilarang mengarang fakta/angka/tanggal/sumber, dan patuhi secara ketat aturan sisa atau habisnya jatah [SEARCH_REQUEST].`
-        : `\nWaktu real-time: ${nowJkt} WIB. Gunakan pencarian hanya untuk fakta terkini atau verifikasi nyata. Jika pencarian diperlukan, keluarkan satu baris [SEARCH_REQUEST: kata kunci singkat] lalu berhenti tanpa teks lain. Untuk aksi file/proyek eksekusi server gunakan [SUBAGENT_ORCHESTRATE: instruksi lengkap]. Untuk gambar gunakan [IMAGE_REQUEST: deskripsi]. Jawaban biasa harus langsung menjawab, tanpa menyebut aturan internal atau status pencarian.`;
+        ? `\nWaktu real-time: ${nowJkt} WIB. Ikuti sepenuhnya instruksi sintesis pencarian pada pesan terbaru: abaikan data web yang tidak sesuai konteks obrolan, DILARANG mengarang fakta/angka/tanggal/sumber, dan jika informasi masih kurang lengkap atau hasil belum pas serta jatah search masih tersisa, keluarkan satu baris [SEARCH_REQUEST: kata kunci tahap berikutnya yang lebih tajam] untuk multi-step search; jika jatah search HABIS, dilarang menulis [SEARCH_REQUEST].`
+        : `\nWaktu real-time: ${nowJkt} WIB. Kamu punya kemampuan AGENTIC & MULTI-STEP WEB SEARCH penuh (keputusan 100% di tanganmu):
+1) RAJIN SEARCH & ANTI-NGARANG: Jangan pernah menebak atau mengarang! Setiap kali pertanyaan menyangkut fakta dunia nyata, berita/kejadian, tokoh/pejabat, harga/kurs/saham/crypto, rilis/versi/spesifikasi produk/software/AI, jadwal/skor, tempat/perusahaan, regulasi, atau informasi apa pun yang perlu verifikasi faktual/terkini -> WAJIB langsung keluarkan HANYA satu baris: [SEARCH_REQUEST: kata kunci pencarian spesifik] lalu berhenti tanpa teks lain.
+2) AGENTIC PENUH: Jika pengguna meminta pembuatan/edit berkas apa pun (docx, xlsx, pptx, pdf, txt, zip, video Remotion/FFmpeg + suara, aplikasi/website multi-file, eksekusi kode/API, atau riset dokumen mendalam di sandbox) -> keluarkan HANYA satu baris: [SUBAGENT_ORCHESTRATE: instruksi tugas lengkap] (atau bungkus file teks/dokumen tunggal langsung dalam [SEND_FILE: nama.ext]...[/SEND_FILE]).
+3) GAMBAR: Jika diminta membuat gambar -> keluarkan HANYA satu baris: [IMAGE_REQUEST: deskripsi visual].
+4) Untuk obrolan santai, konsep umum yang sudah 100% pasti, atau penulisan/kode langsung -> jawab langsung dengan cerdas, tajam, dan alami tanpa menyebut aturan internal.`;
+
+      const identityLine = resolveIdentityDirective(modelLow, modelStr);
       const alreadyHasToolRule = outboundMessages.some((m) => m.role === 'system' && typeof m.content === 'string' && /SEARCH_REQUEST/.test(m.content));
-      if (!hasDeepernovaSystem) {
-        const identityLine = /altern-flash|flash-1\.4/.test(modelLow)
-          ? 'Jawab sebagai Altern Flash 1.4 milik DeeperNova AI dengan cepat, tajam, alami, dan langsung ke inti. Sebut identitas hanya jika ditanya.'
-          : (/altern|deepernova|auto|free-router/.test(modelLow) || !modelLow
-            ? 'Jawab sebagai DeeperNova Altern dengan cepat, tajam, alami, dan langsung ke inti. Sebut identitas hanya jika ditanya.'
-            : `Jawab sebagai model ${modelStr} pada platform DeeperNova AI dengan cepat, akurat, dan langsung ke inti. Sebut identitas hanya jika ditanya.`);
-        outboundMessages.unshift({ role: 'system', content: identityLine + (alreadyHasToolRule ? '' : toolRule) });
-      } else if (!alreadyHasToolRule) {
-        outboundMessages.unshift({ role: 'system', content: toolRule.trim() });
-      }
-
-      const kiloPayload = {
-        model: kiloModel,
-        messages: outboundMessages,
-        stream: Boolean(stream),
-        temperature,
-        max_tokens: Math.min(Number(max_tokens) || 4096, 8192)
-      };
-      if (!wantsReasoning) {
-        kiloPayload.reasoning = { effort: 'none', exclude: true };
-        kiloPayload.include_reasoning = false;
-        kiloPayload.chat_template_kwargs = { enable_thinking: false };
-      }
-
-      const kiloResp = await fetch('https://api.kilo.ai/api/gateway/chat/completions', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(kiloPayload),
-        signal: AbortSignal.timeout(18000)
+      outboundMessages.unshift({
+        role: 'system',
+        content: identityLine + (alreadyHasToolRule && !isSearchSynthesisTurn ? '' : toolRule)
       });
-      if (kiloResp.ok && kiloResp.body) {
-        return new Response(kiloResp.body, {
-          status: 200,
-          headers: {
-            'Content-Type': kiloResp.headers.get('content-type') || (stream ? 'text/event-stream; charset=utf-8' : 'application/json'),
-            'Cache-Control': 'no-cache, no-transform',
-            'X-Accel-Buffering': 'no',
-            'X-DeeperNova-Edge-Path': 'direct-fast',
-            'Access-Control-Allow-Origin': '*'
+
+      const OVH_URL = 'https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions';
+      const KILO_URL = 'https://api.kilo.ai/api/gateway/chat/completions';
+      const kiloFallbackModel = /ultra|550b/.test(modelLow)
+        ? 'nvidia/nemotron-3-ultra-550b-a55b:free'
+        : 'nvidia/nemotron-3.5-lightning:free';
+
+      // Build ordered upstream candidates matching the user's actual chosen model family!
+      const candidates = [];
+      if (isNemotronRequested) {
+        candidates.push({ provider: 'kilo', url: KILO_URL, model: kiloFallbackModel, timeoutMs: 12000 });
+        candidates.push({ provider: 'ovh', url: OVH_URL, model: 'Mistral-Small-3.2-24B-Instruct-2506', timeoutMs: 8000 });
+      } else if (/gpt-oss|north-mini-code/.test(modelLow)) {
+        candidates.push({ provider: 'ovh', url: OVH_URL, model: 'gpt-oss-120b', timeoutMs: 5500, stripReasoning: !wantsReasoning });
+        candidates.push({ provider: 'ovh', url: OVH_URL, model: 'gpt-oss-20b', timeoutMs: 5000, stripReasoning: !wantsReasoning });
+        candidates.push({ provider: 'ovh', url: OVH_URL, model: 'Qwen2.5-VL-72B-Instruct', timeoutMs: 6500 });
+        candidates.push({ provider: 'kilo', url: KILO_URL, model: kiloFallbackModel, timeoutMs: 10000 });
+      } else if (/qwen/.test(modelLow)) {
+        candidates.push({ provider: 'ovh', url: OVH_URL, model: 'Qwen2.5-VL-72B-Instruct', timeoutMs: 6500 });
+        candidates.push({ provider: 'ovh', url: OVH_URL, model: 'Mistral-Small-3.2-24B-Instruct-2506', timeoutMs: 6000 });
+        candidates.push({ provider: 'kilo', url: KILO_URL, model: kiloFallbackModel, timeoutMs: 10000 });
+      } else if (/llama/.test(modelLow)) {
+        candidates.push({ provider: 'ovh', url: OVH_URL, model: 'Meta-Llama-3_3-70B-Instruct', timeoutMs: 5500 });
+        candidates.push({ provider: 'ovh', url: OVH_URL, model: 'Qwen2.5-VL-72B-Instruct', timeoutMs: 6500 });
+        candidates.push({ provider: 'kilo', url: KILO_URL, model: kiloFallbackModel, timeoutMs: 10000 });
+      } else if (/mistral/.test(modelLow)) {
+        candidates.push({ provider: 'ovh', url: OVH_URL, model: 'Mistral-Small-3.2-24B-Instruct-2506', timeoutMs: 6000 });
+        candidates.push({ provider: 'ovh', url: OVH_URL, model: 'Qwen2.5-VL-72B-Instruct', timeoutMs: 6500 });
+        candidates.push({ provider: 'kilo', url: KILO_URL, model: kiloFallbackModel, timeoutMs: 10000 });
+      } else if (/altern-flash|flash-1\.4/.test(modelLow)) {
+        candidates.push({ provider: 'ovh', url: OVH_URL, model: 'Mistral-Small-3.2-24B-Instruct-2506', timeoutMs: 5500 });
+        candidates.push({ provider: 'kilo', url: KILO_URL, model: kiloFallbackModel, timeoutMs: 10000 });
+      } else {
+        // DeeperNova Altern 27B / Free Router / Auto: rich 72B/24B non-NVIDIA weights first, Kilo fast fallback
+        candidates.push({ provider: 'ovh', url: OVH_URL, model: 'Qwen2.5-VL-72B-Instruct', timeoutMs: 6500 });
+        candidates.push({ provider: 'ovh', url: OVH_URL, model: 'Mistral-Small-3.2-24B-Instruct-2506', timeoutMs: 5500 });
+        candidates.push({ provider: 'kilo', url: KILO_URL, model: kiloFallbackModel, timeoutMs: 10000 });
+      }
+
+      const maxTokCap = Math.min(Number(max_tokens) || 4096, 8192);
+      for (const cand of candidates) {
+        try {
+          const upPayload = {
+            model: cand.model,
+            messages: outboundMessages,
+            stream: Boolean(stream),
+            temperature,
+            max_tokens: maxTokCap
+          };
+          if (cand.provider === 'kilo' && !wantsReasoning) {
+            upPayload.reasoning = { effort: 'none', exclude: true };
+            upPayload.include_reasoning = false;
+            upPayload.chat_template_kwargs = { enable_thinking: false };
+          } else if (cand.provider === 'ovh' && cand.model.startsWith('gpt-oss') && !wantsReasoning) {
+            upPayload.reasoning_effort = 'low';
           }
-        });
+
+          const upResp = await fetch(cand.url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(upPayload),
+            signal: AbortSignal.timeout(cand.timeoutMs)
+          });
+          if (!upResp.ok || !upResp.body) continue;
+
+          // Strip reasoning fields when !wantsReasoning on models like gpt-oss so internal CoT never leaks
+          if (!stream && cand.stripReasoning) {
+            const j = await upResp.json();
+            if (j?.choices?.[0]?.message) {
+              delete j.choices[0].message.reasoning;
+              delete j.choices[0].message.reasoning_content;
+            }
+            return new Response(JSON.stringify(j), {
+              status: 200,
+              headers: {
+                'Content-Type': 'application/json',
+                'Cache-Control': 'no-cache, no-transform',
+                'X-DeeperNova-Edge-Path': `direct-fast:${cand.provider}:${cand.model}`,
+                'Access-Control-Allow-Origin': '*'
+              }
+            });
+          }
+
+          let outBody = upResp.body;
+          if (stream && cand.stripReasoning) {
+            const dec = new TextDecoder();
+            const enc = new TextEncoder();
+            let sseBuf = '';
+            outBody = upResp.body.pipeThrough(new TransformStream({
+              transform(chunk, controller) {
+                sseBuf += dec.decode(chunk, { stream: true });
+                const lines = sseBuf.split('\n');
+                sseBuf = lines.pop() || '';
+                for (const line of lines) {
+                  const tr = line.trim();
+                  if (tr.startsWith('data:') && tr !== 'data: [DONE]' && tr !== 'data:[DONE]') {
+                    try {
+                      const j = JSON.parse(tr.slice(5).trim());
+                      const d = j?.choices?.[0]?.delta;
+                      if (d && (d.reasoning !== undefined || d.reasoning_content !== undefined)) {
+                        delete d.reasoning;
+                        delete d.reasoning_content;
+                        if (!d.content && !d.role) continue;
+                        controller.enqueue(enc.encode(`data: ${JSON.stringify(j)}\n\n`));
+                        continue;
+                      }
+                    } catch { }
+                  }
+                  controller.enqueue(enc.encode(line + '\n'));
+                }
+              },
+              flush(controller) {
+                if (sseBuf.trim()) controller.enqueue(enc.encode(sseBuf + '\n'));
+              }
+            }));
+          }
+
+          return new Response(outBody, {
+            status: 200,
+            headers: {
+              'Content-Type': upResp.headers.get('content-type') || (stream ? 'text/event-stream; charset=utf-8' : 'application/json'),
+              'Cache-Control': 'no-cache, no-transform',
+              'X-Accel-Buffering': 'no',
+              'X-DeeperNova-Edge-Path': `direct-fast:${cand.provider}:${cand.model}`,
+              'Access-Control-Allow-Origin': '*'
+            }
+          });
+        } catch (_candErr) {
+          // try next candidate
+        }
       }
     } catch (_fastErr) {
       // fall through to backend tunnel fallback below
