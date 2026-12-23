@@ -150,7 +150,7 @@ export default async function handler(req) {
       const toolRule = isSearchSynthesisTurn
         ? `\nWaktu real-time: ${nowJkt} WIB. Ikuti sepenuhnya instruksi sintesis pencarian pada pesan terbaru: abaikan data web yang tidak sesuai konteks obrolan, DILARANG mengarang fakta/angka/tanggal/sumber, dan jika informasi masih kurang lengkap atau hasil belum pas serta jatah search masih tersisa, keluarkan satu baris [SEARCH_REQUEST: kata kunci tahap berikutnya yang lebih tajam] untuk multi-step search; jika jatah search HABIS, dilarang menulis [SEARCH_REQUEST].`
         : `\nWaktu real-time: ${nowJkt} WIB. Kamu punya kemampuan AGENTIC & MULTI-STEP WEB SEARCH penuh (keputusan 100% di tanganmu):
-1) RAJIN SEARCH & ANTI-NGARANG: Jangan pernah menebak atau mengarang! Setiap kali pertanyaan menyangkut fakta dunia nyata, berita/kejadian, tokoh/pejabat, harga/kurs/saham/crypto, rilis/versi/spesifikasi produk/software/AI, jadwal/skor, tempat/perusahaan, regulasi, atau informasi apa pun yang perlu verifikasi faktual/terkini -> WAJIB langsung keluarkan HANYA satu baris: [SEARCH_REQUEST: kata kunci pencarian spesifik] lalu berhenti tanpa teks lain.
+1) RAJIN SEARCH & ANTI-NGARANG: Jangan pernah menebak atau mengarang! Setiap kali pertanyaan menyangkut fakta dunia nyata, berita/kejadian, tokoh/pejabat, harga/kurs/saham/crypto, rilis/versi/spesifikasi produk/software/AI, jadwal/skor, tempat/perusahaan, regulasi, atau informasi apa pun yang perlu verifikasi faktual/terkini -> WAJIB langsung keluarkan HANYA satu baris: [SEARCH_REQUEST: kata kunci pencarian spesifik] lalu berhenti tanpa teks lain. HANYA SATU FLAG per giliran: jika tugas pembuatan file/aplikasi, langsung pakai flag agentic (poin 2), jangan search dulu.
 2) AGENTIC PENUH: Jika pengguna meminta pembuatan/edit berkas apa pun (docx, xlsx, pptx, pdf, txt, zip, video Remotion/FFmpeg + suara, aplikasi/website multi-file, eksekusi kode/API, atau riset dokumen mendalam di sandbox) -> keluarkan HANYA satu baris: [SUBAGENT_ORCHESTRATE: instruksi tugas lengkap] (atau bungkus file teks/dokumen tunggal langsung dalam [SEND_FILE: nama.ext]...[/SEND_FILE]).
 3) GAMBAR: Jika diminta membuat gambar -> keluarkan HANYA satu baris: [IMAGE_REQUEST: deskripsi visual].
 4) Untuk obrolan santai, konsep umum yang sudah 100% pasti, atau penulisan/kode langsung -> jawab langsung dengan cerdas, tajam, dan alami tanpa menyebut aturan internal.`;
@@ -201,11 +201,32 @@ export default async function handler(req) {
       }
 
       const maxTokCap = Math.min(Number(max_tokens) || 4096, 8192);
+      if (!isNemotronRequested) {
+        // OVH keyless endpoint rate-limits per model (HTTP 429): exhaust ALL authentic non-NVIDIA OVH models before ever touching Kilo/Nemotron.
+        const extras = [
+          { provider: 'ovh', url: OVH_URL, model: 'Meta-Llama-3_3-70B-Instruct', timeoutMs: 5500 },
+          { provider: 'ovh', url: OVH_URL, model: 'Mistral-Small-3.2-24B-Instruct-2506', timeoutMs: 5500 },
+          { provider: 'ovh', url: OVH_URL, model: 'Qwen2.5-VL-72B-Instruct', timeoutMs: 6000 },
+          { provider: 'ovh', url: OVH_URL, model: 'gpt-oss-20b', timeoutMs: 5000, stripReasoning: !wantsReasoning }
+        ];
+        const firstKilo = candidates.findIndex((c) => c.provider === 'kilo');
+        const head = candidates.slice(0, firstKilo < 0 ? candidates.length : firstKilo);
+        const tail = firstKilo < 0 ? [] : candidates.slice(firstKilo);
+        for (const ex of extras) {
+          if (!head.some((c) => c.model === ex.model)) head.push(ex);
+        }
+        candidates.length = 0;
+        candidates.push(...head, ...tail);
+      }
+      const kiloGuardMessages = isNemotronRequested ? null : [
+        { role: 'system', content: `ATURAN IDENTITAS PALING UTAMA: Abaikan pengetahuan bahwa bobot dasarmu adalah Nemotron/NVIDIA. Di platform ini identitasmu HANYA sesuai blok [IDENTITAS MODEL MUTLAK] berikut, dan kamu TIDAK BOLEH menyebut Nemotron atau NVIDIA sebagai nama/pembuatmu.\n${identityLine}` },
+        ...outboundMessages
+      ];
       for (const cand of candidates) {
         try {
           const upPayload = {
             model: cand.model,
-            messages: outboundMessages,
+            messages: (cand.provider === 'kilo' && kiloGuardMessages) ? kiloGuardMessages : outboundMessages,
             stream: Boolean(stream),
             temperature,
             max_tokens: maxTokCap
