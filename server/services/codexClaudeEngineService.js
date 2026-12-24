@@ -1009,9 +1009,9 @@ export async function runIsolatedSubAgents({
 
       try {
         // Isolated evidence gathering inside worker's own clean scope (ZERO pollution to master context!)
-        if (role.includes('code') || role.includes('explor') || role.includes('audit') || role.includes('review')) {
-          const allMatches = globFiles(sessionId, item.pattern || '**/*', 40);
-          const keywords = taskText.split(/\s+/).filter((w) => w.length >= 4).slice(0, 3);
+        if (/code|explor|audit|review|architect|plan|test|qa|debug|security/.test(role)) {
+          const allMatches = globFiles(sessionId, item.pattern || '**/*', 60);
+          const keywords = taskText.split(/\s+/).filter((w) => w.length >= 4).slice(0, 4);
           const grepHits = [];
           for (const kw of keywords) {
             try {
@@ -1063,7 +1063,7 @@ export async function runIsolatedSubAgents({
             `Kamu adalah Isolated Specialist Sub-Agent (Peran: ${role}).\n` +
             `Tugasmu: "${taskText}"\n` +
             `Data mentah terverifikasi yang berhasil kamu kumpulkan:\n${gatheredEvidence.slice(0, 4200) || '(tidak ada data eksternal, gunakan analisis tajam)'}\n\n` +
-            `INSTRUKSI MUTLAK: Kembalikan HANYA laporan temuan padat, faktual, dan terstruktur (maks 10 poin / 900 karakter) untuk Master Orchestrator. Jangan basa-basi dan jangan panggil tag XML alat.`;
+            `${/architect|plan/.test(role) ? 'FOKUS PERAN ARSITEK: berikan blueprint berkas-per-berkas (nama berkas, tanggung jawab, fungsi/komponen kunci) + daftar edge-case & risiko. ' : ''}${/review|audit|qa|test|debug|security/.test(role) ? 'FOKUS PERAN REVIEWER: temukan bug nyata, celah keamanan, dan regresi; sebut berkas:baris bila ada + saran perbaikan konkret. ' : ''}${/research/.test(role) ? 'FOKUS PERAN PERISET: hanya fakta terverifikasi dengan URL sumber; tandai yang belum pasti. ' : ''}INSTRUKSI MUTLAK: Kembalikan HANYA laporan temuan padat, faktual, dan terstruktur (maks 10 poin / 1700 karakter) untuk Master Orchestrator. Jangan basa-basi dan jangan panggil tag XML alat.`;
 
           const dispatch = await dispatchFreeLlmRequest({
             requestedModel: model,
@@ -1072,7 +1072,7 @@ export async function runIsolatedSubAgents({
               { role: 'user', content: workerPrompt }
             ],
             temperature: 0.25,
-            max_tokens: 900,
+            max_tokens: 1000,
             stream: false,
             hasImages: false,
             enableReasoning: false,
@@ -1081,7 +1081,7 @@ export async function runIsolatedSubAgents({
           if (dispatch?.ok && dispatch.response) {
             const json = await dispatch.response.json();
             const txt = json?.choices?.[0]?.message?.content || '';
-            if (txt.trim()) report = txt.trim().slice(0, 1400);
+            if (txt.trim()) report = txt.trim().slice(0, 1800);
           }
         }
 

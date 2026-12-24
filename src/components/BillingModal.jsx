@@ -75,6 +75,8 @@ export default function BillingModal({
   const [errorMsg, setErrorMsg] = useState('');
   const [timeLeftMs, setTimeLeftMs] = useState(15 * 60 * 1000);
   const [downloadingQr, setDownloadingQr] = useState(false);
+  const [qrImgSrc, setQrImgSrc] = useState('');
+  const [qrFailed, setQrFailed] = useState(false);
   const pollRef = useRef(null);
 
   const syncGlobalSubscription = useCallback((sub) => {
@@ -164,6 +166,11 @@ export default function BillingModal({
     };
   }, [open, activeOrder?.id, activeOrder?.status, apiHeaders, onPaymentSuccess, syncGlobalSubscription]);
 
+  useEffect(() => {
+    setQrFailed(false);
+    setQrImgSrc(activeOrder?.qrisUrl || activeOrder?.qrisFallbackUrl || '');
+  }, [activeOrder?.id, activeOrder?.qrisUrl, activeOrder?.qrisFallbackUrl]);
+
   const isLoggedInAccount = Boolean(
     user &&
     !user.guest &&
@@ -210,10 +217,11 @@ export default function BillingModal({
   };
 
   const handleDownloadQris = async () => {
-    if (!activeOrder?.qrisUrl) return;
+    const dlUrl = qrImgSrc || activeOrder?.qrisUrl || activeOrder?.qrisFallbackUrl;
+    if (!dlUrl) return;
     setDownloadingQr(true);
     try {
-      const resp = await fetch(activeOrder.qrisUrl);
+      const resp = await fetch(dlUrl);
       const blob = await resp.blob();
       const blobUrl = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -224,7 +232,7 @@ export default function BillingModal({
       document.body.removeChild(a);
       setTimeout(() => URL.revokeObjectURL(blobUrl), 2000);
     } catch {
-      window.open(activeOrder.qrisUrl, '_blank', 'noopener,noreferrer');
+      window.open(dlUrl, '_blank', 'noopener,noreferrer');
     } finally {
       setDownloadingQr(false);
     }
@@ -324,8 +332,27 @@ export default function BillingModal({
               </div>
 
               <div className="dpn-pay-qr-card">
-                {activeOrder.qrisUrl ? (
-                  <img src={activeOrder.qrisUrl} alt="Kode QRIS Pembayaran" />
+                {activeOrder.snapRedirectUrl ? (
+                  <iframe
+                    src={activeOrder.snapRedirectUrl}
+                    title="Midtrans Checkout"
+                    className="dpn-pay-snap-iframe"
+                    allow="payment *"
+                  />
+                ) : qrImgSrc && !qrFailed ? (
+                  <img
+                    src={qrImgSrc}
+                    alt="Kode QRIS Pembayaran"
+                    onError={() => {
+                      if (activeOrder.qrisFallbackUrl && qrImgSrc !== activeOrder.qrisFallbackUrl) {
+                        setQrImgSrc(activeOrder.qrisFallbackUrl);
+                      } else {
+                        setQrFailed(true);
+                      }
+                    }}
+                  />
+                ) : qrFailed ? (
+                  <div className="dpn-pay-qr-loading">QR gagal dimuat. Tekan "Pilih Paket Lain" lalu coba lagi.</div>
                 ) : (
                   <div className="dpn-pay-qr-loading">Menyiapkan QRIS...</div>
                 )}
@@ -362,9 +389,13 @@ export default function BillingModal({
                   type="button"
                   className="dpn-pay-cta-primary"
                   disabled={downloadingQr}
-                  onClick={handleDownloadQris}
+                  onClick={activeOrder.snapRedirectUrl
+                    ? () => window.open(activeOrder.snapRedirectUrl, '_blank', 'noopener,noreferrer')
+                    : handleDownloadQris}
                 >
-                  {downloadingQr ? 'Mengunduh...' : '⬇ Unduh Kode QRIS'}
+                  {activeOrder.snapRedirectUrl
+                    ? 'Buka Halaman Pembayaran Penuh ↗'
+                    : (downloadingQr ? 'Mengunduh...' : '⬇ Unduh Kode QRIS')}
                 </button>
                 <button
                   type="button"

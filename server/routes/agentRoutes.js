@@ -2259,7 +2259,11 @@ Workspace Anda memiliki 'kits/pdf_kit.py' (berjalan native dengan ReportLab tanp
         mode: effortMeta.mode,
         isPlanMode,
         label: effortMeta.label,
-        projectContractFiles: projectInstructions.filesLoaded
+        projectContractFiles: projectInstructions.filesLoaded,
+        architecture: 'Claude Code + Agent SDK Orchestrator v2',
+        parallelSubAgents: true,
+        progressiveSkills: true,
+        evaluatorOptimizer: true
       });
     }
 
@@ -2423,7 +2427,7 @@ ${effortInstruction}
 ${isFileTask ? claudeContractPrompt : ''}
 ${documentQualityBlueprint}
 ${strictSkillAdherencePrompt}
-${isFileTask ? compactCatalog : ''}
+${(isFileTask || taskMode !== 'research_and_answer') ? compactCatalog : ''}
 ${skillSuggestionNote}
 
 [TAG ALAT UNIVERSAL]
@@ -2437,7 +2441,7 @@ ${skillSuggestionNote}
 - \`<read_help topic="..." />\` (panduan resmi DeeperNova saat user tanya fitur/kendala)
 - \`<read_skill name="deepernova-founder-story" />\` (WAJIB untuk sejarah DeeperNova/Ferry Fernando — jangan search web!)
 - \`<ask_user question="..." options="A | B | C" />\` (HANYA untuk keputusan krusial, maks 1x/tugas)
-- \`<spawn_subagent><task role="researcher">...</task></spawn_subagent>\` (1-3 sub-agent paralel terisolasi)
+- \`<spawn_subagent><task role="explore|architect|researcher|reviewer">...</task></spawn_subagent>\` (1-3 sub-agent PARALEL dengan konteks terisolasi — hanya laporan ringkas yang kembali ke thread utama; pakai untuk eksplorasi kode besar, blueprint arsitektur, riset web, dan review sebelum finalisasi)
 - \`<glob_files pattern="**/*.py" />\` | \`<grep_search query="..." includes="*.py" />\`
 ${isFileTask && !isPlanMode ? `- \`<read_skill name="..." />\` | \`<search_skill query="..." />\` | \`<list_files />\` | \`<read_file path="..." />\`
 - \`<apply_patch>*** Begin Patch\n*** Update File: ...\n@@\n-lama\n+baru\n*** End Patch</apply_patch>\`
@@ -2477,6 +2481,7 @@ ${upfrontSearchContext ? `\n\n${upfrontSearchContext}\n(Panggil <browse_web> ata
     let isSelfHealingActive = false;
     let hasRefusalRetry = false;
     let missingFileRetryCount = 0;
+    let evaluatorRetryCount = 0;
     let lastTurnHadActions = false;
     const clarificationState = { count: 0, pending: null };
     const sentFilePaths = new Set();
@@ -2899,6 +2904,31 @@ ${cmdHints}`
             });
             continueAutonomousLoop = true;
             continue;
+          }
+        }
+
+        // EVALUATOR-OPTIMIZER QUALITY GATE (Anthropic pattern): one automatic review pass on built deliverables before delivery
+        if (isFileTask && !isPlanMode && autoVerify !== false && taskMode !== 'research_and_answer' &&
+          evaluatorRetryCount === 0 && diffLedger.length > 0 && stepIteration < MAX_AGENT_STEPS && !clarificationState.pending) {
+          evaluatorRetryCount += 1;
+          try {
+            addStep('thought', 'Evaluator Otomatis: Review Kualitas Hasil', 'Mengaudit seluruh perubahan berkas (bug, keamanan, regresi) sebelum dikirim ke pengguna...', 'running');
+            const evalReview = await codexClaudeEngine.runAutomatedCodeReview(sessionId, diffLedger);
+            reviewReport = evalReview;
+            if (typeof emitEvent === 'function') emitEvent('review_report', { review: evalReview });
+            updateLastStep(evalReview.criticalCount > 0 ? 'failed' : 'completed', `Verdict: ${evalReview.verdict} (${evalReview.criticalCount} kritis, ${evalReview.warningCount} peringatan).`);
+            if (evalReview.criticalCount > 0) {
+              isSelfHealingActive = true;
+              apiMessages.push({ role: 'assistant', content: turnRawContent || turnAnswerText });
+              apiMessages.push({
+                role: 'user',
+                content: `[EVALUATOR-OPTIMIZER CRITIQUE]:\n${String(evalReview.reportText || '').slice(0, 2200)}\n\nPerbaiki SEMUA temuan KRITIS di atas sekarang dengan <write_file>/<patch_file>/<apply_patch> lalu verifikasi ulang (<check_file>/<test_file>). Jangan menulis ringkasan sebelum perbaikan selesai.`
+              });
+              continueAutonomousLoop = true;
+              continue;
+            }
+          } catch (evalErr) {
+            try { updateLastStep('failed', 'Evaluator dilewati: ' + evalErr.message); } catch { }
           }
         }
 
@@ -3447,7 +3477,11 @@ Langsung tulis jawaban final yang LENGKAP, MENDALAM, TERSTRUKTUR RAPI (ringkasan
         mode: effortMeta.mode,
         isPlanMode,
         label: effortMeta.label,
-        projectContractFiles: projectInstructions.filesLoaded
+        projectContractFiles: projectInstructions.filesLoaded,
+        architecture: 'Claude Code + Agent SDK Orchestrator v2',
+        parallelSubAgents: true,
+        progressiveSkills: true,
+        evaluatorOptimizer: true
       },
       activeSkill: activeSkill ? {
         id: activeSkill.id,

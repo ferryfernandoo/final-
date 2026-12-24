@@ -609,8 +609,8 @@ Karena model AI bertugas mengeksekusi instruksi standar industri secara presisi:
    - KESIMPULAN SAAT SELESAI: Setelah berkas tuntas diverifikasi, berikan HANYA KESIMPULAN EKSEKUTIF ringkas (Status 100%, berkas jadi, 3-4 poin pokok intisari, dan panduan unduh/preview).
 6. Jalankan instruksi di bawah ini langkah demi langkah dengan teliti dan setia:
 
-[ISI LENGKAP PANDUAN BUKU SKILL]:
-${skill.content}
+[RINGKASAN EKSEKUTIF PANDUAN SKILL — Progressive Disclosure Tahap 2]:
+${String(skill.content).replace(/^---[\s\S]*?---\s*/m, '').trim().slice(0, 3200)}${String(skill.content).length > 3200 ? `\n... [dipotong demi hemat konteks — panggil <read_skill name="${skill.id}" /> untuk membaca panduan LENGKAP (Tahap 3)]` : ''}
 ================================================================================
 `;
   }
@@ -619,9 +619,14 @@ ${skill.content}
    * Get Compact catalog for prompt injection
    */
   getCompactCatalog() {
-    return `### 📚 ON-DEMAND SKILL CATALOG (181+ BUKU SKILL STANDAR TINGGI + CLAUDE.md)
-Gunakan tag \`<read_skill name="nama_skill" />\` untuk membaca panduan buku skill secara lengkap kapan saja (termasuk \`CLAUDE\` untuk protokol anti-halusinasi & verifikasi).
-Indeks Cepat: Protokol Inti -> \`CLAUDE\`, Word (.docx) -> \`17-skill-word-docx-lengkap\`, Excel (.xlsx) -> \`20-skill-excel-xlsx-lengkap\`, PPT (.pptx) -> \`24-skill-ppt-pptx-lengkap\`, PDF -> \`27-skill-pdf-report-generation-pro\`, Kurva 300-DPI -> \`26-skill-data-viz-kurva-gila\`, WebApp -> \`07-skill-frontend-web-lengkap\`, Game 3D -> \`76-skill-threejs-webgl-3d-engine-lengkap\`, 3D Twin -> \`124-skill-3d-industrial-digital-twin-scada\`, Android APK -> \`66-skill-android-kotlin-jetpack-compose-pro\`, Agribisnis Bebek/Ayam -> \`35-skill-agribisnis-peternakan-unggas-pakan\`, Kuliner HPP -> \`36-skill-umkm-fnb-kuliner-hpp-resep\`, HRD Payroll -> \`39-skill-hrd-payroll-kpi-karyawan-indonesia\`, SOP ISO/K3 -> \`29-skill-sop-iso-manufacturing-indonesia\`, Surat/Kontrak/CV ATS -> \`31-skill-surat-resmi-kontrak-notulen-indonesia\`.`;
+    return `### 📚 SKILL CATALOG — PROGRESSIVE DISCLOSURE (Tahap 1: hanya nama + deskripsi 1 baris)
+Alur Skill ala Claude: (1) DISCOVERY — lihat katalog ini; (2) ACTIVATION — panggil \`<read_skill name="id" />\` bila tugas cocok, baca panduan lengkapnya di thread utama; (3) EXECUTION — ikuti panduan + jalankan skrip/kits di sandbox. Jangan membaca skill yang tidak relevan.
+- Inti: \`CLAUDE\` (protokol anti-halusinasi & verifikasi) · \`00-MASTER-AGENTIC-STEPPING-OS\` (otak agentic umum)
+- Dokumen Office: \`17-skill-word-docx-lengkap\` (DOCX) · \`20-skill-excel-xlsx-lengkap\` (XLSX berformula) · \`24-skill-ppt-pptx-lengkap\` (PPTX 16:9) · \`27-skill-pdf-report-generation-pro\` (PDF) · \`26-skill-data-viz-kurva-gila\` (grafik 300-DPI) · \`31-skill-surat-resmi-kontrak-notulen-indonesia\`
+- Coding & Web: \`07-skill-frontend-web-lengkap\` · \`10-skill-backend-rest-api\` · \`web-scraping-crawler\` · \`cybersecurity-pentest-defense\` · skill TDD/debug/refactor 03-05
+- Mobile & 3D/Game: \`66-skill-android-kotlin-jetpack-compose-pro\` · \`76-skill-threejs-webgl-3d-engine-lengkap\` · \`124-skill-3d-industrial-digital-twin-scada\` · skill game 3D 101-110
+- Bisnis & Industri: \`35-skill-agribisnis-peternakan-unggas-pakan\` · \`36-skill-umkm-fnb-kuliner-hpp-resep\` · \`39-skill-hrd-payroll-kpi-karyawan-indonesia\` · \`29-skill-sop-iso-manufacturing-indonesia\`
+Total 181+ buku skill. Gunakan \`<search_skill query="kata kunci" />\` untuk menemukan skill lain, lalu \`<read_skill name="..." />\`.`;
   }
 
   suggestSkill(userMessage = '') {

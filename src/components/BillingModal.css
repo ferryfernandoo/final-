@@ -759,3 +759,5 @@
   color: #64748b;
   font-size: 14px;
 }
+/* Midtrans Snap embedded checkout */
+.dpn-pay-snap-iframe{width:100%;min-height:540px;border:0;border-radius:16px;background:#fff;display:block}

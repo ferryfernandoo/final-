@@ -22,7 +22,7 @@ const PageLoaderFallback = () => (
   <div className="dpn-splash" role="status" aria-label="Memuat DeeperNova AI">
     {[[6, 0], [17, 1.6], [29, 0.7], [41, 2.8], [53, 1.1], [64, 3.3], [76, 0.3], [87, 2.1], [95, 1.4]].map(([x, d]) => <b key={x} style={{ left: `${x}%`, animationDelay: `-${d}s` }} />)}
     <div className="dpn-splash-card">
-      <img className="dpn-splash-man" src="/assets/winter/mini-snowman.svg" alt="" />
+      <img className="dpn-splash-logo" src="/logo512.png" alt="DeeperNova AI" />
       <div className="dpn-splash-name">DeeperNova AI</div>
       <div className="dpn-splash-bar"><i /></div>
     </div>

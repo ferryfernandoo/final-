@@ -55,6 +55,9 @@ db.exec(`
   );
 `);
 
+try { db.exec(`ALTER TABLE billing_orders ADD COLUMN snap_token TEXT DEFAULT ''`); } catch { }
+try { db.exec(`ALTER TABLE billing_orders ADD COLUMN snap_redirect_url TEXT DEFAULT ''`); } catch { }
+
 export const TIER_LIMITS = {
   free: { proMessagesDaily: 15, codexRunsDaily: 5 },
   vip_topup: { proMessagesDaily: 35, codexRunsDaily: 15 },
@@ -128,10 +131,12 @@ function getMidtransConfig() {
   const serverKey = String(process.env.MIDTRANS_SERVER_KEY || '').trim();
   const isProd = String(process.env.MIDTRANS_IS_PRODUCTION || 'false').toLowerCase() === 'true';
   const apiBase = isProd ? 'https://api.midtrans.com' : 'https://api.sandbox.midtrans.com';
+  const snapBase = isProd ? 'https://app.midtrans.com' : 'https://app.sandbox.midtrans.com';
   return {
     serverKey,
     isProd,
     apiBase,
+    snapBase,
     configured: Boolean(serverKey)
   };
 }
@@ -400,40 +405,82 @@ router.post('/create-qris', async (req, res) => {
       }
     };
 
-    const mtResp = await fetch(`${cfg.apiBase}/v2/charge`, {
-      method: 'POST',
-      headers: {
-        'Accept': 'application/json',
-        'Content-Type': 'application/json',
-        'Authorization': authHeader
-      },
-      body: JSON.stringify(chargeBody)
-    });
-    const mtData = await mtResp.json().catch(() => ({}));
-    if (!mtResp.ok || (mtData.status_code && !['200', '201'].includes(String(mtData.status_code)))) {
-      return res.status(502).json({
-        success: false,
-        error: mtData.status_message || 'Gagal membuat QRIS di Midtrans. Silakan coba lagi.'
+    let qrisUrl = '';
+    let qrisString = '';
+    let snapToken = '';
+    let snapRedirectUrl = '';
+    let paymentMode = 'midtrans_qris';
+    let coreErr = '';
+
+    // 1) Midtrans Core API QRIS (needs QRIS channel activated in the Midtrans dashboard)
+    try {
+      const mtResp = await fetch(`${cfg.apiBase}/v2/charge`, {
+        method: 'POST',
+        headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'Authorization': authHeader },
+        body: JSON.stringify(chargeBody)
       });
+      const mtData = await mtResp.json().catch(() => ({}));
+      const okCore = mtResp.ok && (!mtData.status_code || ['200', '201'].includes(String(mtData.status_code)));
+      if (okCore) {
+        const qrAction = Array.isArray(mtData.actions)
+          ? mtData.actions.find((a) => a.name === 'generate-qr-code' || a.name === 'generate-qr-code-v2')
+          : null;
+        qrisUrl = qrAction?.url || '';
+        qrisString = mtData.qr_string || '';
+      } else {
+        coreErr = mtData.status_message || 'Core API QRIS gagal';
+      }
+    } catch (coreEx) {
+      coreErr = coreEx.message || 'Core API QRIS error';
     }
 
-    const qrAction = Array.isArray(mtData.actions)
-      ? mtData.actions.find((a) => a.name === 'generate-qr-code' || a.name === 'generate-qr-code-v2')
-      : null;
-    const qrisUrl = qrAction?.url || '';
-    const qrisString = mtData.qr_string || '';
-    const provider = cfg.isProd ? 'midtrans_qris' : 'midtrans_sandbox';
+    // 2) Fallback: Midtrans Snap (QRIS / GoPay / ShopeePay / DANA / OVO / Bank Transfer in one hosted page)
+    if (!qrisUrl && !qrisString) {
+      try {
+        const snapResp = await fetch(`${cfg.snapBase}/snap/v1/transactions`, {
+          method: 'POST',
+          headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'Authorization': authHeader },
+          body: JSON.stringify({
+            transaction_details: chargeBody.transaction_details,
+            item_details: chargeBody.item_details,
+            customer_details: chargeBody.customer_details,
+            expiry: { duration: 15, unit: 'minutes' }
+          })
+        });
+        const snapData = await snapResp.json().catch(() => ({}));
+        if (snapResp.ok && snapData.token && snapData.redirect_url) {
+          snapToken = snapData.token;
+          snapRedirectUrl = snapData.redirect_url;
+          paymentMode = 'midtrans_snap';
+        } else {
+          const snapMsg = Array.isArray(snapData.error_messages) ? snapData.error_messages.join('; ') : (snapData.status_message || '');
+          return res.status(502).json({
+            success: false,
+            error: snapMsg || coreErr || 'Gagal membuat pembayaran di Midtrans. Silakan coba lagi.'
+          });
+        }
+      } catch (snapEx) {
+        return res.status(502).json({ success: false, error: coreErr || snapEx.message || 'Gagal menghubungi Midtrans.' });
+      }
+    }
+
+    const provider = paymentMode === 'midtrans_snap'
+      ? (cfg.isProd ? 'midtrans_snap' : 'midtrans_snap_sandbox')
+      : (cfg.isProd ? 'midtrans_qris' : 'midtrans_sandbox');
+    const qrisFallbackUrl = qrisString
+      ? 'https://api.qrserver.com/v1/create-qr-code/?size=320x320&data=' + encodeURIComponent(qrisString)
+      : '';
 
     db.prepare(`
       INSERT INTO billing_orders (
         id, owner_key, user_id, user_email, plan_id, plan_name, amount_idr,
         credits_grant, duration_days, status, provider, qris_url, qris_string,
-        expires_at, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?)
+        expires_at, created_at, updated_at, snap_token, snap_redirect_url
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       orderId, ownerKey, ownerKey, userEmail, plan.id, plan.name, plan.priceIdr,
       plan.creditsGrant, plan.durationDays, provider, qrisUrl, qrisString,
-      expiresAt, now, now
+      expiresAt, now, now, snapToken, snapRedirectUrl
     );
 
     res.json({
@@ -447,8 +494,12 @@ router.post('/create-qris', async (req, res) => {
         durationDays: plan.durationDays,
         status: 'pending',
         provider,
+        paymentMode,
         qrisUrl,
         qrisString,
+        qrisFallbackUrl,
+        snapToken,
+        snapRedirectUrl,
         expiresAt
       }
     });
