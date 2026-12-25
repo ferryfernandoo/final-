@@ -3,10 +3,10 @@ import { createPortal } from 'react-dom';
 import { DEEPERNOVA_MODELS } from './chatConstants';
 
 const PRIMARY_MODEL_IDS = [
-  'deepernova-altern',
-  'altern-flash-1.4',
-  'gpt-oss-120b',
-  'nemotron-3.5-lightning'
+  'nemotron-3.5-super-vl',
+  'llama-3.3-70b',
+  'qwen2.5-vl-72b',
+  'altern-flash-1.4'
 ];
 
 const noop = () => { };

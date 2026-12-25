@@ -13,13 +13,16 @@ import BankSandiModal from './BankSandiModal';
 import './OfficeAgent.css';
 
 const OFFICE_MODELS = [
+  { id: 'nemotron-3.5-super-vl', label: 'Nemotron 3.5 Super VL', badge: '#1 Top' },
+  { id: 'llama-3.3-70b', label: 'Llama 3.3 70B Turbo', badge: '#2 Turbo' },
+  { id: 'qwen2.5-vl-72b', label: 'Qwen 2.5 VL 72B', badge: '#3 Vision' },
   { id: 'nemotron-3.5-lightning', label: 'Nemotron 3.5 Lightning', badge: 'Fast' },
-  { id: 'llama-3.3-70b', label: 'Llama 3.3 70B Turbo', badge: 'Turbo' },
-  { id: 'gpt-oss-120b', label: 'GPT-OSS 120B', badge: '120B' },
   { id: 'mistral-small-3.2-24b', label: 'Mistral Small 3.2 24B', badge: '24B' },
-  { id: 'llm7-turbo', label: 'Turbo Peak Flash', badge: 'Multi-Pool' },
+  { id: 'nemotron-3-nano-omni-reasoning', label: 'Nemotron 3 Nano Omni', badge: '30B MoE' },
+  { id: 'gpt-oss-120b', label: 'GPT-OSS 120B', badge: '120B' },
   { id: 'qwen3.8-27b', label: 'Qwen 3.8 27B', badge: 'Gen 3.8' },
-  { id: 'free-router', label: 'FreeRouter Auto', badge: 'Auto' }
+  { id: 'free-router', label: 'FreeRouter Auto', badge: 'Auto' },
+  { id: 'llm7-turbo', label: 'Turbo Peak Flash', badge: 'Cadangan' }
 ];
 
 const BOT_ACCENT_SWATCHES = ['#0890ff', '#06b6d4', '#f97316', '#10b981', '#a855f7', '#ec4899', '#eab308'];

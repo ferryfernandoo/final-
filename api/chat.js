@@ -164,15 +164,23 @@ export default async function handler(req) {
 
       const OVH_URL = 'https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions';
       const KILO_URL = 'https://api.kilo.ai/api/gateway/chat/completions';
-      const kiloFallbackModel = /ultra|550b/.test(modelLow)
-        ? 'nvidia/nemotron-3-ultra-550b-a55b:free'
-        : 'nvidia/nemotron-3.5-lightning:free';
+      const kiloFallbackModel = /super|ultra|550b/.test(modelLow)
+        ? 'nvidia/nemotron-3.5-super-vl:free'
+        : (/nano|omni/.test(modelLow)
+          ? 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free'
+          : 'nvidia/nemotron-3.5-lightning:free');
 
       // Build ordered upstream candidates matching the user's actual chosen model family!
       const candidates = [];
       if (isNemotronRequested) {
         candidates.push({ provider: 'kilo', url: KILO_URL, model: kiloFallbackModel, timeoutMs: 12000 });
-        candidates.push({ provider: 'ovh', url: OVH_URL, model: 'Mistral-Small-3.2-24B-Instruct-2506', timeoutMs: 8000 });
+        if (kiloFallbackModel !== 'nvidia/nemotron-3.5-super-vl:free') {
+          candidates.push({ provider: 'kilo', url: KILO_URL, model: 'nvidia/nemotron-3.5-super-vl:free', timeoutMs: 12000 });
+        }
+        if (kiloFallbackModel !== 'nvidia/nemotron-3.5-lightning:free') {
+          candidates.push({ provider: 'kilo', url: KILO_URL, model: 'nvidia/nemotron-3.5-lightning:free', timeoutMs: 10000 });
+        }
+        candidates.push({ provider: 'ovh', url: OVH_URL, model: 'Meta-Llama-3_3-70B-Instruct', timeoutMs: 8000 });
       } else if (/gpt-oss|north-mini-code/.test(modelLow)) {
         candidates.push({ provider: 'ovh', url: OVH_URL, model: 'gpt-oss-120b', timeoutMs: 5500, stripReasoning: !wantsReasoning });
         candidates.push({ provider: 'ovh', url: OVH_URL, model: 'gpt-oss-20b', timeoutMs: 5000, stripReasoning: !wantsReasoning });
@@ -246,6 +254,7 @@ export default async function handler(req) {
             upPayload.chat_template_kwargs = { enable_thinking: false };
           } else if (cand.provider === 'ovh' && cand.model.startsWith('gpt-oss') && !wantsReasoning) {
             upPayload.reasoning_effort = 'low';
+            upPayload.max_tokens = Math.max(maxTokCap, 256);
           }
 
           const upResp = await fetch(cand.url, {

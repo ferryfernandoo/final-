@@ -14,14 +14,16 @@ import { getDeviceId } from '../services/realtimeSyncService';
 import './AgentChat.css';
 
 const CODEX_MODELS = [
-  { id: 'nemotron-3.5-lightning', label: 'Nemotron 3.5 Lightning', badge: 'Recommended', desc: 'Cepat, stabil, dan akurat untuk eksekusi agent asinkron.' },
-  { id: 'llama-3.3-70b', label: 'Llama 3.3 70B Turbo', badge: 'Turbo ~0.5s', desc: 'Respons kilat & tahan antrean padat di jam sibuk.' },
-  { id: 'gpt-oss-120b', label: 'GPT-OSS 120B', badge: '120B Code', desc: 'Kapasitas 120B kuat untuk koding multi-file & debugging.' },
-  { id: 'mistral-small-3.2-24b', label: 'Mistral Small 3.2 24B', badge: 'Fast VL', desc: 'Multimodal teks & visual super responsif (~0.6s).' },
-  { id: 'llm7-turbo', label: 'Turbo Peak Flash', badge: 'Anti-Padat', desc: 'Jalur 4-cloud independen bebas antre saat jam sibuk.' },
-  { id: 'qwen3.8-27b', label: 'Qwen 3.8 27B', badge: 'Gen 3.8', desc: 'Penalaran presisi & sintesis riset tajam.' },
-  { id: 'free-router', label: 'FreeRouter Auto', badge: 'Auto', desc: 'Routing otomatis ke engine paling responsif.' },
-  { id: 'qwen2.5-vl-72b', label: 'Qwen 2.5 VL 72B', badge: 'Multimodal', desc: 'Analisis dokumen visual & sintesis umum.' }
+  { id: 'nemotron-3.5-super-vl', label: 'Nemotron 3.5 Super VL', badge: '#1 Terpintar', desc: 'Skor 100% coding, agentic & logika • Vision + konteks 800K.' },
+  { id: 'llama-3.3-70b', label: 'Llama 3.3 70B Turbo', badge: '#2 100% • 1.4s', desc: 'Skor 100% coding, agentic & logika • respons kilat ~1.4 detik.' },
+  { id: 'qwen2.5-vl-72b', label: 'Qwen 2.5 VL 72B', badge: '#3 100% • Vision', desc: 'Skor 100% coding, agentic, logika & analisis visual.' },
+  { id: 'nemotron-3.5-lightning', label: 'Nemotron 3.5 Lightning', badge: 'Cepat • 838K', desc: 'Cepat, stabil, dan akurat untuk eksekusi agent asinkron.' },
+  { id: 'mistral-small-3.2-24b', label: 'Mistral Small 3.2 24B', badge: 'Fast VL', desc: 'Multimodal teks & visual responsif.' },
+  { id: 'nemotron-3-nano-omni-reasoning', label: 'Nemotron 3 Nano Omni', badge: '30B MoE', desc: 'Ringan & kuat untuk penalaran cepat.' },
+  { id: 'gpt-oss-120b', label: 'GPT-OSS 120B', badge: '120B OSS', desc: 'Kapasitas 120B untuk koding & arsitektur.' },
+  { id: 'qwen3.8-27b', label: 'Qwen 3.8 27B', badge: 'Gen 3.8', desc: 'Penulisan alami & Bahasa Indonesia.' },
+  { id: 'free-router', label: 'FreeRouter Auto', badge: 'Auto', desc: 'Routing otomatis ke engine tersedia.' },
+  { id: 'llm7-turbo', label: 'Turbo Peak Flash', badge: 'Cadangan', desc: 'Jalur cadangan saat trafik padat.' }
 ];
 
 const AGENT_I18N = {

@@ -761,9 +761,11 @@ export function getUpstreamModelPlan(requestedModel = '', options = {}) {
         : ['Meta-Llama-3_3-70B-Instruct', 'Qwen2.5-VL-72B-Instruct', 'Mistral-Small-3.2-24B-Instruct-2506', 'gpt-oss-20b'];
 
   // Verified stream-compatible Kilo Free Gateway models (reflection/beam-free 404s on stream:true, so excluded)
-  const kiloPreferred = lower === 'nemotron-3-nano-omni-reasoning'
-    ? ['nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free', 'nvidia/nemotron-3.5-lightning:free', 'nvidia/nemotron-3.5-super-vl:free', 'liquid/lfm-3-1.7b:free']
-    : ['nvidia/nemotron-3.5-lightning:free', 'nvidia/nemotron-3.5-super-vl:free', 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free', 'liquid/lfm-3-1.7b:free'];
+  const kiloPreferred = (lower === 'nemotron-3.5-super-vl' || lower === 'nemotron-3-ultra-550b')
+    ? ['nvidia/nemotron-3.5-super-vl:free', 'nvidia/nemotron-3.5-lightning:free', 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free']
+    : (lower === 'nemotron-3-nano-omni-reasoning'
+      ? ['nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free', 'nvidia/nemotron-3.5-super-vl:free', 'nvidia/nemotron-3.5-lightning:free']
+      : ['nvidia/nemotron-3.5-super-vl:free', 'nvidia/nemotron-3.5-lightning:free', 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free']);
 
   const modelsByPlatform = {
     freellmapi: gatewayModels,
