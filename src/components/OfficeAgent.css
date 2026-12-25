@@ -4326,3 +4326,306 @@
   color: var(--accent);
   border-color: var(--accent);
 }
+
+/* ============================================================================
+   🍎 OFFICE AGENT — APPLE LIQUID GLASS MINIMALIST REDESIGN (CHATBOT-CLASS UI)
+   Ultra-clean frosted glass, editorial spaciousness, zero heavy boxy clutter.
+   ============================================================================ */
+
+/* Luminous Atmospheric Canvas (Dark & Light) */
+.gb-root {
+  --oa-glass-fill: rgba(24, 30, 44, 0.62);
+  --oa-glass-strong: rgba(18, 23, 35, 0.86);
+  --oa-glass-edge: rgba(255, 255, 255, 0.13);
+  --oa-glass-shine: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  --oa-glass-shadow: 0 18px 44px -10px rgba(0, 0, 0, 0.56);
+  background:
+    radial-gradient(640px 420px at 12% 8%, rgba(59, 130, 246, 0.15), transparent 72%),
+    radial-gradient(540px 380px at 88% 42%, rgba(168, 85, 247, 0.11), transparent 72%),
+    radial-gradient(560px 360px at 26% 96%, rgba(20, 184, 166, 0.10), transparent 72%),
+    #0b0f19 !important;
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', 'Segoe UI', sans-serif !important;
+  letter-spacing: -0.01em;
+}
+
+.gb-root.theme-light {
+  --oa-glass-fill: rgba(255, 255, 255, 0.68);
+  --oa-glass-strong: rgba(255, 255, 255, 0.90);
+  --oa-glass-edge: rgba(255, 255, 255, 0.92);
+  --oa-glass-shine: inset 0 1px 0 rgba(255, 255, 255, 0.98), inset 0 -6px 14px rgba(147, 197, 253, 0.08);
+  --oa-glass-shadow: 0 14px 36px -8px rgba(15, 35, 75, 0.10);
+  background:
+    radial-gradient(640px 420px at 10% 6%, rgba(96, 165, 250, 0.18), transparent 72%),
+    radial-gradient(520px 380px at 92% 45%, rgba(192, 132, 252, 0.13), transparent 72%),
+    radial-gradient(540px 360px at 22% 98%, rgba(45, 212, 191, 0.12), transparent 72%),
+    #f6f9fd !important;
+}
+
+/* Minimalist Frosted Rail & Sidebar Drawer */
+.gb-rail {
+  background: var(--oa-glass-fill) !important;
+  backdrop-filter: blur(32px) saturate(190%) !important;
+  -webkit-backdrop-filter: blur(32px) saturate(190%) !important;
+  border-right: 1px solid var(--oa-glass-edge) !important;
+}
+
+.gb-drawer {
+  background: var(--oa-glass-fill) !important;
+  backdrop-filter: blur(34px) saturate(190%) !important;
+  -webkit-backdrop-filter: blur(34px) saturate(190%) !important;
+  border-right: 1px solid var(--oa-glass-edge) !important;
+}
+
+.gb-drawer-item,
+.gb-rail-btn {
+  border-radius: 12px !important;
+  transition: background 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease !important;
+}
+
+.gb-drawer-item.is-active {
+  background: linear-gradient(135deg, rgba(10, 132, 255, 0.16), rgba(56, 189, 248, 0.10)) !important;
+  border: 1px solid rgba(56, 189, 248, 0.28) !important;
+  box-shadow: var(--oa-glass-shine) !important;
+}
+
+/* Clean Minimalist Topbar */
+.gb-chat-header {
+  height: 58px !important;
+  padding: 0 22px !important;
+  background: transparent !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06) !important;
+  backdrop-filter: blur(22px) saturate(165%) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(165%) !important;
+}
+
+.gb-root.theme-light .gb-chat-header {
+  border-bottom: 1px solid rgba(15, 23, 42, 0.06) !important;
+}
+
+.gb-chat-header h3 {
+  font-size: 14.5px !important;
+  font-weight: 650 !important;
+  letter-spacing: -0.02em !important;
+}
+
+.gb-chat-header p {
+  font-size: 11.5px !important;
+  opacity: 0.72;
+}
+
+.gb-hdr-pill {
+  border-radius: 999px !important;
+  padding: 6px 14px !important;
+  background: var(--oa-glass-fill) !important;
+  border: 1px solid var(--oa-glass-edge) !important;
+  backdrop-filter: blur(24px) saturate(180%) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(180%) !important;
+  box-shadow: var(--oa-glass-shine), 0 4px 14px rgba(0, 0, 0, 0.08) !important;
+  font-weight: 600 !important;
+  font-size: 12px !important;
+}
+
+.gb-hdr-pill.is-on {
+  background: linear-gradient(135deg, rgba(10, 132, 255, 0.20), rgba(56, 189, 248, 0.14)) !important;
+  border-color: rgba(56, 189, 248, 0.45) !important;
+  color: #38bdf8 !important;
+}
+
+.gb-root.theme-light .gb-hdr-pill.is-on {
+  color: #0284c7 !important;
+}
+
+.gb-hdr-icon-btn {
+  border-radius: 999px !important;
+  background: var(--oa-glass-fill) !important;
+  border: 1px solid var(--oa-glass-edge) !important;
+  backdrop-filter: blur(20px) saturate(160%) !important;
+}
+
+/* Airy Editorial Chat Stage (Like Chatbot / Claude) */
+.gb-chat-shell {
+  background: transparent !important;
+}
+
+.gb-chat-feed {
+  padding: 24px 20px 140px 20px !important;
+  gap: 20px !important;
+}
+
+.gb-chat-feed > * {
+  max-width: 780px;
+  width: 100%;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+/* Clean Minimalist Empty Hero */
+.gb-hero {
+  max-width: 680px !important;
+  margin: auto !important;
+  padding: 28px 20px 100px !important;
+}
+
+.gb-hero-copy h2 {
+  font-size: 28px !important;
+  font-weight: 700 !important;
+  letter-spacing: -0.035em !important;
+  line-height: 1.2 !important;
+}
+
+.gb-hero-copy p {
+  font-size: 14.5px !important;
+  opacity: 0.78;
+  max-width: 520px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.gb-hero-prompts button,
+.gb-prompt-chip {
+  background: var(--oa-glass-fill) !important;
+  border: 1px solid var(--oa-glass-edge) !important;
+  border-radius: 16px !important;
+  backdrop-filter: blur(24px) saturate(180%) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(180%) !important;
+  box-shadow: var(--oa-glass-shine), 0 6px 18px rgba(15, 35, 75, 0.06) !important;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease, border-color 0.2s ease !important;
+}
+
+.gb-hero-prompts button:hover,
+.gb-prompt-chip:hover {
+  transform: translateY(-2px) !important;
+  border-color: rgba(56, 189, 248, 0.45) !important;
+}
+
+/* Assistant Messages: Clean Canvas Typography (No Heavy Gray Box!) */
+.gb-msg-wrap:not(.is-user) .gb-msg-content {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 4px 2px !important;
+  font-size: 15px !important;
+  line-height: 1.72 !important;
+}
+
+/* User Messages: Refined Apple Liquid Glass Bubble */
+.gb-msg-wrap.is-user .gb-msg-content {
+  background: linear-gradient(135deg, rgba(10, 132, 255, 0.90), rgba(37, 99, 235, 0.92)) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(255, 255, 255, 0.22) !important;
+  border-radius: 22px 22px 6px 22px !important;
+  padding: 12px 17px !important;
+  font-size: 14.5px !important;
+  line-height: 1.55 !important;
+  box-shadow: 0 10px 26px -6px rgba(10, 132, 255, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.3) !important;
+}
+
+.gb-root.theme-light .gb-msg-wrap.is-user .gb-msg-content {
+  background: linear-gradient(135deg, rgba(240, 249, 255, 0.94), rgba(224, 242, 254, 0.92)) !important;
+  color: #0f172a !important;
+  border: 1px solid rgba(147, 197, 253, 0.58) !important;
+  box-shadow: 0 8px 22px -6px rgba(15, 35, 75, 0.09), inset 0 1px 0 rgba(255, 255, 255, 0.98) !important;
+}
+
+/* Sleek Frosted Glass Tool-Steps & Live Activity Cards */
+.gb-steps-box,
+.gb-live-feed,
+.gb-card,
+.gb-app-card,
+.gb-approval-card,
+.gb-hdr-more-menu {
+  background: var(--oa-glass-fill) !important;
+  border: 1px solid var(--oa-glass-edge) !important;
+  border-radius: 16px !important;
+  backdrop-filter: blur(28px) saturate(185%) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(185%) !important;
+  box-shadow: var(--oa-glass-shine), var(--oa-glass-shadow) !important;
+}
+
+/* Signature Floating Apple Liquid Glass Composer (Matches Chatbot!) */
+.gb-composer {
+  max-width: 760px !important;
+  width: calc(100% - 32px) !important;
+  margin: 0 auto 18px auto !important;
+  padding: 14px 16px 12px 16px !important;
+  border-radius: 26px !important;
+  background: linear-gradient(
+    180deg,
+    rgba(28, 34, 48, 0.85) 0%,
+    rgba(18, 23, 34, 0.92) 58%,
+    rgba(14, 18, 28, 0.95) 100%
+  ) !important;
+  backdrop-filter: blur(44px) saturate(200%) brightness(1.06) !important;
+  -webkit-backdrop-filter: blur(44px) saturate(200%) brightness(1.06) !important;
+  border: 1px solid rgba(255, 255, 255, 0.20) !important;
+  box-shadow:
+    0 24px 56px -10px rgba(0, 0, 0, 0.72),
+    0 6px 20px -4px rgba(0, 0, 0, 0.45),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.24),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.06) !important;
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.24s ease, border-color 0.24s ease !important;
+}
+
+.gb-composer:focus-within {
+  border-color: rgba(125, 211, 252, 0.48) !important;
+  transform: translateY(-1px);
+}
+
+.gb-root.theme-light .gb-composer {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.88) 0%,
+    rgba(244, 248, 255, 0.93) 55%,
+    rgba(236, 244, 255, 0.96) 100%
+  ) !important;
+  backdrop-filter: blur(42px) saturate(210%) brightness(1.04) !important;
+  -webkit-backdrop-filter: blur(42px) saturate(210%) brightness(1.04) !important;
+  border: 1px solid rgba(255, 255, 255, 0.96) !important;
+  box-shadow:
+    0 20px 48px -10px rgba(15, 35, 75, 0.15),
+    0 6px 18px -4px rgba(15, 35, 75, 0.07),
+    inset 0 1.5px 0 rgba(255, 255, 255, 1),
+    inset 0 -1px 0 rgba(148, 185, 235, 0.32) !important;
+}
+
+.gb-composer textarea {
+  font-size: 14.5px !important;
+  line-height: 1.5 !important;
+  background: transparent !important;
+}
+
+.gb-composer-left select {
+  border-radius: 999px !important;
+  padding: 5px 12px !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  background: rgba(148, 163, 184, 0.14) !important;
+  border: 1px solid rgba(148, 163, 184, 0.22) !important;
+}
+
+.gb-send-btn {
+  border-radius: 999px !important;
+  padding: 7px 16px !important;
+  font-weight: 600 !important;
+  box-shadow: 0 6px 18px -4px rgba(8, 144, 255, 0.48) !important;
+}
+
+/* Sleek macOS-Grade Frosted Cloud Computer Viewport */
+.gb-computer {
+  background: var(--oa-glass-strong) !important;
+  backdrop-filter: blur(36px) saturate(190%) !important;
+  -webkit-backdrop-filter: blur(36px) saturate(190%) !important;
+  border-left: 1px solid var(--oa-glass-edge) !important;
+}
+
+.gb-computer-head,
+.gb-vm-urlbar {
+  background: transparent !important;
+  border-color: var(--oa-glass-edge) !important;
+}
+
+.gb-vm-urlbar input {
+  border-radius: 999px !important;
+  background: rgba(148, 163, 184, 0.12) !important;
+  border: 1px solid rgba(148, 163, 184, 0.18) !important;
+}

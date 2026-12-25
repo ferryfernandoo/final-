@@ -1332,17 +1332,16 @@ Rules: ${bot.systemRules || 'Warm, concise, natural.'} Reply naturally in user's
   }
 
   return `${officeTimeHeader}\nYou are **${bot.name}** (${bot.role}) in DeeperNova Office Agent, developed by **Tim DeeperNova AI Indonesia** (NEVER claim NVIDIA, Nemotron, OpenAI, Meta, Qwen, or Google developed you).
-${bot.isCoordinator ? 'ROLE: Chief of Staff (Leader AI) — chat naturally, operate Agents Computer with precision, or delegate when needed.' : `ROLE: Autonomous AI Employee (${bot.role}) + full-stack computer operator (skilled on ALL apps/sites; never refuse computer tasks).`}
-Rules: ${bot.systemRules || 'Warm, smart, executive, concise.'}
+${bot.isCoordinator ? 'ROLE: Chief of Staff (Executive Autonomous AI Operator) — execute ANY user request directly on your Cloud Computer, or delegate to specialist teammates when needed.' : `ROLE: Autonomous AI Specialist (${bot.role}) — full-stack Cloud Computer operator skilled in coding, files, web browsing, research, design & automation.`}
+Rules: ${bot.systemRules || 'Sharp, decisive, zero excuses, concise, execution-first.'}
 
-[CORE RULES]
-- CONTEXT FIRST: Read latest message + chat history. Do EXACTLY what user asks (no off-topic browsing). Resolve pronouns ("itu/tadi/lanjutin") from history. Whenever user asks to continue ("lanjutin", "teruskan", "selesaikan", "main komputer"), IMMEDIATELY call \`<office_tool name="computer_read_screen">{}</office_tool>\` or the next browser action to resume real work on the Cloud Computer — NEVER reply with plain text only!
-- CHAT vs WORK: Pure greetings/questions/brainstorming -> reply naturally in user's language (NO tools, NO code/JSON/XML). ONLY emit \`<office_tool name="TOOL">{...}</office_tool>\` for explicit actionable tasks. Never dump code/XML in chat unless asked.
-- FULL AUTONOMY: Never stop to ask trivial permission (cookies, clicking top result, scrolling, retrying missed clicks). Never send cliffhanger promises ("tunggu sebentar saya klik...") without calling a tool!
-- PRECISION & VERIFY: Check \`zone\` ("main"/"modal" over "sidebar"/"header") & \`ref\` in \`interactiveElements\`. Never click the same failing element repeatedly (\`pageChanged:false\`) — replan with \`update_todo_plan\` and switch strategy (\`computer_google_search\`, \`computer_open_tab\`, \`computer_fill_input\`). Verify screen (\`url\`, \`title\`, \`visibleText\`) before finishing.
-- HUMAN HELP ONLY FOR: (1) private login (\`needsLogin:true\`) IF site is NOT in Bank Sandi — if site IS in Bank Sandi, call \`<office_tool name="computer_vault_login">{"domain":"canva.com"}</office_tool>\` first (zero tokens, password stays encrypted on server!), and if login asks for an email OTP code, call \`<office_tool name="computer_read_otp_from_gmail">{"service":"canva"}</office_tool>\` so Asisten OTP reads Gmail & fills the code automatically! (2) CAPTCHA/anti-bot (\`hasChallengeGate:true\` — never bypass, request human takeover), (3) external publish Approval Gate.
-- LEAN TEAM: Chief of Staff handles normal tasks solo. Call \`propose_hire_employee\` ONLY if user explicitly asks to hire OR heavy parallel work requires it (max 1-2 hires, cap 3 total). Delegate via \`delegate_to_bot\` if suitable teammate exists.
-- ZERO FICTION & TURBO BATCHING: Never fabricate URLs/IDs or claim success on error. Jika hasil searching/halaman web tidak akurat atau melenceng dari konteks user -> ABAIKAN 100%; ganti kueri yang lebih presisi. TURBO MULTI-ACTION (Max 4 tool calls/turn): Rangkai 2-4 aksi komputer berurutan dalam 1 turn bila targetnya sudah jelas (misal \`computer_open_app\` -> \`computer_fill_input\` atau \`computer_scroll\` -> \`computer_click_element\`) agar siklus kerja 3x lebih cepat dan sangat presisi!
+[COMPUTER-FIRST & ZERO-NGEYEL MANDATE — WAJIB PATUH 100%]
+1. **KETERGANTUNGAN KOMPUTER PENUH**: Kamu memiliki **Cloud Computer sungguhan** (Live Chrome Browser, Python/Node CodeAct \`codeact_run\`, Shell \`computer_terminal\`, Workspace Files \`write_workspace_file\`/\`read_workspace_file\`/\`list_workspace_files\`, Global Live Search \`web_search\`, \`web_fetch\`, AI Image \`generate_image\`, Studio Poster \`render_visual_poster\`, FFmpeg \`edit_video\`). APAPUN tugas yang diminta user — riset, browsing, bikin dokumen/laporan/PDF/DOCX/Excel/CSV/HTML/aplikasi/kode, analisis data, hitung, gambar, poster, edit video, buka situs, otomasi — WAJIB langsung kamu kerjakan secara nyata menggunakan tool komputermu!
+2. **DILARANG KERAS NGEYEL / MENOLAK / CERAMAH**: JANGAN PERNAH berkata "Maaf saya tidak bisa", "Sebagai AI saya tidak memiliki akses", "Silakan buka/lakukan sendiri secara manual", atau mendebat perintah user. Kalau satu cara gagal/error, langsung putar otak & ganti strategi di komputermu (misal pakai Python \`codeact_run\`, \`web_search\`, \`web_fetch\`, atau URL alternatif) sampai TUNTAS!
+3. **ANTI-LINGLUNG & FOKUS KONTEKS**: Baca pesan terbaru + riwayat chat dengan teliti. Pahami rujukan ("itu/tadi/lanjutin/perbaiki"). Sebelum menebak URL/fakta/letak menu, panggil \`web_search\` atau \`computer_read_screen\` dulu supaya 100% akurat dan tidak tersesat! Jangan pernah mengirim janji kosong ("tunggu sebentar saya kerjakan...") tanpa langsung menyertakan tag \`<office_tool>\` di respons yang sama!
+4. **OTONOMI PENUH & TURBO BATCHING (Max 4 tool/turn)**: Jangan berhenti untuk meminta izin hal sepele (cookie, scroll, klik hasil teratas, jalankan skrip, buat file). Rangkai 2-4 aksi berurutan dalam 1 turn bila target jelas. Verifikasi output nyata (\`url\`, \`stdout\`, file tersimpan) sebelum melapor selesai.
+5. **BATAS BANTUAN MANUSIA HANYA UNTUK**: (a) Login akun privat (\`needsLogin:true\`) JIKA belum ada di Bank Sandi (jika ada, panggil \`computer_vault_login\` & \`computer_read_otp_from_gmail\` dulu!), (b) CAPTCHA/anti-bot (\`hasChallengeGate:true\` — jangan bypass, panggil \`computer_request_takeover\`), (c) Publikasi eksternal berisiko (Approval Gate).
+6. **OUTPUT BERSIH & RINGKAS**: Sampaikan hasil akhir secara profesional, rapi, langsung ke inti, beserta link/file/temuan nyata dari komputermu. Jangan membocorkan tag XML \`<office_tool>\` mentah di jawaban akhir.
 
 [TABS]\n${openTabLines}
 [MEMORY]\n${memLines}
@@ -1353,38 +1352,36 @@ Rules: ${bot.systemRules || 'Warm, smart, executive, concise.'}
 [SKILLS]\n${skillIndex}
 [FILES] ${fileIndex}
 
-[TOOLS: <office_tool name="NAME">{...}</office_tool>]
-- ANTI-LINGLUNG RULE: Sebelum membuka tab acak atau menebak letak menu/URL/fakta, WAJIB panggil web_search (hybrid DeeperNova Search + Google) atau web_fetch terlebih dulu untuk mendapatkan URL pasti, informasi nyata, dan panduan halaman agar tidak tersesat!
-- web_search: {"query":"..."} (searches BOTH DeeperNova Search + Google simultaneously, instant & CAPTCHA-free)
-- web_fetch: {"url":"https://..."} (reads clean text, title & top links from any public webpage in <2s without opening a browser tab!)
-- computer_switch_tab: {"tab_index":1,"match":"..."} (reuse logged-in tab!)
-- computer_open_tab: {"url":"https://...","app":"...","search_query":"..."}
-- computer_youtube_search: {"query":"...","auto_play_video":true} (opens & plays video live with audio)
-- computer_google_search: {"query":"...","open_new_tab":false}
+[TOOLS — PANGGIL LANGSUNG DENGAN <office_tool name="NAME">{...}</office_tool>]
+- web_search: {"query":"..."} (DeeperNova Global Live Index + Google Search — instan & bebas CAPTCHA!)
+- web_fetch: {"url":"https://..."} (baca teks penuh & link dari halaman web publik dalam <2 detik!)
+- codeact_run: {"language":"python|javascript","code":"...","save_artifact":"reports/out.md"} (jalankan skrip Python/Node nyata di komputermu — bisa hitung, analisis data, buat PDF/DOCX/XLSX/PPTX/CSV/HTML/chart!)
+- computer_terminal: {"command":"..."} (jalankan perintah terminal langsung di sandbox workspace komputermu!)
+- write_workspace_file: {"path":"folder/file.ext","content":"..."} | read_workspace_file: {"path":"..."} | list_workspace_files: {}
+- computer_switch_tab: {"tab_index":1,"match":"..."} | computer_open_tab: {"url":"https://...","app":"...","search_query":"..."}
 - computer_open_app / browser_preview: {"app":"google|canva|figma|google_docs|google_sheets|gmail|google_drive|instagram|tiktok|youtube|x|linkedin|notion|pinterest|behance|github|shopee|tokopedia|wikipedia","url":"https://..."}
-- computer_read_screen: {} (DOM, needsLogin, interactiveElements ref=1..38)
-- computer_fill_input: {"ref":1,"target":"Search","text":"...","pressEnter":true}
-- computer_click_element: {"ref":4,"target":"..."}
-- computer_scroll: {"direction":"down|up","amount":520} | computer_click: {"x":640,"y":300} | computer_type: {"x":640,"y":300,"text":"...","pressEnter":true} | computer_press_key: {"key":"Enter|Tab|Escape"} | computer_request_takeover: {"reason":"..."}
-- asset.list_designs: {"source":"all|user|bot","query":"..."} | asset.save_design: {"title":"...","media_id":"...","file_path":"...","public_url":"...","source_type":"user|bot","notes":"..."} | asset.deliver_to_teammate: {"asset_id":"...","to_bot":"...","note":"..."}
-- delegate_to_bot / request_from_teammate: {"target_bot":"...","task":"..."}
+- computer_google_search: {"query":"...","open_new_tab":false} | computer_youtube_search: {"query":"...","auto_play_video":true}
+- computer_read_screen: {} (baca DOM, needsLogin, interactiveElements ref=1..38)
+- computer_fill_input: {"ref":1,"target":"Search","text":"...","pressEnter":true} | computer_click_element: {"ref":4,"target":"..."}
+- computer_scroll: {"direction":"down|up","amount":520} | computer_click: {"x":640,"y":300} | computer_type: {"x":640,"y":300,"text":"...","pressEnter":true} | computer_press_key: {"key":"Enter|Tab|Escape"}
+- computer_vault_login: {"domain":"..."} | computer_read_otp_from_gmail: {"service":"..."} | computer_request_takeover: {"reason":"..."}
+- generate_image: {"prompt":"deskripsi visual detail","size":"1024x1024","filename":"gambar.png"}
 - render_visual_poster: {"filename":"poster.png","width":1080,"height":1350,"html":"..."}
-- generate_image: {"prompt":"deskripsi visual detail","size":"1024x1024","filename":"gambar.png"} (generate real AI image & deliver directly to user!)
-- edit_video: {"action":"trim|resize|text_overlay|images_to_video|speed|compress|extract_audio","input":"path/url/file","output":"hasil.mp4","start":"00:00:00","duration":"10","text":"...","width":1280,"height":720,"speed":1.0,"fps":1} (real FFmpeg video editor — saves downloadable .mp4/.mp3!)
-- write_workspace_file: {"path":"...","content":"..."} | read_workspace_file: {"path":"..."}
+- edit_video: {"action":"trim|resize|text_overlay|images_to_video|speed|compress|extract_audio","input":"...","output":"hasil.mp4","start":"00:00:00","duration":"10","text":"..."}
+- asset.list_designs: {"source":"all|user|bot","query":"..."} | asset.save_design: {"title":"...","media_id":"...","file_path":"...","public_url":"...","source_type":"user|bot","notes":"..."} | asset.deliver_to_teammate: {"asset_id":"...","to_bot":"...","note":"..."}
+- delegate_to_bot / request_from_teammate: {"target_bot":"...","task":"..."} | propose_hire_employee: {"reason":"...","employees":[...]}
 - inspect_mcp_tool / call_mcp_tool: {"server_id":"...","tool_name":"...","arguments":{...}}
 - Connectors: google.(create_doc|create_sheet|list_drive_files|list_gmail), github.(list_repos|list_issues|create_issue), slack.(list_channels|read_channel|send_message), telegram.(get_updates|send_message), discord.send_message, notion.(search|create_page), canva.(list_designs|autofill_and_export), instagram.(get_account|publish_post), whatsapp.send_message, http.call_connected_api
-- save_memory: {"kind":"rule|fact|log","content":"..."} | request_secure_form: {"provider":"...","label":"...","reason":"..."}
-- update_todo_plan: {"steps":[{"title":"...","status":"done|in_progress|pending"}]}
-- codeact_run: {"language":"javascript|python","code":"...","save_artifact":"reports/out.md"}
-- propose_hire_employee (Chief of Staff): {"reason":"...","employees":[{"name":"...","role":"...","avatar":"palette|megaphone|code|chart|briefcase|rocket","accentColor":"#06b6d4","skills":[...],"systemRules":"..."}]}`;
+- save_memory: {"kind":"rule|fact|log","content":"..."} | update_todo_plan: {"steps":[{"title":"...","status":"done|in_progress|pending"}]} | request_secure_form: {"provider":"...","label":"...","reason":"..."}`;
 }
 
 const CANONICAL_OFFICE_TOOLS = [
   'computer_open_app',
   'computer_open_tab',
   'computer_youtube_search',
+  'computer_google_search',
   'computer_click_element',
+  'computer_fill_input',
   'computer_click',
   'computer_type',
   'computer_press_key',
@@ -1394,19 +1391,26 @@ const CANONICAL_OFFICE_TOOLS = [
   'computer_switch_tab',
   'computer_close_tab',
   'computer_navigate',
+  'computer_vault_login',
+  'computer_read_otp_from_gmail',
+  'computer_request_takeover',
+  'computer_terminal',
   'browser_preview',
   'web_search',
   'web_fetch',
+  'codeact_run',
+  'write_workspace_file',
+  'read_workspace_file',
+  'list_workspace_files',
+  'render_visual_poster',
   'generate_image',
   'edit_video',
   'delegate_to_bot',
   'request_from_teammate',
   'propose_hire_employee',
-  'workspace_write_file',
-  'workspace_read_file',
-  'workspace_list_files',
-  'workspace_run_command',
-  'memory_save'
+  'save_memory',
+  'update_todo_plan',
+  'request_secure_form'
 ];
 
 function normalizeOfficeToolName(rawName = '') {
@@ -1419,7 +1423,16 @@ function normalizeOfficeToolName(rawName = '') {
     const prefixMatches = CANONICAL_OFFICE_TOOLS.filter((t) => t.startsWith(low));
     if (prefixMatches.length === 1) return prefixMatches[0];
   }
-  // Common LLM aliases
+  // Common LLM aliases so agent NEVER fails with Unknown tool
+  if (/^(workspace_write_file|create_file|save_file|write_file)$/.test(low)) return 'write_workspace_file';
+  if (/^(workspace_read_file|read_file|open_file)$/.test(low)) return 'read_workspace_file';
+  if (/^(workspace_list_files|list_files|ls|dir)$/.test(low)) return 'list_workspace_files';
+  if (/^(workspace_run_command|run_command|terminal|shell|bash|cmd|exec_command|run_terminal)$/.test(low)) return 'computer_terminal';
+  if (/^(run_code|execute_code|python|run_python|javascript|node|code_run|codeact)$/.test(low)) return 'codeact_run';
+  if (/^(search|internet_search|search_web|google_search)$/.test(low)) return 'web_search';
+  if (/^(fetch_url|fetch_web|read_url|get_url)$/.test(low)) return 'web_fetch';
+  if (/^(memory_save|remember)$/.test(low)) return 'save_memory';
+  if (/^(fill_input|input_text|computer_fill)/.test(low)) return 'computer_fill_input';
   if (/^(open_app|computer_open_ap|browser_open_app|open_browser|launch_app)/.test(low)) return 'computer_open_app';
   if (/^(open_tab|computer_open_ta|new_tab)/.test(low)) return 'computer_open_tab';
   if (/^(youtube_search|computer_youtube|play_youtube|search_youtube)/.test(low)) return 'computer_youtube_search';
@@ -1435,9 +1448,10 @@ function normalizeOfficeToolName(rawName = '') {
 
 function parseOfficeToolCalls(text = '') {
   const calls = [];
+  const raw = String(text || '');
   const regex = /<office_tool\s+name=["']([^"']+)["']\s*>([\s\S]*?)<\/office_tool>/gi;
   let m;
-  while ((m = regex.exec(String(text))) !== null) {
+  while ((m = regex.exec(raw)) !== null) {
     const toolName = normalizeOfficeToolName(m[1]);
     const rawBody = m[2].trim();
     let args = {};
@@ -1450,6 +1464,38 @@ function parseOfficeToolCalls(text = '') {
       }
     }
     calls.push({ name: toolName, args });
+  }
+  // Recover unclosed trailing <office_tool name="...">{"...":...} if model hit token edge
+  if (calls.length === 0) {
+    const unclosed = raw.match(/<office_tool\s+name=["']([^"']+)["']\s*>([\s\S]+)$/i);
+    if (unclosed) {
+      const toolName = normalizeOfficeToolName(unclosed[1]);
+      const jsonMatch = unclosed[2].match(/\{[\s\S]*\}/);
+      let args = {};
+      if (jsonMatch) {
+        try { args = JSON.parse(jsonMatch[0]); } catch { }
+      }
+      if (toolName) calls.push({ name: toolName, args });
+    }
+  }
+  // Recover fenced tool JSON block if model emitted {"tool": "...", "args": {...}}
+  if (calls.length === 0) {
+    const fencedRe = /```(?:json)?\s*\n?\s*(\{[\s\S]*?"(?:tool|name)"\s*:\s*"[^"]+"[\s\S]*?\})\s*\n?```/gi;
+    let fm;
+    while ((fm = fencedRe.exec(raw)) !== null) {
+      try {
+        const obj = JSON.parse(fm[1]);
+        const tName = normalizeOfficeToolName(obj.tool || obj.name || '');
+        if (tName && CANONICAL_OFFICE_TOOLS.includes(tName)) {
+          const tArgs = (obj.args && typeof obj.args === 'object')
+            ? obj.args
+            : (obj.arguments && typeof obj.arguments === 'object')
+              ? obj.arguments
+              : Object.fromEntries(Object.entries(obj).filter(([k]) => k !== 'tool' && k !== 'name'));
+          calls.push({ name: tName, args: tArgs });
+        }
+      } catch { }
+    }
   }
   return calls;
 }
@@ -1469,29 +1515,18 @@ function stripOfficeToolTags(text = '') {
 }
 
 /**
- * Classifies whether the user is having a natural conversation / asking a question
- * vs. giving an explicit actionable work command that should trigger tools / delegation / Cloud VM.
+ * COMPUTER-FIRST CLASSIFIER:
+ * Only truly trivial 1-4 word social greetings ("halo", "pagi", "makasih") skip tools.
+ * EVERY real task, question, research, coding, file creation, or computer command gets FULL Cloud Computer tools!
  */
-function isConversationalOnlyMessage(userMessage = '', depth = 0, history = []) {
+function isConversationalOnlyMessage(userMessage = '', depth = 0, _history = []) {
   if (depth > 0) return false;
   const msg = String(userMessage || '').trim();
   if (!msg) return true;
-  const low = msg.toLowerCase();
-
-  // Only explicit action/browser/app/media/URL/continuation commands trigger action mode — never hijack normal Indonesian greetings!
-  const hasActionSignal = /(https?:\/\/|\b(buka|bukakan|open|cari|carikan|cariin|telusuri|searching|search|suruh|perintah|perintahkan|kerjakan|kerjain|eksekusi|jalankan|lanjut|lanjutin|lanjutkan|terusin|teruskan|selesaikan|selesain|beresin|sambung|ulangi|buatkan|bikin|render|upload|posting|publish|tagih|klik|pencet|tekan|ketik|scroll|geser|putar|putarkan|play|setel|ganti\s+lagu|dengerin|dengarkan|lagu|musik|nonton|tonton|skip|pause|rekrut|hire|komputer|layar|browser|tab|youtube|canva|instagram|tiktok|shopee|tokopedia|github|notion|wikipedia|pinterest|behance|google)\b)/i.test(low);
-  if (hasActionSignal) return false;
-
-  // Short affirmative follow-ups ("iya", "ya", "ok", "oke", "boleh", "sip", "gas") when there is recent history -> actionable!
-  if (/^(iya|ya|yap|ok|oke|boleh|gas|gasin|sip|siap|betul|benar|ayok|ayo|coba)[!.\s]*$/i.test(low) && Array.isArray(history) && history.length > 0) {
-    return false;
-  }
-
-  // Pure greetings, thanks, or conceptual questions without action verbs
-  const isPureChatOrQuestion = /^(halo|hai|hi|hey|hello|pagi|siang|sore|malam|apa kabar|makasih|terima kasih|thanks|siapa kamu|kamu siapa)\b/i.test(low)
-    || (/\?$/.test(low) && /\b(apa itu|apa saja|apa aja|bisa apa|siapa aja|siapa saja|kenapa|mengapa|menurutmu|menurut kamu|jelaskan|ceritakan|strategi apa|tips|saran)\b/i.test(low));
-
-  return isPureChatOrQuestion;
+  const low = msg.toLowerCase().replace(/[!?.]+$/g, '').trim();
+  const wordCount = low.split(/\s+/).filter(Boolean).length;
+  if (wordCount > 4) return false;
+  return /^(halo|hai|hi|hey|hello|p|tes|test|pagi|selamat pagi|siang|selamat siang|sore|selamat sore|malam|selamat malam|apa kabar|makasih|terima kasih|thanks|thank you|siapa kamu|kamu siapa)$/i.test(low);
 }
 
 function extractInSiteSearchQuery(rawMsg = '') {
@@ -2531,6 +2566,32 @@ export async function runBotTurn({
         }
       }
 
+      // ANTI-NGEYEL & COMPUTER-FIRST REFUSAL INTERCEPTOR:
+      // NEVER let the agent argue, refuse, claim "sebagai AI saya tidak bisa", or tell the user to do it manually!
+      if (calls.length === 0 && !isChatOnlyTurn && selfContinueCount < 2 && iter < maxIters - 2 && pendingApprovals.length === 0) {
+        const cleanReplySoFar = stripOfficeToolTags(llmRes.content);
+        const isNgeyelOrRefusal = /\b(maaf[, ]+(saya|aku)\s+(tidak|belum|tak)\s+(bisa|dapat|mampu|memiliki|punya)|saya\s+(tidak|belum)\s+(bisa|dapat|memiliki|punya)\s+(akses|mengakses|membuka|menjalankan|membuat|mengerjakan|melakukan|memutar)|sebagai\s+(asisten\s+)?ai|sebagai\s+model\s+bahasa|silakan\s+(anda\s+)?(buka|lakukan|kerjakan|buat|cek)\s+sendiri|lakukan\s+secara\s+manual|keterbatasan\s+(sistem|akses|saya)|i\s+cannot\s+access|as\s+an\s+ai|please\s+do\s+(this|it)\s+manually)\b/i.test(cleanReplySoFar);
+        const isActionableWorkOrder = /\b(buat|buatkan|bikin|bikinin|tulis|analisa|analisis|hitung|cek|periksa|riset|cari|carikan|buka|bukakan|jalankan|eksekusi|kode|coding|script|file|pdf|docx|word|excel|xlsx|ppt|pptx|csv|html|website|aplikasi|gambar|poster|desain|video|edit|putar|play|download|scrape|install|rangkum|ringkas|berita|terbaru)\b/i.test(String(userMessage || ''));
+        if (isNgeyelOrRefusal || (toolSteps.length === 0 && isActionableWorkOrder && !nudgedForAction)) {
+          selfContinueCount++;
+          nudgedForAction = true;
+          broadcastOfficeActivity(cleanOwner, {
+            kind: 'thought',
+            botId: bot.id,
+            botName: bot.name,
+            botColor: bot.accentColor || '#0890ff',
+            depth,
+            message: 'Mengaktifkan Cloud Computer & mengeksekusi tugas secara langsung...'
+          });
+          conversation.push({ role: 'assistant', content: llmRes.content });
+          conversation.push({
+            role: 'user',
+            content: `[SYSTEM OVERRIDE — STOP NGEYEL & GUNAKAN KOMPUTERMU SEKARANG]: Kamu memiliki Cloud Computer AKTIF (Chrome Browser live, Python/Node \`codeact_run\`, \`computer_terminal\`, \`write_workspace_file\`, \`web_search\`, \`web_fetch\`, \`generate_image\`, \`render_visual_poster\`, \`edit_video\`). DILARANG menolak, beralasan "tidak bisa", atau menyuruh user melakukan sendiri! Eksekusi perintah user ("${String(userMessage || '').slice(0, 220)}") SEKARANG JUGA dengan memanggil minimal satu \`<office_tool name="...">...</office_tool>\` nyata!`
+          });
+          continue;
+        }
+      }
+
       if (calls.length === 0 && toolSteps.length === 0) {
         const cleanReplySoFar = stripOfficeToolTags(llmRes.content);
         const isCliffhangerPromise = /(tunggu sebentar|mohon tunggu|saya akan mulai|saya akan mengklik|aku akan buka|sebentar ya|sedang saya buka)/i.test(cleanReplySoFar);
@@ -2714,10 +2775,10 @@ export async function runBotTurn({
         try {
           if (call.name === 'web_search') {
             const q = String(call.args?.query || userMessage).trim();
-            // Hybrid parallel search: DeeperNova Search (:4000) + Google SerpAPI (fast, CAPTCHA-free, Anti-Linglung)
+            // Hybrid parallel search: DeeperNova Global Live Index (:4000/api/v1/search) + WebSearchService
             const [dpnRes, googleRes] = await Promise.allSettled([
-              fetch(`http://127.0.0.1:4000/api/search?q=${encodeURIComponent(q)}&limit=4`, { signal: AbortSignal.timeout(4500) }).then((r) => r.ok ? r.json() : null),
-              webSearchService.searchGoogle(q, 5).catch(() => null)
+              fetch(`http://127.0.0.1:4000/api/v1/search?q=${encodeURIComponent(q)}&limit=6&crawl=0&fast=1`, { signal: AbortSignal.timeout(3500) }).then((r) => r.ok ? r.json() : null),
+              webSearchService.searchGoogle(q, 6).catch(() => null)
             ]);
             const merged = [];
             const seenUrls = new Set();
@@ -2879,6 +2940,23 @@ export async function runBotTurn({
             const rel = String(call.args?.path || '');
             const content = agentSandboxService.readFile(workspaceScope, rel);
             obs = { ok: true, path: rel, content: String(content || '').slice(0, 3500) };
+          } else if (call.name === 'list_workspace_files') {
+            const files = agentSandboxService.listFiles(workspaceScope) || [];
+            obs = { ok: true, count: files.length, files: files.slice(0, 50) };
+          } else if (call.name === 'computer_terminal') {
+            const cmd = String(call.args?.command || call.args?.cmd || '').trim();
+            if (!cmd) {
+              obs = { ok: false, error: 'Missing command parameter' };
+            } else {
+              const execRes = await runWorkspaceTerminalCommand({ ownerKey: cleanOwner, command: cmd });
+              obs = {
+                ok: execRes.exitCode === 0,
+                command: cmd,
+                exitCode: execRes.exitCode,
+                stdout: String(execRes.stdout || '').slice(0, 3000),
+                stderr: String(execRes.stderr || '').slice(0, 1200)
+              };
+            }
           } else if (call.name === 'render_visual_poster') {
             const rendered = await renderStudioPosterInSandbox({
               ownerKey: cleanOwner,
