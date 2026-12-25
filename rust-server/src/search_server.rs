@@ -2412,7 +2412,8 @@ async fn main() {
         .unwrap_or(4000);
 
     let client = Client::builder()
-        .pool_max_idle_per_host(8)
+        .pool_max_idle_per_host(64)
+        .tcp_nodelay(true)
         .tcp_nodelay(true)
         .build()
         .expect("Failed to build HTTP client");
