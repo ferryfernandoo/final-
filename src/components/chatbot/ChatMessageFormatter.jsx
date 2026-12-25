@@ -15,6 +15,7 @@ import {
 import InlineSvgDiagramCard from './InlineSvgDiagramCard';
 import InlineQnaArtifactCard, {
   isHtmlQnaBlock,
+  isRenderableHtmlBlock,
   buildCustomHtmlFromPlainQuiz
 } from './InlineQnaArtifactCard';
 
@@ -940,32 +941,6 @@ export const formatMessageContent = ({
   }
   processedText = newLines.join('\n');
 
-  const formulaBlocks = [];
-
-  processedText = processedText.replace(/\\\[\s*([\s\S]*?)\s*\\\]|\$\$\s*([\s\S]*?)\s*\$\$/g, (match, latexBlock, dollarBlock) => {
-    const formula = latexBlock || dollarBlock;
-    const index = formulaBlocks.length;
-    formulaBlocks.push({ type: 'block', formula: formula.trim() });
-    return `__FORMULA_BLOCK_${index}__`;
-  });
-
-  processedText = processedText.replace(/\\\(\s*([\s\S]*?)\s*\\\)/g, (match, latexInline) => {
-    const formula = latexInline;
-    const index = formulaBlocks.length;
-    formulaBlocks.push({ type: 'inline', formula: formula.trim() });
-    return `__FORMULA_BLOCK_${index}__`;
-  });
-
-  processedText = processedText.replace(/(?<!\$)(?<![`])\$(?!\$)([^$\n]+?)\$(?!\$)/g, (match, dollarInline) => {
-    const formula = dollarInline.trim();
-    if (!formula || formula.length < 2 || /^\d+$/.test(formula)) {
-      return match;
-    }
-    const index = formulaBlocks.length;
-    formulaBlocks.push({ type: 'inline', formula: formula });
-    return `__FORMULA_BLOCK_${index}__`;
-  });
-
   const codeBlocks = [];
 
   const normalizeMalformedFencedCode = (input) => {
@@ -978,6 +953,8 @@ export const formatMessageContent = ({
 
   processedText = normalizeMalformedFencedCode(processedText);
 
+  // Extract fenced code blocks BEFORE LaTeX $...$ formula matching so JS/HTML/QnA/SVG code
+  // containing $ or ${...} is NEVER corrupted into __FORMULA_BLOCK__!
   processedText = processedText.replace(/```([^\s`]*)\s*\n?([\s\S]*?)```/g, (match, lang, code) => {
     const index = codeBlocks.length;
     codeBlocks.push({ type: 'fenced', lang: lang || 'text', code: code.trim() });
@@ -1012,12 +989,52 @@ export const formatMessageContent = ({
     return `__CODE_BLOCK_${index}__`;
   });
 
+  // Auto-lift raw standalone <svg ...>...</svg> (or streaming unclosed <svg ...>) into live SVG card!
+  processedText = processedText.replace(/<svg\b[^>]*>[\s\S]*?<\/svg>/gi, (match) => {
+    const index = codeBlocks.length;
+    codeBlocks.push({ type: 'fenced', lang: 'svg', code: match.trim() });
+    return `\n__CODE_BLOCK_${index}__\n`;
+  });
+  if (isStreaming && /<svg\b[^>]*>/i.test(processedText)) {
+    processedText = processedText.replace(/<svg\b[^>]*>[\s\S]*$/i, (match) => {
+      const index = codeBlocks.length;
+      codeBlocks.push({ type: 'fenced', lang: 'svg', code: match.trim(), incomplete: true });
+      return `\n__CODE_BLOCK_${index}__\n`;
+    });
+  }
+
   processedText = processedText.replace(/`([^`\n]+?)`/g, (match, code) => {
     if (code.trim() === '' || /^```/.test(code)) return match;
 
     const index = codeBlocks.length;
     codeBlocks.push({ type: 'inline', code: code });
     return `__CODE_BLOCK_${index}__`;
+  });
+
+  const formulaBlocks = [];
+
+  processedText = processedText.replace(/\\\[\s*([\s\S]*?)\s*\\\]|\$\$\s*([\s\S]*?)\s*\$\$/g, (match, latexBlock, dollarBlock) => {
+    const formula = latexBlock || dollarBlock;
+    const index = formulaBlocks.length;
+    formulaBlocks.push({ type: 'block', formula: formula.trim() });
+    return `__FORMULA_BLOCK_${index}__`;
+  });
+
+  processedText = processedText.replace(/\\\(\s*([\s\S]*?)\s*\\\)/g, (match, latexInline) => {
+    const formula = latexInline;
+    const index = formulaBlocks.length;
+    formulaBlocks.push({ type: 'inline', formula: formula.trim() });
+    return `__FORMULA_BLOCK_${index}__`;
+  });
+
+  processedText = processedText.replace(/(?<!\$)(?<![`])\$(?!\$)([^$\n]+?)\$(?!\$)/g, (match, dollarInline) => {
+    const formula = dollarInline.trim();
+    if (!formula || formula.length < 2 || /^\d+$/.test(formula)) {
+      return match;
+    }
+    const index = formulaBlocks.length;
+    formulaBlocks.push({ type: 'inline', formula: formula });
+    return `__FORMULA_BLOCK_${index}__`;
   });
 
   let processedTextWithProtection = processedText;
@@ -1112,10 +1129,21 @@ export const formatMessageContent = ({
               if (!inline && (match || rawCode.includes('\n'))) {
                 const lang = match ? match[1] : 'plaintext';
                 const trimmedRaw = rawCode.trim();
-                if (lang === 'svg' || lang === 'diagram' || /^<svg[\s>]/i.test(trimmedRaw)) {
+                if (lang === 'svg' || lang === 'diagram' || /^<svg[\s>]/i.test(trimmedRaw) || (lang === 'xml' && /<svg[\s>]/i.test(trimmedRaw))) {
                   return (
                     <InlineSvgDiagramCard
                       code={rawCode}
+                      isStreaming={isStreaming}
+                      userLanguage={userLanguage}
+                    />
+                  );
+                }
+                if (isHtmlQnaBlock(lang, rawCode) || isRenderableHtmlBlock(lang, rawCode)) {
+                  const isQna = isHtmlQnaBlock(lang, rawCode);
+                  return (
+                    <InlineQnaArtifactCard
+                      htmlCode={rawCode}
+                      variant={isQna ? 'qna' : 'html'}
                       isStreaming={isStreaming}
                       userLanguage={userLanguage}
                     />
@@ -1220,13 +1248,15 @@ export const formatMessageContent = ({
           continue;
         }
 
-        // Custom HTML-Designed QnA / Quiz Card -> clicks open interactive HTML Viewer Modal!
-        if (isHtmlQnaBlock(language, cleanedCode)) {
+        // Custom HTML-Designed QnA / Quiz Card OR Interactive HTML Preview Card ("Lihat HTML")!
+        if (isHtmlQnaBlock(language, cleanedCode) || isRenderableHtmlBlock(language, cleanedCode)) {
+          const isQna = isHtmlQnaBlock(language, cleanedCode);
           result.push(
             <InlineQnaArtifactCard
-              key={`qna-${codeBlockId}`}
+              key={`${isQna ? 'qna' : 'html'}-${codeBlockId}`}
               htmlCode={cleanedCode}
-              isStreaming={isStreaming || isIncomplete}
+              variant={isQna ? 'qna' : 'html'}
+              isStreaming={isStreaming}
               userLanguage={userLanguage}
             />
           );

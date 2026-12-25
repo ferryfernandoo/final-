@@ -950,7 +950,7 @@ export async function dispatchFreeLlmRequest({
   requestedModel = 'nemotron-3.5-lightning',
   messages = [],
   temperature = 0.6,
-  max_tokens = 4096,
+  max_tokens = 16384,
   stream = false,
   hasImages = false,
   enableReasoning = false,
@@ -1008,7 +1008,7 @@ export async function dispatchFreeLlmRequest({
           model: 'altern-flash-1.4',
           messages: [...preservedSystemBlocks, ...windowMsgs],
           temperature: Number.isFinite(Number(temperature)) ? Number(temperature) : 0.25,
-          max_tokens: Math.min(Number(max_tokens) || 448, 512),
+          max_tokens: Math.min(Number(max_tokens) || 4096, 8192),
           stream: Boolean(stream)
         }),
         signal: signal || undefined
@@ -1421,7 +1421,7 @@ export default class ApiProxy {
       model = 'nemotron-3.5-lightning',
       messages = [],
       temperature = 0.6,
-      max_tokens = 4096,
+      max_tokens = 16384,
      
      
       stream = false,

@@ -15,6 +15,17 @@ function escapeHtmlText(str = '') {
     .replace(/'/g, '&#39;');
 }
 
+export function isRenderableHtmlBlock(language = '', code = '') {
+  const lang = String(language || '').trim().toLowerCase();
+  if (['qna-html', 'quiz-html', 'qna', 'quiz'].includes(lang)) return true;
+  if (lang === 'html' || lang === 'htm') {
+    const sample = String(code || '').trim();
+    if (sample.length < 15) return false;
+    return /<(?:!doctype\s+html|html|head|body|div|main|section|article|header|footer|nav|form|table|canvas|style|script|button|h[1-6]|p|ul|ol|svg)\b/i.test(sample);
+  }
+  return false;
+}
+
 export function isHtmlQnaBlock(language = '', code = '') {
   const lang = String(language || '').trim().toLowerCase();
   if (['qna-html', 'quiz-html', 'qna', 'quiz'].includes(lang)) {
@@ -303,23 +314,37 @@ export const InlineQnaArtifactCard = React.memo(({
   title: explicitTitle = '',
   questionCount: explicitCount = null,
   isStreaming = false,
-  userLanguage = 'id'
+  userLanguage = 'id',
+  variant = 'qna'
 }) => {
   const [isViewerOpen, setIsViewerOpen] = useState(false);
   const [viewport, setViewport] = useState('desktop');
   const [iframeKey, setIframeKey] = useState(0);
+  const [copiedCode, setCopiedCode] = useState(false);
 
   const isEn = userLanguage === 'en';
+  const isHtmlMode = variant === 'html';
+  const fallbackLabel = isHtmlMode
+    ? (isEn ? 'HTML Preview' : 'Pratinjau HTML')
+    : (isEn ? 'Interactive QnA' : 'QnA Interaktif');
   const meta = useMemo(
-    () => extractQnaMetadata(htmlCode, explicitTitle),
-    [htmlCode, explicitTitle]
+    () => extractQnaMetadata(htmlCode, explicitTitle || fallbackLabel),
+    [htmlCode, explicitTitle, fallbackLabel]
   );
-  const displayTitle = explicitTitle || meta.title || (isEn ? 'Interactive QnA' : 'QnA Interaktif');
-  const displayCount = explicitCount || meta.questionCount;
+  const displayTitle = explicitTitle || meta.title || fallbackLabel;
+  const displayCount = isHtmlMode ? null : (explicitCount || meta.questionCount);
   const standaloneHtml = useMemo(
     () => ensureStandaloneHtml(htmlCode, displayTitle),
     [htmlCode, displayTitle]
   );
+
+  const handleCopyHtml = () => {
+    if (!htmlCode) return;
+    navigator.clipboard?.writeText(htmlCode).then(() => {
+      setCopiedCode(true);
+      setTimeout(() => setCopiedCode(false), 1800);
+    }).catch(() => {});
+  };
 
   useEffect(() => {
     if (!isViewerOpen) return;
@@ -359,6 +384,8 @@ export const InlineQnaArtifactCard = React.memo(({
           <span className="dpn-qna-card-icon" aria-hidden="true">
             {isStreaming ? (
               <i className="fa-solid fa-circle-notch fa-spin" />
+            ) : isHtmlMode ? (
+              <i className="fa-solid fa-code" />
             ) : (
               <i className="fa-solid fa-clipboard-question" />
             )}
@@ -367,7 +394,9 @@ export const InlineQnaArtifactCard = React.memo(({
             <div className="dpn-qna-card-title">{displayTitle}</div>
             <div className="dpn-qna-card-sub">
               {isStreaming ? (
-                <span>{isEn ? 'Designing interactive HTML QnA...' : 'Merancang QnA HTML interaktif...'}</span>
+                <span>{isHtmlMode ? (isEn ? 'Building HTML page...' : 'Menyusun halaman HTML...') : (isEn ? 'Designing interactive HTML QnA...' : 'Merancang QnA HTML interaktif...')}</span>
+              ) : isHtmlMode ? (
+                <span>{isEn ? 'Interactive HTML Preview' : 'Pratinjau HTML Interaktif'}</span>
               ) : (
                 <>
                   <span>{isEn ? 'Interactive HTML QnA' : 'QnA HTML Interaktif'}</span>
@@ -389,7 +418,7 @@ export const InlineQnaArtifactCard = React.memo(({
             if (canOpen) setIsViewerOpen(true);
           }}
         >
-          <span>{isStreaming ? (isEn ? 'Building...' : 'Menyusun...') : (isEn ? 'Open QnA' : 'Buka QnA')}</span>
+          <span>{isStreaming ? (isEn ? 'Building...' : 'Menyusun...') : (isHtmlMode ? (isEn ? 'View HTML' : 'Lihat HTML') : (isEn ? 'Open QnA' : 'Buka QnA'))}</span>
           {!isStreaming && <i className="fa-solid fa-arrow-up-right-from-square" style={{ fontSize: '10px' }} />}
         </button>
       </div>
@@ -428,6 +457,14 @@ export const InlineQnaArtifactCard = React.memo(({
                     title={isEn ? 'Restart QnA' : 'Muat Ulang QnA'}
                   >
                     <i className="fa-solid fa-rotate-right" />
+                  </button>
+                  <button
+                    type="button"
+                    className="subagent-vp-btn"
+                    onClick={handleCopyHtml}
+                    title={isEn ? 'Copy HTML Code' : 'Salin Kode HTML'}
+                  >
+                    <i className={`fa-solid ${copiedCode ? 'fa-check' : 'fa-copy'}`} /> {copiedCode ? (isEn ? 'Copied' : 'Tersalin') : (isEn ? 'Code' : 'Kode')}
                   </button>
                   <button
                     type="button"

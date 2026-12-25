@@ -3886,47 +3886,45 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
 
     if (isAuthenticated && !isGuest) {
       try {
-        const response = await fetch(`${apiBaseUrl}/api/conversations/${convId}`, {
+        const response = await fetch(`${apiBaseUrl}/api/conversations/${encodeURIComponent(convId)}`, {
           method: 'DELETE',
           credentials: 'include',
           headers: {
             'Content-Type': 'application/json',
+            'x-device-id': getDeviceId(),
           },
         });
 
-        if (!response.ok && response.status !== 404) {
+        if (!response.ok && response.status !== 404 && response.status !== 401) {
           console.warn('Failed to delete conversation from backend:', response.status);
-          setCustomAlert({
-            type: 'error',
-            message: 'Failed to delete session. Please try again.'
-          });
-          // Reset loading state on failure
-          setConversations((prev) =>
-            prev.map((c) =>
-              c.id === convId ? { ...c, isDeleting: false, isLoading: false } : c
-            )
-          );
-          setShowDeleteConfirm(false);
-          setDeleteConfirmConvId(null);
-          return;
         }
       } catch (err) {
-        console.error('Error deleting conversation from backend:', err);
-        setCustomAlert({
-          type: 'error',
-          message: 'Error deleting session: ' + err.message
-        });
-        // Reset loading state on error
-        setConversations((prev) =>
-          prev.map((c) =>
-            c.id === convId ? { ...c, isDeleting: false, isLoading: false } : c
-          )
-        );
-        setShowDeleteConfirm(false);
-        setDeleteConfirmConvId(null);
-        return;
+        console.warn('Error deleting conversation from backend (proceeding with local cleanup):', err);
       }
     }
+
+    // Abort any running stream for this deleted conversation
+    try {
+      const activeCtrl = abortControllersMapRef.current.get(convId);
+      if (activeCtrl) {
+        activeCtrl.abort();
+        abortControllersMapRef.current.delete(convId);
+      }
+    } catch { }
+
+    // Permanently remove from localStorage / persistence cache so it NEVER comes back on reload
+    try {
+      ConversationPersistenceService.deleteConversation?.(convId);
+      const storageKeys = ['deepernova_conversations', 'deepernova_guest_conversations', 'chat_conversations'];
+      for (const sk of storageKeys) {
+        const raw = localStorage.getItem(sk);
+        if (!raw) continue;
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          localStorage.setItem(sk, JSON.stringify(parsed.filter((c) => c && c.id !== convId)));
+        }
+      }
+    } catch { }
 
     // Remove from conversations list using functional update to avoid stale closures
     let nextFallbackId = null;

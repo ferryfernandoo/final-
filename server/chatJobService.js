@@ -1160,7 +1160,7 @@ async function streamLlmToJob(job, messages, options = {}, externalSignal) {
       requestedModel: options.model || job.model || 'qwen2.5-vl-72b',
       messages,
       temperature: options.temperature ?? 0.5,
-      max_tokens: options.maxTokens ?? 4096,
+      max_tokens: options.maxTokens ?? 16384,
       presence_penalty: 0.15,
       frequency_penalty: 0.25,
       stream: true,

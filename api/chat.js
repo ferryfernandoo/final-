@@ -81,7 +81,7 @@ export default async function handler(req) {
     personality = 'friendly',
     language = 'id',
     temperature = 0.5,
-    max_tokens = 4096,
+    max_tokens = 16384,
     enableReasoning = false
   } = body;
 
@@ -208,7 +208,7 @@ export default async function handler(req) {
         candidates.push({ provider: 'kilo', url: KILO_URL, model: kiloFallbackModel, timeoutMs: 10000 });
       }
 
-      const maxTokCap = Math.min(Number(max_tokens) || 4096, 8192);
+      const maxTokCap = Math.min(Number(max_tokens) || 16384, 32768);
       if (!isNemotronRequested) {
         // OVH keyless endpoint rate-limits per model (HTTP 429): exhaust ALL authentic non-NVIDIA OVH models before ever touching Kilo/Nemotron.
         const extras = [

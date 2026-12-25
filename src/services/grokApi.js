@@ -689,7 +689,7 @@ export const buildBackendChatPayload = ({
     uploadedImages: validImageUrls,
     enableReasoning: Boolean(enableReasoning || isGrok46Model),
     temperature: isSearchConclusion ? 0.2 : (isFlashModel ? 0.35 : 0.5),
-    max_tokens: isFlashModel ? 4096 : 512,
+    max_tokens: 16384,
     presence_penalty: isFlashModel ? 0.1 : 0.2,
     frequency_penalty: isFlashModel ? 0.2 : 0.3,
     isPrivateSession
@@ -984,7 +984,7 @@ export const sendAgenticMessage = async (messages, abortController = null, deepe
           language: (typeof localStorage !== 'undefined' ? localStorage.getItem('deepernova_language') : null) || 'id',
           messages,
           temperature: 0.3,
-          max_tokens: 1024,
+          max_tokens: 16384,
           stream: true,
         }),
       },

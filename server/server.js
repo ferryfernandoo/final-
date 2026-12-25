@@ -6358,8 +6358,13 @@ app.delete('/api/conversations/:conversationId', (req, res) => {
       return res.status(404).json({ error: 'Conversation not found' });
     }
 
-    // Delete conversation (messages will cascade delete)
-    db.prepare('DELETE FROM chat_sessions WHERE id = ?').run(conversationId);
+    // Delete conversation and all related messages/jobs permanently in one transaction
+    const deleteConvTx = db.transaction((convId, uid) => {
+      try { db.prepare('DELETE FROM chat_messages WHERE sessionId = ?').run(convId); } catch { }
+      try { db.prepare('DELETE FROM chat_jobs WHERE sessionId = ?').run(convId); } catch { }
+      db.prepare('DELETE FROM chat_sessions WHERE id = ? AND userId = ?').run(convId, uid);
+    });
+    deleteConvTx(conversationId, userId);
 
     broadcastUserSync(userId, 'conversation_deleted', {
       sessionId: conversationId
