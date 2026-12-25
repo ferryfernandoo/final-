@@ -809,23 +809,164 @@ fn save_watermark_ms(db_path: &PathBuf, last_saved_ms: i64, added_count: u64) {
     }
 }
 
-async fn fetch_rss_feed(client: &Client, feed_url: &str, min_pub_ms: i64) -> Vec<RssArticle> {
-    let resp = match client
-        .get(feed_url)
-        .timeout(Duration::from_secs(7))
-        .header(
-            reqwest::header::USER_AGENT,
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 DeeperNova-NewsBot/2.0",
-        )
-        .send()
-        .await
-    {
-        Ok(r) if r.status().is_success() => r,
-        _ => return Vec::new(),
+fn fnv1a_64(s: &str) -> u64 {
+    let mut h: u64 = 0xcbf29ce484222325;
+    for b in s.as_bytes() {
+        h ^= *b as u64;
+        h = h.wrapping_mul(0x100000001b3);
+    }
+    h
+}
+
+fn strip_tracking_url(raw: &str) -> String {
+    let base = raw.split('#').next().unwrap_or(raw).trim();
+    if let Some((path_part, query_part)) = base.split_once('?') {
+        let kept: Vec<&str> = query_part
+            .split('&')
+            .filter(|kv| {
+                let k = kv.split('=').next().unwrap_or("").to_ascii_lowercase();
+                !(k.starts_with("utm_")
+                    || k == "fbclid"
+                    || k == "gclid"
+                    || k == "oc"
+                    || k == "ref"
+                    || k == "source"
+                    || k == "campaign"
+                    || k == "mc_cid"
+                    || k == "mc_eid")
+            })
+            .collect();
+        if kept.is_empty() {
+            path_part.trim_end_matches('/').to_string()
+        } else {
+            format!("{}?{}", path_part.trim_end_matches('/'), kept.join("&"))
+        }
+    } else {
+        base.trim_end_matches('/').to_string()
+    }
+}
+
+fn normalize_title_key(title: &str) -> String {
+    // Strip trailing publisher suffix like " - BBC News", " | Detikcom", " - CNN Indonesia"
+    let mut core = title.trim();
+    for sep in [" - ", " | ", " — ", " – "] {
+        if let Some(idx) = core.rfind(sep) {
+            if idx >= 18 && core.len() - idx <= 42 {
+                core = &core[..idx];
+            }
+        }
+    }
+    core.chars()
+        .map(|c| if c.is_alphanumeric() { c.to_ascii_lowercase() } else { ' ' })
+        .collect::<String>()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+struct DedupRegistry {
+    url_hashes: std::collections::HashSet<u64>,
+    title_hashes: std::collections::HashSet<u64>,
+}
+
+impl DedupRegistry {
+    fn prewarm_from_db(db_path: &PathBuf) -> Self {
+        let mut url_hashes = std::collections::HashSet::with_capacity(120_000);
+        let mut title_hashes = std::collections::HashSet::with_capacity(120_000);
+        if let Ok(conn) = rusqlite::Connection::open_with_flags(
+            db_path,
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        ) {
+            let _ = conn.execute_batch("PRAGMA busy_timeout = 3000;");
+            if let Ok(mut stmt) = conn.prepare("SELECT url, title FROM pages ORDER BY id DESC LIMIT 150000") {
+                if let Ok(rows) = stmt.query_map([], |r| {
+                    Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+                }) {
+                    for row in rows.flatten() {
+                        url_hashes.insert(fnv1a_64(&strip_tracking_url(&row.0)));
+                        let tk = normalize_title_key(&row.1);
+                        if tk.len() >= 12 {
+                            title_hashes.insert(fnv1a_64(&tk));
+                        }
+                    }
+                }
+            }
+        }
+        Self { url_hashes, title_hashes }
+    }
+
+    fn try_claim(&mut self, url: &str, title: &str) -> bool {
+        if self.url_hashes.len() > 400_000 {
+            self.url_hashes.clear();
+            self.title_hashes.clear();
+        }
+        let uh = fnv1a_64(&strip_tracking_url(url));
+        if !self.url_hashes.insert(uh) {
+            return false;
+        }
+        let tk = normalize_title_key(title);
+        if tk.len() >= 12 {
+            let th = fnv1a_64(&tk);
+            if !self.title_hashes.insert(th) {
+                return false;
+            }
+        }
+        true
+    }
+}
+
+type ConditionalCache = Arc<std::sync::Mutex<std::collections::HashMap<String, (Option<String>, Option<String>)>>>;
+
+async fn fetch_text_conditional(
+    client: &Client,
+    url: &str,
+    user_agent: &str,
+    timeout_secs: u64,
+    cache: &ConditionalCache,
+) -> Option<String> {
+    let mut req = client
+        .get(url)
+        .timeout(Duration::from_secs(timeout_secs))
+        .header(reqwest::header::USER_AGENT, user_agent);
+    if let Ok(guard) = cache.lock() {
+        if let Some((etag, last_mod)) = guard.get(url) {
+            if let Some(et) = etag {
+                req = req.header(reqwest::header::IF_NONE_MATCH, et);
+            }
+            if let Some(lm) = last_mod {
+                req = req.header(reqwest::header::IF_MODIFIED_SINCE, lm);
+            }
+        }
+    }
+    let resp = match req.send().await {
+        Ok(r) => r,
+        Err(_) => return None,
     };
-    let xml = match resp.text().await {
-        Ok(t) => t,
-        Err(_) => return Vec::new(),
+    if resp.status() == reqwest::StatusCode::NOT_MODIFIED || !resp.status().is_success() {
+        return None;
+    }
+    let new_etag = resp.headers().get(reqwest::header::ETAG).and_then(|v| v.to_str().ok()).map(|s| s.to_string());
+    let new_lm = resp.headers().get(reqwest::header::LAST_MODIFIED).and_then(|v| v.to_str().ok()).map(|s| s.to_string());
+    if new_etag.is_some() || new_lm.is_some() {
+        if let Ok(mut guard) = cache.lock() {
+            if guard.len() > 2000 { guard.clear(); }
+            guard.insert(url.to_string(), (new_etag, new_lm));
+        }
+    }
+    resp.text().await.ok()
+}
+
+async fn fetch_rss_feed(client: &Client, feed_url: &str, min_pub_ms: i64, cond_cache: &ConditionalCache) -> Vec<RssArticle> {
+    let Some(xml) = fetch_text_conditional(
+        client,
+        feed_url,
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 DeeperNova-NewsBot/4.0",
+        6,
+        cond_cache,
+    )
+    .await
+    else {
+        return Vec::new();
     };
 
     let mut out = Vec::new();
@@ -973,23 +1114,17 @@ const DYNAMIC_GLOBAL_TOPICS: &[(&str, &str, &str)] = &[
     ("Cinema Hollywood", "en-US", "US"), ("Gaming Esports", "en-US", "US"), ("Aviation Airlines", "en-US", "US"), ("Electric Vehicles", "en-US", "US"),
 ];
 
-async fn fetch_news_sitemap(client: &Client, sitemap_url: &str, min_pub_ms: i64) -> Vec<RssArticle> {
-    let resp = match client
-        .get(sitemap_url)
-        .timeout(Duration::from_secs(6))
-        .header(
-            reqwest::header::USER_AGENT,
-            "Mozilla/5.0 (compatible; DeeperNova-NewsBot/4.0; +https://deepernova.com)",
-        )
-        .send()
-        .await
-    {
-        Ok(r) if r.status().is_success() => r,
-        _ => return Vec::new(),
-    };
-    let xml = match resp.text().await {
-        Ok(t) => t,
-        Err(_) => return Vec::new(),
+async fn fetch_news_sitemap(client: &Client, sitemap_url: &str, min_pub_ms: i64, cond_cache: &ConditionalCache) -> Vec<RssArticle> {
+    let Some(xml) = fetch_text_conditional(
+        client,
+        sitemap_url,
+        "Mozilla/5.0 (compatible; DeeperNova-NewsBot/4.0; +https://deepernova.com)",
+        6,
+        cond_cache,
+    )
+    .await
+    else {
+        return Vec::new();
     };
 
     let mut out = Vec::new();
@@ -1056,20 +1191,21 @@ pub fn spawn_news_rss_crawler(
     paused: Arc<AtomicBool>,
     telemetry: Arc<CrawlerSuiteTelemetry>,
 ) {
-    let shared_seen: Arc<std::sync::Mutex<std::collections::HashSet<String>>> =
-        Arc::new(std::sync::Mutex::new(std::collections::HashSet::with_capacity(200_000)));
+    let shared_dedup: Arc<std::sync::Mutex<DedupRegistry>> =
+        Arc::new(std::sync::Mutex::new(DedupRegistry::prewarm_from_db(&db_path)));
+    let cond_cache: ConditionalCache = Arc::new(std::sync::Mutex::new(std::collections::HashMap::with_capacity(512)));
     let shared_watermark = Arc::new(AtomicU64::new(load_or_init_watermark_ms(&db_path).max(0) as u64));
     let (tx, mut rx) = tokio::sync::mpsc::channel::<Vec<RssArticle>>(512);
 
+    let prewarmed_cnt = shared_dedup.lock().map(|g| g.url_hashes.len()).unwrap_or(0);
     println!(
-        "⚡ [HYPERSCALE D:\\ Worldwide Crawler] Launching 3 parallel engines (220+ RSS + {} News Sitemaps + {} Live Global Topics) -> {} (Strictly >= last saved date!)",
-        GLOBAL_NEWS_SITEMAPS.len(),
-        DYNAMIC_GLOBAL_TOPICS.len(),
+        "⚡ [HYPERSCALE ANTI-DUP D:\\ Worldwide Crawler] Active! Prewarmed={} hashes, 304-ETag=ON, AdaptiveBackoff=ON -> {}",
+        prewarmed_cnt,
         db_path.display()
     );
 
     // ========================================================================
-    // DEDICATED LOCK-FREE SQLITE WAL BATCH WRITER (500 articles/tx on D:\!)
+    // DEDICATED LOCK-FREE SQLITE WAL BATCH WRITER (500 articles/tx, lean RAM!)
     // ========================================================================
     {
         let db_writer = db_path.clone();
@@ -1111,7 +1247,7 @@ pub fn spawn_news_rss_crawler(
                         Err(_) => return (inserted_logs, max_pub),
                     };
                     let _ = conn.execute_batch(
-                        "PRAGMA busy_timeout = 10000; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA temp_store = MEMORY; PRAGMA cache_size = -128000; PRAGMA mmap_size = 536870912;"
+                        "PRAGMA busy_timeout = 10000; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA temp_store = MEMORY; PRAGMA cache_size = -32000; PRAGMA mmap_size = 134217728;"
                     );
                     let _ = conn.execute_batch("BEGIN IMMEDIATE;");
                     let now = now_ms();
@@ -1148,6 +1284,7 @@ pub fn spawn_news_rss_crawler(
                         if art.published_ms < active_day_cutoff {
                             continue;
                         }
+                        let clean_url = strip_tracking_url(&art.url);
                         let body_text = if art.full_content.len() >= art.description.len() {
                             &art.full_content
                         } else {
@@ -1158,16 +1295,18 @@ pub fn spawn_news_rss_crawler(
                         } else {
                             "en"
                         };
-                        let chash = compute_content_hash(&art.domain, &art.title, &art.description);
+                        // Cross-outlet anti-duplication hash: uses normalized headline (publisher suffix stripped!)
+                        let norm_title = normalize_title_key(&art.title);
+                        let chash = compute_content_hash("global", &norm_title, "");
                         let dup: bool = conn
-                            .query_row("SELECT 1 FROM pages WHERE content_hash = ?1 LIMIT 1", rusqlite::params![&chash], |_| Ok(true))
+                            .query_row("SELECT 1 FROM pages WHERE content_hash = ?1 OR url = ?2 LIMIT 1", rusqlite::params![&chash, &clean_url], |_| Ok(true))
                             .unwrap_or(false);
                         if dup {
                             continue;
                         }
                         let wc = body_text.split_whitespace().count() as i64 + art.title.split_whitespace().count() as i64;
                         if let Ok(changed) = p_stmt.execute(rusqlite::params![
-                            &art.url, &art.domain, &art.title, &art.description, &art.title, body_text,
+                            &clean_url, &art.domain, &art.title, &art.description, &art.title, body_text,
                             lang, wc, &chash, now, art.published_ms, &art.image_url, art.trust_score, art.is_verified
                         ]) {
                             if changed == 1 {
@@ -1179,12 +1318,12 @@ pub fn spawn_news_rss_crawler(
                                     let _ = fs.execute(rusqlite::params![rowid, &art.title, &art.description, &art.title, body_text]);
                                 }
                                 if let Some(ref mut ncs) = news_cache_stmt {
-                                    let _ = ncs.execute(rusqlite::params![rowid, &art.url, &art.domain, &art.title, &art.description, &art.image_url, art.published_ms, now]);
+                                    let _ = ncs.execute(rusqlite::params![rowid, &clean_url, &art.domain, &art.title, &art.description, &art.image_url, art.published_ms, now]);
                                 }
                                 if let Some(ref img_u) = art.image_url {
                                     if let Some(ref mut ist) = img_stmt {
                                         if let Ok(ic) = ist.execute(rusqlite::params![
-                                            rowid, &art.url, &art.domain, img_u, &art.title, &art.title, &art.description, now
+                                            rowid, &clean_url, &art.domain, img_u, &art.title, &art.title, &art.description, now
                                         ]) {
                                             if ic == 1 {
                                                 let i_rowid = conn.last_insert_rowid();
@@ -1196,7 +1335,7 @@ pub fn spawn_news_rss_crawler(
                                         }
                                     }
                                 }
-                                inserted_logs.push((art.url.clone(), art.domain.clone(), art.title.clone()));
+                                inserted_logs.push((clean_url, art.domain.clone(), art.title.clone()));
                             }
                         }
                     }
@@ -1236,18 +1375,20 @@ pub fn spawn_news_rss_crawler(
     }
 
     // ========================================================================
-    // ENGINE A: 220+ GLOBAL RSS TURBO ENGINE (96 feeds/wave, 96x HTML enrich)
+    // ENGINE A: 220+ GLOBAL RSS TURBO ENGINE (304 ETag + 96x HTML + Adaptive Backoff)
     // ========================================================================
     {
         let client_a = client.clone();
         let db_a = db_path.clone();
         let paused_a = paused.clone();
-        let seen_a = shared_seen.clone();
+        let dedup_a = shared_dedup.clone();
+        let cond_a = cond_cache.clone();
         let wm_a = shared_watermark.clone();
         let tx_a = tx.clone();
         tokio::spawn(async move {
             tokio::time::sleep(Duration::from_millis(400)).await;
             let mut feed_offset: usize = 0;
+            let mut empty_streak: u64 = 0;
             loop {
                 let lock_file = db_a.parent().unwrap_or_else(|| std::path::Path::new("D:\\deepernova-data")).join("backup_pause.lock");
                 if paused_a.load(Ordering::Relaxed) || lock_file.exists() {
@@ -1264,19 +1405,20 @@ pub fn spawn_news_rss_crawler(
 
                 let futs = batch_feeds.into_iter().map(|u| {
                     let c = client_a.clone();
-                    async move { fetch_rss_feed(&c, u, active_day_cutoff).await }
+                    let cc = cond_a.clone();
+                    async move { fetch_rss_feed(&c, u, active_day_cutoff, &cc).await }
                 });
                 let feed_results = futures_util::future::join_all(futs).await;
                 let mut fresh_articles = Vec::new();
-                if let Ok(mut guard) = seen_a.lock() {
-                    if guard.len() > 250_000 { guard.clear(); }
+                if let Ok(mut guard) = dedup_a.lock() {
                     for art in feed_results.into_iter().flatten() {
-                        if guard.insert(art.url.clone()) {
+                        if guard.try_claim(&art.url, &art.title) {
                             fresh_articles.push(art);
                         }
                     }
                 }
                 if !fresh_articles.is_empty() {
+                    empty_streak = 0;
                     use futures_util::stream::{self, StreamExt};
                     let enriched: Vec<RssArticle> = stream::iter(fresh_articles)
                         .map(|art| {
@@ -1287,25 +1429,30 @@ pub fn spawn_news_rss_crawler(
                         .collect()
                         .await;
                     let _ = tx_a.send(enriched).await;
+                    tokio::time::sleep(Duration::from_millis(500)).await;
+                } else {
+                    empty_streak = (empty_streak + 1).min(6);
+                    tokio::time::sleep(Duration::from_secs((empty_streak * 2).min(12))).await;
                 }
-                tokio::time::sleep(Duration::from_millis(500)).await;
             }
         });
     }
 
     // ========================================================================
-    // ENGINE B: GLOBAL LIVE NEWS SITEMAP ENGINE (45+ sitemaps x 350 urls, 96x HTML)
+    // ENGINE B: GLOBAL LIVE NEWS SITEMAP ENGINE (304 ETag + 96x HTML + Adaptive Backoff)
     // ========================================================================
     {
         let client_b = client.clone();
         let db_b = db_path.clone();
         let paused_b = paused.clone();
-        let seen_b = shared_seen.clone();
+        let dedup_b = shared_dedup.clone();
+        let cond_b = cond_cache.clone();
         let wm_b = shared_watermark.clone();
         let tx_b = tx.clone();
         tokio::spawn(async move {
             tokio::time::sleep(Duration::from_millis(700)).await;
             let mut sm_offset: usize = 0;
+            let mut empty_streak: u64 = 0;
             loop {
                 let lock_file = db_b.parent().unwrap_or_else(|| std::path::Path::new("D:\\deepernova-data")).join("backup_pause.lock");
                 if paused_b.load(Ordering::Relaxed) || lock_file.exists() {
@@ -1322,20 +1469,21 @@ pub fn spawn_news_rss_crawler(
 
                 let futs = batch_sms.into_iter().map(|u| {
                     let c = client_b.clone();
-                    async move { fetch_news_sitemap(&c, u, active_day_cutoff).await }
+                    let cc = cond_b.clone();
+                    async move { fetch_news_sitemap(&c, u, active_day_cutoff, &cc).await }
                 });
                 let sm_results = futures_util::future::join_all(futs).await;
                 let mut fresh_articles = Vec::new();
-                if let Ok(mut guard) = seen_b.lock() {
+                if let Ok(mut guard) = dedup_b.lock() {
                     for art in sm_results.into_iter().flatten() {
-                        if guard.insert(art.url.clone()) {
+                        if guard.try_claim(&art.url, &art.title) {
                             fresh_articles.push(art);
                         }
                     }
                 }
                 if !fresh_articles.is_empty() {
+                    empty_streak = 0;
                     use futures_util::stream::{self, StreamExt};
-                    // Stream in chunks of 300 so DB fills continuously at blistering speed!
                     for chunk in fresh_articles.chunks(300) {
                         let owned: Vec<RssArticle> = chunk.iter().map(|a| RssArticle {
                             url: a.url.clone(),
@@ -1358,25 +1506,30 @@ pub fn spawn_news_rss_crawler(
                             .await;
                         let _ = tx_b.send(enriched).await;
                     }
+                    tokio::time::sleep(Duration::from_millis(800)).await;
+                } else {
+                    empty_streak = (empty_streak + 1).min(6);
+                    tokio::time::sleep(Duration::from_secs((empty_streak * 2).min(12))).await;
                 }
-                tokio::time::sleep(Duration::from_millis(800)).await;
             }
         });
     }
 
     // ========================================================================
-    // ENGINE C: DYNAMIC 100+ WORLDWIDE BREAKING TOPIC FLOOD ENGINE (when:1d)
+    // ENGINE C: DYNAMIC 100+ WORLDWIDE BREAKING TOPIC FLOOD ENGINE (304 ETag + Adaptive)
     // ========================================================================
     {
         let client_c = client.clone();
         let db_c = db_path.clone();
         let paused_c = paused.clone();
-        let seen_c = shared_seen.clone();
+        let dedup_c = shared_dedup.clone();
+        let cond_c = cond_cache.clone();
         let wm_c = shared_watermark.clone();
         let tx_c = tx.clone();
         tokio::spawn(async move {
             tokio::time::sleep(Duration::from_millis(1000)).await;
             let mut t_offset: usize = 0;
+            let mut empty_streak: u64 = 0;
             loop {
                 let lock_file = db_c.parent().unwrap_or_else(|| std::path::Path::new("D:\\deepernova-data")).join("backup_pause.lock");
                 if paused_c.load(Ordering::Relaxed) || lock_file.exists() {
@@ -1399,22 +1552,27 @@ pub fn spawn_news_rss_crawler(
 
                 let futs = urls.into_iter().map(|u| {
                     let c = client_c.clone();
-                    async move { fetch_rss_feed(&c, &u, active_day_cutoff).await }
+                    let cc = cond_c.clone();
+                    async move { fetch_rss_feed(&c, &u, active_day_cutoff, &cc).await }
                 });
                 let res = futures_util::future::join_all(futs).await;
                 let mut fresh_articles = Vec::new();
-                if let Ok(mut guard) = seen_c.lock() {
+                if let Ok(mut guard) = dedup_c.lock() {
                     for mut art in res.into_iter().flatten() {
-                        if guard.insert(art.url.clone()) {
+                        if guard.try_claim(&art.url, &art.title) {
                             art.full_content = art.description.clone();
                             fresh_articles.push(art);
                         }
                     }
                 }
                 if !fresh_articles.is_empty() {
+                    empty_streak = 0;
                     let _ = tx_c.send(fresh_articles).await;
+                    tokio::time::sleep(Duration::from_millis(600)).await;
+                } else {
+                    empty_streak = (empty_streak + 1).min(6);
+                    tokio::time::sleep(Duration::from_secs((empty_streak * 2).min(12))).await;
                 }
-                tokio::time::sleep(Duration::from_millis(600)).await;
             }
         });
     }
