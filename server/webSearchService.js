@@ -119,7 +119,7 @@ class WebSearchService {
   /**
    * Fetch from Local Port 4000 DeeperNova Search Engine (< 20ms - 400ms)
    */
-  async _fetchLocalDeeperNova(query, maxResults = 8) {
+  async _fetchLocalDeeperNova(query, maxResults = 12) {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 1800);
     try {
@@ -127,20 +127,42 @@ class WebSearchService {
         ? DEEPERNOVA_SEARCH_API_URL.replace(/\/+$/, '')
         : `${DEEPERNOVA_SEARCH_API_URL.replace(/\/+$/, '')}/api/v1`;
 
-      const url = `${base}/search?q=${encodeURIComponent(query)}&limit=${maxResults}&crawl=0&fast=1`;
-      const response = await fetch(url, {
-        headers: {
-          'Authorization': `Bearer ${DEEPERNOVA_SEARCH_API_KEY}`,
-          'X-API-Key': DEEPERNOVA_SEARCH_API_KEY
-        },
-        signal: controller.signal
-      });
+      // Strip temporal/conversational filler words so SQLite FTS5 matches rich topical news
+      const filler = new Set([
+        'berita', 'terbaru', 'terkini', 'hari', 'ini', 'sekarang', 'saat', 'info', 'update',
+        'news', 'latest', 'today', 'breaking', 'recent', 'current', 'now', 'world', 'dunia', 'global'
+      ]);
+      const kwTokens = extractSearchKeywords(query)
+        .split(/\s+/)
+        .map(w => w.replace(/[^\p{L}\p{N}]/gu, ''))
+        .filter(w => w.length >= 2 && !filler.has(w.toLowerCase()));
+      const ftsQuery = kwTokens.length > 0
+        ? kwTokens.slice(0, 4).join(' ')
+        : (/\b(world|global|en|news|today)\b/i.test(query) ? 'world' : 'Indonesia');
+
+      const fetchLocal = async (qStr) => {
+        const url = `${base}/search?q=${encodeURIComponent(qStr)}&limit=${maxResults}&crawl=0&fast=1`;
+        const response = await fetch(url, {
+          headers: {
+            'Authorization': `Bearer ${DEEPERNOVA_SEARCH_API_KEY}`,
+            'X-API-Key': DEEPERNOVA_SEARCH_API_KEY
+          },
+          signal: controller.signal
+        });
+        if (!response.ok) return [];
+        const data = await response.json();
+        return (data && Array.isArray(data.results)) ? data.results : [];
+      };
+
+      let rawResults = await fetchLocal(ftsQuery);
+      // If multi-word AND query had 0 hits, retry with the strongest single core keyword
+      if (rawResults.length === 0 && kwTokens.length > 1) {
+        rawResults = await fetchLocal(kwTokens[0]);
+      }
       clearTimeout(timeoutId);
 
-      if (response.ok) {
-        const data = await response.json();
-        if (data && Array.isArray(data.results) && data.results.length > 0) {
-          return data.results.map((r, idx) => {
+      if (rawResults.length > 0) {
+        return rawResults.map((r, idx) => {
             let domain = r.domain || '';
             if (!domain && r.url) {
               try { domain = new URL(r.url).hostname.replace(/^www\./i, ''); } catch { }
@@ -181,7 +203,6 @@ class WebSearchService {
               sourceEngine: 'DeeperNova Search'
             };
           });
-        }
       }
     } catch {
       clearTimeout(timeoutId);
