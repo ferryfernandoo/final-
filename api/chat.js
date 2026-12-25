@@ -257,12 +257,19 @@ export default async function handler(req) {
             upPayload.max_tokens = Math.max(maxTokCap, 256);
           }
 
-          const upResp = await fetch(cand.url, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(upPayload),
-            signal: AbortSignal.timeout(cand.timeoutMs)
-          });
+          const connCtrl = new AbortController();
+          const connTimer = setTimeout(() => connCtrl.abort(), cand.timeoutMs);
+          let upResp;
+          try {
+            upResp = await fetch(cand.url, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(upPayload),
+              signal: connCtrl.signal
+            });
+          } finally {
+            clearTimeout(connTimer);
+          }
           if (!upResp.ok || !upResp.body) continue;
 
           // Strip reasoning fields when !wantsReasoning on models like gpt-oss so internal CoT never leaks
