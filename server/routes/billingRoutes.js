@@ -142,11 +142,18 @@ function getMidtransConfig() {
 }
 
 function resolveBillingOwner(req) {
-  const headerOwner = String(req.headers['x-office-owner'] || '').trim();
-  const deviceId = String(req.headers['x-device-id'] || '').trim();
-  const bodyOwner = String(req.body?.ownerKey || req.query?.ownerKey || '').trim();
-  const raw = headerOwner || bodyOwner || (deviceId ? `guest_${deviceId}` : 'guest_default');
-  return raw.replace(/[^a-zA-Z0-9_@.-]/g, '_').slice(0, 64);
+  // SECURITY: Authenticated session cookie ALWAYS wins; unauthenticated callers can NEVER spoof x-office-owner / ownerKey!
+  const authUserId = (req.isAuthenticated && req.isAuthenticated() && req.user?.id)
+    ? String(req.user.id).trim()
+    : String(req.user?.id || req.session?.userId || '').trim();
+  if (authUserId) {
+    return authUserId.replace(/[^a-zA-Z0-9_@.-]/g, '_').slice(0, 64);
+  }
+  const deviceId = String(req.headers['x-device-id'] || '').trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 48);
+  if (deviceId && deviceId.length >= 10) {
+    return `guest_${deviceId}`;
+  }
+  return 'guest_anonymous';
 }
 
 function generateVipCardNumber(ownerKey = '') {

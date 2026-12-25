@@ -730,6 +730,9 @@ export function getSandboxDir(sessionId) {
 export function safeResolvePath(sessionId, relativePath) {
   const sandboxDir = path.resolve(getSandboxDir(sessionId));
   const cleanRelative = String(relativePath || '').replace(/^[\\/]+/, '');
+  if (path.basename(cleanRelative).toLowerCase() === '_owner.json') {
+    throw new Error('Akses ditolak: Berkas metadata keamanan internal tidak dapat diakses.');
+  }
   const targetPath = path.resolve(sandboxDir, cleanRelative);
 
   if (targetPath !== sandboxDir && !targetPath.startsWith(sandboxDir + path.sep)) {
@@ -900,7 +903,7 @@ export function listFiles(sessionId) {
     if (!fs.existsSync(currentDir)) return;
     const items = fs.readdirSync(currentDir, { withFileTypes: true });
     for (const item of items) {
-      if (item.name === '.git' || item.name === 'node_modules' || item.name === '_env' || item.name === '_checkpoints' || item.name === '_plan.json' || item.name === '_diff_ledger.json' || item.name === '__pycache__' || item.name === 'kits' || item.name === 'templates' || item.name === 'macros' || item.name === 'CLAUDE.md' || item.name === 'SKILL.md' || item.name.startsWith('_runner_temp') || item.name.startsWith('.')) continue;
+      if (item.name === '.git' || item.name === 'node_modules' || item.name === '_env' || item.name === '_checkpoints' || item.name === '_plan.json' || item.name === '_diff_ledger.json' || item.name === '_owner.json' || item.name === '__pycache__' || item.name === 'kits' || item.name === 'templates' || item.name === 'macros' || item.name === 'CLAUDE.md' || item.name === 'SKILL.md' || item.name.startsWith('_runner_temp') || item.name.startsWith('.')) continue;
       const fullPath = path.join(currentDir, item.name);
       const relative = path.relative(sandboxDir, fullPath).replace(/\\/g, '/');
       if (item.isDirectory()) {
@@ -1078,7 +1081,7 @@ export function grepSearch(sessionId, { query, includes = '', caseInsensitive = 
     if (!fs.existsSync(dir)) return;
     const items = fs.readdirSync(dir, { withFileTypes: true });
     for (const item of items) {
-      if (item.name === '.git' || item.name === 'node_modules' || item.name === '_env' || item.name === '_checkpoints' || item.name === '_plan.json' || item.name === '_diff_ledger.json' || item.name === '__pycache__' || item.name === 'kits' || item.name === 'templates' || item.name === 'macros' || item.name === 'CLAUDE.md' || item.name === 'SKILL.md' || item.name.startsWith('_runner_temp') || item.name.startsWith('.')) continue;
+      if (item.name === '.git' || item.name === 'node_modules' || item.name === '_env' || item.name === '_checkpoints' || item.name === '_plan.json' || item.name === '_diff_ledger.json' || item.name === '_owner.json' || item.name === '__pycache__' || item.name === 'kits' || item.name === 'templates' || item.name === 'macros' || item.name === 'CLAUDE.md' || item.name === 'SKILL.md' || item.name.startsWith('_runner_temp') || item.name.startsWith('.')) continue;
       const fullPath = path.join(dir, item.name);
       const relative = path.relative(sandboxDir, fullPath).replace(/\\/g, '/');
 
@@ -1429,7 +1432,7 @@ export async function executeInSandbox(sessionId, { language = 'node', code = ''
   }
 
   if (command && command.trim()) {
-    // Sanitize command against dangerous commands and parent traversal / secret access
+    // Sanitize command against dangerous commands, host filesystem escape, secret/DB access, and internal port SSRF
     const dangerousPatterns = [
       /rm\s+-rf\s+\//i,
       /format\s+[a-z]:/i,
@@ -1437,13 +1440,20 @@ export async function executeInSandbox(sessionId, { language = 'node', code = ''
       /rmdir\s+\/s/i,
       /shutdown/i,
       /reboot/i,
-      /powershell\s+-(?:e|enc|encodedcommand)/i,
+      /powershell(?:\.exe)?\b/i,
+      /pwsh(?:\.exe)?\b/i,
+      /\bcmd(?:\.exe)?\s+\/[ck]/i,
+      /\b(?:reg|schtasks|sc|wmic|certutil|bitsadmin|net\s+user|net\s+localgroup|runas|takeown|icacls)\b/i,
       /:(){ :|:& };:/i,
       /mkfs/i,
       /dd\s+if=/i,
       /\.\.[\\/]/,
       /\.env\b/i,
-      /deepernova\.db/i
+      /\.session_secret\b/i,
+      /_owner\.json\b/i,
+      /\b(?:deepernova|search_engine|rust_crawler_frontier|sessions)\.(?:db|sqlite|sqlite3)\b/i,
+      /[a-zA-Z]:[\\/](?!Users[\\/][^\\/]+[\\/]|deepernova-ai[\\/]*server[\\/]*temp-files[\\/]*sandbox)/i,
+      /(?:127\.0\.0\.1|localhost|0\.0\.0\.0|\[::1\]):(?:3001|3002|3005|3006|3099|4000|5000|5173|8000)\b/i
     ];
     for (const pattern of dangerousPatterns) {
       if (pattern.test(command)) {

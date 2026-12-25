@@ -6,7 +6,8 @@ import JSZip from 'jszip';
 import agentSandboxService, { DEFAULT_SKILL_MD, extractSequentialActions, getRelevantDeliverables, patchFile, grepSearch, rollbackFile, trimObservation, killSessionProcesses } from '../services/agentSandboxService.js';
 import agentScreenshotService from '../services/agentScreenshotService.js';
 import agentMemoryService from '../services/agentMemoryService.js';
-import { agentSessionDb, agentMessageDb } from '../database.js';
+import crypto from 'crypto';
+import db, { agentSessionDb, agentMessageDb } from '../database.js';
 import {
   dispatchFreeLlmRequest,
   apiProxyService
@@ -66,6 +67,185 @@ export function sanitizeAgentFinalAnswer(raw = '') {
 
 const router = express.Router();
 
+
+// ============================================================================
+// 🔒 SANDBOX OWNERSHIP GUARD, 128-BIT CSPRNG SESSION ID & HMAC SIGNED URLS
+// Prevents IDOR (OWASP Broken Access Control) across all /api/agent/* endpoints
+// ============================================================================
+let _sandboxHmacSecret = null;
+function getSandboxHmacSecret() {
+  if (_sandboxHmacSecret) return _sandboxHmacSecret;
+  if (process.env.SANDBOX_HMAC_SECRET && process.env.SANDBOX_HMAC_SECRET.length >= 32) {
+    _sandboxHmacSecret = process.env.SANDBOX_HMAC_SECRET;
+    return _sandboxHmacSecret;
+  }
+  try {
+    db.exec("CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT)");
+    const row = db.prepare("SELECT value FROM app_settings WHERE key = 'sandbox_hmac_secret'").get();
+    if (row?.value && row.value.length >= 64) {
+      _sandboxHmacSecret = row.value;
+      return _sandboxHmacSecret;
+    }
+    const fresh = crypto.randomBytes(48).toString('hex');
+    db.prepare("INSERT OR REPLACE INTO app_settings (key, value) VALUES ('sandbox_hmac_secret', ?)").run(fresh);
+    _sandboxHmacSecret = fresh;
+    return _sandboxHmacSecret;
+  } catch {
+    _sandboxHmacSecret = crypto.randomBytes(48).toString('hex');
+    return _sandboxHmacSecret;
+  }
+}
+
+export function generateSecureAgentSessionId(prefix = 'agent') {
+  return `${prefix}_${Date.now()}_${crypto.randomBytes(16).toString('hex')}`;
+}
+
+export function signSandboxAccessToken(sessionId) {
+  if (!sessionId) return '';
+  return crypto
+    .createHmac('sha256', getSandboxHmacSecret())
+    .update(`dpn-sbx-v1:${String(sessionId)}`)
+    .digest('hex')
+    .slice(0, 32);
+}
+
+export function verifySandboxAccessToken(sessionId, candidateSig) {
+  if (!sessionId || !candidateSig || typeof candidateSig !== 'string') return false;
+  const expected = signSandboxAccessToken(sessionId);
+  const a = Buffer.from(expected, 'utf8');
+  const b = Buffer.from(String(candidateSig).trim(), 'utf8');
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}
+
+function getCallerIdentities(req) {
+  const authUserId = (req.isAuthenticated && req.isAuthenticated() && req.user?.id)
+    ? String(req.user.id).trim()
+    : String(req.user?.id || req.session?.userId || '').trim();
+  const headerDevice = String(req.headers['x-device-id'] || '').trim();
+  const queryDevice = String(req.query?.deviceId || '').trim();
+  const deviceId = headerDevice || queryDevice;
+  const ids = new Set();
+  if (authUserId) ids.add(authUserId);
+  if (deviceId && deviceId.length >= 8) {
+    ids.add(deviceId);
+    ids.add(`guest_${deviceId}`);
+  }
+  return { authUserId, deviceId, ids };
+}
+
+export function bindSandboxOwner(sessionId, ownerId, extraDeviceId = '') {
+  if (!sessionId || !ownerId) return;
+  try {
+    const dir = agentSandboxService.getSandboxDir(sessionId);
+    const ownerFile = path.join(dir, '_owner.json');
+    let existing = { owners: [] };
+    if (fs.existsSync(ownerFile)) {
+      try { existing = JSON.parse(fs.readFileSync(ownerFile, 'utf8')) || { owners: [] }; } catch { }
+    }
+    const owners = new Set(Array.isArray(existing.owners) ? existing.owners.filter(Boolean) : []);
+    owners.add(String(ownerId).trim());
+    if (extraDeviceId && String(extraDeviceId).trim().length >= 8) {
+      owners.add(String(extraDeviceId).trim());
+    }
+    fs.writeFileSync(ownerFile, JSON.stringify({
+      sessionId: String(sessionId),
+      owners: Array.from(owners),
+      createdAt: existing.createdAt || Date.now(),
+      updatedAt: Date.now()
+    }), 'utf8');
+  } catch { }
+}
+
+function lookupSandboxOwners(sessionId) {
+  const owners = new Set();
+  let exists = false;
+  if (!sessionId) return { exists: false, owners };
+  const cleanSid = String(sessionId).trim();
+
+  // 1) Check _owner.json in existing sandbox folder (WITHOUT auto-creating a folder!)
+  try {
+    const sandboxRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '..', 'temp-files', 'sandbox');
+    const candidateDir = path.resolve(sandboxRoot, cleanSid.replace(/[^a-zA-Z0-9_-]/g, '_'));
+    if (candidateDir.startsWith(sandboxRoot + path.sep) && fs.existsSync(candidateDir)) {
+      exists = true;
+      const ownerFile = path.join(candidateDir, '_owner.json');
+      if (fs.existsSync(ownerFile)) {
+        const parsed = JSON.parse(fs.readFileSync(ownerFile, 'utf8'));
+        for (const o of (parsed?.owners || [])) {
+          if (o) owners.add(String(o).trim());
+        }
+      }
+    }
+  } catch { }
+
+  // 2) Check agent_sessions DB
+  try {
+    const row = db.prepare('SELECT userId FROM agent_sessions WHERE id = ?').get(cleanSid);
+    if (row) {
+      exists = true;
+      if (row.userId) owners.add(String(row.userId).trim());
+    }
+  } catch { }
+
+  // 3) Check chat_sessions / chat_jobs (for room_<chatSessionId> sandboxes spawned by Chatbot)
+  const chatSid = cleanSid.startsWith('room_') ? cleanSid.slice(5) : cleanSid;
+  try {
+    const crow = db.prepare('SELECT userId FROM chat_sessions WHERE id = ?').get(chatSid);
+    if (crow) {
+      exists = true;
+      if (crow.userId) owners.add(String(crow.userId).trim());
+    }
+  } catch { }
+  try {
+    const jrow = db.prepare('SELECT userId, deviceId FROM chat_jobs WHERE sessionId = ? ORDER BY createdAt DESC LIMIT 1').get(chatSid);
+    if (jrow) {
+      exists = true;
+      if (jrow.userId) owners.add(String(jrow.userId).trim());
+      if (jrow.deviceId) owners.add(String(jrow.deviceId).trim());
+    }
+  } catch { }
+
+  return { exists, owners };
+}
+
+function requireSandboxOwnership(req, res, sessionId, { allowSignedRead = false, allowCreate = false, sendTextError = false } = {}) {
+  const deny = (status, msg) => {
+    if (sendTextError) res.status(status).send(msg);
+    else res.status(status).json({ success: false, error: msg });
+    return false;
+  };
+  if (!sessionId || typeof sessionId !== 'string') {
+    return deny(400, 'sessionId diperlukan');
+  }
+  if (allowSignedRead && verifySandboxAccessToken(sessionId, req.query?.sig)) {
+    return true;
+  }
+  const { authUserId, deviceId, ids } = getCallerIdentities(req);
+  const { exists, owners } = lookupSandboxOwners(sessionId);
+
+  if (!exists) {
+    if (allowCreate) {
+      const primaryOwner = authUserId || (deviceId && deviceId.length >= 8 ? deviceId : '');
+      if (!primaryOwner) {
+        return deny(401, 'Autentikasi atau identitas perangkat diperlukan untuk membuat sesi sandbox.');
+      }
+      bindSandboxOwner(sessionId, primaryOwner, deviceId);
+      return true;
+    }
+    return deny(404, 'Sesi sandbox tidak ditemukan.');
+  }
+
+  // Session exists: MUST have a bound owner and match one of the caller's verified identities
+  if (owners.size === 0) {
+    return deny(403, 'Akses ditolak: Kepemilikan sesi sandbox tidak terverifikasi.');
+  }
+  for (const callerId of ids) {
+    if (owners.has(callerId)) return true;
+  }
+  return deny(403, 'Akses ditolak: Sesi sandbox ini bukan milik Anda.');
+}
+
 function getUserId(req) {
   if (req.isAuthenticated && req.isAuthenticated()) {
     return req.user.id;
@@ -93,12 +273,17 @@ router.get('/sessions', (req, res) => {
 router.post('/sessions', (req, res) => {
   try {
     const userId = getUserId(req);
-    const id = req.body.id || `agent_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const rawClientId = String(req.body.id || '').trim();
+    const isStrongId = /^agent_\d+_[a-f0-9]{24,64}$/i.test(rawClientId);
+    const id = isStrongId ? rawClientId : generateSecureAgentSessionId('agent');
+    if (lookupSandboxOwners(id).exists) {
+      return res.status(409).json({ success: false, error: 'Session ID sudah digunakan.' });
+    }
     const title = req.body.title || 'Tugas Otonom AI';
 
     const session = agentSessionDb.create(id, userId, title);
-    // Initialize sandbox folder & SKILL.md
     agentSandboxService.getSandboxDir(id);
+    bindSandboxOwner(id, userId, req.headers['x-device-id'] || '');
 
     res.json({ success: true, session });
   } catch (err) {
@@ -112,6 +297,7 @@ router.delete('/sessions/:sessionId', (req, res) => {
   try {
     const userId = getUserId(req);
     const { sessionId } = req.params;
+    if (!requireSandboxOwnership(req, res, sessionId)) return;
 
     agentSessionDb.delete(sessionId, userId);
     // Clean up sandbox files
@@ -140,6 +326,7 @@ router.get('/messages', (req, res) => {
     if (!sessionId) {
       return res.status(400).json({ success: false, error: 'sessionId diperlukan' });
     }
+    if (!requireSandboxOwnership(req, res, sessionId)) return;
     const messages = agentMessageDb.findBySession(sessionId);
     res.json({ success: true, messages });
   } catch (err) {
@@ -159,6 +346,7 @@ router.get('/files', (req, res) => {
     if (!sessionId) {
       return res.status(400).json({ success: false, error: 'sessionId diperlukan' });
     }
+    if (!requireSandboxOwnership(req, res, sessionId)) return;
     const files = agentSandboxService.listFiles(sessionId);
     res.json({ success: true, files });
   } catch (err) {
@@ -174,6 +362,7 @@ router.post('/file/write', (req, res) => {
     if (!sessionId || !filePath) {
       return res.status(400).json({ success: false, error: 'sessionId dan path diperlukan' });
     }
+    if (!requireSandboxOwnership(req, res, sessionId)) return;
     const file = agentSandboxService.writeFile(sessionId, filePath, content);
     const files = agentSandboxService.listFiles(sessionId);
     res.json({ success: true, file, files });
@@ -190,6 +379,7 @@ router.get('/file/read', (req, res) => {
     if (!sessionId || !filePath) {
       return res.status(400).json({ success: false, error: 'sessionId dan path diperlukan' });
     }
+    if (!requireSandboxOwnership(req, res, sessionId)) return;
     const content = agentSandboxService.readFile(sessionId, filePath);
     res.json({ success: true, content });
   } catch (err) {
@@ -205,6 +395,7 @@ router.delete('/file', (req, res) => {
     if (!sessionId || !filePath) {
       return res.status(400).json({ success: false, error: 'sessionId dan path diperlukan' });
     }
+    if (!requireSandboxOwnership(req, res, sessionId)) return;
     agentSandboxService.deleteFile(sessionId, filePath);
     const files = agentSandboxService.listFiles(sessionId);
     res.json({ success: true, files });
@@ -274,6 +465,7 @@ router.get('/file/download', (req, res) => {
     if (!sessionId || !relativePath) {
       return res.status(400).json({ success: false, error: 'sessionId dan path diperlukan' });
     }
+    if (!requireSandboxOwnership(req, res, sessionId, { allowSignedRead: true })) return;
     const fullPath = agentSandboxService.safeResolvePath(sessionId, relativePath);
     return sendSandboxDownloadFile(res, fullPath, path.basename(fullPath));
   } catch (err) {
@@ -289,6 +481,7 @@ router.get('/file/raw', (req, res) => {
     if (!sessionId || !relativePath) {
       return res.status(400).send('sessionId dan path diperlukan');
     }
+    if (!requireSandboxOwnership(req, res, sessionId, { allowSignedRead: true, sendTextError: true })) return;
     const fullPath = agentSandboxService.safeResolvePath(sessionId, relativePath);
     if (!fs.existsSync(fullPath)) {
       return res.status(404).send('File tidak ditemukan di sandbox');
@@ -309,7 +502,9 @@ router.get('/download-zip', async (req, res) => {
     if (!sessionId) {
       return res.status(400).json({ success: false, error: 'sessionId diperlukan' });
     }
+    if (!requireSandboxOwnership(req, res, sessionId, { allowSignedRead: true })) return;
     const sandboxDir = agentSandboxService.getSandboxDir(sessionId);
+    if (userId) bindSandboxOwner(sessionId, userId);
     const allFiles = agentSandboxService.listFiles(sessionId);
     const userFiles = allFiles.filter(
       (f) => f.name !== 'SKILL.md' && f.name !== 'CLAUDE.md' && !f.name.startsWith('_runner_temp') && !f.path.includes('__pycache__') && f.ext !== 'pyc'
@@ -401,6 +596,7 @@ router.post('/upload', async (req, res) => {
     if (!sessionId || !filename) {
       return res.status(400).json({ success: false, error: 'sessionId dan filename diperlukan' });
     }
+    if (!requireSandboxOwnership(req, res, sessionId)) return;
     const { zipMeta } = await saveBufferOrContentToSandbox(sessionId, filename, { content, base64, extractZip });
 
     const files = agentSandboxService.listFiles(sessionId);
@@ -424,26 +620,30 @@ router.post('/upload', async (req, res) => {
 // POST /api/agent/execute - Run code or terminal command in sandbox
 router.post('/execute', async (req, res) => {
   try {
-    const { sessionId, language, code, command, timeoutMs, task, userId } = req.body;
+    const { sessionId, language, code, command, timeoutMs, task } = req.body;
+    const actualUserId = getUserId(req);
 
-    // Support high-level async task execution (from ChatBot.jsx or background workers)
+    // Support high-level async task initialization (strictly bound to caller identity)
     if (task && !code && !command) {
-      const actualSessionId = sessionId || `agent_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-      const actualUserId = userId || getUserId(req);
+      let actualSessionId = sessionId;
+      if (actualSessionId) {
+        if (!requireSandboxOwnership(req, res, actualSessionId, { allowCreate: true })) return;
+      } else {
+        actualSessionId = generateSecureAgentSessionId('agent');
+      }
       agentSessionDb.create(actualSessionId, actualUserId, task.slice(0, 45));
-
-      // Initialize sandbox cleanly without writing internal system markdown files
       agentSandboxService.getSandboxDir(actualSessionId);
+      bindSandboxOwner(actualSessionId, actualUserId, req.headers['x-device-id'] || '');
 
-      // Check existing/target deliverables in sandbox
       const files = agentSandboxService.listFiles(actualSessionId);
       const docFile = files.find(f => ['docx', 'pptx', 'xlsx', 'pdf'].includes(f.ext));
+      const sig = signSandboxAccessToken(actualSessionId);
 
       return res.json({
         success: true,
         sessionId: actualSessionId,
         fileName: docFile ? docFile.name : null,
-        downloadUrl: docFile ? `/api/agent/download/${actualSessionId}/${encodeURIComponent(docFile.name)}` : null,
+        downloadUrl: docFile ? `/api/agent/download/${encodeURIComponent(actualSessionId)}/${encodeURIComponent(docFile.name)}?sig=${sig}` : null,
         files: files
       });
     }
@@ -451,6 +651,7 @@ router.post('/execute', async (req, res) => {
     if (!sessionId) {
       return res.status(400).json({ success: false, error: 'sessionId diperlukan' });
     }
+    if (!requireSandboxOwnership(req, res, sessionId)) return;
     const result = await agentSandboxService.executeInSandbox(sessionId, {
       language: language || 'node',
       code: code || '',
@@ -468,6 +669,7 @@ router.post('/execute', async (req, res) => {
 router.get('/download/:sessionId/:fileName', (req, res) => {
   try {
     const { sessionId, fileName } = req.params;
+    if (!requireSandboxOwnership(req, res, sessionId, { allowSignedRead: true })) return;
     const filePath = agentSandboxService.safeResolvePath(sessionId, fileName);
     return sendSandboxDownloadFile(res, filePath, fileName);
   } catch (err) {
@@ -480,6 +682,7 @@ router.get('/download/:sessionId/:fileName', (req, res) => {
 router.get('/preview/:sessionId/*', (req, res) => {
   try {
     const { sessionId } = req.params;
+    if (!requireSandboxOwnership(req, res, sessionId, { allowSignedRead: true, sendTextError: true })) return;
     const requestedFile = req.params[0] || 'index.html';
     const filePath = agentSandboxService.safeResolvePath(sessionId, requestedFile);
     res.setHeader('Content-Security-Policy', 'sandbox allow-scripts allow-forms allow-modals');
@@ -519,6 +722,7 @@ router.get('/preview/:sessionId/*', (req, res) => {
 router.get('/screenshot/:sessionId', async (req, res) => {
   try {
     const { sessionId } = req.params;
+    if (!requireSandboxOwnership(req, res, sessionId, { allowSignedRead: true, sendTextError: true })) return;
     const visual = await agentScreenshotService.getSessionVisualPreview(sessionId);
     if (!visual) {
       return res.status(404).send('Belum ada tangkapan layar untuk sesi ini.');
@@ -542,6 +746,7 @@ router.get('/checkpoints', (req, res) => {
     if (!sessionId) {
       return res.status(400).json({ success: false, error: 'sessionId diperlukan' });
     }
+    if (!requireSandboxOwnership(req, res, sessionId)) return;
     const checkpoints = codexClaudeEngine.listWorkspaceCheckpoints(sessionId);
     const plan = codexClaudeEngine.getSessionPlan(sessionId);
     res.json({ success: true, checkpoints, plan });
@@ -557,6 +762,7 @@ router.post('/checkpoint/rewind', (req, res) => {
     if (!sessionId) {
       return res.status(400).json({ success: false, error: 'sessionId diperlukan' });
     }
+    if (!requireSandboxOwnership(req, res, sessionId)) return;
     const result = codexClaudeEngine.rewindWorkspaceCheckpoint(sessionId, checkpointId);
     res.json({ success: true, ...result });
   } catch (err) {
@@ -571,6 +777,7 @@ router.post('/review', async (req, res) => {
     if (!sessionId) {
       return res.status(400).json({ success: false, error: 'sessionId diperlukan' });
     }
+    if (!requireSandboxOwnership(req, res, sessionId)) return;
     const review = await codexClaudeEngine.runAutomatedCodeReview(sessionId, diffLedger);
     res.json({ success: true, review });
   } catch (err) {
@@ -3362,7 +3569,7 @@ Langsung tulis jawaban final yang LENGKAP, MENDALAM, TERSTRUKTUR RAPI (ringkasan
       previewFile = finalFiles.find(f => f.ext === 'html').path;
     }
 
-    const previewUrl = (isFileTask && hasPreview) ? `/api/agent/preview/${sessionId}/${previewFile}` : null;
+    const previewUrl = (isFileTask && hasPreview) ? `/api/agent/preview/${encodeURIComponent(sessionId)}/${previewFile}` : null;
 
     // Capture or resolve visual preview (screenshot of HTML or chart image) ONLY in build/file mode
     const visualPreview = isFileTask ? await agentScreenshotService.getSessionVisualPreview(sessionId) : null;
@@ -3546,8 +3753,8 @@ export function buildEnrichedSandboxFiles(sessionId, files = []) {
         path: relPath,
         ext,
         isServerFile: true,
-        url: `/api/agent/file/raw?sessionId=${encodedSid}&path=${encodedPath}`,
-        downloadUrl: `/api/agent/file/download?sessionId=${encodedSid}&path=${encodedPath}`,
+        url: `/api/agent/file/raw?sessionId=${encodedSid}&path=${encodedPath}&sig=${signSandboxAccessToken(sessionId)}`,
+        downloadUrl: `/api/agent/file/download?sessionId=${encodedSid}&path=${encodedPath}&sig=${signSandboxAccessToken(sessionId)}`,
         ...(textContent != null ? { content: textContent } : {})
       };
     });
@@ -3570,6 +3777,7 @@ router.post('/run', async (req, res) => {
   if (!sessionId || !prompt) {
     return res.status(400).json({ success: false, error: 'sessionId dan prompt diperlukan' });
   }
+  if (!requireSandboxOwnership(req, res, sessionId, { allowCreate: true })) return;
 
   res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
   res.setHeader('Cache-Control', 'no-cache, no-transform');

@@ -635,7 +635,7 @@ export default function AgentChat({ user, isAuthenticated: _isAuthenticated, isG
 
     const htmlFile = files.find(f => f.ext === 'html');
     if (htmlFile) {
-      setPreviewUrl(`/api/agent/preview/${sessionId}/${htmlFile.path}`);
+      setPreviewUrl(`/api/agent/preview/${encodeURIComponent(sessionId)}/${htmlFile.path}?deviceId=${encodeURIComponent(getDeviceId())}`);
     } else {
       setPreviewUrl(null);
     }

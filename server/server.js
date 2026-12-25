@@ -34,7 +34,8 @@ import apiProxyRoutes from './routes/api-proxy.js';
 import agentRoutes, {
   attachUploadedFilesToSandbox,
   executeAutonomousAgentRun,
-  buildEnrichedSandboxFiles
+  buildEnrichedSandboxFiles,
+  signSandboxAccessToken
 } from './routes/agentRoutes.js';
 import officeAgentRoutes from './routes/officeAgentRoutes.js';
 import billingRoutes, { consumeCloudProMessage } from './routes/billingRoutes.js';
@@ -630,7 +631,19 @@ if (!sessionSecret) {
       db.prepare(`INSERT OR REPLACE INTO app_settings (key, value) VALUES ('session_secret', ?)`).run(sessionSecret);
     }
   } catch (_e) {
-    sessionSecret = 'deepernova-persistent-session-secret-2026';
+    // Fallback to a local 384-bit CSPRNG secret file (never a hardcoded string!)
+    const secretFile = path.join(__dirname, '.session_secret');
+    try {
+      if (fs.existsSync(secretFile)) {
+        sessionSecret = fs.readFileSync(secretFile, 'utf8').trim();
+      }
+      if (!sessionSecret || sessionSecret.length < 64) {
+        sessionSecret = crypto.randomBytes(48).toString('hex');
+        fs.writeFileSync(secretFile, sessionSecret, { encoding: 'utf8', mode: 0o600 });
+      }
+    } catch (_fsErr) {
+      sessionSecret = crypto.randomBytes(48).toString('hex');
+    }
   }
 }
 
@@ -3578,6 +3591,7 @@ initChatJobService({
   apiProxyService,
   dispatchFreeLlmRequest,
   executeAutonomousAgentRun,
+  signSandboxAccessToken,
   buildEnrichedSandboxFiles,
   broadcastUserSync,
   humanizeError

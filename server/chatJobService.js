@@ -2540,7 +2540,9 @@ async function executeJobInBackground(job, params) {
           thoughtSteps: thoughtSteps.slice(-40),
           files: currentFiles,
           activeWritingFile: null,
-          zipDownloadUrl: currentFiles.length > 0 ? `/api/agent/download-zip?sessionId=${encodeURIComponent(sandboxSessionId)}` : null,
+          zipDownloadUrl: currentFiles.length > 0
+            ? `/api/agent/download-zip?sessionId=${encodeURIComponent(sandboxSessionId)}${typeof deps.signSandboxAccessToken === 'function' ? `&sig=${deps.signSandboxAccessToken(sandboxSessionId)}` : ''}`
+            : null,
           screenshotUrl,
           previewUrl,
           finalAnswer

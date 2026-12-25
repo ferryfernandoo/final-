@@ -32,7 +32,14 @@ class AgentService {
    */
   static async createSession(title = 'Tugas Otonom AI') {
     try {
-      const id = `agent_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      const randBytes = new Uint8Array(16);
+      if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+        crypto.getRandomValues(randBytes);
+      } else {
+        for (let i = 0; i < 16; i++) randBytes[i] = Math.floor(Math.random() * 256);
+      }
+      const hex = Array.from(randBytes, (b) => b.toString(16).padStart(2, '0')).join('');
+      const id = `agent_${Date.now()}_${hex}`;
       const res = await fetch(`${API_BASE_URL}/api/agent/sessions`, {
         method: 'POST',
         credentials: 'include',
@@ -194,28 +201,32 @@ class AgentService {
    * Get direct download URL for a file
    */
   static getDownloadUrl(sessionId, filePath) {
-    return `${API_BASE_URL}/api/agent/file/download?sessionId=${encodeURIComponent(sessionId)}&path=${encodeURIComponent(filePath)}`;
+    const dev = encodeURIComponent(getDeviceId());
+    return `${API_BASE_URL}/api/agent/file/download?sessionId=${encodeURIComponent(sessionId)}&path=${encodeURIComponent(filePath)}&deviceId=${dev}`;
   }
 
   /**
    * Get full ZIP download URL for the entire project in sandbox
    */
   static getZipDownloadUrl(sessionId) {
-    return `${API_BASE_URL}/api/agent/download-zip?sessionId=${encodeURIComponent(sessionId)}`;
+    const dev = encodeURIComponent(getDeviceId());
+    return `${API_BASE_URL}/api/agent/download-zip?sessionId=${encodeURIComponent(sessionId)}&deviceId=${dev}`;
   }
 
   /**
    * Get direct screenshot URL for session
    */
   static getScreenshotUrl(sessionId) {
-    return `${API_BASE_URL}/api/agent/screenshot/${encodeURIComponent(sessionId)}`;
+    const dev = encodeURIComponent(getDeviceId());
+    return `${API_BASE_URL}/api/agent/screenshot/${encodeURIComponent(sessionId)}?deviceId=${dev}`;
   }
 
   /**
    * Get raw file URL for previewing image/chart inline
    */
   static getRawFileUrl(sessionId, filePath) {
-    return `${API_BASE_URL}/api/agent/file/raw?sessionId=${encodeURIComponent(sessionId)}&path=${encodeURIComponent(filePath)}`;
+    const dev = encodeURIComponent(getDeviceId());
+    return `${API_BASE_URL}/api/agent/file/raw?sessionId=${encodeURIComponent(sessionId)}&path=${encodeURIComponent(filePath)}&deviceId=${dev}`;
   }
 
   /**

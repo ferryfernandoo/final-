@@ -20,7 +20,7 @@ import { execFile } from 'child_process';
 import agentSandboxService from './agentSandboxService.js';
 
 const INTERNAL_DIRS = new Set(['_env', '_checkpoints', 'node_modules', '__pycache__', '.git', 'kits', 'templates']);
-const INTERNAL_FILES = new Set(['_plan.json', '_diff_ledger.json', 'SKILL.md', 'package-lock.json']);
+const INTERNAL_FILES = new Set(['_plan.json', '_diff_ledger.json', '_owner.json', 'SKILL.md', 'package-lock.json']);
 const MAX_CHECKPOINTS_PER_ROOM = 12;
 
 function isInternalRelPath(relPath = '') {

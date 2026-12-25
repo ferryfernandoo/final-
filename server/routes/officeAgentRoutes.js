@@ -184,17 +184,18 @@ function enforceAndConsumeGuestCredits(req, res, ownerKey, cost = CREDIT_COSTS.b
 }
 
 function resolveOwnerKey(req) {
-  if (req.isAuthenticated && req.isAuthenticated() && req.user?.id) {
-    return normalizeOwnerKey(req.user.id);
+  // SECURITY: Never trust x-office-owner or query.ownerKey from unauthenticated requests (prevents account impersonation).
+  const authUserId = (req.isAuthenticated && req.isAuthenticated() && req.user?.id)
+    ? String(req.user.id).trim()
+    : String(req.user?.id || req.session?.userId || '').trim();
+  if (authUserId) {
+    return normalizeOwnerKey(authUserId);
   }
-  const raw =
-    req.user?.id ||
-    req.session?.userId ||
-    req.headers['x-office-owner'] ||
-    req.headers['x-device-id'] ||
-    req.query?.ownerKey ||
-    'guest_office';
-  return normalizeOwnerKey(raw);
+  const deviceId = String(req.headers['x-device-id'] || '').trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 48);
+  if (deviceId && deviceId.length >= 10) {
+    return normalizeOwnerKey(`guest_${deviceId}`);
+  }
+  return 'guest_office';
 }
 
 function resolvePublicOrigin(req) {
