@@ -127,8 +127,23 @@ export default async function handler(req) {
           return '[IDENTITAS MODEL MUTLAK]: Kamu adalah GPT-OSS 120B (OpenAI Open-Weight) yang berjalan di platform DeeperNova AI. DILARANG KERAS mengaku sebagai Nemotron atau buatan NVIDIA. Sebut identitasmu hanya jika ditanya.';
         }
         if (/qwen/.test(mLow)) {
-          const qName = /3\.8|27b/.test(mLow) ? 'Qwen 3.8 27B' : 'Qwen 2.5 VL 72B';
+          const qName = /397b|3\.5/.test(mLow) ? 'Qwen 3.5 397B' : (/3\.8|27b/.test(mLow) ? 'Qwen 3.8 27B' : 'Qwen 2.5 VL 72B');
           return `[IDENTITAS MODEL MUTLAK]: Kamu adalah ${qName} (dikembangkan oleh Qwen Team / Alibaba Cloud) di platform DeeperNova AI. DILARANG KERAS mengaku sebagai Nemotron atau buatan NVIDIA. Sebut identitasmu hanya jika ditanya.`;
+        }
+        if (/deepseek/.test(mLow)) {
+          return '[IDENTITAS MODEL MUTLAK]: Kamu adalah DeepSeek V4.1 Flash (dikembangkan oleh DeepSeek AI) di platform DeeperNova AI. DILARANG KERAS mengaku sebagai Nemotron atau buatan NVIDIA. Sebut identitasmu hanya jika ditanya.';
+        }
+        if (/gemma/.test(mLow)) {
+          return '[IDENTITAS MODEL MUTLAK]: Kamu adalah Gemma 4 26B (dikembangkan oleh Google DeepMind) di platform DeeperNova AI. DILARANG KERAS mengaku sebagai Nemotron atau buatan NVIDIA. Sebut identitasmu hanya jika ditanya.';
+        }
+        if (/particle/.test(mLow)) {
+          return '[IDENTITAS MODEL MUTLAK]: Kamu adalah Particle-1 (dikembangkan oleh Particle AI) di platform DeeperNova AI. Sebut identitasmu hanya jika ditanya.';
+        }
+        if (/flint/.test(mLow)) {
+          return '[IDENTITAS MODEL MUTLAK]: Kamu adalah Flint v1.1 (dikembangkan oleh Recursive) di platform DeeperNova AI. Sebut identitasmu hanya jika ditanya.';
+        }
+        if (/intellect/.test(mLow)) {
+          return '[IDENTITAS MODEL MUTLAK]: Kamu adalah Intellect-4 (dikembangkan oleh Prime Intellect) di platform DeeperNova AI. Sebut identitasmu hanya jika ditanya.';
         }
         if (/llama/.test(mLow)) {
           return '[IDENTITAS MODEL MUTLAK]: Kamu adalah Llama 3.3 70B (dikembangkan oleh Meta AI) di platform DeeperNova AI. DILARANG KERAS mengaku sebagai Nemotron atau buatan NVIDIA. Sebut identitasmu hanya jika ditanya.';
@@ -186,9 +201,37 @@ export default async function handler(req) {
         candidates.push({ provider: 'ovh', url: OVH_URL, model: 'gpt-oss-20b', timeoutMs: 5000, stripReasoning: !wantsReasoning });
         candidates.push({ provider: 'ovh', url: OVH_URL, model: 'Qwen2.5-VL-72B-Instruct', timeoutMs: 6500 });
         candidates.push({ provider: 'kilo', url: KILO_URL, model: kiloFallbackModel, timeoutMs: 10000 });
+      } else if (/particle/.test(modelLow)) {
+        candidates.push({ provider: 'kilo', url: KILO_URL, model: 'particle-ai/particle-1:free', timeoutMs: 12000 });
+        candidates.push({ provider: 'kilo', url: KILO_URL, model: 'recursive/flint-v1.1:free', timeoutMs: 12000 });
+        candidates.push({ provider: 'ovh', url: OVH_URL, model: 'Qwen3.8-27B', timeoutMs: 7000 });
+      } else if (/flint/.test(modelLow)) {
+        candidates.push({ provider: 'kilo', url: KILO_URL, model: 'recursive/flint-v1.1:free', timeoutMs: 14000 });
+        candidates.push({ provider: 'kilo', url: KILO_URL, model: 'particle-ai/particle-1:free', timeoutMs: 12000 });
+        candidates.push({ provider: 'ovh', url: OVH_URL, model: 'Qwen3.8-27B', timeoutMs: 7000 });
+      } else if (/intellect/.test(modelLow)) {
+        candidates.push({ provider: 'kilo', url: KILO_URL, model: 'prime-intellect/intellect-4:free', timeoutMs: 14000 });
+        candidates.push({ provider: 'kilo', url: KILO_URL, model: 'particle-ai/particle-1:free', timeoutMs: 12000 });
+        candidates.push({ provider: 'ovh', url: OVH_URL, model: 'Qwen3.5-397B-A17B', timeoutMs: 9000 });
+      } else if (/deepseek/.test(modelLow)) {
+        candidates.push({ provider: 'ovh', url: OVH_URL, model: 'DeepSeek-V4.1-Flash-1017', timeoutMs: 7500 });
+        candidates.push({ provider: 'ovh', url: OVH_URL, model: 'Qwen3.8-27B', timeoutMs: 6500 });
+        candidates.push({ provider: 'kilo', url: KILO_URL, model: 'particle-ai/particle-1:free', timeoutMs: 11000 });
+      } else if (/gemma/.test(modelLow)) {
+        candidates.push({ provider: 'ovh', url: OVH_URL, model: 'gemma-4-26b-a4b', timeoutMs: 7000 });
+        candidates.push({ provider: 'ovh', url: OVH_URL, model: 'Qwen3.8-27B', timeoutMs: 6500 });
+        candidates.push({ provider: 'kilo', url: KILO_URL, model: 'particle-ai/particle-1:free', timeoutMs: 11000 });
       } else if (/qwen/.test(modelLow)) {
-        candidates.push({ provider: 'ovh', url: OVH_URL, model: 'Qwen2.5-VL-72B-Instruct', timeoutMs: 6500 });
-        candidates.push({ provider: 'ovh', url: OVH_URL, model: 'Mistral-Small-3.2-24B-Instruct-2506', timeoutMs: 6000 });
+        if (/397b|3\.5/.test(modelLow)) {
+          candidates.push({ provider: 'ovh', url: OVH_URL, model: 'Qwen3.5-397B-A17B', timeoutMs: 9000 });
+          candidates.push({ provider: 'ovh', url: OVH_URL, model: 'Qwen3.8-27B', timeoutMs: 6500 });
+        } else if (/3\.8|27b/.test(modelLow)) {
+          candidates.push({ provider: 'ovh', url: OVH_URL, model: 'Qwen3.8-27B', timeoutMs: 6500 });
+          candidates.push({ provider: 'ovh', url: OVH_URL, model: 'Qwen3.5-397B-A17B', timeoutMs: 9000 });
+        } else {
+          candidates.push({ provider: 'ovh', url: OVH_URL, model: 'Qwen2.5-VL-72B-Instruct', timeoutMs: 6500 });
+          candidates.push({ provider: 'ovh', url: OVH_URL, model: 'Qwen3.8-27B', timeoutMs: 6500 });
+        }
         candidates.push({ provider: 'kilo', url: KILO_URL, model: kiloFallbackModel, timeoutMs: 10000 });
       } else if (/llama/.test(modelLow)) {
         candidates.push({ provider: 'ovh', url: OVH_URL, model: 'Meta-Llama-3_3-70B-Instruct', timeoutMs: 5500 });
@@ -212,6 +255,10 @@ export default async function handler(req) {
       if (!isNemotronRequested) {
         // OVH keyless endpoint rate-limits per model (HTTP 429): exhaust ALL authentic non-NVIDIA OVH models before ever touching Kilo/Nemotron.
         const extras = [
+          { provider: 'ovh', url: OVH_URL, model: 'Qwen3.8-27B', timeoutMs: 6000 },
+          { provider: 'ovh', url: OVH_URL, model: 'Qwen3.5-397B-A17B', timeoutMs: 8500 },
+          { provider: 'ovh', url: OVH_URL, model: 'DeepSeek-V4.1-Flash-1017', timeoutMs: 6500 },
+          { provider: 'ovh', url: OVH_URL, model: 'gemma-4-26b-a4b', timeoutMs: 6500 },
           { provider: 'ovh', url: OVH_URL, model: 'Meta-Llama-3_3-70B-Instruct', timeoutMs: 5500 },
           { provider: 'ovh', url: OVH_URL, model: 'Mistral-Small-3.2-24B-Instruct-2506', timeoutMs: 5500 },
           { provider: 'ovh', url: OVH_URL, model: 'Qwen2.5-VL-72B-Instruct', timeoutMs: 6000 },

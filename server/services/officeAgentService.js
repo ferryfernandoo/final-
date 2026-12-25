@@ -1613,18 +1613,28 @@ function formatScreenObs(snap, extra = {}) {
 
 const OFFICE_MODEL_FALLBACK_ORDER = [
   'nemotron-3.5-super-vl',
+  'qwen3.8-27b',
+  'particle-1',
+  'qwen3.5-397b',
+  'deepseek-v4.1-flash',
+  'gemma-4-26b',
+  'flint-v1.1',
   'nemotron-3.5-lightning',
   'llama-3.3-70b',
   'deepernova-altern',
-  'qwen3.8-27b',
   'mistral-small-3.2-24b',
   'gpt-oss-120b',
-  'llm7-turbo',
   'free-router'
 ];
 
 const OFFICE_MODEL_LABELS = {
   'nemotron-3.5-super-vl': 'Nemotron 3.5 Super VL',
+  'qwen3.5-397b': 'Qwen 3.5 397B Flagship',
+  'deepseek-v4.1-flash': 'DeepSeek V4.1 Flash',
+  'gemma-4-26b': 'Gemma 4 26B A4B',
+  'particle-1': 'Particle-1 Reasoning',
+  'flint-v1.1': 'Flint v1.1 Deep',
+  'intellect-4': 'Prime Intellect-4',
   'nemotron-3.5-lightning': 'Nemotron 3.5 Lightning',
   'nemotron-3-nano-omni-reasoning': 'Nemotron 3 Nano Omni',
   'llama-3.3-70b': 'Llama 3.3 70B Turbo',
@@ -1640,6 +1650,12 @@ function resolveUiModelId(rawModel = '', fallbackId = 'nemotron-3.5-super-vl') {
   const m = String(rawModel || '').toLowerCase();
   if (!m) return fallbackId;
   if (m.includes('super-vl') || m.includes('super-120b')) return 'nemotron-3.5-super-vl';
+  if (m.includes('397b') || m.includes('qwen3.5')) return 'qwen3.5-397b';
+  if (m.includes('deepseek')) return 'deepseek-v4.1-flash';
+  if (m.includes('gemma')) return 'gemma-4-26b';
+  if (m.includes('particle')) return 'particle-1';
+  if (m.includes('flint')) return 'flint-v1.1';
+  if (m.includes('intellect')) return 'intellect-4';
   if (m.includes('nano-omni')) return 'nemotron-3-nano-omni-reasoning';
   if (m.includes('nemotron')) return 'nemotron-3.5-lightning';
   if (m.includes('altern-27') || m === 'deepernova-altern' || m === 'free-router') return 'deepernova-altern';

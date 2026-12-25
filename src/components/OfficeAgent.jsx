@@ -14,15 +14,18 @@ import './OfficeAgent.css';
 
 const OFFICE_MODELS = [
   { id: 'nemotron-3.5-super-vl', label: 'Nemotron 3.5 Super VL', badge: '#1 Top' },
-  { id: 'llama-3.3-70b', label: 'Llama 3.3 70B Turbo', badge: '#2 Turbo' },
-  { id: 'qwen2.5-vl-72b', label: 'Qwen 2.5 VL 72B', badge: '#3 Vision' },
+  { id: 'qwen3.5-397b', label: 'Qwen 3.5 397B Flagship', badge: '397B' },
+  { id: 'deepseek-v4.1-flash', label: 'DeepSeek V4.1 Flash', badge: 'V4.1' },
+  { id: 'qwen3.8-27b', label: 'Qwen 3.8 27B (Verified)', badge: '1.7s' },
+  { id: 'gemma-4-26b', label: 'Gemma 4 26B A4B', badge: 'Gen 4' },
+  { id: 'particle-1', label: 'Particle-1 Reasoning', badge: 'Smart' },
+  { id: 'flint-v1.1', label: 'Flint v1.1 Deep', badge: 'Deep' },
+  { id: 'llama-3.3-70b', label: 'Llama 3.3 70B Turbo', badge: '70B' },
+  { id: 'qwen2.5-vl-72b', label: 'Qwen 2.5 VL 72B', badge: 'Vision' },
   { id: 'nemotron-3.5-lightning', label: 'Nemotron 3.5 Lightning', badge: 'Fast' },
   { id: 'mistral-small-3.2-24b', label: 'Mistral Small 3.2 24B', badge: '24B' },
-  { id: 'nemotron-3-nano-omni-reasoning', label: 'Nemotron 3 Nano Omni', badge: '30B MoE' },
   { id: 'gpt-oss-120b', label: 'GPT-OSS 120B', badge: '120B' },
-  { id: 'qwen3.8-27b', label: 'Qwen 3.8 27B', badge: 'Gen 3.8' },
-  { id: 'free-router', label: 'FreeRouter Auto', badge: 'Auto' },
-  { id: 'llm7-turbo', label: 'Turbo Peak Flash', badge: 'Cadangan' }
+  { id: 'free-router', label: 'FreeRouter Auto', badge: 'Auto' }
 ];
 
 const BOT_ACCENT_SWATCHES = ['#0890ff', '#06b6d4', '#f97316', '#10b981', '#a855f7', '#ec4899', '#eab308'];

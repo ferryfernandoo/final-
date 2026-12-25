@@ -676,18 +676,30 @@ export function getUpstreamModelPlan(requestedModel = '', options = {}) {
 
   // Peak-hour resilient order: sub-second & 1s multi-cloud models first; slow/flaky routes pushed to tail
   const FAST_POOL = [
+    'nemotron-3.5-super-vl',
+    'qwen3.8-27b',
+    'qwen3.5-397b',
+    'deepseek-v4.1-flash',
+    'gemma-4-26b',
+    'particle-1',
     'nemotron-3.5-lightning',
     'llama-3.3-70b',
     'mistral-small-3.2-24b',
+    'flint-v1.1',
     'nemotron-3-nano-omni-reasoning',
-    'nemotron-3.5-super-vl',
-    'qwen3.8-27b',
     'gpt-oss-120b',
     'gpt-oss-20b',
     'qwen2.5-vl-72b',
     'free-router'
   ];
   const REAL_DIRECT_MODELS = new Set([
+    'nemotron-3.5-super-vl',
+    'qwen3.5-397b',
+    'deepseek-v4.1-flash',
+    'gemma-4-26b',
+    'particle-1',
+    'flint-v1.1',
+    'intellect-4',
     'nemotron-3.5-lightning',
     'llama-3.3-70b',
     'mistral-small-3.2-24b',
@@ -700,7 +712,6 @@ export function getUpstreamModelPlan(requestedModel = '', options = {}) {
     'nemotron-3-ultra-550b',
     'north-mini-code',
     'free-router',
-    'nemotron-3.5-super-vl',
     'auto',
     'auto:balanced',
     'auto:smart'
@@ -752,20 +763,34 @@ export function getUpstreamModelPlan(requestedModel = '', options = {}) {
   const isSmart = lower.includes('550b') || lower.includes('120b') || lower.includes('super') || isGrok || enableReasoning;
 
   // Map requested model cleanly onto direct OVH / Kilo / LLM7 keyless pools matching true model family!
-  const ovhPreferred = lower === 'mistral-small-3.2-24b' || lower.includes('flash')
-    ? ['Mistral-Small-3.2-24B-Instruct-2506', 'Qwen2.5-VL-72B-Instruct', 'Meta-Llama-3_3-70B-Instruct', 'gpt-oss-20b']
-    : (lower === 'qwen3.8-27b' || lower === 'qwen2.5-vl-72b' || lower.includes('altern'))
-      ? ['Qwen2.5-VL-72B-Instruct', 'Mistral-Small-3.2-24B-Instruct-2506', 'Meta-Llama-3_3-70B-Instruct']
-      : (lower === 'gpt-oss-120b' || lower === 'north-mini-code')
-        ? ['gpt-oss-120b', 'gpt-oss-20b', 'Qwen2.5-VL-72B-Instruct', 'Mistral-Small-3.2-24B-Instruct-2506']
-        : ['Meta-Llama-3_3-70B-Instruct', 'Qwen2.5-VL-72B-Instruct', 'Mistral-Small-3.2-24B-Instruct-2506', 'gpt-oss-20b'];
+  const ovhPreferred = lower === 'qwen3.5-397b' || lower.includes('397b')
+    ? ['Qwen3.5-397B-A17B', 'Qwen3.8-27B', 'qwen3.6-35b-a3b', 'DeepSeek-V4.1-Flash-1017', 'Qwen2.5-VL-72B-Instruct']
+    : (lower === 'deepseek-v4.1-flash' || lower.includes('deepseek'))
+      ? ['DeepSeek-V4.1-Flash-1017', 'Qwen3.8-27B', 'Qwen3.5-397B-A17B', 'gemma-4-26b-a4b', 'Meta-Llama-3_3-70B-Instruct']
+      : (lower === 'gemma-4-26b' || lower.includes('gemma'))
+        ? ['gemma-4-26b-a4b', 'Qwen3.8-27B', 'DeepSeek-V4.1-Flash-1017', 'Mistral-Small-3.2-24B-Instruct-2506']
+        : (lower === 'qwen3.8-27b')
+          ? ['Qwen3.8-27B', 'Qwen3.5-397B-A17B', 'qwen3.6-35b-a3b', 'Qwen2.5-VL-72B-Instruct']
+          : (lower === 'mistral-small-3.2-24b' || lower.includes('flash'))
+            ? ['Mistral-Small-3.2-24B-Instruct-2506', 'Qwen3.8-27B', 'gemma-4-26b-a4b', 'Meta-Llama-3_3-70B-Instruct']
+            : (lower === 'qwen2.5-vl-72b' || lower.includes('altern'))
+              ? ['Qwen3.8-27B', 'Qwen2.5-VL-72B-Instruct', 'Qwen3.5-397B-A17B', 'Mistral-Small-3.2-24B-Instruct-2506']
+              : (lower === 'gpt-oss-120b' || lower === 'north-mini-code')
+                ? ['gpt-oss-120b', 'Qwen3.5-397B-A17B', 'Qwen3.8-27B', 'gpt-oss-20b']
+                : ['Qwen3.8-27B', 'Meta-Llama-3_3-70B-Instruct', 'Qwen3.5-397B-A17B', 'DeepSeek-V4.1-Flash-1017', 'Mistral-Small-3.2-24B-Instruct-2506'];
 
-  // Verified stream-compatible Kilo Free Gateway models (reflection/beam-free 404s on stream:true, so excluded)
-  const kiloPreferred = (lower === 'nemotron-3.5-super-vl' || lower === 'nemotron-3-ultra-550b')
-    ? ['nvidia/nemotron-3.5-super-vl:free', 'nvidia/nemotron-3.5-lightning:free', 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free']
-    : (lower === 'nemotron-3-nano-omni-reasoning'
-      ? ['nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free', 'nvidia/nemotron-3.5-super-vl:free', 'nvidia/nemotron-3.5-lightning:free']
-      : ['nvidia/nemotron-3.5-super-vl:free', 'nvidia/nemotron-3.5-lightning:free', 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free']);
+  // Verified stream-compatible Kilo Free Gateway keyless models (no login / no API key!)
+  const kiloPreferred = (lower === 'particle-1' || lower.includes('particle'))
+    ? ['particle-ai/particle-1:free', 'recursive/flint-v1.1:free', 'nvidia/nemotron-3.5-super-vl:free']
+    : (lower === 'flint-v1.1' || lower.includes('flint'))
+      ? ['recursive/flint-v1.1:free', 'particle-ai/particle-1:free', 'nvidia/nemotron-3.5-super-vl:free']
+      : (lower === 'intellect-4' || lower.includes('intellect'))
+        ? ['prime-intellect/intellect-4:free', 'particle-ai/particle-1:free', 'recursive/flint-v1.1:free', 'nvidia/nemotron-3.5-super-vl:free']
+        : (lower === 'nemotron-3.5-super-vl' || lower === 'nemotron-3-ultra-550b')
+          ? ['nvidia/nemotron-3.5-super-vl:free', 'particle-ai/particle-1:free', 'nvidia/nemotron-3.5-lightning:free', 'recursive/flint-v1.1:free']
+          : (lower === 'nemotron-3-nano-omni-reasoning'
+            ? ['nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free', 'nvidia/nemotron-3.5-super-vl:free', 'particle-ai/particle-1:free']
+            : ['nvidia/nemotron-3.5-super-vl:free', 'particle-ai/particle-1:free', 'nvidia/nemotron-3.5-lightning:free', 'recursive/flint-v1.1:free']);
 
   const modelsByPlatform = {
     freellmapi: gatewayModels,
@@ -1045,19 +1070,25 @@ export async function dispatchFreeLlmRequest({
   const effectiveHasImages = Boolean(hasImages || detectedImagesInMessages);
 
   const plan = getUpstreamModelPlan(requestedModel, { hasImages: effectiveHasImages, enableReasoning });
-  const isNemotronRequested = reqModelLow.includes('nemotron');
-  // Route Nemotron requests straight to Kilo FIRST (hosts real nvidia/nemotron-3.5-super-vl:free — zero wasted 429 hops!)
-  const effectiveOrderedTargets = isNemotronRequested
+  const isKiloNativeRequested = /nemotron|particle|flint|intellect/.test(reqModelLow);
+  const isOvhNativeRequested = /qwen3\.5-397b|397b|deepseek-v4|gemma-4|qwen3\.8/.test(reqModelLow);
+  // Route Kilo-native (Nemotron/Particle/Flint/Intellect) to Kilo FIRST, OVH-native (397B/DeepSeek V4.1/Gemma 4/Qwen 3.8) to OVH FIRST!
+  const effectiveOrderedTargets = isKiloNativeRequested
     ? [
       ...orderedTargets.filter(({ target }) => target.platform === 'kilo'),
       ...orderedTargets.filter(({ target }) => target.platform !== 'kilo')
     ]
-    : (plan.preferFastPeakPool && !effectiveHasImages
+    : (isOvhNativeRequested
       ? [
-        ...orderedTargets.filter(({ target }) => target.platform === 'pollinations' || target.platform === 'llm7' || target.platform === 'kilo' || target.platform === 'ovh'),
-        ...orderedTargets.filter(({ target }) => target.platform !== 'pollinations' && target.platform !== 'llm7' && target.platform !== 'kilo' && target.platform !== 'ovh')
+        ...orderedTargets.filter(({ target }) => target.platform === 'ovh'),
+        ...orderedTargets.filter(({ target }) => target.platform !== 'ovh')
       ]
-      : orderedTargets);
+      : (plan.preferFastPeakPool && !effectiveHasImages
+        ? [
+          ...orderedTargets.filter(({ target }) => target.platform === 'pollinations' || target.platform === 'llm7' || target.platform === 'kilo' || target.platform === 'ovh'),
+          ...orderedTargets.filter(({ target }) => target.platform !== 'pollinations' && target.platform !== 'llm7' && target.platform !== 'kilo' && target.platform !== 'ovh')
+        ]
+        : orderedTargets));
 
   // Zero-token-waste JIT SVG Spatial Mastercraft injection + DeeperNova Altern strict identity lock + Long-Chat Stability Compaction!
   let effectiveMessages = compactMessagesForUpstream(
