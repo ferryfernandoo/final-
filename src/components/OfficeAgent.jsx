@@ -330,14 +330,77 @@ function CdnIcon({ name, size = 15, className = '', spin = false }) {
   );
 }
 
+const LOCAL_OFFICE_LOGOS = {
+  canva: '/assets/office-logos/canva.svg',
+  figma: '/assets/office-logos/figma.svg',
+  google: '/assets/office-logos/google_workspace.svg',
+  google_workspace: '/assets/office-logos/google_workspace.svg',
+  googledocs: '/assets/office-logos/googledocs.png',
+  googlesheets: '/assets/office-logos/googlesheets.png',
+  gmail: '/assets/office-logos/gmail.svg',
+  notion: '/assets/office-logos/notion.svg',
+  slack: '/assets/office-logos/slack.svg',
+  telegram: '/assets/office-logos/telegram.svg',
+  discord: '/assets/office-logos/discord.svg',
+  instagram: '/assets/office-logos/instagram.svg',
+  github: '/assets/office-logos/github.svg',
+  vercel: '/assets/office-logos/vercel.svg',
+  linear: '/assets/office-logos/linear.svg',
+  atlassian: '/assets/office-logos/atlassian.svg',
+  webflow: '/assets/office-logos/webflow.svg',
+  cloudflare: '/assets/office-logos/cloudflare.svg',
+  sentry: '/assets/office-logos/sentry.svg',
+  huggingface: '/assets/office-logos/huggingface.svg',
+  paypal: '/assets/office-logos/paypal.svg',
+  whatsapp: '/assets/office-logos/whatsapp_business.svg',
+  whatsapp_business: '/assets/office-logos/whatsapp_business.svg',
+  openapiinitiative: '/assets/office-logos/custom_api.svg',
+  custom_api: '/assets/office-logos/custom_api.svg',
+  youtube: '/assets/office-logos/youtube.svg',
+  research_mcp: '/assets/office-logos/research_mcp.svg',
+  design_mcp: '/assets/office-logos/design_mcp.svg',
+  docs_mcp: '/assets/office-logos/docs_mcp.svg',
+  social_mcp: '/assets/office-logos/social_mcp.svg'
+};
+
+function resolveMcpLogoSlug(server) {
+  const txt = `${server?.name || ''} ${server?.endpoint || ''} ${server?.provider || ''}`.toLowerCase();
+  if (txt.includes('canva')) return 'canva';
+  if (txt.includes('figma')) return 'figma';
+  if (txt.includes('notion')) return 'notion';
+  if (txt.includes('linear')) return 'linear';
+  if (txt.includes('atlassian') || txt.includes('jira') || txt.includes('confluence')) return 'atlassian';
+  if (txt.includes('cloudflare')) return 'cloudflare';
+  if (txt.includes('sentry')) return 'sentry';
+  if (txt.includes('github')) return 'github';
+  if (txt.includes('slack')) return 'slack';
+  if (txt.includes('discord')) return 'discord';
+  if (txt.includes('telegram')) return 'telegram';
+  if (txt.includes('instagram')) return 'instagram';
+  if (txt.includes('whatsapp')) return 'whatsapp_business';
+  if (txt.includes('webflow')) return 'webflow';
+  if (txt.includes('hugging')) return 'huggingface';
+  if (txt.includes('paypal')) return 'paypal';
+  if (txt.includes('vercel')) return 'vercel';
+  if (txt.includes('google') || txt.includes('gmail')) return 'google_workspace';
+  if (txt.includes('research')) return 'research_mcp';
+  if (txt.includes('design')) return 'design_mcp';
+  if (txt.includes('doc')) return 'docs_mcp';
+  if (txt.includes('social')) return 'social_mcp';
+  return 'custom_api';
+}
+
 /**
- * Official colorful brand logo loaded from Iconify Simple-Icons CDN
+ * Official full-color transparent local brand logo (pre-downloaded & bg-removed in /assets/office-logos/)
  */
-function BrandLogoCdn({ slug, color = '#0890ff', size = 16, alt = '' }) {
+function BrandLogoCdn({ slug, color = '#0890ff', size = 20, alt = '' }) {
+  const key = String(slug || '').toLowerCase();
+  const localSrc = LOCAL_OFFICE_LOGOS[key];
   const hex = String(color || '#0890ff').replace('#', '');
+  const src = localSrc || `https://api.iconify.design/simple-icons/${encodeURIComponent(slug)}.svg?color=%23${encodeURIComponent(hex)}`;
   return (
     <img
-      src={`https://api.iconify.design/simple-icons/${encodeURIComponent(slug)}.svg?color=%23${encodeURIComponent(hex)}`}
+      src={src}
       alt={alt}
       width={size}
       height={size}
@@ -572,6 +635,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
 
   // Composer + Voice + Running states
   const [promptInput, setPromptInput] = useState('');
+  const [composerFocused, setComposerFocused] = useState(false);
   const [selectedModel, setSelectedModel] = useState('nemotron-3.5-super-vl');
   const [isSending, setIsSending] = useState(false);
   const [runningRoutineId, setRunningRoutineId] = useState('');
@@ -1081,9 +1145,11 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
   }, [ownerKey, handleIncomingAgentActivity]);
 
   // Server Browser VM is disabled to preserve Data Center RAM — browser runs 100% on user's device!
-  // Live Real Cloud VM Screencast SSE (Ultra-Low-RAM Chromium + YouTube Eco 240p/360p)
+  // Live Real Cloud VM Screencast SSE — stays LIVE both when full Computer pane is open AND when AI is playing in the mini PiP dock!
+  const hasAnyActiveAiWork = isSending || Object.values(workingBotsMap || {}).some((w) => w?.active);
+  const shouldStreamLiveVm = Boolean(ownerKey) && ((computerOpen && computerTab === 'browser') || hasAnyActiveAiWork);
   useEffect(() => {
-    if (!computerOpen || computerTab !== 'browser' || !ownerKey) return;
+    if (!shouldStreamLiveVm) return;
     setVmStreamStatus((prev) => (liveFrameSrc ? prev : 'booting'));
     const streamUrl = `${API_BASE_URL}/api/office-agent/computer/stream?ownerKey=${encodeURIComponent(ownerKey)}`;
     const es = new EventSource(streamUrl, { withCredentials: true });
@@ -1155,7 +1221,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
       es.removeEventListener('agent_activity', handleIncomingAgentActivity);
       es.close();
     };
-  }, [computerOpen, computerTab, ownerKey, handleIncomingVmAudio, handleIncomingAgentActivity]);
+  }, [shouldStreamLiveVm, ownerKey, handleIncomingVmAudio, handleIncomingAgentActivity]);
 
   // Command Palette shortcut (Ctrl+K / Cmd+K) & Esc
   useEffect(() => {
@@ -3040,15 +3106,40 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
                   </button>
                   {mobileMoreOpen && (
                     <div className="gb-mob-dropdown" onClick={() => setMobileMoreOpen(false)}>
-                      <button type="button" onClick={() => setSettingsOpen(true)}>⚙ {t.moreSettings}</button>
-                      <button type="button" onClick={handleStartTeachTask}>{t.moreTeach}</button>
-                      <button type="button" onClick={() => setSection('skills')}>{t.moreSkills} ({activeMemories.length})</button>
-                      <button type="button" onClick={() => setSection('activity')}>{t.moreActivity} {pendingApprovals.length > 0 ? `(${pendingApprovals.length})` : ''}</button>
-                      <button type="button" onClick={() => setCmdPaletteOpen(true)}>{t.moreJump}</button>
-                      <button type="button" onClick={handleClearCurrentThread}>{t.moreClear}</button>
+                      <button type="button" onClick={() => setSettingsOpen(true)}>
+                        <CdnIcon name="settings" size={14} />
+                        <span>{t.moreSettings}</span>
+                      </button>
+                      <button type="button" onClick={handleStartTeachTask}>
+                        <CdnIcon name="graduation-cap" size={14} />
+                        <span>{String(t.moreTeach || 'Ajari Tugas').replace(/^[^\p{L}\p{N}]+/u, '')}</span>
+                      </button>
+                      <button type="button" onClick={() => setSection('skills')}>
+                        <CdnIcon name="brain" size={14} />
+                        <span>{String(t.moreSkills || 'Memori').replace(/^[^\p{L}\p{N}]+/u, '')} ({activeMemories.length})</span>
+                      </button>
+                      <button type="button" onClick={() => setSection('activity')}>
+                        <CdnIcon name="activity" size={14} />
+                        <span>{String(t.moreActivity || 'Aktivitas').replace(/^[^\p{L}\p{N}]+/u, '')} {pendingApprovals.length > 0 ? `(${pendingApprovals.length})` : ''}</span>
+                      </button>
+                      <button type="button" onClick={() => setCmdPaletteOpen(true)}>
+                        <CdnIcon name="search" size={14} />
+                        <span>{String(t.moreJump || 'Cari Cepat').replace(/^[^\p{L}\p{N}]+/u, '')}</span>
+                      </button>
                       <div className="gb-mob-divider" />
-                      <button type="button" onClick={() => onNavigate?.('chat')}>{t.moreBackChat}</button>
-                      <button type="button" onClick={() => onNavigate?.('agent')}>{t.moreOpenCodex}</button>
+                      <button type="button" onClick={() => onNavigate?.('chat')}>
+                        <CdnIcon name="message-square" size={14} />
+                        <span>{String(t.moreBackChat || 'Kembali ke Chat').replace(/^[^\p{L}\p{N}]+/u, '')}</span>
+                      </button>
+                      <button type="button" onClick={() => onNavigate?.('agent')}>
+                        <CdnIcon name="terminal" size={14} />
+                        <span>{String(t.moreOpenCodex || 'Buka Codex Agent').replace(/^[^\p{L}\p{N}]+/u, '')}</span>
+                      </button>
+                      <div className="gb-mob-divider" />
+                      <button type="button" className="is-danger" onClick={handleClearCurrentThread}>
+                        <CdnIcon name="trash-2" size={14} />
+                        <span>{String(t.moreClear || 'Bersihkan Chat').replace(/^[^\p{L}\p{N}]+/u, '')}</span>
+                      </button>
                     </div>
                   )}
                 </div>
@@ -3153,61 +3244,13 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
 
             {/* Thread Stream */}
             <div className="gb-thread">
-              {activeThreadMessages.length <= 1 && (
-                <>
-                  <div className="gb-mascot-hero">
-                    {channelType === 'group' && activeGroup ? (
-                      <div className="gb-hero-squad">
-                        {(activeGroup.memberBotIds || []).slice(0, 3).map((id, idx) => {
-                          const mb = bots.find((x) => x.id === id);
-                          return (
-                            <BotFaceAvatar
-                              key={id}
-                              kind={mb}
-                              color={mb?.accentColor || '#0890ff'}
-                              size={idx === 1 ? 76 : 62}
-                              float
-                              isPrimary={Boolean(mb?.isCoordinator)}
-                            />
-                          );
-                        })}
-                      </div>
-                    ) : activeBot ? (
-                      <BotFaceAvatar
-                        kind={activeBot}
-                        color={activeBot.accentColor}
-                        size={68}
-                        working={isSending}
-                        float
-                        isPrimary={Boolean(activeBot.isCoordinator)}
-                      />
-                    ) : null}
-                    <div className="gb-hero-copy">
-                      <h2>
-                        {channelType === 'group' && activeGroup
-                          ? `#${activeGroup.name}`
-                          : activeBot?.name}
-                      </h2>
-                      <p>
-                        {channelType === 'group' && activeGroup
-                          ? activeGroup.description
-                          : activeBot?.role}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="gb-starters">
-                    {QUICK_STARTERS.map((s) => (
-                      <button key={s.title} type="button" className="gb-starter-card" disabled={isSending} onClick={() => handleSendMessage(s.prompt)}>
-                        <span>{s.tag}</span>
-                        <strong>{s.title}</strong>
-                      </button>
-                    ))}
-                  </div>
-                </>
+              {activeThreadMessages.length <= 1 && !isSending ? (
+                <div className="gb-clean-empty-hero">
+                  <h2>Suruh agent lakukan tugas</h2>
+                </div>
+              ) : (
+                activeThreadMessages.map(renderStreamMessage)
               )}
-
-              {activeThreadMessages.map(renderStreamMessage)}
 
               {isSending && (
                 <div className="gb-live-agent-card">
@@ -3264,19 +3307,34 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
                       style={{ width: '250%', height: '250%', transform: 'scale(0.4)', transformOrigin: '0 0', border: 'none', pointerEvents: 'none', background: '#fff' }}
                     />
                   ) : (liveFrameSrc || computerState?.screenshotUrl) ? (
-                    <img
-                      src={liveFrameSrc || `${API_BASE_URL}${computerState.screenshotUrl}`}
-                      alt="Live Computer Mini Preview"
-                    />
+                    <div className="gb-pip-live-stage">
+                      <img
+                        src={liveFrameSrc || `${API_BASE_URL}${computerState.screenshotUrl}`}
+                        alt="Live Computer Mini Preview"
+                      />
+                      {(hasAnyActiveAiWork || aiCursor) && (
+                        <span
+                          className="gb-pip-live-cursor"
+                          style={{
+                            left: aiCursor ? `${Math.min(88, Math.max(10, (aiCursor.x / 1280) * 100))}%` : undefined,
+                            top: aiCursor ? `${Math.min(85, Math.max(15, (aiCursor.y / 800) * 100))}%` : undefined
+                          }}
+                        />
+                      )}
+                      {hasAnyActiveAiWork && <span className="gb-pip-live-badge">LIVE</span>}
+                    </div>
                   ) : clientMedia ? (
                     <div style={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', background: '#0f172a', color: '#38bdf8', padding: 6, fontSize: 10, textAlign: 'center', gap: 3 }}>
-                      <span style={{ fontSize: 16 }}>{clientMedia.type === 'search' ? '🔍' : '🌐'}</span>
+                      <CdnIcon name={clientMedia.type === 'search' ? 'search' : 'globe'} size={16} />
                       <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '100%', color: '#e2e8f0', fontWeight: 600 }}>
                         {clientMedia.title || clientMedia.query || clientMedia.url}
                       </span>
                     </div>
                   ) : (
-                    <CdnIcon name="monitor" size={18} />
+                    <div className={`gb-pip-live-stage ${hasAnyActiveAiWork ? 'is-boot-anim' : ''}`}>
+                      <CdnIcon name="monitor" size={18} />
+                      {hasAnyActiveAiWork && <span className="gb-pip-live-cursor is-orbit" />}
+                    </div>
                   )}
                 </div>
                 <div className="gb-manus-pip-meta">
@@ -3364,34 +3422,52 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
               </div>
             )}
 
-            {/* Grok Bot Minimalist Floating Composer */}
+            {/* Chatbot-Identical Apple Liquid Glass Morphing Composer */}
             <form
-              className="gb-composer"
+              className={`gb-composer oa-chatbot-composer ${(composerFocused || promptInput.trim().length > 0 || isSending) ? 'is-expanded' : 'is-collapsed'}`}
               onSubmit={(e) => {
                 e.preventDefault();
                 handleSendMessage();
               }}
             >
-              <textarea
-                rows={2}
-                placeholder={isSending
-                  ? 'Ketik arahan tambahan secara live untuk membelokkan langkah AI (tanpa menghentikan)...'
-                  : (channelType === 'group' && activeGroup
-                    ? t.composerGroupPlaceholder(activeGroup.name)
-                    : t.composerBotPlaceholder(activeBot?.name))}
-                value={promptInput}
-                onChange={(e) => setPromptInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !e.shiftKey) {
-                    e.preventDefault();
-                    handleSendMessage();
-                  }
-                }}
-              />
-              <div className="gb-composer-bar">
+              <div className="oa-composer-input-row">
+                <input
+                  ref={designUploadRef}
+                  type="file"
+                  accept="image/*,.pdf,.html"
+                  style={{ display: 'none' }}
+                  onChange={handleUploadUserDesign}
+                />
+                <button
+                  type="button"
+                  className="oa-composer-plus-btn"
+                  title="Upload desain / file ke Asset Vault"
+                  disabled={uploadingAsset}
+                  onClick={() => designUploadRef.current?.click()}
+                >
+                  <CdnIcon name={uploadingAsset ? 'loader-2' : 'plus'} size={17} spin={uploadingAsset} />
+                </button>
+                <textarea
+                  rows={composerFocused || promptInput.trim().length > 0 ? 2 : 1}
+                  placeholder={isSending
+                    ? 'Arahkan langkah agent secara live...'
+                    : 'Suruh agent lakukan tugas apa saja...'}
+                  value={promptInput}
+                  onFocus={() => setComposerFocused(true)}
+                  onBlur={() => setComposerFocused(false)}
+                  onChange={(e) => setPromptInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.shiftKey) {
+                      e.preventDefault();
+                      handleSendMessage();
+                    }
+                  }}
+                />
+              </div>
+              <div className="gb-composer-bar oa-composer-toolbar">
                 <div className="gb-composer-left">
                   <select
-                    className={modelFallbackNotice ? 'is-fallback-switched' : ''}
+                    className={`oa-model-pill-select ${modelFallbackNotice ? 'is-fallback-switched' : ''}`}
                     value={selectedModel}
                     onChange={(e) => setSelectedModel(e.target.value)}
                   >
@@ -3399,22 +3475,6 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
                       <option key={m.id} value={m.id}>{m.label}</option>
                     ))}
                   </select>
-                  <input
-                    ref={designUploadRef}
-                    type="file"
-                    accept="image/*,.pdf,.html"
-                    style={{ display: 'none' }}
-                    onChange={handleUploadUserDesign}
-                  />
-                  <button
-                    type="button"
-                    className="gb-voice-btn is-icon-only"
-                    title="Upload desain / file ke Asset Vault"
-                    disabled={uploadingAsset}
-                    onClick={() => designUploadRef.current?.click()}
-                  >
-                    <CdnIcon name={uploadingAsset ? 'loader-2' : 'paperclip'} size={15} spin={uploadingAsset} />
-                  </button>
                 </div>
                 {isSending ? (
                   <div className="gb-manus-send-cluster">
@@ -3431,23 +3491,21 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
                     )}
                     <button
                       type="button"
-                      className="gb-send-btn is-stop"
+                      className="gb-send-btn is-stop oa-circle-send"
                       onClick={handleStopAgent}
                       title="Hentikan Agent Sekarang"
                     >
-                      <CdnIcon name="square" size={14} />
-                      <span>Stop</span>
+                      <CdnIcon name="square" size={13} />
                     </button>
                   </div>
                 ) : (
                   <button
                     type="submit"
-                    className="gb-send-btn"
+                    className={`gb-send-btn oa-circle-send ${promptInput.trim() ? 'has-text' : ''}`}
                     disabled={!promptInput.trim()}
-                    title="Kirim pesan"
+                    title="Kirim perintah"
                   >
-                    <CdnIcon name="send" size={15} />
-                    <span>{String(t.send || 'Kirim').replace(/[↑→\s]+$/g, '')}</span>
+                    <CdnIcon name="arrow-up" size={17} />
                   </button>
                 )}
               </div>
@@ -3573,15 +3631,23 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
                 {mcpServers.map((m) => {
                   const isBuiltin = m.transport === 'builtin' || String(m.endpoint || '').startsWith('builtin://');
                   const lastOut = mcpToolOutputs[m.id];
+                  const mcpLogoSlug = resolveMcpLogoSlug(m);
                   return (
                     <div key={m.id} className="gb-subcard gb-mcp-card">
                       <div className="gb-card-top">
-                        <strong>{m.name}</strong>
+                        <div className="gb-mcp-title-with-logo">
+                          <span className="gb-app-tile is-real-logo">
+                            <BrandLogoCdn slug={mcpLogoSlug} size={24} alt={m.name} />
+                          </span>
+                          <div>
+                            <strong>{m.name}</strong>
+                            <div className="gb-mono gb-muted gb-ellipsis">{m.endpoint}</div>
+                          </div>
+                        </div>
                         <span className={`gb-badge ${m.lastError ? 'gb-badge-red' : 'gb-badge-green'}`}>
-                          {isBuiltin ? 'READY · Built-in' : `${(m.tools || []).length} tools`}
+                          {isBuiltin ? 'READY' : `${(m.tools || []).length} tools`}
                         </span>
                       </div>
-                      <div className="gb-mono gb-muted gb-ellipsis">{m.endpoint}</div>
                       {m.lastError && <div className="gb-err-text">{m.lastError}</div>}
 
                       {Array.isArray(m.tools) && m.tools.length > 0 && (
@@ -3654,10 +3720,8 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
                 return (
                   <div key={app.provider} className={`gb-app-card ${(linked || vmLoggedIn) ? 'is-connected' : ''}`}>
                     <div className="gb-app-head">
-                      <span className="gb-app-tile is-brand-logo" style={{ '--brand-tint': app.color }}>
-                        {PROVIDER_BRAND_SLUGS[app.provider] ? (
-                          <BrandLogoCdn slug={PROVIDER_BRAND_SLUGS[app.provider]} color={app.color} size={20} alt={app.name} />
-                        ) : app.badge}
+                      <span className="gb-app-tile is-real-logo">
+                        <BrandLogoCdn slug={app.provider} color={app.color} size={26} alt={app.name} />
                       </span>
                       <div>
                         <strong>{app.name}</strong>
@@ -3735,10 +3799,11 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
                     <button
                       key={pr.name}
                       type="button"
-                      className="gb-btn-subtle"
+                      className="gb-btn-subtle gb-preset-logo-btn"
                       onClick={() => setNewMcpForm({ name: pr.name, transport: pr.transport, endpoint: pr.endpoint, authHeader: '' })}
                     >
-                      + {pr.name}
+                      <BrandLogoCdn slug={pr.provider} size={15} alt={pr.name} />
+                      <span>{pr.name}</span>
                     </button>
                   ))}
                 </div>
