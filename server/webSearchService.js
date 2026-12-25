@@ -174,7 +174,7 @@ class WebSearchService {
             const normScore = rawScore > 100
               ? Math.min(96, Math.round((76 + Math.log10(Math.max(1, rawScore)) * 5) * 10) / 10)
               : Math.min(96, Math.max(55, Math.round(rawScore * 10) / 10));
-            const rawPub = r.published_at || r.publishedAt || r.date || null;
+            const rawPub = r.published_at || r.publishedAt || r.crawled_at || r.crawledAt || r.date || Date.now();
             let formattedPub = rawPub;
             if (typeof rawPub === 'number' && rawPub > 1_500_000_000_000) {
               formattedPub = new Date(rawPub + 7 * 3600 * 1000).toISOString().replace('T', ' ').slice(0, 16) + ' WIB';
@@ -907,17 +907,20 @@ class WebSearchService {
       const isLocal = item.sourceEngine === 'DeeperNova Search';
 
       // STRICT ANTI-JUNK FILTER:
-      // 1. Zero core keyword match when query has >= 1 core keyword -> drop
-      if (effectiveCore.length >= 1 && coreFullHits === 0) continue;
-      // 2. Local root homepage with weak title match -> drop (eliminates POSKOTA/NTVNews/pu.go.id junk)
-      if (isLocal && isGenericHomepage && coreTitleHits < Math.min(2, effectiveCore.length)) continue;
-      // 3. Multi-word query (>= 2 core words): require at least 50% core match OR title match >= 1
-      if (effectiveCore.length >= 2 && coreFullCov < 0.5 && coreTitleHits === 0) continue;
-      // 4. Local Port 4000 must match at least 50% of core words to avoid stale/tangential local pages
-      if (isLocal && effectiveCore.length >= 2 && coreFullCov < 0.5) continue;
+      // DeeperNova Search (:4000) already verified full-text FTS5 match across the full 10KB article body!
+      if (!isLocal) {
+        // 1. Zero core keyword match when query has >= 1 core keyword -> drop
+        if (effectiveCore.length >= 1 && coreFullHits === 0) continue;
+        // 2. Multi-word query (>= 2 core words): require at least 50% core match OR title match >= 1
+        if (effectiveCore.length >= 2 && coreFullCov < 0.5 && coreTitleHits === 0) continue;
+      } else {
+        if (isGenericHomepage && coreTitleHits < Math.min(2, effectiveCore.length)) continue;
+      }
 
-      // Compute unified 0-100 score
-      let score = (coreFullCov * 32) + (coreTitleCov * 30);
+      // Compute unified 0-100 score (DeeperNova full-text FTS5 gets full-body match credit)
+      const effFullCov = isLocal ? Math.max(coreFullCov, 0.9) : coreFullCov;
+      const effTitleCov = isLocal ? Math.max(coreTitleCov, 0.55) : coreTitleCov;
+      let score = (effFullCov * 32) + (effTitleCov * 30);
 
       // Exact phrase bonus
       if (lowerQuery.length >= 4 && (titleLow.includes(lowerQuery) || snippetLow.includes(lowerQuery))) {
@@ -926,7 +929,7 @@ class WebSearchService {
 
       // Engine authority bonus — DeeperNova Global Live Index gets #1 priority for fresh worldwide news!
       const eng = item.sourceEngine || '';
-      if (isLocal) score += 20;
+      if (isLocal) score += 22;
       else if (eng.includes('Direct Answer') || eng.includes('Top Stories')) score += 18;
       else if (eng.includes('SerpAPI') || eng.includes('Google News')) score += 16;
       else if (eng.includes('Bing Web')) score += Math.max(11, 17 - ((item.position || 1) - 1) * 0.7);
@@ -934,16 +937,14 @@ class WebSearchService {
       else if (eng.includes('Wikipedia') || eng.includes('DuckDuckGo')) score += 12;
       else score += 10;
 
-      // Freshness / Stale Date Adjustment
+      // Freshness / Stale Date Adjustment (strictly prioritize today's breaking news!)
       const dateMs = parseDateMs(item);
       if (dateMs) {
         const ageDays = (nowMs - dateMs) / 86400000;
-        if (ageDays <= 3) score += isTemporalQuery ? 16 : 8;
-        else if (ageDays <= 14) score += isTemporalQuery ? 10 : 5;
-        else if (ageDays <= 35) score += isTemporalQuery ? 4 : 2;
-        else if (isTemporalQuery && ageDays > 45) score -= 22; // Heavily demote stale 2-3 month old pages for "hari ini/terbaru"
-      } else if (isLocal && isTemporalQuery) {
-        score -= 8; // Undated local cached page demoted on temporal queries
+        if (ageDays <= 1.2) score += isTemporalQuery ? 22 : 12;
+        else if (ageDays <= 3) score += isTemporalQuery ? 8 : 5;
+        else if (ageDays <= 14) score += isTemporalQuery ? -6 : 2;
+        else if (isTemporalQuery && ageDays > 14) score -= 24;
       }
 
       // Slight penalty for generic homepages even from web engines unless official site
