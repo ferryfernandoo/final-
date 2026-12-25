@@ -353,7 +353,7 @@ router.post('/bots', (req, res) => {
       accentColor: accentColor || '#10b981',
       systemRules: String(systemRules || '').slice(0, 2000),
       workspaceScope,
-      model: model || 'nemotron-3.5-lightning',
+      model: model || 'nemotron-3.5-super-vl',
       isCoordinator: 0
     });
     officeAgentDb.addAuditLog({

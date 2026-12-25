@@ -572,7 +572,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
 
   // Composer + Voice + Running states
   const [promptInput, setPromptInput] = useState('');
-  const [selectedModel, setSelectedModel] = useState('nemotron-3.5-lightning');
+  const [selectedModel, setSelectedModel] = useState('nemotron-3.5-super-vl');
   const [isSending, setIsSending] = useState(false);
   const [runningRoutineId, setRunningRoutineId] = useState('');
 
@@ -607,7 +607,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
     role: '',
     avatar: 'catbot',
     accentColor: '#0890ff',
-    model: 'nemotron-3.5-lightning',
+    model: 'nemotron-3.5-super-vl',
     systemRules: ''
   });
   const [newGroupForm, setNewGroupForm] = useState({
@@ -1805,7 +1805,7 @@ export default function OfficeAgent({ user, userLanguage, onLanguageChange, isAu
       const data = await safeReadJson(resp);
       if (!resp.ok || !data.success) throw new Error(data.error || 'Cannot create bot');
       setHireModalOpen(false);
-      setNewBotForm({ name: '', role: '', accentColor: '#0890ff', model: 'nemotron-3.5-lightning', systemRules: '' });
+      setNewBotForm({ name: '', role: '', accentColor: '#0890ff', model: 'nemotron-3.5-super-vl', systemRules: '' });
       setChannelType('bot');
       setSection('workspace');
       notify('ok', `Bot "${data.bot.name}" siap di Cloud Computer.`);

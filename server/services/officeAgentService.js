@@ -208,7 +208,7 @@ export function ensureStarterOfficeWorkspace(ownerKey) {
     accentColor: '#6366f1',
     systemRules: 'You are the sole initial Executive Leader of this Office Agent workspace. Execute single-threaded tasks directly on the Cloud Computer or Sandbox with full-stack mastery. Whenever the user requests PARALLEL / multi-track work or dedicated specialists that are not yet on the team, proactively design custom employee specs & skills and call propose_hire_employee to ask the user for permission before recruiting them. Once employees exist, delegate effectively via delegate_to_bot. Never publish externally without an explicit Approval Gate.',
     workspaceScope,
-    model: 'nemotron-3.5-lightning',
+    model: 'nemotron-3.5-super-vl',
     isCoordinator: 1,
     createdAt: now
   });
@@ -1185,7 +1185,7 @@ export async function decideApproval({ ownerKey, approvalId, decision, editedPay
           accentColor: /^#[0-9a-f]{3,8}$/i.test(String(c.accentColor || '')) ? c.accentColor : paletteCycle[idx % paletteCycle.length],
           systemRules: specRules,
           workspaceScope,
-          model: 'nemotron-3.5-lightning',
+          model: 'nemotron-3.5-super-vl',
           isCoordinator: 0,
           createdAt: Date.now() + idx
         });
@@ -1577,19 +1577,21 @@ function formatScreenObs(snap, extra = {}) {
 }
 
 const OFFICE_MODEL_FALLBACK_ORDER = [
-  'deepernova-altern',
-  'free-router',
+  'nemotron-3.5-super-vl',
   'nemotron-3.5-lightning',
-  'llm7-turbo',
   'llama-3.3-70b',
-  'mistral-small-3.2-24b',
+  'deepernova-altern',
   'qwen3.8-27b',
-  'free-router',
-  'gpt-oss-120b'
+  'mistral-small-3.2-24b',
+  'gpt-oss-120b',
+  'llm7-turbo',
+  'free-router'
 ];
 
 const OFFICE_MODEL_LABELS = {
+  'nemotron-3.5-super-vl': 'Nemotron 3.5 Super VL',
   'nemotron-3.5-lightning': 'Nemotron 3.5 Lightning',
+  'nemotron-3-nano-omni-reasoning': 'Nemotron 3 Nano Omni',
   'llama-3.3-70b': 'Llama 3.3 70B Turbo',
   'gpt-oss-120b': 'GPT-OSS 120B',
   'mistral-small-3.2-24b': 'Mistral Small 3.2 24B',
@@ -1599,11 +1601,13 @@ const OFFICE_MODEL_LABELS = {
   'free-router': 'FreeRouter Auto'
 };
 
-function resolveUiModelId(rawModel = '', fallbackId = 'deepernova-altern') {
+function resolveUiModelId(rawModel = '', fallbackId = 'nemotron-3.5-super-vl') {
   const m = String(rawModel || '').toLowerCase();
   if (!m) return fallbackId;
-  if (m.includes('altern-27') || m === 'deepernova-altern' || m === 'free-router') return 'deepernova-altern';
+  if (m.includes('super-vl') || m.includes('super-120b')) return 'nemotron-3.5-super-vl';
+  if (m.includes('nano-omni')) return 'nemotron-3-nano-omni-reasoning';
   if (m.includes('nemotron')) return 'nemotron-3.5-lightning';
+  if (m.includes('altern-27') || m === 'deepernova-altern' || m === 'free-router') return 'deepernova-altern';
   if (m.includes('llama-3.3') || m.includes('llama-3_3')) return 'llama-3.3-70b';
   if (m.includes('gpt-oss-120b')) return 'gpt-oss-120b';
   if (m.includes('mistral-small')) return 'mistral-small-3.2-24b';
@@ -1744,7 +1748,7 @@ function isRateLimitOrErrorPayload(raw = '', status = 200) {
 
 async function callOfficeLlm({ requestedModel, messages, chatOnly = false, onFallback = null, signal = null }) {
   const fastMaxTokens = chatOnly ? 700 : 1200;
-  const primaryModel = requestedModel || 'nemotron-3.5-lightning';
+  const primaryModel = requestedModel || 'nemotron-3.5-super-vl';
   const allCandidates = [
     primaryModel,
     ...OFFICE_MODEL_FALLBACK_ORDER.filter((m) => m !== primaryModel)
@@ -1968,10 +1972,10 @@ export async function runBotTurn({
   let latestBrowserSnapshot = null;
   let finalReply = '';
   let wasStoppedByUser = false;
-  let modelUsed = bot.model || 'nemotron-3.5-lightning';
+  let modelUsed = bot.model || 'nemotron-3.5-super-vl';
   let platformUsed = 'freellm';
   let modelFallback = null;
-  let activeRequestedModel = modelOverride || bot.model || 'nemotron-3.5-lightning';
+  let activeRequestedModel = modelOverride || bot.model || 'nemotron-3.5-super-vl';
   let taskPlan = isChatOnlyTurn ? [] : buildInitialManusPlan({ bot, userMessage, teammates });
 
   const syncTodoPlan = (nextSteps = null) => {
