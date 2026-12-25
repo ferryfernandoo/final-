@@ -436,7 +436,11 @@ function parseStdioCommand(commandLine = '') {
 async function callStdioMcp(commandLine, jsonRpcPayloads = [], timeoutMs = 15000) {
   const { cmd, args } = parseStdioCommand(commandLine);
   return new Promise((resolve, reject) => {
-    const proc = spawn(cmd, args, { shell: false, stdio: ['pipe', 'pipe', 'pipe'] });
+    const proc = spawn(cmd, args, {
+      shell: false,
+      stdio: ['pipe', 'pipe', 'pipe'],
+      env: agentSandboxService.getSterileEnv('office_mcp_stdio')
+    });
     let stdout = '';
     let stderr = '';
     const responses = [];

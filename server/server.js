@@ -4044,7 +4044,10 @@ const canManageFreeLlmPool = (req) => {
   return isGenuineLocal || isAdminUser;
 };
 
-app.get('/api/freellm/pool', (_req, res) => {
+app.get('/api/freellm/pool', (req, res) => {
+  if (!canManageFreeLlmPool(req)) {
+    return res.status(403).json({ success: false, error: 'Forbidden: operator localhost or admin session required' });
+  }
   try {
     const accounts = getFreeLlmPoolStatus();
     const healthyCount = accounts.filter((a) => a.healthy).length;

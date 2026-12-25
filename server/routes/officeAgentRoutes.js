@@ -183,6 +183,43 @@ function enforceAndConsumeGuestCredits(req, res, ownerKey, cost = CREDIT_COSTS.b
   return { allowed: true, credits: getOfficeCreditStatus(req, ownerKey) };
 }
 
+function isAuthenticatedOfficeUser(req) {
+  return Boolean(
+    (req.isAuthenticated && req.isAuthenticated() && req.user?.id) ||
+    req.user?.id ||
+    req.session?.userId
+  );
+}
+
+function isOfficeServerAdmin(req) {
+  const hasProxyHeaders = Boolean(
+    req.headers['cf-connecting-ip'] ||
+    req.headers['cf-ray'] ||
+    req.headers['x-forwarded-for'] ||
+    req.headers['x-forwarded-host'] ||
+    req.headers['x-vercel-id'] ||
+    req.headers['x-real-ip']
+  );
+  const rawRemote = String(req.socket?.remoteAddress || '').replace(/^::ffff:/, '');
+  const isGenuineLocal = !hasProxyHeaders && (rawRemote === '127.0.0.1' || rawRemote === '::1');
+  const authUser = (req.isAuthenticated && req.isAuthenticated() && req.user) ? req.user : req.user;
+  const isAdminUser = Boolean(authUser && (authUser.role === 'admin' || authUser.isAdmin === true));
+  return isGenuineLocal || isAdminUser;
+}
+
+function escapeHtmlOffice(str = '') {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function safeInlineJsonOffice(obj) {
+  return JSON.stringify(obj || {}).replace(/</g, '\\u003c').replace(/>/g, '\\u003e');
+}
+
 function resolveOwnerKey(req) {
   // SECURITY: Never trust x-office-owner or query.ownerKey from unauthenticated requests (prevents account impersonation).
   const authUserId = (req.isAuthenticated && req.isAuthenticated() && req.user?.id)
@@ -640,12 +677,24 @@ router.post('/connections/:id/test', async (req, res) => {
 // ----------------------------------------------------------------------------
 router.post('/mcp', async (req, res) => {
   try {
+    if (!isAuthenticatedOfficeUser(req)) {
+      return res.status(401).json({ success: false, error: 'Login diperlukan untuk mendaftarkan server MCP.' });
+    }
     const ownerKey = resolveOwnerKey(req);
     const { id, name, transport = 'streamable_http', endpoint, authHeader = '', enabled = true } = req.body || {};
     if (!name || !endpoint) {
       return res.status(400).json({ success: false, error: 'MCP server name and endpoint/command are required' });
     }
-    if (transport === 'streamable_http') {
+    const cleanTransport = String(transport || 'streamable_http').trim().toLowerCase();
+    const isBuiltin = cleanTransport === 'builtin' || String(endpoint).startsWith('builtin://');
+    if (cleanTransport === 'stdio') {
+      if (!isOfficeServerAdmin(req)) {
+        return res.status(403).json({ success: false, error: 'Akses ditolak: Transport stdio lokal hanya diizinkan untuk administrator server.' });
+      }
+    } else if (!isBuiltin) {
+      if (cleanTransport !== 'streamable_http') {
+        return res.status(400).json({ success: false, error: 'Transport MCP tidak didukung (gunakan streamable_http).' });
+      }
       const safe = await verifySafeExternalUrlWithDns(endpoint);
       if (!safe.ok) {
         return res.status(400).json({ success: false, error: `Blocked by SSRF shield: ${safe.reason}` });
@@ -824,6 +873,9 @@ router.get('/audit', (req, res) => {
 // ----------------------------------------------------------------------------
 router.get('/vault', (req, res) => {
   try {
+    if (!isAuthenticatedOfficeUser(req)) {
+      return res.status(401).json({ success: false, error: 'Login diperlukan untuk mengakses Bank Sandi.' });
+    }
     const ownerKey = resolveOwnerKey(req);
     res.json({ success: true, entries: listVaultEntries(ownerKey) });
   } catch (err) {
@@ -833,6 +885,9 @@ router.get('/vault', (req, res) => {
 
 router.post('/vault', (req, res) => {
   try {
+    if (!isAuthenticatedOfficeUser(req)) {
+      return res.status(401).json({ success: false, error: 'Login diperlukan untuk menyimpan ke Bank Sandi.' });
+    }
     const ownerKey = resolveOwnerKey(req);
     const saved = saveVaultEntry(ownerKey, req.body || {});
     officeAgentDb.addAuditLog({
@@ -852,6 +907,9 @@ router.post('/vault', (req, res) => {
 
 router.delete('/vault/:id', (req, res) => {
   try {
+    if (!isAuthenticatedOfficeUser(req)) {
+      return res.status(401).json({ success: false, error: 'Login diperlukan untuk menghapus dari Bank Sandi.' });
+    }
     const ownerKey = resolveOwnerKey(req);
     deleteVaultEntry(ownerKey, req.params.id);
     res.json({ success: true, entries: listVaultEntries(ownerKey) });
@@ -908,10 +966,16 @@ router.get('/media/:mediaId', (req, res) => {
 // ----------------------------------------------------------------------------
 router.get('/webhooks/:provider', (req, res) => {
   const mode = req.query['hub.mode'];
-  const token = req.query['hub.verify_token'];
+  const token = String(req.query['hub.verify_token'] || '');
   const challenge = req.query['hub.challenge'];
-  const expected = process.env.OFFICE_WEBHOOK_VERIFY_TOKEN || process.env.META_VERIFY_TOKEN || 'deepernova_office_verify';
-  if (mode === 'subscribe' && token === expected && challenge) {
+  const expected = String(process.env.OFFICE_WEBHOOK_VERIFY_TOKEN || process.env.META_VERIFY_TOKEN || '').trim();
+  if (!expected) {
+    return res.status(503).json({ success: false, error: 'Webhook verify token not configured on server' });
+  }
+  const a = Buffer.from(expected, 'utf8');
+  const b = Buffer.from(token, 'utf8');
+  const matches = a.length === b.length && crypto.timingSafeEqual(a, b);
+  if (mode === 'subscribe' && matches && challenge) {
     return res.status(200).send(String(challenge));
   }
   return res.status(403).json({ success: false, error: 'Webhook verification failed' });
@@ -919,16 +983,22 @@ router.get('/webhooks/:provider', (req, res) => {
 
 router.post('/webhooks/:provider', (req, res) => {
   try {
-    const provider = String(req.params.provider || 'custom').toLowerCase();
-    const signature = String(req.headers['x-hub-signature-256'] || '');
-    const appSecret = process.env.META_APP_SECRET || process.env.OFFICE_WEBHOOK_SECRET || '';
-    if (appSecret && signature.startsWith('sha256=')) {
-      const expectedSig = 'sha256=' + crypto.createHmac('sha256', appSecret).update(JSON.stringify(req.body || {})).digest('hex');
-      if (signature !== expectedSig) {
-        return res.status(401).json({ success: false, error: 'Invalid X-Hub-Signature-256' });
-      }
+    const provider = String(req.params.provider || 'custom').toLowerCase().replace(/[^a-z0-9_-]/g, '');
+    const signature = String(req.headers['x-hub-signature-256'] || '').trim();
+    const appSecret = String(process.env.META_APP_SECRET || process.env.OFFICE_WEBHOOK_SECRET || '').trim();
+    if (!appSecret) {
+      return res.status(503).json({ success: false, error: 'Webhook secret not configured on server' });
     }
-    const ownerKey = normalizeOwnerKey(req.query.ownerKey || 'webhook_event');
+    if (!signature.startsWith('sha256=')) {
+      return res.status(401).json({ success: false, error: 'Missing X-Hub-Signature-256 header' });
+    }
+    const expectedSig = 'sha256=' + crypto.createHmac('sha256', appSecret).update(JSON.stringify(req.body || {})).digest('hex');
+    const sigBuf = Buffer.from(signature, 'utf8');
+    const expBuf = Buffer.from(expectedSig, 'utf8');
+    if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+      return res.status(401).json({ success: false, error: 'Invalid X-Hub-Signature-256' });
+    }
+    const ownerKey = 'system_webhook';
     officeAgentDb.addAuditLog({
       id: `aud_${uuidv4().slice(0, 10)}`,
       ownerKey,
@@ -1075,6 +1145,15 @@ router.get('/computer/state', (req, res) => {
 router.post('/computer/browser/navigate', async (req, res) => {
   try {
     const ownerKey = resolveOwnerKey(req);
+    const rawUrl = String(req.body?.url || '').trim();
+    if (rawUrl) {
+      const normalizedUrl = /^https?:\/\//i.test(rawUrl) ? rawUrl : (/^[a-z]+:/i.test(rawUrl) ? rawUrl : `https://${rawUrl}`);
+      const safe = await verifySafeExternalUrlWithDns(normalizedUrl);
+      if (!safe.ok) {
+        return res.status(400).json({ success: false, error: `Blocked by SSRF shield: ${safe.reason}` });
+      }
+      req.body.url = safe.safeUrl || normalizedUrl;
+    }
     const isHomeNav = String(req.body?.app || '').toLowerCase() === 'home' && !req.body?.url;
     let credits = getOfficeCreditStatus(req, ownerKey);
     if (!isHomeNav) {
@@ -1129,6 +1208,9 @@ router.post('/computer/browser/action', async (req, res) => {
 // ----------------------------------------------------------------------------
 router.post('/oauth/mcp/start', async (req, res) => {
   try {
+    if (!isAuthenticatedOfficeUser(req)) {
+      return res.status(401).json({ success: false, error: 'Login diperlukan untuk menghubungkan OAuth MCP.' });
+    }
     const ownerKey = resolveOwnerKey(req);
     const { provider = 'canva', mcpUrl = '', name = '' } = req.body || {};
     const out = await startUniversalMcpOAuth({
@@ -1153,16 +1235,17 @@ router.get('/oauth/mcp/callback', async (req, res) => {
   const { code, state, error, error_description } = req.query || {};
   const emitScript = (payloadObj) => `
     (function(){
-      var msg = ${JSON.stringify(payloadObj)};
-      try { if (window.opener) window.opener.postMessage(msg, '*'); } catch(e){}
+      var msg = ${safeInlineJsonOffice(payloadObj)};
+      try { if (window.opener) window.opener.postMessage(msg, window.location.origin); } catch(e){}
       try { var bc = new BroadcastChannel('dpn_office_oauth'); bc.postMessage(msg); bc.close(); } catch(e){}
       try { localStorage.setItem('dpn_office_oauth_event', JSON.stringify(Object.assign({}, msg, { ts: Date.now() }))); } catch(e){}
       setTimeout(function(){ window.close(); }, 950);
     })();
   `;
   if (error || !code || !state) {
-    const msg = String(error_description || error || 'OAuth authorization cancelled');
-    return res.status(400).send(`<!DOCTYPE html><html><body style="font-family:sans-serif;padding:32px;text-align:center;"><h2>OAuth Cancelled</h2><p>${msg}</p><script>${emitScript({ type: 'dpn_office_oauth_done', ok: false, error: msg })}</script></body></html>`);
+    const rawMsg = String(error_description || error || 'OAuth authorization cancelled');
+    const safeMsg = escapeHtmlOffice(rawMsg);
+    return res.status(400).send(`<!DOCTYPE html><html><body style="font-family:sans-serif;padding:32px;text-align:center;"><h2>OAuth Cancelled</h2><p>${safeMsg}</p><script>${emitScript({ type: 'dpn_office_oauth_done', ok: false, error: rawMsg })}</script></body></html>`);
   }
   try {
     const out = await completeUniversalMcpOAuthCallback({
@@ -1172,15 +1255,21 @@ router.get('/oauth/mcp/callback', async (req, res) => {
       maskSecret,
       syncMcpServerTools
     });
-    return res.status(200).send(`<!DOCTYPE html><html><body style="font-family:sans-serif;padding:32px;text-align:center;"><h2>✅ Connected ${out.name}!</h2><p>${out.toolsDiscovered} official live MCP tools synced to your DeeperNova Office Agent.</p><script>${emitScript({ type: 'dpn_office_oauth_done', ok: true, provider: out.provider, name: out.name, toolsDiscovered: out.toolsDiscovered })}</script></body></html>`);
+    const safeName = escapeHtmlOffice(out.name || '');
+    const safeCount = Number(out.toolsDiscovered) || 0;
+    return res.status(200).send(`<!DOCTYPE html><html><body style="font-family:sans-serif;padding:32px;text-align:center;"><h2>✅ Connected ${safeName}!</h2><p>${safeCount} official live MCP tools synced to your DeeperNova Office Agent.</p><script>${emitScript({ type: 'dpn_office_oauth_done', ok: true, provider: out.provider, name: out.name, toolsDiscovered: safeCount })}</script></body></html>`);
   } catch (err) {
-    const msg = err.message || 'OAuth token exchange failed';
-    return res.status(400).send(`<!DOCTYPE html><html><body style="font-family:sans-serif;padding:32px;text-align:center;"><h2>OAuth Error</h2><p>${msg}</p><script>${emitScript({ type: 'dpn_office_oauth_done', ok: false, error: msg })}</script></body></html>`);
+    const rawMsg = err.message || 'OAuth token exchange failed';
+    const safeMsg = escapeHtmlOffice(rawMsg);
+    return res.status(400).send(`<!DOCTYPE html><html><body style="font-family:sans-serif;padding:32px;text-align:center;"><h2>OAuth Error</h2><p>${safeMsg}</p><script>${emitScript({ type: 'dpn_office_oauth_done', ok: false, error: rawMsg })}</script></body></html>`);
   }
 });
 
 router.post('/oauth/google/start', (req, res) => {
   try {
+    if (!isAuthenticatedOfficeUser(req)) {
+      return res.status(401).json({ success: false, error: 'Login diperlukan untuk menghubungkan Google Workspace.' });
+    }
     const ownerKey = resolveOwnerKey(req);
     const out = startGoogleWorkspaceOAuth({
       ownerKey,
@@ -1197,7 +1286,7 @@ router.post('/oauth/google/start', (req, res) => {
 router.get('/oauth/google/callback', async (req, res) => {
   const { code, state, error } = req.query || {};
   if (error || !code || !state) {
-    return res.status(400).send(`<!DOCTYPE html><html><body style="font-family:sans-serif;padding:32px;text-align:center;"><h2>Google OAuth Cancelled</h2><script>window.opener&&window.opener.postMessage({type:'dpn_office_oauth_done',ok:false,error:'Cancelled'},'*');setTimeout(()=>window.close(),1500);</script></body></html>`);
+    return res.status(400).send(`<!DOCTYPE html><html><body style="font-family:sans-serif;padding:32px;text-align:center;"><h2>Google OAuth Cancelled</h2><script>try{window.opener&&window.opener.postMessage({type:'dpn_office_oauth_done',ok:false,error:'Cancelled'},window.location.origin);}catch(e){}setTimeout(()=>window.close(),1500);</script></body></html>`);
   }
   try {
     const out = await completeGoogleWorkspaceOAuth({
@@ -1206,9 +1295,9 @@ router.get('/oauth/google/callback', async (req, res) => {
       encryptVaultSecret,
       maskSecret
     });
-    return res.status(200).send(`<!DOCTYPE html><html><body style="font-family:sans-serif;padding:32px;text-align:center;"><h2>✅ Google Workspace Connected!</h2><script>if(window.opener){window.opener.postMessage({type:'dpn_office_oauth_done',ok:true,provider:'google_workspace',name:'Google Workspace'},'*');setTimeout(()=>window.close(),1000);}else{setTimeout(()=>location.href='/office-agent',1200);}</script></body></html>`);
+    return res.status(200).send(`<!DOCTYPE html><html><body style="font-family:sans-serif;padding:32px;text-align:center;"><h2>✅ Google Workspace Connected!</h2><script>if(window.opener){try{window.opener.postMessage({type:'dpn_office_oauth_done',ok:true,provider:'google_workspace',name:'Google Workspace'},window.location.origin);}catch(e){}setTimeout(()=>window.close(),1000);}else{setTimeout(()=>location.href='/office-agent',1200);}</script></body></html>`);
   } catch (err) {
-    return res.status(400).send(`<!DOCTYPE html><html><body style="font-family:sans-serif;padding:32px;text-align:center;"><h2>Google OAuth Error</h2><p>${err.message}</p></body></html>`);
+    return res.status(400).send(`<!DOCTYPE html><html><body style="font-family:sans-serif;padding:32px;text-align:center;"><h2>Google OAuth Error</h2><p>${escapeHtmlOffice(err.message || 'OAuth Error')}</p></body></html>`);
   }
 });
 
@@ -1259,6 +1348,9 @@ router.get('/journey', (req, res) => {
 
 router.post('/computer/terminal', async (req, res) => {
   try {
+    if (!isAuthenticatedOfficeUser(req)) {
+      return res.status(401).json({ success: false, error: 'Login diperlukan untuk menjalankan terminal Cloud Computer.' });
+    }
     const ownerKey = resolveOwnerKey(req);
     const creditGate = enforceAndConsumeGuestCredits(req, res, ownerKey, CREDIT_COSTS.terminal, 'menjalankan perintah terminal');
     if (!creditGate.allowed) return;
@@ -1293,10 +1385,13 @@ router.post('/runs/steer', (req, res) => {
 });
 
 // ----------------------------------------------------------------------------
-// 13. MULTI-ACCOUNT FREELLM POOL (HOT-RELOAD AUTO-FAILOVER A -> B -> C)
+// 13. MULTI-ACCOUNT FREELLM POOL (STRICT SERVER ADMIN / LOCALHOST OPERATOR ONLY)
 // ----------------------------------------------------------------------------
 router.get('/llm-pool', (req, res) => {
   try {
+    if (!isOfficeServerAdmin(req)) {
+      return res.status(403).json({ success: false, error: 'Akses ditolak: Pengelolaan LLM pool global hanya untuk administrator server.' });
+    }
     res.json({ success: true, pool: getFreeLlmPoolDashboard() });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
@@ -1305,6 +1400,9 @@ router.get('/llm-pool', (req, res) => {
 
 router.post('/llm-pool', (req, res) => {
   try {
+    if (!isOfficeServerAdmin(req)) {
+      return res.status(403).json({ success: false, error: 'Akses ditolak: Pengelolaan LLM pool global hanya untuk administrator server.' });
+    }
     const { platform = 'groq', keys = '', label = '' } = req.body || {};
     const out = addFreeLlmAccountsToLocalPool({ platform, keys, label });
     res.json({ success: true, added: out.added, pool: out.dashboard });
@@ -1315,6 +1413,9 @@ router.post('/llm-pool', (req, res) => {
 
 router.delete('/llm-pool', (req, res) => {
   try {
+    if (!isOfficeServerAdmin(req)) {
+      return res.status(403).json({ success: false, error: 'Akses ditolak: Pengelolaan LLM pool global hanya untuk administrator server.' });
+    }
     const { platform = '', index = -1 } = req.body || {};
     const out = removeFreeLlmAccountFromLocalPool({ platform, index: Number(index) });
     res.json({ success: true, pool: out.dashboard });
@@ -1334,6 +1435,13 @@ router.post('/computer/agent/run', async (req, res) => {
     const url = String(req.body?.url || '').trim();
     if (!botId) return res.status(400).json({ success: false, error: 'Bot ID is required' });
     if (!task && !url) return res.status(400).json({ success: false, error: 'Task or target URL is required' });
+    if (url) {
+      const normalizedUrl = /^https?:\/\//i.test(url) ? url : (/^[a-z]+:/i.test(url) ? url : `https://${url}`);
+      const safe = await verifySafeExternalUrlWithDns(normalizedUrl);
+      if (!safe.ok) {
+        return res.status(400).json({ success: false, error: `Blocked by SSRF shield: ${safe.reason}` });
+      }
+    }
 
     const creditGate = enforceAndConsumeGuestCredits(req, res, ownerKey, CREDIT_COSTS.botRun, 'menjalankan Browser Agent sampai selesai');
     if (!creditGate.allowed) return;
