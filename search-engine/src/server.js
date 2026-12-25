@@ -902,10 +902,10 @@ function apiKeyAuthMiddleware(req, res, next) {
   }
 
   let keyInfo = null;
-  if (!key || key === 'dn_live_free_public_demo') {
+  if (!key || key === (process.env.DPN_PUBLIC_DEMO_KEY || 'dpn_public_demo')) {
     keyInfo = {
       name: key ? 'Public Free Demo Key' : 'Anonymous Free User',
-      apiKey: 'dn_live_free_public_demo',
+      apiKey: (process.env.DPN_PUBLIC_DEMO_KEY || 'dpn_public_demo'),
       isDemo: true,
       rateLimitPerMin: 120
     };
@@ -915,7 +915,7 @@ function apiKeyAuthMiddleware(req, res, next) {
       return res.status(401).json({
         status: 'error',
         code: 'UNAUTHORIZED',
-        message: `Invalid API Key: ${validation.reason}. Dapatkan API key gratis di dashboard DeeperNova atau gunakan key demo: 'dn_live_free_public_demo'.`
+        message: `Invalid API Key: ${validation.reason}. Dapatkan API key gratis di dashboard DeeperNova atau gunakan key demo: (process.env.DPN_PUBLIC_DEMO_KEY || 'dpn_public_demo').`
       });
     }
     keyInfo = validation.keyInfo;

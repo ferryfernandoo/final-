@@ -2,6 +2,7 @@
 // Saves/loads AI-generated document content to/from the backend database
 
 import { API_BASE_URL } from '../apiConfig';
+import { getDeviceId } from './realtimeSyncService';
 const API_BASE = API_BASE_URL;
 
 /**
@@ -21,7 +22,7 @@ export async function saveArtifact({ sessionId, prompt, response, type = 'docx',
   try {
     const res = await fetch(`${API_BASE}/api/artifacts`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'x-device-id': getDeviceId() },
       credentials: 'include',
       body: JSON.stringify({ sessionId, prompt, response, type, title, content, excelSheets, activeSheet }),
     });
@@ -43,6 +44,7 @@ export async function loadArtifactsBySession(sessionId) {
   try {
     const res = await fetch(`${API_BASE}/api/artifacts/session/${encodeURIComponent(sessionId)}`, {
       credentials: 'include',
+      headers: { 'x-device-id': getDeviceId() },
     });
     const data = await res.json();
     if (!data.success) throw new Error(data.error || 'Failed to load artifacts');
@@ -62,6 +64,7 @@ export async function loadArtifactsByUser(userId) {
   try {
     const res = await fetch(`${API_BASE}/api/artifacts/user/${encodeURIComponent(userId)}`, {
       credentials: 'include',
+      headers: { 'x-device-id': getDeviceId() },
     });
     const data = await res.json();
     if (!data.success) throw new Error(data.error || 'Failed to load user artifacts');
@@ -81,6 +84,7 @@ export async function deleteArtifact(artifactId) {
     const res = await fetch(`${API_BASE}/api/artifacts/${encodeURIComponent(artifactId)}`, {
       method: 'DELETE',
       credentials: 'include',
+      headers: { 'x-device-id': getDeviceId() },
     });
     const data = await res.json();
     if (!data.success) throw new Error(data.error || 'Failed to delete artifact');
@@ -99,6 +103,7 @@ export async function clearSessionArtifacts(sessionId) {
     const res = await fetch(`${API_BASE}/api/artifacts/session/${encodeURIComponent(sessionId)}`, {
       method: 'DELETE',
       credentials: 'include',
+      headers: { 'x-device-id': getDeviceId() },
     });
     const data = await res.json();
     if (!data.success) throw new Error(data.error || 'Failed to clear artifacts');

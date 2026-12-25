@@ -5457,7 +5457,10 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
     try {
       if (!conversationId) return;
 
-      const response = await fetch(`${apiBaseUrl}/api/sources/${conversationId}`);
+      const response = await fetch(`${apiBaseUrl}/api/sources/${encodeURIComponent(conversationId)}`, {
+        credentials: 'include',
+        headers: { 'x-device-id': getDeviceId() }
+      });
       const data = await response.json();
 
       if (data.success && data.sources) {
