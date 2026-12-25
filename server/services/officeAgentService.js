@@ -2751,7 +2751,15 @@ export async function runBotTurn({
           wasStoppedByUser = true;
           break;
         }
-        if (call.name.startsWith('computer_') || call.name === 'browser_preview') {
+        if (
+          call.name.startsWith('computer_') ||
+          call.name === 'browser_preview' ||
+          call.name === 'codeact_run' ||
+          call.name === 'write_workspace_file' ||
+          call.name === 'render_visual_poster' ||
+          call.name === 'generate_image' ||
+          call.name === 'edit_video'
+        ) {
           didTouchScreen = true;
         }
         const stepId = `step_${uuidv4().slice(0, 6)}`;
