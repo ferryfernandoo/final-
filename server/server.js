@@ -6710,11 +6710,16 @@ function verifyConversationAccess(req, conversationId, { requireExistingOwner = 
     }
   } catch { }
   try {
-    const aRows = db.prepare('SELECT DISTINCT userId FROM doc_artifacts WHERE sessionId = ? AND userId IS NOT NULL').all(cleanId);
+    const aRows = db.prepare('SELECT DISTINCT userId, deviceId FROM doc_artifacts WHERE sessionId = ?').all(cleanId);
     for (const ar of (aRows || [])) {
       if (ar?.userId) {
         foundOwnerRecord = true;
         recordOwners.add(String(ar.userId).trim());
+      }
+      if (ar?.deviceId) {
+        foundOwnerRecord = true;
+        recordOwners.add(String(ar.deviceId).trim());
+        recordOwners.add(`guest_${String(ar.deviceId).trim()}`);
       }
     }
   } catch { }
@@ -6813,6 +6818,8 @@ app.delete('/api/sources/:conversationId', (req, res) => {
 });
 
 // ===== DOCUMENT ARTIFACT ROUTES (session-persistent, ownership-enforced) =====
+try { db.exec("ALTER TABLE doc_artifacts ADD COLUMN deviceId TEXT DEFAULT ''"); } catch { }
+
 // Save a new artifact
 app.post('/api/artifacts', express.json(), (req, res) => {
   try {
@@ -6823,8 +6830,11 @@ app.post('/api/artifacts', express.json(), (req, res) => {
     const access = verifyConversationAccess(req, sessionId);
     if (!access.ok) return res.status(access.status).json({ success: false, error: access.error });
     const id = uuidv4();
-    const userId = access.authUserId || (access.deviceId ? `guest_${access.deviceId}` : null);
+    const userId = access.authUserId || null;
     const artifact = artifactDb.create(id, sessionId, prompt, response, type, title, content, excelSheets, activeSheet, userId);
+    if (access.deviceId) {
+      try { db.prepare('UPDATE doc_artifacts SET deviceId = ? WHERE id = ?').run(access.deviceId, id); } catch { }
+    }
     res.json({ success: true, artifact });
   } catch (error) {
     console.error('[Save artifact error]:', error);
@@ -6871,14 +6881,16 @@ app.get('/api/artifacts/user/:userId', (req, res) => {
 app.delete('/api/artifacts/:id', (req, res) => {
   try {
     const { id } = req.params;
-    const row = db.prepare('SELECT id, userId, sessionId FROM doc_artifacts WHERE id = ?').get(id);
+    const row = db.prepare('SELECT id, userId, deviceId, sessionId FROM doc_artifacts WHERE id = ?').get(id);
     if (!row) {
       return res.status(404).json({ success: false, error: 'Artifact not found' });
     }
     const access = verifyConversationAccess(req, row.sessionId || '__artifact_direct__');
     const callerIds = access.callerIds || new Set();
-    if (row.userId) {
-      if (!callerIds.has(String(row.userId).trim())) {
+    if (row.userId || row.deviceId) {
+      const matchUser = row.userId && callerIds.has(String(row.userId).trim());
+      const matchDev  = row.deviceId && callerIds.has(String(row.deviceId).trim());
+      if (!matchUser && !matchDev) {
         return res.status(403).json({ success: false, error: 'Access denied' });
       }
     } else if (!access.ok) {
