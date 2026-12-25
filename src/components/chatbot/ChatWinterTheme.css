@@ -984,3 +984,72 @@ html .message.user.dpn-fx-ghost .message-content {
   /* Gesek ke samping ditangani aplikasi, gulir atas-bawah tetap milik browser */
   .chatbot-container { touch-action: pan-y; }
 }
+
+/* ============================================================================
+ * 🍎 APPLE LIQUID GLASS — EXPANDED / ACTIVE CHAT COMPOSER
+ * Frosted luminous glass with high readability (blocks busy chat text behind
+ * the composer while preserving refractive Apple Liquid Glass specular rims).
+ * ============================================================================ */
+.input-container.claude-style.minimal-morph.expanded,
+.input-container.claude-style:focus-within {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.86) 0%,
+    rgba(244, 248, 255, 0.92) 55%,
+    rgba(236, 244, 255, 0.95) 100%
+  ) !important;
+  -webkit-backdrop-filter: blur(42px) saturate(210%) brightness(1.04) !important;
+  backdrop-filter: blur(42px) saturate(210%) brightness(1.04) !important;
+  border: 1px solid rgba(255, 255, 255, 0.96) !important;
+  box-shadow:
+    0 20px 48px -10px rgba(15, 35, 75, 0.16),
+    0 6px 18px -4px rgba(15, 35, 75, 0.08),
+    inset 0 1.5px 0 rgba(255, 255, 255, 1),
+    inset 0 -1px 0 rgba(148, 185, 235, 0.35),
+    inset 0 0 24px rgba(255, 255, 255, 0.55) !important;
+}
+
+[data-theme='dark'] .input-container.claude-style.minimal-morph.expanded,
+[data-theme='dark'] .input-container.claude-style:focus-within {
+  background: linear-gradient(
+    180deg,
+    rgba(28, 34, 48, 0.85) 0%,
+    rgba(18, 23, 34, 0.92) 58%,
+    rgba(14, 18, 28, 0.95) 100%
+  ) !important;
+  -webkit-backdrop-filter: blur(44px) saturate(200%) brightness(1.06) !important;
+  backdrop-filter: blur(44px) saturate(200%) brightness(1.06) !important;
+  border: 1px solid rgba(255, 255, 255, 0.22) !important;
+  box-shadow:
+    0 24px 56px -10px rgba(0, 0, 0, 0.72),
+    0 6px 20px -4px rgba(0, 0, 0, 0.48),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.24),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.06),
+    inset 0 0 28px rgba(147, 197, 253, 0.07) !important;
+}
+
+@media (max-width: 768px), (pointer: coarse) {
+  .input-container.claude-style.minimal-morph.expanded,
+  .input-container.claude-style:focus-within {
+    -webkit-backdrop-filter: blur(28px) saturate(190%) !important;
+    backdrop-filter: blur(28px) saturate(190%) !important;
+    background: linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.90) 0%,
+      rgba(244, 248, 255, 0.94) 55%,
+      rgba(236, 244, 255, 0.96) 100%
+    ) !important;
+  }
+
+  [data-theme='dark'] .input-container.claude-style.minimal-morph.expanded,
+  [data-theme='dark'] .input-container.claude-style:focus-within {
+    -webkit-backdrop-filter: blur(30px) saturate(190%) !important;
+    backdrop-filter: blur(30px) saturate(190%) !important;
+    background: linear-gradient(
+      180deg,
+      rgba(28, 34, 48, 0.89) 0%,
+      rgba(18, 23, 34, 0.94) 58%,
+      rgba(14, 18, 28, 0.96) 100%
+    ) !important;
+  }
+}
