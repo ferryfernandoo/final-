@@ -183,14 +183,6 @@ function enforceAndConsumeGuestCredits(req, res, ownerKey, cost = CREDIT_COSTS.b
   return { allowed: true, credits: getOfficeCreditStatus(req, ownerKey) };
 }
 
-function isAuthenticatedOfficeUser(req) {
-  return Boolean(
-    (req.isAuthenticated && req.isAuthenticated() && req.user?.id) ||
-    req.user?.id ||
-    req.session?.userId
-  );
-}
-
 function isOfficeServerAdmin(req) {
   const hasProxyHeaders = Boolean(
     req.headers['cf-connecting-ip'] ||
