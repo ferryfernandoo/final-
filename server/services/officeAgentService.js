@@ -1788,10 +1788,10 @@ async function callOfficeLlm({ requestedModel, messages, chatOnly = false, onFal
     primaryModel,
     ...OFFICE_MODEL_FALLBACK_ORDER.filter((m) => m !== primaryModel)
   ];
-  // Put healthy (non-cooldown) models FIRST so rate-limited models NEVER delay or interrupt Office Agent!
+  // Put healthy (non-cooldown) models FIRST and cap at 3 candidates (dispatchFreeLlmRequest already fails over across all upstream platforms internally!)
   const healthyFirst = allCandidates.filter((m) => !isOfficeModelCoolingDown(m));
   const coolingLast = allCandidates.filter((m) => isOfficeModelCoolingDown(m));
-  const candidateModels = [...healthyFirst, ...coolingLast];
+  const candidateModels = [...healthyFirst, ...coolingLast].slice(0, 3);
 
   let lastErr = null;
   let primaryReason = '';
@@ -1810,7 +1810,7 @@ async function callOfficeLlm({ requestedModel, messages, chatOnly = false, onFal
       temperature: chatOnly ? 0.55 : 0.35,
       max_tokens: fastMaxTokens,
       enableReasoning: false,
-      timeoutMs: isFallbackAttempt ? 5500 : 6500,
+      timeoutMs: isFallbackAttempt ? 16000 : 22000,
       signal,
       stream: false
     }).catch((err) => ({ response: null, lastError: err }));
