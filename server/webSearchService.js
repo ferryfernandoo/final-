@@ -94,7 +94,7 @@ export function extractSearchKeywords(query) {
 class WebSearchService {
   constructor() {
     this.cache = new Map();
-    this.cacheTtlMs = 10 * 60 * 1000; // 10 minutes ultra-fast RAM cache
+    this.cacheTtlMs = 90 * 1000; // 90s ultra-fresh RAM cache so live global crawls surface immediately
     console.log(`⚡ [WebSearchService] Ultra-Fast Hybrid Search Engine initialized (${DEEPERNOVA_SEARCH_API_URL}) + SerpAPI Google`);
   }
 
@@ -147,11 +147,16 @@ class WebSearchService {
             }
             const logoUrl = r.logo_url || r.logoUrl || (domain ? `https://www.google.com/s2/favicons?sz=64&domain=${domain}` : null);
             const leadImg = r.lead_image_url || r.leadImageUrl || null;
-            const rawScore = Number(r.accuracyScore || r.score || 50);
-            // Normalize raw BM25/PageRank scores (which can be 20,000+) into a sane 0-82 scale
+            const rawScore = Number(r.accuracyScore || r.score || 60);
+            // DeeperNova Global Live Index is now 100% fresh forward-only worldwide breaking news!
             const normScore = rawScore > 100
-              ? Math.min(82, Math.round((56 + Math.log10(Math.max(1, rawScore)) * 6) * 10) / 10)
-              : Math.min(82, Math.max(20, Math.round(rawScore * 10) / 10));
+              ? Math.min(96, Math.round((76 + Math.log10(Math.max(1, rawScore)) * 5) * 10) / 10)
+              : Math.min(96, Math.max(55, Math.round(rawScore * 10) / 10));
+            const rawPub = r.published_at || r.publishedAt || r.date || null;
+            let formattedPub = rawPub;
+            if (typeof rawPub === 'number' && rawPub > 1_500_000_000_000) {
+              formattedPub = new Date(rawPub + 7 * 3600 * 1000).toISOString().replace('T', ' ').slice(0, 16) + ' WIB';
+            }
             return {
               title: cleanText(r.title) || 'Untitled',
               url: r.url || '',
@@ -159,9 +164,9 @@ class WebSearchService {
               snippet: cleanText(r.snippet) || cleanText(r.description) || cleanText(r.title) || '',
               description: cleanText(r.description) || cleanText(r.snippet) || '',
               domain,
-              published_at: r.published_at || r.publishedAt || r.date || null,
-              publishedAt: r.publishedAt || r.published_at || null,
-              date: r.date || r.formattedDate || null,
+              published_at: formattedPub,
+              publishedAt: rawPub,
+              date: r.date || r.formattedDate || formattedPub || null,
               trust_score: r.trust_score || r.trustScore || 80,
               trustScore: r.trustScore || r.trust_score || 80,
               pagerank: Number(r.pagerank || 3.0),
@@ -817,10 +822,17 @@ class WebSearchService {
     const nowMs = Date.now();
 
     const parseDateMs = (item) => {
-      const candidates = [item.published_at, item.publishedAt, item.date];
+      const candidates = [item.publishedAt, item.published_at, item.date];
       for (const d of candidates) {
         if (!d) continue;
-        const t = Date.parse(String(d));
+        if (typeof d === 'number' && d > 1577836800000 && d <= nowMs + 86400000 * 3) return d;
+        const s = String(d).trim();
+        if (/^\d{13}$/.test(s)) {
+          const n = Number(s);
+          if (n > 1577836800000 && n <= nowMs + 86400000 * 3) return n;
+        }
+        const normalized = s.replace(/\s+WIB$/i, '+07:00').replace(/^(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2})/, '$1T$2');
+        const t = Date.parse(normalized);
         if (!Number.isNaN(t) && t > 1577836800000 && t <= nowMs + 86400000 * 3) return t;
       }
       // Check Indonesian date in title/snippet like "22 Agustus 2026" or "28/11/2026"
@@ -891,14 +903,14 @@ class WebSearchService {
         score += 12;
       }
 
-      // Engine authority bonus
+      // Engine authority bonus — DeeperNova Global Live Index gets #1 priority for fresh worldwide news!
       const eng = item.sourceEngine || '';
-      if (eng.includes('Direct Answer') || eng.includes('Top Stories')) score += 18;
+      if (isLocal) score += 20;
+      else if (eng.includes('Direct Answer') || eng.includes('Top Stories')) score += 18;
       else if (eng.includes('SerpAPI') || eng.includes('Google News')) score += 16;
       else if (eng.includes('Bing Web')) score += Math.max(11, 17 - ((item.position || 1) - 1) * 0.7);
       else if (eng.includes('News RSS')) score += 15;
       else if (eng.includes('Wikipedia') || eng.includes('DuckDuckGo')) score += 12;
-      else if (isLocal) score += 9;
       else score += 10;
 
       // Freshness / Stale Date Adjustment
@@ -978,11 +990,12 @@ class WebSearchService {
         this._fetchLiveNewsRss(cleanQ, 4)
       ];
     } else {
-      // Standard asynchronous parallel multi-engine query (Bing Web + Live News RSS + Local Port 4000 + SerpAPI + Wikipedia)
+      // Standard asynchronous parallel multi-engine query:
+      // DeeperNova Global Live Index (Port 4000, <20ms) FIRST + Live News RSS + Bing + SerpAPI + Wikipedia
       allPromises = [
+        this._fetchLocalDeeperNova(cleanQ, Math.max(maxResults, 12)),
         this._fetchBingWeb(cleanQ, maxResults, language),
         this._fetchLiveNewsRss(cleanQ, maxResults),
-        this._fetchLocalDeeperNova(cleanQ, maxResults),
         this._fetchSerpApi(cleanQ, maxResults, language),
         this._fetchLiveKnowledge(cleanQ, Math.min(4, maxResults))
       ];
@@ -1126,14 +1139,14 @@ class WebSearchService {
       return '';
     }
 
-    // Limit to top 6 diverse sources to prevent prompt bloat and keep AI answering FAST
-    const topResults = results.slice(0, 6);
+    // Limit to top 8 diverse sources with richer snippets so AI has full global breaking-news context
+    const topResults = results.slice(0, 8);
 
-    let context = '📊 **HASIL PENCARIAN TERVERIFIKASI (DEEPERNOVA & GOOGLE SEARCH):**\n\n';
+    let context = '📊 **HASIL PENCARIAN LIVE GLOBAL (DEEPERNOVA GLOBAL INDEX & WEB SEARCH):**\n\n';
     for (let i = 0; i < topResults.length; i++) {
       const result = topResults[i];
       const engineTag = result.sourceEngine ? ` [${result.sourceEngine}]` : '';
-      const snippetShort = (result.snippet || result.description || '').slice(0, 220).trim();
+      const snippetShort = (result.snippet || result.description || '').slice(0, 380).trim();
       context += `${i + 1}. **${result.title}**${engineTag}\n`;
       if (result.domain) context += `   🌐 Sumber: ${result.domain}\n`;
       if (result.published_at) context += `   📅 Waktu: ${result.published_at}\n`;

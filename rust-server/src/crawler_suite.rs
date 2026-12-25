@@ -167,12 +167,14 @@ pub fn domain_trust_score(domain: &str) -> (f64, i32) {
 }
 
 // ============================================================================
-// 📰 ENGINE 2: TURBO BREAKING NEWS CRAWLER (120+ Indonesian, Global & Live Feeds)
-// Strictly Forward-Only (>= start of last_saved_wib_date), High-Concurrency + Full-Text!
+// 🌍 ENGINE 2: GASPOL WORLDWIDE BREAKING NEWS CRAWLER (220+ GLOBAL FEEDS)
+// Covers: Indonesia, SE Asia, East Asia, South Asia, Europe, Americas,
+// Middle East, Africa, Oceania, Global Tech/AI/Finance/Crypto/Science/Sports.
+// Strictly Forward-Only (>= start of last_saved_wib_date), 64x Feeds / 48x HTML!
 // ============================================================================
 
 const NEWS_RSS_FEEDS: &[&str] = &[
-    // Detik Network (all major channels)
+    // --- INDONESIA (All Major National, Regional, Business, Tech & Sports) ---
     "https://rss.detik.com/index.php/detikcom",
     "https://news.detik.com/berita/rss",
     "https://finance.detik.com/rss",
@@ -185,7 +187,6 @@ const NEWS_RSS_FEEDS: &[&str] = &[
     "https://travel.detik.com/rss",
     "https://food.detik.com/rss",
     "https://www.detik.com/edu/rss",
-    // CNN & CNBC Indonesia
     "https://www.cnnindonesia.com/nasional/rss",
     "https://www.cnnindonesia.com/ekonomi/rss",
     "https://www.cnnindonesia.com/teknologi/rss",
@@ -200,7 +201,6 @@ const NEWS_RSS_FEEDS: &[&str] = &[
     "https://www.cnbcindonesia.com/entrepreneur/rss",
     "https://www.cnbcindonesia.com/syariah/rss",
     "https://www.cnbcindonesia.com/lifestyle/rss",
-    // Antara News (all desks)
     "https://www.antaranews.com/rss/terkini.xml",
     "https://www.antaranews.com/rss/top-news.xml",
     "https://www.antaranews.com/rss/nasional.xml",
@@ -213,7 +213,6 @@ const NEWS_RSS_FEEDS: &[&str] = &[
     "https://www.antaranews.com/rss/hukum.xml",
     "https://www.antaranews.com/rss/hiburan.xml",
     "https://www.antaranews.com/rss/otomotif.xml",
-    // Tempo, Sindo, Okezone, Republika, Kumparan, Viva, Tribun
     "https://rss.tempo.co/nasional",
     "https://rss.tempo.co/bisnis",
     "https://rss.tempo.co/tekno",
@@ -237,7 +236,6 @@ const NEWS_RSS_FEEDS: &[&str] = &[
     "https://kumparan.com/rss",
     "https://www.viva.co.id/get/all",
     "https://www.tribunnews.com/rss",
-    // Liputan6, Merdeka, Suara, Jawa Pos, Pikiran Rakyat, RRI, Bisnis, Katadata, IDN Times
     "https://feed.liputan6.com/rss/news",
     "https://feed.liputan6.com/rss/bisnis",
     "https://feed.liputan6.com/rss/tekno",
@@ -256,52 +254,157 @@ const NEWS_RSS_FEEDS: &[&str] = &[
     "https://www.bola.net/feed/",
     "https://www.bola.com/feed",
     "https://setkab.go.id/feed",
-    // Google News Live Freshness Feeds (ID — strictly last 24h!)
-    "https://news.google.com/rss?hl=id&gl=ID&ceid=ID:id",
-    "https://news.google.com/rss/search?q=Indonesia+when:1d&hl=id&gl=ID&ceid=ID:id",
-    "https://news.google.com/rss/search?q=Jakarta+when:1d&hl=id&gl=ID&ceid=ID:id",
-    "https://news.google.com/rss/search?q=ekonomi+OR+saham+OR+IHSG+when:1d&hl=id&gl=ID&ceid=ID:id",
-    "https://news.google.com/rss/search?q=teknologi+OR+AI+OR+startup+when:1d&hl=id&gl=ID&ceid=ID:id",
-    "https://news.google.com/rss/search?q=politik+OR+pemerintah+OR+presiden+when:1d&hl=id&gl=ID&ceid=ID:id",
-    "https://news.google.com/rss/search?q=sepakbola+OR+timnas+OR+liga+when:1d&hl=id&gl=ID&ceid=ID:id",
-    "https://news.google.com/rss/search?q=otomotif+OR+mobil+OR+motor+when:1d&hl=id&gl=ID&ceid=ID:id",
-    "https://news.google.com/rss/search?q=kripto+OR+bitcoin+OR+emas+when:1d&hl=id&gl=ID&ceid=ID:id",
-    "https://news.google.com/rss/search?q=kesehatan+OR+pendidikan+OR+sains+when:1d&hl=id&gl=ID&ceid=ID:id",
-    "https://news.google.com/rss/search?q=cuaca+OR+gempa+OR+BMKG+when:1d&hl=id&gl=ID&ceid=ID:id",
-    "https://news.google.com/rss/search?q=hiburan+OR+film+OR+musik+when:1d&hl=id&gl=ID&ceid=ID:id",
-    "https://news.google.com/rss/search?q=internasional+OR+dunia+when:1d&hl=id&gl=ID&ceid=ID:id",
-    // Google News Live Freshness Feeds (Global EN — strictly last 24h!)
-    "https://news.google.com/rss?hl=en-US&gl=US&ceid=US:en",
-    "https://news.google.com/rss/search?q=artificial+intelligence+OR+LLM+when:1d&hl=en-US&gl=US&ceid=US:en",
-    "https://news.google.com/rss/search?q=technology+OR+semiconductor+OR+NVIDIA+when:1d&hl=en-US&gl=US&ceid=US:en",
-    "https://news.google.com/rss/search?q=stock+market+OR+economy+OR+crypto+when:1d&hl=en-US&gl=US&ceid=US:en",
-    "https://news.google.com/rss/search?q=world+breaking+news+when:1d&hl=en-US&gl=US&ceid=US:en",
-    "https://news.google.com/rss/search?q=science+OR+space+OR+climate+when:1d&hl=en-US&gl=US&ceid=US:en",
-    "https://news.google.com/rss/search?q=cybersecurity+OR+software+when:1d&hl=en-US&gl=US&ceid=US:en",
-    // International Major News & Tech RSS
     "https://feeds.bbci.co.uk/indonesia/rss.xml",
     "https://rss.dw.com/xml/rss-ind-all",
+
+    // --- SOUTHEAST ASIA (SG, MY, TH, VN, PH) ---
+    "https://www.channelnewsasia.com/api/v1/rss-outbound-feed?_format=xml",
+    "https://www.channelnewsasia.com/api/v1/rss-outbound-feed?_format=xml&category=6511",
+    "https://www.channelnewsasia.com/api/v1/rss-outbound-feed?_format=xml&category=6936",
+    "https://www.straitstimes.com/news/asia/rss.xml",
+    "https://www.straitstimes.com/news/world/rss.xml",
+    "https://www.straitstimes.com/news/business/rss.xml",
+    "https://www.bangkokpost.com/rss/data/topstories.xml",
+    "https://e.vnexpress.net/rss/news.rss",
+    "https://e.vnexpress.net/rss/business.rss",
+    "https://www.rappler.com/feed/",
+    "https://www.thestar.com.my/rss/News/Nation",
+    "https://www.thestar.com.my/rss/Business/Business-News",
+    "https://news.google.com/rss?hl=en-SG&gl=SG&ceid=SG:en",
+    "https://news.google.com/rss?hl=en-MY&gl=MY&ceid=MY:en",
+    "https://news.google.com/rss?hl=en-PH&gl=PH&ceid=PH:en",
+
+    // --- EAST ASIA (Japan, South Korea, China, Taiwan, Hong Kong) ---
+    "https://www3.nhk.or.jp/rss/news/cat0.xml",
+    "https://www.japantimes.co.jp/feed/",
+    "https://www.koreaherald.com/rss/020000000000.xml",
+    "https://www.scmp.com/rss/91/feed",
+    "https://www.scmp.com/rss/4/feed",
+    "https://www.scmp.com/rss/36/feed",
+    "https://www.taipeitimes.com/xml/index.rss",
+    "https://news.google.com/rss?hl=ja&gl=JP&ceid=JP:ja",
+    "https://news.google.com/rss?hl=ko&gl=KR&ceid=KR:ko",
+    "https://news.google.com/rss?hl=zh-TW&gl=TW&ceid=TW:zh-Hant",
+    "https://news.google.com/rss?hl=zh-HK&gl=HK&ceid=HK:zh-Hant",
+
+    // --- SOUTH ASIA (India, Pakistan, Bangladesh) ---
+    "https://www.thehindu.com/news/national/feeder/default.rss",
+    "https://www.thehindu.com/news/international/feeder/default.rss",
+    "https://www.thehindu.com/business/feeder/default.rss",
+    "https://timesofindia.indiatimes.com/rssfeedstopstories.cms",
+    "https://feeds.feedburner.com/ndtvnews-top-stories",
+    "https://www.dawn.com/feeds/home",
+    "https://news.google.com/rss?hl=en-IN&gl=IN&ceid=IN:en",
+
+    // --- EUROPE (UK, Germany, France, Italy, Spain, Ukraine, EU) ---
     "https://feeds.bbci.co.uk/news/world/rss.xml",
+    "https://feeds.bbci.co.uk/news/uk/rss.xml",
+    "https://feeds.bbci.co.uk/news/world/europe/rss.xml",
     "https://feeds.bbci.co.uk/news/business/rss.xml",
     "https://feeds.bbci.co.uk/news/technology/rss.xml",
     "https://feeds.bbci.co.uk/news/science_and_environment/rss.xml",
-    "https://www.aljazeera.com/xml/rss/all.xml",
+    "https://feeds.bbci.co.uk/sport/rss.xml",
     "https://www.theguardian.com/world/rss",
+    "https://www.theguardian.com/world/europe-news/rss",
     "https://www.theguardian.com/technology/rss",
     "https://www.theguardian.com/business/rss",
     "https://www.theguardian.com/science/rss",
     "https://www.france24.com/en/rss",
+    "https://www.france24.com/en/europe/rss",
+    "https://rss.dw.com/xml/rss-en-all",
+    "https://rss.dw.com/xml/rss-en-world",
+    "https://rss.dw.com/xml/rss-en-bus",
+    "https://www.euronews.com/rss?level=theme&name=news",
+    "https://www.spiegel.de/international/index.rss",
+    "https://www.lemonde.fr/en/rss/une.xml",
+    "https://english.elpais.com/rss/elpais/inenglish.xml",
+    "https://feeds.skynews.com/feeds/rss/world.xml",
+    "https://feeds.skynews.com/feeds/rss/technology.xml",
+    "https://news.google.com/rss?hl=en-GB&gl=GB&ceid=GB:en",
+    "https://news.google.com/rss?hl=de&gl=DE&ceid=DE:de",
+    "https://news.google.com/rss?hl=fr&gl=FR&ceid=FR:fr",
+    "https://news.google.com/rss?hl=es&gl=ES&ceid=ES:es",
+    "https://news.google.com/rss?hl=it&gl=IT&ceid=IT:it",
+    "https://news.google.com/rss?hl=nl&gl=NL&ceid=NL:nl",
+
+    // --- NORTH & SOUTH AMERICA (USA, Canada, Brazil, Mexico, Argentina) ---
     "https://rss.nytimes.com/services/xml/rss/nyt/World.xml",
+    "https://rss.nytimes.com/services/xml/rss/nyt/US.xml",
     "https://rss.nytimes.com/services/xml/rss/nyt/Technology.xml",
     "https://rss.nytimes.com/services/xml/rss/nyt/Business.xml",
+    "https://rss.nytimes.com/services/xml/rss/nyt/Science.xml",
     "https://feeds.npr.org/1001/rss.xml",
+    "https://feeds.npr.org/1004/rss.xml",
+    "https://feeds.npr.org/1019/rss.xml",
+    "https://www.cnbc.com/id/100003114/device/rss/rss.html",
+    "https://www.cnbc.com/id/100727362/device/rss/rss.html",
+    "https://www.cnbc.com/id/19854910/device/rss/rss.html",
+    "https://www.cbc.ca/webfeed/rss/rss-world",
+    "https://www.cbc.ca/webfeed/rss/rss-business",
+    "https://www.cbc.ca/webfeed/rss/rss-technology",
+    "https://en.mercopress.com/rss/",
+    "https://www.batimes.com.ar/feed",
+    "https://news.google.com/rss?hl=en-US&gl=US&ceid=US:en",
+    "https://news.google.com/rss?hl=en-CA&gl=CA&ceid=CA:en",
+    "https://news.google.com/rss?hl=pt-BR&gl=BR&ceid=BR:pt-419",
+    "https://news.google.com/rss?hl=es-419&gl=MX&ceid=MX:es-419",
+    "https://news.google.com/rss?hl=es-419&gl=AR&ceid=AR:es-419",
+
+    // --- MIDDLE EAST & AFRICA (UAE, Saudi, Qatar, Egypt, South Africa, Nigeria, Kenya) ---
+    "https://www.aljazeera.com/xml/rss/all.xml",
+    "https://www.arabnews.com/rss.xml",
+    "https://www.timesofisrael.com/feed/",
+    "https://www.middleeasteye.net/rss",
+    "https://www.africanews.com/feed/rss",
+    "https://allafrica.com/tools/headlines/rdf/latest/headlines.rdf",
+    "https://www.dailymaverick.co.za/dmrss/",
+    "https://feeds.bbci.co.uk/news/world/middle_east/rss.xml",
+    "https://feeds.bbci.co.uk/news/world/africa/rss.xml",
+    "https://news.google.com/rss?hl=en-ZA&gl=ZA&ceid=ZA:en",
+    "https://news.google.com/rss?hl=en-NG&gl=NG&ceid=NG:en",
+    "https://news.google.com/rss?hl=en-KE&gl=KE&ceid=KE:en",
+    "https://news.google.com/rss?hl=ar&gl=SA&ceid=SA:ar",
+    "https://news.google.com/rss?hl=ar&gl=EG&ceid=EG:ar",
+
+    // --- OCEANIA (Australia, New Zealand) ---
+    "https://www.abc.net.au/news/feed/2942460/rss.xml",
+    "https://www.abc.net.au/news/feed/51120/rss.xml",
+    "https://www.smh.com.au/rss/world.xml",
+    "https://www.rnz.co.nz/rss/world.xml",
+    "https://news.google.com/rss?hl=en-AU&gl=AU&ceid=AU:en",
+    "https://news.google.com/rss?hl=en-NZ&gl=NZ&ceid=NZ:en",
+
+    // --- GLOBAL TECH, AI, FINANCE, CRYPTO, SCIENCE & SPORTS ---
     "https://techcrunch.com/feed/",
     "https://www.theverge.com/rss/index.xml",
     "https://feeds.arstechnica.com/arstechnica/index",
     "https://www.wired.com/feed/rss",
-    "https://hnrss.org/newest?points=20",
-    "https://www.cnbc.com/id/100003114/device/rss/rss.html",
-    "https://www.cnbc.com/id/19854910/device/rss/rss.html",
+    "https://venturebeat.com/feed/",
+    "https://www.technologyreview.com/feed/",
+    "https://hnrss.org/newest?points=15",
+    "https://www.coindesk.com/arc/outboundfeeds/rss/",
+    "https://cointelegraph.com/rss",
+    "https://feeds.content.dowjones.io/public/rss/mw_topstories",
+    "https://www.sciencedaily.com/rss/top/science.xml",
+    "https://www.space.com/feeds/all",
+    "https://www.nature.com/nature.rss",
+    "https://www.espn.com/espn/rss/news",
+
+    // --- GOOGLE NEWS LIVE 24H TOPIC STREAMS (ID & GLOBAL EN) ---
+    "https://news.google.com/rss?hl=id&gl=ID&ceid=ID:id",
+    "https://news.google.com/rss/search?q=Indonesia+when:1d&hl=id&gl=ID&ceid=ID:id",
+    "https://news.google.com/rss/search?q=ekonomi+OR+saham+OR+IHSG+when:1d&hl=id&gl=ID&ceid=ID:id",
+    "https://news.google.com/rss/search?q=teknologi+OR+AI+OR+startup+when:1d&hl=id&gl=ID&ceid=ID:id",
+    "https://news.google.com/rss/search?q=politik+OR+pemerintah+OR+presiden+when:1d&hl=id&gl=ID&ceid=ID:id",
+    "https://news.google.com/rss/search?q=sepakbola+OR+timnas+OR+liga+when:1d&hl=id&gl=ID&ceid=ID:id",
+    "https://news.google.com/rss/search?q=kripto+OR+bitcoin+OR+emas+when:1d&hl=id&gl=ID&ceid=ID:id",
+    "https://news.google.com/rss/search?q=internasional+OR+dunia+when:1d&hl=id&gl=ID&ceid=ID:id",
+    "https://news.google.com/rss/search?q=artificial+intelligence+OR+LLM+OR+OpenAI+OR+NVIDIA+when:1d&hl=en-US&gl=US&ceid=US:en",
+    "https://news.google.com/rss/search?q=global+economy+OR+stock+market+OR+gold+OR+oil+when:1d&hl=en-US&gl=US&ceid=US:en",
+    "https://news.google.com/rss/search?q=geopolitics+OR+war+OR+UN+OR+diplomacy+when:1d&hl=en-US&gl=US&ceid=US:en",
+    "https://news.google.com/rss/search?q=science+OR+space+OR+climate+OR+medicine+when:1d&hl=en-US&gl=US&ceid=US:en",
+    "https://news.google.com/rss/search?q=cybersecurity+OR+software+OR+cloud+when:1d&hl=en-US&gl=US&ceid=US:en",
+    "https://news.google.com/rss/search?q=football+OR+NBA+OR+F1+OR+sports+when:1d&hl=en-US&gl=US&ceid=US:en",
 ];
 
 fn strip_cdata_and_html(raw: &str) -> String {
@@ -831,7 +934,7 @@ pub fn spawn_news_rss_crawler(
                 seen_urls.clear();
             }
 
-            let batch_size = 36;
+            let batch_size = 64;
             let mut batch_feeds = Vec::with_capacity(batch_size);
             for i in 0..batch_size {
                 batch_feeds.push(NEWS_RSS_FEEDS[(feed_offset + i) % NEWS_RSS_FEEDS.len()]);
@@ -851,14 +954,14 @@ pub fn spawn_news_rss_crawler(
             }
 
             if !fresh_articles.is_empty() {
-                // Turbo parallel full-text HTML enrichment (24 concurrent article fetchers!)
+                // GASPOL Worldwide parallel full-text HTML enrichment (48 concurrent article fetchers!)
                 use futures_util::stream::{self, StreamExt};
                 let mut articles: Vec<RssArticle> = stream::iter(fresh_articles)
                     .map(|art| {
                         let c = client.clone();
                         async move { enrich_article_full_text(&c, art).await }
                     })
-                    .buffer_unordered(24)
+                    .buffer_unordered(48)
                     .collect()
                     .await;
                 articles.sort_by_key(|a| a.published_ms);
@@ -990,8 +1093,8 @@ pub fn spawn_news_rss_crawler(
                 }
             }
 
-            // Ultra-fast 2s turbo sweep cadence!
-            tokio::time::sleep(Duration::from_secs(2)).await;
+            // GASPOL 1s continuous worldwide sweep cadence!
+            tokio::time::sleep(Duration::from_secs(1)).await;
         }
     });
 }
