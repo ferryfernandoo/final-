@@ -1045,13 +1045,19 @@ export async function dispatchFreeLlmRequest({
   const effectiveHasImages = Boolean(hasImages || detectedImagesInMessages);
 
   const plan = getUpstreamModelPlan(requestedModel, { hasImages: effectiveHasImages, enableReasoning });
-  // When user picks Turbo Peak Flash ('llm7-turbo'), prioritize ultra-fast independent keyless pools first (~0.8s response even at peak hour!)
-  const effectiveOrderedTargets = plan.preferFastPeakPool && !effectiveHasImages
+  const isNemotronRequested = reqModelLow.includes('nemotron');
+  // Route Nemotron requests straight to Kilo FIRST (hosts real nvidia/nemotron-3.5-super-vl:free — zero wasted 429 hops!)
+  const effectiveOrderedTargets = isNemotronRequested
     ? [
-      ...orderedTargets.filter(({ target }) => target.platform === 'pollinations' || target.platform === 'llm7' || target.platform === 'kilo' || target.platform === 'ovh'),
-      ...orderedTargets.filter(({ target }) => target.platform !== 'pollinations' && target.platform !== 'llm7' && target.platform !== 'kilo' && target.platform !== 'ovh')
+      ...orderedTargets.filter(({ target }) => target.platform === 'kilo'),
+      ...orderedTargets.filter(({ target }) => target.platform !== 'kilo')
     ]
-    : orderedTargets;
+    : (plan.preferFastPeakPool && !effectiveHasImages
+      ? [
+        ...orderedTargets.filter(({ target }) => target.platform === 'pollinations' || target.platform === 'llm7' || target.platform === 'kilo' || target.platform === 'ovh'),
+        ...orderedTargets.filter(({ target }) => target.platform !== 'pollinations' && target.platform !== 'llm7' && target.platform !== 'kilo' && target.platform !== 'ovh')
+      ]
+      : orderedTargets);
 
   // Zero-token-waste JIT SVG Spatial Mastercraft injection + DeeperNova Altern strict identity lock + Long-Chat Stability Compaction!
   let effectiveMessages = compactMessagesForUpstream(

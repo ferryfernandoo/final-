@@ -2362,6 +2362,7 @@ export async function runBotTurn({
     let selfContinueCount = 0;
     let replanCount = 0;
     let pivotCount = 0;
+    let webSearchCount = 0;
     let consecutiveNoChangeClicks = 0;
     const recentBrowserActionSigs = [];
     let didTouchScreen = false;
@@ -2774,32 +2775,42 @@ export async function runBotTurn({
         });
         try {
           if (call.name === 'web_search') {
-            const q = String(call.args?.query || userMessage).trim();
-            // Hybrid parallel search: DeeperNova Global Live Index (:4000/api/v1/search) + WebSearchService
-            const [dpnRes, googleRes] = await Promise.allSettled([
-              fetch(`http://127.0.0.1:4000/api/v1/search?q=${encodeURIComponent(q)}&limit=6&crawl=0&fast=1`, { signal: AbortSignal.timeout(3500) }).then((r) => r.ok ? r.json() : null),
-              webSearchService.searchGoogle(q, 6).catch(() => null)
-            ]);
-            const merged = [];
-            const seenUrls = new Set();
-            const addItem = (r, src) => {
-              const u = String(r?.url || r?.link || '').trim();
-              if (!u || seenUrls.has(u)) return;
-              seenUrls.add(u);
-              merged.push({
-                source: src,
-                title: String(r?.title || '').slice(0, 120),
-                url: u,
-                snippet: String(r?.snippet || r?.description || '').slice(0, 220)
-              });
-            };
-            if (dpnRes.status === 'fulfilled' && Array.isArray(dpnRes.value?.results)) {
-              dpnRes.value.results.forEach((r) => addItem(r, 'deepernova'));
+            if (webSearchCount >= 2) {
+              obs = {
+                ok: false,
+                skipped: true,
+                hint: 'ANTI-LINGLUNG: Pencarian web sudah dilakukan 2x dan datanya sudah ada di riwayat. DILARANG mengulang web_search! Segera olah hasil yang sudah kamu dapatkan dan jalankan langkah berikutnya (write_workspace_file / codeact_run / render_visual_poster / computer_open_app) atau berikan jawaban akhir sekarang!'
+              };
+            } else {
+              webSearchCount++;
+              const q = String(call.args?.query || userMessage).trim();
+              // Hybrid parallel search: DeeperNova Global Live Index (:4000/api/v1/search) + WebSearchService
+              const [dpnRes, googleRes] = await Promise.allSettled([
+                fetch(`http://127.0.0.1:4000/api/v1/search?q=${encodeURIComponent(q)}&limit=5&crawl=0&fast=1`, { signal: AbortSignal.timeout(3000) }).then((r) => r.ok ? r.json() : null),
+                webSearchService.searchGoogle(q, 5).catch(() => null)
+              ]);
+              const merged = [];
+              const seenUrls = new Set();
+              const addItem = (r, src) => {
+                const u = String(r?.url || r?.link || '').trim();
+                if (!u || seenUrls.has(u)) return;
+                seenUrls.add(u);
+                merged.push({
+                  source: src,
+                  title: String(r?.title || '').slice(0, 110),
+                  url: u,
+                  date: r?.published_at || r?.date || undefined,
+                  snippet: String(r?.snippet || r?.description || '').slice(0, 160)
+                });
+              };
+              if (dpnRes.status === 'fulfilled' && Array.isArray(dpnRes.value?.results)) {
+                dpnRes.value.results.forEach((r) => addItem(r, 'deepernova'));
+              }
+              if (googleRes.status === 'fulfilled' && Array.isArray(googleRes.value?.results)) {
+                googleRes.value.results.forEach((r) => addItem(r, 'google'));
+              }
+              obs = { ok: true, query: q, engines: ['deepernova', 'google'], results: merged.slice(0, 5) };
             }
-            if (googleRes.status === 'fulfilled' && Array.isArray(googleRes.value?.results)) {
-              googleRes.value.results.forEach((r) => addItem(r, 'google'));
-            }
-            obs = { ok: true, query: q, engines: ['deepernova', 'google'], results: merged.slice(0, 6) };
           } else if (call.name === 'web_fetch') {
             const rawUrl = String(call.args?.url || '').trim();
             const isSafe = /^https?:\/\/(?!localhost\b|127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|\[::1\])/i.test(rawUrl);
