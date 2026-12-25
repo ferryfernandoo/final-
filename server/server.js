@@ -40,6 +40,11 @@ import agentRoutes, {
 import officeAgentRoutes from './routes/officeAgentRoutes.js';
 import billingRoutes, { consumeCloudProMessage } from './routes/billingRoutes.js';
 import { startOfficeRoutineScheduler } from './services/officeAgentService.js';
+import {
+  startCloudSearchBackupScheduler,
+  getCloudBackupStatus,
+  runCloudBackupCycle
+} from './services/cloudSearchBackupService.js';
 import roomWorkspaceService from './services/roomWorkspaceService.js';
 import sessionContextIndexService from './services/sessionContextIndexService.js';
 import {
@@ -4088,6 +4093,34 @@ app.delete('/api/freellm/accounts/:id', (req, res) => {
     return res.json({ success: true, ...result });
   } catch (err) {
     return res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+app.get('/api/admin/search-backup/status', (req, res) => {
+  if (!canManageFreeLlmPool(req)) {
+    return res.status(403).json({ success: false, error: 'Forbidden: operator localhost or admin session required' });
+  }
+  try {
+    return res.json({ success: true, ...getCloudBackupStatus() });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/admin/search-backup/trigger', express.json(), async (req, res) => {
+  if (!canManageFreeLlmPool(req)) {
+    return res.status(403).json({ success: false, error: 'Forbidden: operator localhost or admin session required' });
+  }
+  try {
+    const forceNow = req.body?.forceNow !== false;
+    // Kick off in background if Google Drive is ready so HTTP returns promptly
+    runCloudBackupCycle({ forceNow }).catch((e) => {
+      console.warn('[CloudBackup 5TB] Trigger cycle warning:', e?.message || e);
+    });
+    await new Promise((r) => setTimeout(r, 400));
+    return res.json({ success: true, ...getCloudBackupStatus() });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: err.message });
   }
 });
 
@@ -8613,6 +8646,11 @@ const httpServer = app.listen(PORT, '127.0.0.1', () => {
     startOfficeRoutineScheduler();
   } catch (e) {
     console.warn('[OfficeAgent] Scheduler startup warning:', e.message);
+  }
+  try {
+    startCloudSearchBackupScheduler();
+  } catch (e) {
+    console.warn('[CloudBackup 5TB] Scheduler startup warning:', e.message);
   }
 
   // Check Python availability for file uploads

@@ -302,9 +302,252 @@ struct RssArticle {
     image_url: Option<String>,
     trust_score: f64,
     is_verified: i32,
+    published_ms: i64,
 }
 
-async fn fetch_rss_feed(client: &Client, feed_url: &str) -> Vec<RssArticle> {
+fn days_from_civil(y: i32, m: u32, d: u32) -> i64 {
+    let y = y as i64 - if m <= 2 { 1 } else { 0 };
+    let era = if y >= 0 { y } else { y - 399 } / 400;
+    let yoe = (y - era * 400) as u32;
+    let mp = if m > 2 { m - 3 } else { m + 9 };
+    let doy = (153 * mp + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146097 + (doe as i64) - 719468
+}
+
+fn civil_from_ms(ms: i64) -> (i32, u32, u32) {
+    // Convert UTC ms to WIB (+07:00) calendar date for URL date sanity check
+    let z = ((ms + 7 * 3600 * 1000).div_euclid(86_400_000)) + 719468;
+    let era = if z >= 0 { z } else { z - 146096 } / 146097;
+    let doe = (z - era * 146097) as u32;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    let y = (yoe as i64) + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = (y + if m <= 2 { 1 } else { 0 }) as i32;
+    (year, m, d)
+}
+
+fn month_from_abbrev(s: &str) -> Option<u32> {
+    match &s.to_ascii_lowercase()[..s.len().min(3)] {
+        "jan" => Some(1),
+        "feb" => Some(2),
+        "mar" => Some(3),
+        "apr" => Some(4),
+        "may" | "mei" => Some(5),
+        "jun" => Some(6),
+        "jul" => Some(7),
+        "aug" | "agu" => Some(8),
+        "sep" => Some(9),
+        "oct" | "okt" => Some(10),
+        "nov" => Some(11),
+        "dec" | "des" => Some(12),
+        _ => None,
+    }
+}
+
+fn parse_tz_offset_secs(tz: &str) -> i64 {
+    let t = tz.trim();
+    if t.is_empty() || t.eq_ignore_ascii_case("Z") || t.eq_ignore_ascii_case("GMT") || t.eq_ignore_ascii_case("UTC") {
+        return 0;
+    }
+    if t.eq_ignore_ascii_case("WIB") {
+        return 7 * 3600;
+    }
+    if t.eq_ignore_ascii_case("WITA") {
+        return 8 * 3600;
+    }
+    if t.eq_ignore_ascii_case("WIT") {
+        return 9 * 3600;
+    }
+    if t.starts_with('+') || t.starts_with('-') {
+        let sign: i64 = if t.starts_with('-') { -1 } else { 1 };
+        let digits: String = t[1..].chars().filter(|c| c.is_ascii_digit()).collect();
+        if digits.len() >= 4 {
+            let hh: i64 = digits[0..2].parse().unwrap_or(0);
+            let mm: i64 = digits[2..4].parse().unwrap_or(0);
+            return sign * (hh * 3600 + mm * 60);
+        } else if digits.len() == 2 {
+            let hh: i64 = digits[0..2].parse().unwrap_or(0);
+            return sign * hh * 3600;
+        }
+    }
+    0
+}
+
+fn parse_rss_datetime_ms(raw: &str) -> Option<i64> {
+    let s = raw.trim();
+    if s.len() < 10 {
+        return None;
+    }
+    // 1) ISO 8601 / RFC 3339: YYYY-MM-DD[T ]HH:MM(:SS)?(Z|+HH:MM)?
+    let bytes = s.as_bytes();
+    if bytes.len() >= 10 && bytes[4] == b'-' && bytes[7] == b'-' {
+        let year: i32 = s[0..4].parse().ok()?;
+        let month: u32 = s[5..7].parse().ok()?;
+        let day: u32 = s[8..10].parse().ok()?;
+        if !(2020..=2100).contains(&year) || !(1..=12).contains(&month) || !(1..=31).contains(&day) {
+            return None;
+        }
+        let mut hour: i64 = 0;
+        let mut min: i64 = 0;
+        let mut sec: i64 = 0;
+        let mut tz_off: i64 = 0;
+        if s.len() >= 16 && (bytes[10] == b'T' || bytes[10] == b't' || bytes[10] == b' ') {
+            hour = s[11..13].parse().unwrap_or(0);
+            min = s[14..16].parse().unwrap_or(0);
+            let mut rest = &s[16..];
+            if rest.starts_with(':') && rest.len() >= 3 {
+                sec = rest[1..3].parse().unwrap_or(0);
+                rest = &rest[3..];
+            }
+            if rest.starts_with('.') {
+                let idx = rest[1..].find(|c: char| !c.is_ascii_digit()).map(|i| i + 1).unwrap_or(rest.len());
+                rest = &rest[idx..];
+            }
+            tz_off = parse_tz_offset_secs(rest);
+        }
+        let epoch_secs = days_from_civil(year, month, day) * 86400 + hour * 3600 + min * 60 + sec - tz_off;
+        return Some(epoch_secs * 1000);
+    }
+
+    // 2) RFC 2822: "[Fri,] 25 Dec 2026 21:40:12 +0700"
+    let after_comma = match s.find(',') {
+        Some(idx) => s[idx + 1..].trim(),
+        None => s,
+    };
+    let parts: Vec<&str> = after_comma.split_whitespace().collect();
+    if parts.len() >= 4 {
+        let day: u32 = parts[0].parse().ok()?;
+        let month: u32 = month_from_abbrev(parts[1])?;
+        let mut year: i32 = parts[2].parse().ok()?;
+        if year < 100 {
+            year += 2000;
+        }
+        if !(2020..=2100).contains(&year) || !(1..=31).contains(&day) {
+            return None;
+        }
+        let tparts: Vec<&str> = parts[3].split(':').collect();
+        let hour: i64 = tparts.first().and_then(|x| x.parse().ok()).unwrap_or(0);
+        let min: i64 = tparts.get(1).and_then(|x| x.parse().ok()).unwrap_or(0);
+        let sec: i64 = tparts.get(2).and_then(|x| x.parse().ok()).unwrap_or(0);
+        let tz_off = if parts.len() >= 5 { parse_tz_offset_secs(parts[4]) } else { 0 };
+        let epoch_secs = days_from_civil(year, month, day) * 86400 + hour * 3600 + min * 60 + sec - tz_off;
+        return Some(epoch_secs * 1000);
+    }
+    None
+}
+
+fn extract_rss_published_ms(chunk: &str) -> Option<i64> {
+    for tag in ["pubDate", "published", "updated", "dc:date", "atom:updated"] {
+        let val = extract_xml_tag(chunk, tag);
+        if !val.is_empty() {
+            if let Some(ms) = parse_rss_datetime_ms(&val) {
+                return Some(ms);
+            }
+        }
+    }
+    None
+}
+
+fn url_has_older_date(url: &str, min_ms: i64) -> bool {
+    let (cy, cm, cd) = civil_from_ms(min_ms);
+    let segs: Vec<&str> = url.split('/').collect();
+    for i in 0..segs.len() {
+        let s = segs[i];
+        if s.len() == 4 && s.chars().all(|c| c.is_ascii_digit()) {
+            if let Ok(y) = s.parse::<i32>() {
+                if (1995..=2100).contains(&y) {
+                    if y < cy {
+                        return true;
+                    }
+                    if y == cy && i + 1 < segs.len() {
+                        let ms = segs[i + 1];
+                        if (1..=2).contains(&ms.len()) && ms.chars().all(|c| c.is_ascii_digit()) {
+                            if let Ok(m) = ms.parse::<u32>() {
+                                if (1..=12).contains(&m) {
+                                    if m < cm {
+                                        return true;
+                                    }
+                                    if m == cm && i + 2 < segs.len() {
+                                        let ds = segs[i + 2];
+                                        if (1..=2).contains(&ds.len()) && ds.chars().all(|c| c.is_ascii_digit()) {
+                                            if let Ok(d) = ds.parse::<u32>() {
+                                                if (1..=31).contains(&d) && d < cd {
+                                                    return true;
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    false
+}
+
+fn watermark_file_path(db_path: &PathBuf) -> PathBuf {
+    db_path
+        .parent()
+        .unwrap_or_else(|| std::path::Path::new("D:\\deepernova-data"))
+        .join("crawler_watermark.json")
+}
+
+pub fn load_or_init_watermark_ms(db_path: &PathBuf) -> i64 {
+    let wm_path = watermark_file_path(db_path);
+    if let Ok(raw) = std::fs::read_to_string(&wm_path) {
+        if let Ok(v) = serde_json::from_str::<Value>(&raw) {
+            if let Some(ts) = v.get("last_saved_pub_ms").and_then(|x| x.as_i64()) {
+                if ts > 1_700_000_000_000 {
+                    return ts;
+                }
+            }
+        }
+    }
+    let init_ts = now_ms();
+    save_watermark_ms(db_path, init_ts, 0);
+    init_ts
+}
+
+fn save_watermark_ms(db_path: &PathBuf, last_saved_ms: i64, added_count: u64) {
+    let wm_path = watermark_file_path(db_path);
+    if let Some(parent) = wm_path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let mut prev_min = last_saved_ms;
+    let mut prev_total = 0u64;
+    if let Ok(raw) = std::fs::read_to_string(&wm_path) {
+        if let Ok(v) = serde_json::from_str::<Value>(&raw) {
+            if let Some(m) = v.get("min_allowed_pub_ms").and_then(|x| x.as_i64()) {
+                if m > 1_700_000_000_000 {
+                    prev_min = m;
+                }
+            }
+            if let Some(t) = v.get("total_saved_since_cutoff").and_then(|x| x.as_u64()) {
+                prev_total = t;
+            }
+        }
+    }
+    let (y, m, d) = civil_from_ms(last_saved_ms);
+    let payload = json!({
+        "min_allowed_pub_ms": prev_min,
+        "last_saved_pub_ms": last_saved_ms,
+        "last_saved_wib_date": format!("{:04}-{:02}-{:02}", y, m, d),
+        "updated_at_ms": now_ms(),
+        "total_saved_since_cutoff": prev_total + added_count
+    });
+    if let Ok(txt) = serde_json::to_string_pretty(&payload) {
+        let _ = std::fs::write(&wm_path, txt);
+    }
+}
+
+async fn fetch_rss_feed(client: &Client, feed_url: &str, min_pub_ms: i64) -> Vec<RssArticle> {
     let resp = match client
         .get(feed_url)
         .timeout(Duration::from_secs(7))
@@ -357,7 +600,19 @@ async fn fetch_rss_feed(client: &Client, feed_url: &str) -> Vec<RssArticle> {
                 d
             }
         };
+        let Some(pub_ms) = extract_rss_published_ms(chunk) else {
+            // STRICT FORWARD-ONLY RULE: reject any RSS item without an explicit publish timestamp
+            continue;
+        };
+        let now_check = now_ms();
+        if pub_ms < min_pub_ms || pub_ms > now_check + 15 * 60 * 1000 {
+            // Strictly block articles older than the saved watermark timestamp (or future-dated spam)
+            continue;
+        }
         let canon = normalize_canonical_url(&link);
+        if url_has_older_date(&canon, min_pub_ms) {
+            continue;
+        }
         if is_spam_url_or_text(&canon, &title, &desc) {
             continue;
         }
@@ -372,6 +627,7 @@ async fn fetch_rss_feed(client: &Client, feed_url: &str) -> Vec<RssArticle> {
             image_url,
             trust_score,
             is_verified,
+            published_ms: pub_ms,
         });
     }
     out
@@ -386,11 +642,25 @@ pub fn spawn_news_rss_crawler(
     tokio::spawn(async move {
         tokio::time::sleep(Duration::from_secs(2)).await;
         let mut feed_offset: usize = 0;
+        let mut watermark_ms: i64 = load_or_init_watermark_ms(&db_path);
+        println!(
+            "📰 [Forward-Only News Crawler] Active! Only articles published >= {} ms will enter DB.",
+            watermark_ms
+        );
 
         loop {
-            if paused.load(Ordering::Relaxed) {
-                tokio::time::sleep(Duration::from_secs(2)).await;
+            let lock_file = db_path
+                .parent()
+                .unwrap_or_else(|| std::path::Path::new("D:\\deepernova-data"))
+                .join("backup_pause.lock");
+            if paused.load(Ordering::Relaxed) || lock_file.exists() {
+                tokio::time::sleep(Duration::from_secs(3)).await;
                 continue;
+            }
+            // Reload watermark from disk in case external backup/reset updated it
+            let disk_wm = load_or_init_watermark_ms(&db_path);
+            if disk_wm > watermark_ms {
+                watermark_ms = disk_wm;
             }
 
             let batch_size = 12;
@@ -400,21 +670,24 @@ pub fn spawn_news_rss_crawler(
             }
             feed_offset = (feed_offset + batch_size) % NEWS_RSS_FEEDS.len();
 
+            let active_cutoff = watermark_ms;
             let futs = batch_feeds.into_iter().map(|u| {
                 let c = client.clone();
-                async move { fetch_rss_feed(&c, u).await }
+                async move { fetch_rss_feed(&c, u, active_cutoff).await }
             });
             let feed_results = futures_util::future::join_all(futs).await;
-            let articles: Vec<RssArticle> = feed_results.into_iter().flatten().collect();
+            let mut articles: Vec<RssArticle> = feed_results.into_iter().flatten().collect();
+            articles.sort_by_key(|a| a.published_ms);
 
             if !articles.is_empty() {
                 let db_save = db_path.clone();
                 let tel = telemetry.clone();
-                let saved_info: Vec<(String, String, String)> = tokio::task::spawn_blocking(move || {
+                let (saved_info, newest_pub_ms): (Vec<(String, String, String)>, i64) = tokio::task::spawn_blocking(move || {
                     let mut inserted_logs = Vec::new();
+                    let mut max_pub = active_cutoff;
                     let conn = match rusqlite::Connection::open(&db_save) {
                         Ok(c) => c,
-                        Err(_) => return inserted_logs,
+                        Err(_) => return (inserted_logs, max_pub),
                     };
                     let _ = conn.execute_batch("PRAGMA busy_timeout = 5000; PRAGMA cache_size = -8000;");
                     let now = now_ms();
@@ -424,13 +697,17 @@ pub fn spawn_news_rss_crawler(
                             lang, word_count, content_hash, status_code, latency_ms,
                             pagerank, crawled_at, published_at, lead_image_url,
                             trust_score, category, reading_time_min, schema_type, is_verified_trust
-                        ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'id', ?7, ?8, 200, 65, 2.5, ?9, ?9, ?10, ?11, 'news', 2, 'NewsArticle', ?12)"
+                        ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'id', ?7, ?8, 200, 65, 2.5, ?9, ?10, ?11, ?12, 'news', 2, 'NewsArticle', ?13)"
                     ) {
                         Ok(s) => s,
-                        Err(_) => return inserted_logs,
+                        Err(_) => return (inserted_logs, max_pub),
                     };
                     let mut fts_stmt = conn.prepare(
-                        "INSERT INTO fts_pages (rowid, title, description, headings, content, domain) VALUES (?1, ?2, ?3, ?4, ?5, ?6)"
+                        "INSERT INTO fts_pages (rowid, title, description, headings, content) VALUES (?1, ?2, ?3, ?4, ?5)"
+                    ).ok();
+                    let mut news_cache_stmt = conn.prepare(
+                        "INSERT OR REPLACE INTO recent_news_cache (page_id, url, domain, title, description, lead_image_url, logo_url, pagerank, in_links_count, published_at, crawled_at, category)
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, '', 2.5, 0, ?7, ?8, 'news')"
                     ).ok();
                     let mut img_stmt = conn.prepare(
                         "INSERT OR IGNORE INTO images (page_id, page_url, domain, image_url, alt_text, title, context_text, is_logo, width, height, created_at)
@@ -441,6 +718,9 @@ pub fn spawn_news_rss_crawler(
                     ).ok();
 
                     for art in &articles {
+                        if art.published_ms < active_cutoff {
+                            continue;
+                        }
                         let chash = compute_content_hash(&art.domain, &art.title, &art.description);
                         let dup: bool = conn
                             .query_row("SELECT 1 FROM pages WHERE content_hash = ?1 LIMIT 1", rusqlite::params![&chash], |_| Ok(true))
@@ -451,12 +731,18 @@ pub fn spawn_news_rss_crawler(
                         let wc = art.description.split_whitespace().count() as i64 + art.title.split_whitespace().count() as i64;
                         if let Ok(changed) = p_stmt.execute(rusqlite::params![
                             &art.url, &art.domain, &art.title, &art.description, &art.title, &art.description,
-                            wc, &chash, now, &art.image_url, art.trust_score, art.is_verified
+                            wc, &chash, now, art.published_ms, &art.image_url, art.trust_score, art.is_verified
                         ]) {
                             if changed == 1 {
                                 let rowid = conn.last_insert_rowid();
+                                if art.published_ms > max_pub {
+                                    max_pub = art.published_ms;
+                                }
                                 if let Some(ref mut fs) = fts_stmt {
-                                    let _ = fs.execute(rusqlite::params![rowid, &art.title, &art.description, &art.title, &art.description, &art.domain]);
+                                    let _ = fs.execute(rusqlite::params![rowid, &art.title, &art.description, &art.title, &art.description]);
+                                }
+                                if let Some(ref mut ncs) = news_cache_stmt {
+                                    let _ = ncs.execute(rusqlite::params![rowid, &art.url, &art.domain, &art.title, &art.description, &art.image_url, art.published_ms, now]);
                                 }
                                 if let Some(ref img_u) = art.image_url {
                                     if let Some(ref mut ist) = img_stmt {
@@ -477,11 +763,17 @@ pub fn spawn_news_rss_crawler(
                             }
                         }
                     }
-                    inserted_logs
+                    if !inserted_logs.is_empty() && max_pub >= active_cutoff {
+                        save_watermark_ms(&db_save, max_pub, inserted_logs.len() as u64);
+                    }
+                    (inserted_logs, max_pub)
                 })
                 .await
                 .unwrap_or_default();
 
+                if newest_pub_ms > watermark_ms {
+                    watermark_ms = newest_pub_ms;
+                }
                 let count = saved_info.len() as u64;
                 telemetry.news_last_run.store(now_ms() as u64, Ordering::Relaxed);
                 if count > 0 {

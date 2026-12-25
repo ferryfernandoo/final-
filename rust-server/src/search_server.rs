@@ -116,7 +116,138 @@ fn init_knowledge_db(db_path: &PathBuf, frontier_path: &PathBuf) {
             "PRAGMA journal_mode = WAL;
              PRAGMA synchronous = NORMAL;
              PRAGMA busy_timeout = 5000;
-             PRAGMA cache_size = -16000;",
+             PRAGMA cache_size = -16000;
+             CREATE TABLE IF NOT EXISTS pages (
+                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                 url TEXT UNIQUE NOT NULL,
+                 domain TEXT NOT NULL,
+                 title TEXT,
+                 description TEXT,
+                 headings TEXT,
+                 content TEXT,
+                 lang TEXT,
+                 word_count INTEGER DEFAULT 0,
+                 content_hash TEXT,
+                 status_code INTEGER,
+                 latency_ms INTEGER DEFAULT 0,
+                 pagerank REAL DEFAULT 1.0,
+                 in_links_count INTEGER DEFAULT 0,
+                 out_links_count INTEGER DEFAULT 0,
+                 crawled_at INTEGER NOT NULL,
+                 published_at INTEGER,
+                 logo_url TEXT,
+                 lead_image_url TEXT,
+                 trust_score REAL DEFAULT 50.0,
+                 category TEXT DEFAULT 'general',
+                 author TEXT,
+                 reading_time_min INTEGER DEFAULT 1,
+                 schema_type TEXT DEFAULT 'WebPage',
+                 is_verified_trust INTEGER DEFAULT 0
+             );
+             CREATE INDEX IF NOT EXISTS idx_pages_domain ON pages(domain);
+             CREATE INDEX IF NOT EXISTS idx_pages_pagerank ON pages(pagerank DESC);
+             CREATE INDEX IF NOT EXISTS idx_pages_crawled_at ON pages(crawled_at DESC);
+             CREATE INDEX IF NOT EXISTS idx_pages_published_at ON pages(published_at DESC);
+             CREATE INDEX IF NOT EXISTS idx_pages_trust_score ON pages(trust_score DESC);
+             CREATE INDEX IF NOT EXISTS idx_pages_category ON pages(category);
+             CREATE INDEX IF NOT EXISTS idx_pages_content_hash ON pages(content_hash);
+             CREATE VIRTUAL TABLE IF NOT EXISTS fts_pages USING fts5(
+                 title, description, headings, content,
+                 content='pages', content_rowid='id', tokenize='porter unicode61'
+             );
+             CREATE TABLE IF NOT EXISTS images (
+                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                 page_id INTEGER,
+                 page_url TEXT NOT NULL,
+                 domain TEXT NOT NULL,
+                 image_url TEXT NOT NULL,
+                 alt_text TEXT,
+                 title TEXT,
+                 context_text TEXT,
+                 is_logo INTEGER DEFAULT 0,
+                 width INTEGER DEFAULT 0,
+                 height INTEGER DEFAULT 0,
+                 created_at INTEGER NOT NULL,
+                 UNIQUE(page_url, image_url)
+             );
+             CREATE INDEX IF NOT EXISTS idx_images_domain ON images(domain);
+             CREATE INDEX IF NOT EXISTS idx_images_page_id ON images(page_id);
+             CREATE VIRTUAL TABLE IF NOT EXISTS fts_images USING fts5(
+                 alt_text, title, context_text, domain,
+                 content='images', content_rowid='id', tokenize='porter unicode61'
+             );
+             CREATE TABLE IF NOT EXISTS recent_news_cache (
+                 page_id INTEGER PRIMARY KEY,
+                 url TEXT NOT NULL,
+                 domain TEXT NOT NULL,
+                 title TEXT,
+                 description TEXT,
+                 lead_image_url TEXT,
+                 logo_url TEXT,
+                 pagerank REAL,
+                 in_links_count INTEGER,
+                 published_at INTEGER,
+                 crawled_at INTEGER,
+                 category TEXT DEFAULT 'news'
+             );
+             CREATE INDEX IF NOT EXISTS idx_recent_news_published_at ON recent_news_cache(published_at DESC);
+             CREATE TABLE IF NOT EXISTS search_queries (
+                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                 query TEXT UNIQUE NOT NULL,
+                 normalized_query TEXT NOT NULL,
+                 frequency INTEGER DEFAULT 1,
+                 last_searched_at INTEGER NOT NULL,
+                 is_trending INTEGER DEFAULT 0
+             );
+             CREATE TABLE IF NOT EXISTS geo_entities (
+                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                 keyword_key TEXT UNIQUE NOT NULL,
+                 name TEXT NOT NULL,
+                 short_name TEXT, type TEXT, category TEXT, subtitle TEXT, flag TEXT,
+                 lat REAL NOT NULL, lng REAL NOT NULL, zoom INTEGER DEFAULT 10,
+                 description TEXT, capital TEXT, population TEXT, area TEXT,
+                 currency TEXT, timezone TEXT, language TEXT, phone_code TEXT,
+                 hierarchy TEXT, districts TEXT, photos_json TEXT,
+                 source TEXT DEFAULT 'crawler', updated_at INTEGER NOT NULL
+             );
+             CREATE TABLE IF NOT EXISTS celebrity_entities (
+                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                 keyword_key TEXT UNIQUE NOT NULL,
+                 name TEXT NOT NULL, stage_name TEXT, profession TEXT, subtitle TEXT,
+                 photo_url TEXT, biography TEXT, born_info TEXT, nationality TEXT,
+                 famous_works TEXT, awards TEXT, spouse TEXT, active_years TEXT,
+                 attributes_json TEXT, source_url TEXT, source TEXT DEFAULT 'wikipedia',
+                 updated_at INTEGER NOT NULL, aliases TEXT
+             );
+             CREATE TABLE IF NOT EXISTS celebrity_aliases (
+                 alias_key TEXT PRIMARY KEY,
+                 entity_key TEXT NOT NULL,
+                 display_alias TEXT NOT NULL
+             );
+             CREATE TABLE IF NOT EXISTS real_market_charts (
+                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                 asset_key TEXT NOT NULL, period TEXT NOT NULL, points_json TEXT NOT NULL,
+                 change_pct REAL DEFAULT 0, min_price REAL DEFAULT 0, max_price REAL DEFAULT 0,
+                 current_price REAL DEFAULT 0, updated_at INTEGER NOT NULL,
+                 UNIQUE(asset_key, period)
+             );
+             CREATE TABLE IF NOT EXISTS api_keys (
+                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                 api_key TEXT UNIQUE NOT NULL, name TEXT NOT NULL,
+                 rate_limit_per_min INTEGER DEFAULT 120, requests_count INTEGER DEFAULT 0,
+                 is_active INTEGER DEFAULT 1, created_at INTEGER NOT NULL, last_used_at INTEGER
+             );
+             CREATE TABLE IF NOT EXISTS db_metadata (key TEXT PRIMARY KEY, value TEXT);
+             CREATE TABLE IF NOT EXISTS links (
+                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                 from_url TEXT NOT NULL, to_url TEXT NOT NULL, anchor_text TEXT,
+                 is_nofollow INTEGER DEFAULT 0, created_at INTEGER NOT NULL
+             );
+             CREATE TABLE IF NOT EXISTS crawl_logs (
+                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                 url TEXT, domain TEXT, status INTEGER, status_text TEXT,
+                 latency_ms INTEGER, bytes INTEGER, created_at INTEGER
+             );",
         );
     }
 }
@@ -2294,7 +2425,14 @@ async fn main() {
     );
     init_knowledge_db(&knowledge_db_path, &frontier_db_path);
 
-    let paused_flag = Arc::new(AtomicBool::new(false));
+    let lock_path = knowledge_db_path
+        .parent()
+        .unwrap_or_else(|| std::path::Path::new("D:\\deepernova-data"))
+        .join("backup_pause.lock");
+    let db_size_bytes = std::fs::metadata(&knowledge_db_path).map(|m| m.len()).unwrap_or(0);
+    // Auto-pause if backup_pause.lock exists OR if DB >= 200 GB awaiting cloud backup
+    let initial_paused = lock_path.exists() || db_size_bytes >= 200 * 1024 * 1024 * 1024;
+    let paused_flag = Arc::new(AtomicBool::new(initial_paused));
     let suite_tel = Arc::new(crawler_suite::CrawlerSuiteTelemetry::new());
 
     let state = Arc::new(SearchState {
@@ -2312,12 +2450,10 @@ async fn main() {
         suite: suite_tel.clone(),
     });
 
-    // Launch all 5 Native Rust Crawler Engines + Real-Time WebSocket Broadcaster
-    spawn_autonomous_rust_crawler(state.clone());
-    crawler_suite::spawn_news_rss_crawler(client.clone(), knowledge_db_path.clone(), paused_flag.clone(), suite_tel.clone());
-    crawler_suite::spawn_tokoh_crawler(client.clone(), knowledge_db_path.clone(), paused_flag.clone(), suite_tel.clone());
-    crawler_suite::spawn_geo_crawler(client.clone(), knowledge_db_path.clone(), paused_flag.clone(), suite_tel.clone());
-    crawler_suite::spawn_image_crawler(client, knowledge_db_path, paused_flag, suite_tel);
+    // FORWARD-ONLY FRESH NEWS MODE:
+    // Historical bulk/random crawlers disabled so ONLY breaking news >= last_saved_pub_ms enters search_engine.db!
+    let _ = crawler_suite::load_or_init_watermark_ms(&knowledge_db_path);
+    crawler_suite::spawn_news_rss_crawler(client, knowledge_db_path, paused_flag, suite_tel);
     spawn_ws_telemetry_broadcaster(state.clone());
 
     let cors = CorsLayer::new()
