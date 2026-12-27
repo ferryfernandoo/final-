@@ -324,19 +324,41 @@ function createTubeGeom(pts, radii, radialSegs = 12, closed = false, aspectY = 1
   return { pos, norm, uv, idx };
 }
 
-const Snowman3D = ({ triggerKey = 0 }) => {
+const Snowman3D = ({ triggerKey = 0, pulseKey = 0, continuousWave = false }) => {
   const canvasRef = useRef(null);
-  const actionRef = useRef({ jumpTimer: 0, waveTimer: 0, loveTimer: 0, spawnSparkles: null });
+  const continuousWaveRef = useRef(continuousWave);
+  const actionRef = useRef({
+    jumpTimer: 0,
+    waveTimer: 0,
+    loveTimer: 0,
+    winkTimer: 0,
+    nodTimer: 0,
+    spawnSparkles: null
+  });
   const [fallback, setFallback] = useState(false);
 
-  // Trigger joyful 360 jump + wave + sparkles whenever clicked
+  useEffect(() => {
+    continuousWaveRef.current = continuousWave;
+  }, [continuousWave]);
+
+  // Manual click/tap: full joyful 360 salto jump + sparkles
   useEffect(() => {
     if (!triggerKey) return;
     actionRef.current.jumpTimer = 0.92;
-    actionRef.current.waveTimer = 1.9;
+    actionRef.current.waveTimer = 2.0;
     actionRef.current.loveTimer = 1.4;
+    actionRef.current.winkTimer = 0.65;
     if (actionRef.current.spawnSparkles) actionRef.current.spawnSparkles(10);
   }, [triggerKey]);
+
+  // 5-second auto-greeting pulse on Greetings screen: cute friendly bounce + wink + sparkles
+  useEffect(() => {
+    if (!pulseKey) return;
+    actionRef.current.nodTimer = 0.52;
+    actionRef.current.winkTimer = 0.55;
+    actionRef.current.waveTimer = 1.8;
+    if (actionRef.current.spawnSparkles) actionRef.current.spawnSparkles(4);
+  }, [pulseKey]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -399,7 +421,6 @@ const Snowman3D = ({ triggerKey = 0 }) => {
       };
     };
 
-    // Lightweight mobile-friendly segment counts (super crisp at 50-70px badge size!)
     const meshBase = uploadMesh(createSnowballGeom(0.76, 0.64, 0.75, 28, 20, 'base'));
     const meshTorso = uploadMesh(createSnowballGeom(0.56, 0.50, 0.55, 26, 18, 'torso'));
     const meshHead = uploadMesh(createSnowballGeom(0.47, 0.44, 0.46, 32, 22, 'head'));
@@ -605,7 +626,8 @@ const Snowman3D = ({ triggerKey = 0 }) => {
     };
 
     const pomSpringX = { val: 0, vel: 0 }, scarfSpring = { val: 0, vel: 0 };
-    let waveBlend = 0, loveBlend = 0, prevHeadX = 0;
+    let waveBlend = continuousWaveRef.current ? 1 : 0;
+    let loveBlend = 0, prevHeadX = 0;
     let blinkTimer = 2.2, blinkAmt = 0;
     let rafId = 0, lastTime = performance.now();
 
@@ -630,11 +652,24 @@ const Snowman3D = ({ triggerKey = 0 }) => {
       gl.disable(gl.BLEND);
 
       const act = actionRef.current;
-      if (act.waveTimer > 0) { act.waveTimer -= dt; waveBlend += (1 - waveBlend) * Math.min(1, dt * 10); }
-      else waveBlend += (0 - waveBlend) * Math.min(1, dt * 7);
+      const isAlwaysWaving = continuousWaveRef.current;
+
+      if (act.waveTimer > 0) act.waveTimer = Math.max(0, act.waveTimer - dt);
+      if (act.winkTimer > 0) act.winkTimer = Math.max(0, act.winkTimer - dt);
+
+      const targetWave = (isAlwaysWaving || act.waveTimer > 0) ? 1 : 0;
+      waveBlend += (targetWave - waveBlend) * Math.min(1, dt * (targetWave > 0 ? 9 : 7));
 
       if (act.loveTimer > 0) { act.loveTimer -= dt; loveBlend += (1 - loveBlend) * Math.min(1, dt * 9); }
-      else loveBlend += (0 - loveBlend) * Math.min(1, dt * 5);
+      else loveBlend += ((isAlwaysWaving ? 0.32 : 0) - loveBlend) * Math.min(1, dt * 5);
+
+      let nodBounceY = 0, nodSquash = 0;
+      if (act.nodTimer > 0) {
+        act.nodTimer = Math.max(0, act.nodTimer - dt);
+        const np = 1.0 - (act.nodTimer / 0.52);
+        nodBounceY = Math.sin(np * Math.PI) * 0.16;
+        nodSquash = Math.sin(np * Math.PI * 2) * 0.08;
+      }
 
       let jumpY = 0, jumpSpinY = 0, jumpSquash = 0, hatLift = 0;
       if (act.jumpTimer > 0) {
@@ -659,8 +694,9 @@ const Snowman3D = ({ triggerKey = 0 }) => {
       }
 
       const breath = Math.sin(t * 2.4) * 0.015;
-      const sway = Math.sin(t * 1.5) * 0.05;
-      const sy = Math.max(0.7, 1.0 + jumpSquash), sxz = 1.0 / Math.sqrt(sy);
+      const sway = Math.sin(t * (isAlwaysWaving ? 2.2 : 1.5)) * (isAlwaysWaving ? 0.068 : 0.05);
+      const totalSquash = jumpSquash + nodSquash;
+      const sy = Math.max(0.7, 1.0 + totalSquash), sxz = 1.0 / Math.sqrt(sy);
 
       const camYaw = -0.14 + Math.sin(t * 0.65) * 0.18;
       const target = [0, 1.46, 0];
@@ -675,51 +711,53 @@ const Snowman3D = ({ triggerKey = 0 }) => {
       gl.uniform3fv(loc.camPos, camPos);
       gl.uniform1f(loc.blushBoost, loveBlend);
 
-      const mRoot = M4.scale(M4.rotY(M4.translate(M4.identity(), 0, jumpY, 0), jumpSpinY), sxz, sy, sxz);
+      const mRoot = M4.scale(M4.rotY(M4.translate(M4.identity(), 0, jumpY + nodBounceY, 0), jumpSpinY), sxz, sy, sxz);
       drawPart(meshBase, M4.rotZ(M4.translate(mRoot, 0, 0.56, 0), sway * 0.35), 0);
 
-      const torsoLeanZ = sway - waveBlend * 0.10;
+      const torsoLeanZ = sway - waveBlend * 0.09;
       const mTorsoPivot = M4.rotZ(M4.translate(mRoot, 0, 0.96, 0), torsoLeanZ);
       const mTorso = M4.scale(M4.translate(mTorsoPivot, 0, 0.28 + breath * 0.5, 0), 1 + breath * 0.5, 1 + breath, 1 + breath * 0.5);
       drawPart(meshTorso, mTorso, 0);
       drawPart(meshButtons, mTorso, 6, [0.14, 0.15, 0.18]);
 
-      stepSpring(scarfSpring, -torsoLeanZ * 1.4 + Math.sin(t * 2.6) * 0.08, 95, 6.5, dt);
+      stepSpring(scarfSpring, -torsoLeanZ * 1.4 + Math.sin(t * 2.8) * 0.09, 95, 6.5, dt);
       const berryRed = [0.84, 0.14, 0.22];
       const mScarf = M4.rotX(M4.translate(mTorsoPivot, 0, 0.67 + breath, 0), 0.06);
       drawPart(meshScarfNeck, mScarf, 1, berryRed);
 
-      const mTail1 = M4.rotX(M4.rotZ(M4.translate(mScarf, 0.21, -0.04, 0.44), 0.14 + scarfSpring.val), -0.25 + jumpY * 0.35);
+      const mTail1 = M4.rotX(M4.rotZ(M4.translate(mScarf, 0.21, -0.04, 0.44), 0.14 + scarfSpring.val), -0.25 + (jumpY + nodBounceY) * 0.35);
       drawPart(meshScarfTail1, mTail1, 1, berryRed);
       drawPart(meshScarfFringe, M4.translate(mTail1, 0.05, -0.45, 0.03), 2);
 
-      const mTail2 = M4.rotX(M4.rotZ(M4.rotY(M4.translate(mScarf, 0.30, -0.05, 0.38), 0.42), 0.28 + scarfSpring.val * 1.25), -0.26 + jumpY * 0.4);
+      const mTail2 = M4.rotX(M4.rotZ(M4.rotY(M4.translate(mScarf, 0.30, -0.05, 0.38), 0.42), 0.28 + scarfSpring.val * 1.25), -0.26 + (jumpY + nodBounceY) * 0.4);
       drawPart(meshScarfTail2, mTail2, 1, berryRed);
       drawPart(meshScarfFringe, M4.translate(mTail2, 0.11, -0.33, 0.0), 2);
 
-      const mLeftSh = M4.rotZ(M4.translate(mTorsoPivot, -0.49, 0.42, 0.04), Math.sin(t * 1.9) * 0.07 - 0.18);
+      const mLeftSh = M4.rotZ(M4.translate(mTorsoPivot, -0.49, 0.42, 0.04), Math.sin(t * 2.1) * 0.08 - 0.18);
       drawPart(meshLeftUpper, mLeftSh, 5);
       drawPart(meshLeftFore, M4.rotZ(M4.translate(mLeftSh, -0.29, 0.06, 0.02), -0.15), 5);
 
+      // Warm, inviting continuous greeting wave speed (7.2 rad/s in continuous mode, 12.5 on click burst)
+      const waveFreq = (isAlwaysWaving && act.waveTimer <= 0) ? 7.2 : 12.5;
       const rightIdle = -Math.sin(t * 1.9) * 0.07 + 0.18;
-      const rightShZ = rightIdle * (1 - waveBlend) + (0.62 + Math.sin(t * 13.5) * 0.16) * waveBlend;
-      const rightElbZ = 0.15 * (1 - waveBlend) + (0.42 + Math.sin(t * 13.5 - 0.65) * 0.38) * waveBlend;
+      const rightShZ = rightIdle * (1 - waveBlend) + (0.60 + Math.sin(t * waveFreq) * 0.16) * waveBlend;
+      const rightElbZ = 0.15 * (1 - waveBlend) + (0.40 + Math.sin(t * waveFreq - 0.65) * 0.36) * waveBlend;
       const mRightSh = M4.rotY(M4.rotZ(M4.translate(mTorsoPivot, 0.49, 0.42, 0.04), rightShZ), -0.20 * waveBlend);
       drawPart(meshRightUpper, mRightSh, 5);
       drawPart(meshRightFore, M4.rotZ(M4.translate(mRightSh, 0.29, 0.06, 0.02), rightElbZ), 5);
 
       const mHead = M4.rotX(
-        M4.rotZ(M4.rotY(M4.translate(mTorsoPivot, 0, 1.07 + breath * 1.1, 0), Math.sin(t * 0.9) * 0.12), -torsoLeanZ * 0.55 + waveBlend * 0.12),
-        Math.sin(t * 1.7) * 0.03 - waveBlend * 0.05
+        M4.rotZ(M4.rotY(M4.translate(mTorsoPivot, 0, 1.07 + breath * 1.1, 0), Math.sin(t * 1.05) * 0.14), -torsoLeanZ * 0.55 + Math.sin(t * 2.2) * 0.06 * waveBlend),
+        Math.sin(t * 1.7) * 0.03 - nodBounceY * 0.35
       );
       drawPart(meshHead, mHead, 0, [1, 1, 1], 1.0, 1.0);
       drawPart(meshNose, mHead, 3);
 
-      const smileJoy = Math.max(waveBlend, loveBlend, act.jumpTimer > 0 ? 0.9 : 0);
+      const smileJoy = Math.max(waveBlend * 0.85, loveBlend, act.jumpTimer > 0 ? 0.95 : 0);
       drawPart(meshSmile, M4.scale(mHead, 1 + smileJoy * 0.14, 1 + smileJoy * 0.18, 1), 6, [0.13, 0.12, 0.15]);
 
-      const isJoySquint = loveBlend > 0.35 || (act.jumpTimer > 0.12 && act.jumpTimer < 0.80);
-      const isWinkRight = waveBlend > 0.48 && !isJoySquint;
+      const isJoySquint = act.jumpTimer > 0.12 && act.jumpTimer < 0.80;
+      const isWinkRight = act.winkTimer > 0 && !isJoySquint;
 
       if (isJoySquint) {
         drawPart(meshHappyArc, M4.rotY(M4.translate(mHead, -0.158, 0.065, 0.432), -0.22), 6, [0.11, 0.11, 0.14]);
@@ -749,13 +787,13 @@ const Snowman3D = ({ triggerKey = 0 }) => {
       prevHeadX = mHat[12];
       pomSpringX.vel -= Math.max(-4, Math.min(4, velX * 0.32));
       stepSpring(pomSpringX, 0, 140, 6.2, dt);
-      drawPart(meshPomPom, M4.translate(mHat, Math.max(-0.14, Math.min(0.14, pomSpringX.val)), 0.52 + Math.abs(jumpSquash) * 0.12, -0.05), 2);
+      drawPart(meshPomPom, M4.translate(mHat, Math.max(-0.14, Math.min(0.14, pomSpringX.val)), 0.52 + Math.abs(totalSquash) * 0.12, -0.05), 2);
 
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       gl.depthMask(false);
 
-      const shShrink = Math.max(0.42, 1.0 - jumpY * 0.62);
+      const shShrink = Math.max(0.42, 1.0 - (jumpY + nodBounceY) * 0.62);
       drawPart(meshShadow, M4.scale(M4.translate(M4.identity(), 0, 0.005, 0), 0.95 * shShrink * sxz, 1, 0.92 * shShrink * sxz), 7, [0, 0, 0], 0.28 * shShrink);
 
       for (const s of sparkles) {

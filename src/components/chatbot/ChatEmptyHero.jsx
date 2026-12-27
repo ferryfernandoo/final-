@@ -159,71 +159,28 @@ export const ChatEmptyHero = React.memo(({
         ))}
       </div>
       <div className="dpn-winter-snowdrift-front" aria-hidden="true" />
-      <div className="meta-hero-header-wrap">
-        {(onOpenBilling || onOpenLogin) && (
-          <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 14, position: 'relative', zIndex: 5 }}>
-            <button
-              type="button"
-              onClick={isLoggedIn ? onOpenBilling : (onOpenLogin || (() => window.dispatchEvent(new Event('dpn-open-login'))))}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 8,
-                padding: '7px 16px',
-                borderRadius: 999,
-                border: (isLoggedIn && tierLabel)
-                  ? '1.5px solid rgba(245, 158, 11, 0.7)'
-                  : '1px solid rgba(15, 23, 42, 0.12)',
-                background: (isLoggedIn && tierLabel)
-                  ? 'linear-gradient(135deg, #fef9c3 0%, #fde047 45%, #f59e0b 100%)'
-                  : 'rgba(255, 255, 255, 0.94)',
-                color: (isLoggedIn && tierLabel) ? '#451a03' : '#0f172a',
-                fontSize: 12.5,
-                fontWeight: 800,
-                letterSpacing: '-0.01em',
-                boxShadow: (isLoggedIn && tierLabel)
-                  ? '0 8px 24px rgba(245, 158, 11, 0.35)'
-                  : '0 6px 20px rgba(15, 23, 42, 0.10)',
-                cursor: 'pointer',
-                backdropFilter: 'blur(10px)',
-                transition: 'transform 0.14s ease, box-shadow 0.14s ease'
-              }}
-            >
-              <span style={{ fontSize: 14 }}>{isLoggedIn ? '👑' : '🔑'}</span>
-              <span>{!isLoggedIn ? 'Masuk / Buat Akun' : (tierLabel ? vipSalute : 'Upgrade Plan')}</span>
-              <span style={{
-                padding: '2px 8px',
-                borderRadius: 999,
-                background: (isLoggedIn && tierLabel)
-                  ? 'rgba(69, 26, 3, 0.12)'
-                  : (!isLoggedIn ? '#0f172a' : 'linear-gradient(135deg, #fde047, #f59e0b)'),
-                color: !isLoggedIn ? '#ffffff' : '#451a03',
-                fontSize: 10.5,
-                fontWeight: 900,
-                letterSpacing: '0.05em'
-              }}>
-                {!isLoggedIn ? 'LOGIN' : (tierLabel || 'PRO Rp 10rb')}
+
+      <div className="dpn-hero-top-spacer" aria-hidden="true" />
+
+      <div className="dpn-hero-center-stack">
+        <div className="meta-hero-header-wrap">
+          {isPrivateChat && (
+            <div className="meta-hero-private-pill">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+              </svg>
+              <span>
+                {userLanguage === 'zh'
+                  ? '隐私模式 · 对话不保存'
+                  : userLanguage === 'id'
+                    ? 'Private Chat · Tidak disimpan ke riwayat'
+                    : 'Private Chat · Not saved to history'}
               </span>
-            </button>
-          </div>
-        )}
-        {isPrivateChat && (
-          <div className="meta-hero-private-pill">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
-              <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
-            </svg>
-            <span>
-              {userLanguage === 'zh'
-                ? '隐私模式 · 对话不保存'
-                : userLanguage === 'id'
-                  ? 'Private Chat · Tidak disimpan ke riwayat'
-                  : 'Private Chat · Not saved to history'}
-            </span>
-          </div>
-        )}
-        <h1 className="meta-hero-heading">{headingText}</h1>
-      </div>
+            </div>
+          )}
+          <h1 className="meta-hero-heading">{headingText}</h1>
+        </div>
 
       {uploadedImages.length > 0 && (
         <div className="dpn-photo-queue-row" aria-label="Antrian Foto">
@@ -409,11 +366,64 @@ export const ChatEmptyHero = React.memo(({
         uploadedFiles={uploadedFiles}
         uploadedImages={uploadedImages}
         syncHeroRef
-        onAfterFocus={() => {
-          window.scrollTo(0, 0);
-          document.body.scrollTop = 0;
-        }}
-      />
+          isGreetingHero
+          heroHeadingText={headingText}
+          onAfterFocus={() => {
+            window.scrollTo(0, 0);
+            document.body.scrollTop = 0;
+          }}
+        />
+      </div>
+
+      <div className="dpn-hero-bottom-zone">
+        {(onOpenBilling || onOpenLogin) && (
+          <button
+            type="button"
+            className={'dpn-hero-upgrade-pill' + (isLoggedIn && tierLabel ? ' is-vip' : '')}
+            onClick={isLoggedIn ? onOpenBilling : (onOpenLogin || (() => window.dispatchEvent(new Event('dpn-open-login'))))}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 9,
+              padding: '9px 18px',
+              borderRadius: 999,
+              border: (isLoggedIn && tierLabel)
+                ? '1.5px solid rgba(245, 158, 11, 0.72)'
+                : '1px solid rgba(255, 255, 255, 0.85)',
+              background: (isLoggedIn && tierLabel)
+                ? 'linear-gradient(135deg, #fef9c3 0%, #fde047 45%, #f59e0b 100%)'
+                : 'rgba(255, 255, 255, 0.82)',
+              color: (isLoggedIn && tierLabel) ? '#451a03' : '#0f172a',
+              fontSize: 13,
+              fontWeight: 800,
+              letterSpacing: '-0.01em',
+              boxShadow: (isLoggedIn && tierLabel)
+                ? '0 10px 28px rgba(245, 158, 11, 0.35), inset 0 1px 0 rgba(255,255,255,0.8)'
+                : '0 10px 28px rgba(15, 23, 42, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.95)',
+              cursor: 'pointer',
+              backdropFilter: 'blur(16px) saturate(180%)',
+              WebkitBackdropFilter: 'blur(16px) saturate(180%)',
+              transition: 'transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.18s ease'
+            }}
+          >
+            <span style={{ fontSize: 14 }}>{isLoggedIn ? '👑' : '🔑'}</span>
+            <span>{!isLoggedIn ? 'Masuk / Buat Akun' : (tierLabel ? vipSalute : 'Upgrade Plan')}</span>
+            <span style={{
+              padding: '2.5px 9px',
+              borderRadius: 999,
+              background: (isLoggedIn && tierLabel)
+                ? 'rgba(69, 26, 3, 0.12)'
+                : (!isLoggedIn ? '#0f172a' : 'linear-gradient(135deg, #fde047, #f59e0b)'),
+              color: !isLoggedIn ? '#ffffff' : '#451a03',
+              fontSize: 10.5,
+              fontWeight: 900,
+              letterSpacing: '0.05em'
+            }}>
+              {!isLoggedIn ? 'LOGIN' : (tierLabel || 'PRO Rp 10rb')}
+            </span>
+          </button>
+        )}
+      </div>
     </div>
   );
 });
