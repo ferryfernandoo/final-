@@ -143,12 +143,22 @@ export const ChatEmptyHero = React.memo(({
       />
       <div className="dpn-winter-snowdrift" aria-hidden="true" />
       <div className="dpn-winter-forest" aria-hidden="true">
-        {Array.from({ length: 11 }).map((_, i) => (
-          <span className="dpn-svg-pine-wrap" key={i}>
-            <img src="/assets/winter/christmas-pine.svg" alt="" draggable="false" />
+        {[
+          { src: '/assets/winter/nordic-spruce.svg', cls: 'is-edge-left' },
+          { src: '/assets/winter/christmas-pine.svg', cls: 'is-hero-left' },
+          { src: '/assets/winter/nordic-spruce.svg', cls: 'is-mid-left is-flipped' },
+          { src: '/assets/winter/misty-pine.svg', cls: 'is-far-left' },
+          { src: '/assets/winter/misty-pine.svg', cls: 'is-far-right is-flipped' },
+          { src: '/assets/winter/nordic-spruce.svg', cls: 'is-mid-right' },
+          { src: '/assets/winter/christmas-pine.svg', cls: 'is-hero-right' },
+          { src: '/assets/winter/nordic-spruce.svg', cls: 'is-edge-right is-flipped' }
+        ].map((tree, i) => (
+          <span className={dpn-svg-pine-wrap ${tree.cls}} key={i}>
+            <img src={tree.src} alt="" draggable="false" />
           </span>
         ))}
       </div>
+      <div className="dpn-winter-snowdrift-front" aria-hidden="true" />
       <div className="meta-hero-header-wrap">
         {(onOpenBilling || onOpenLogin) && (
           <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 14, position: 'relative', zIndex: 5 }}>
