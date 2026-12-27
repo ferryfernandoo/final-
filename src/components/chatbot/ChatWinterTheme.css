@@ -1560,3 +1560,114 @@ html .message.user.dpn-fx-ghost .message-content {
     bottom: -22px;
   }
 }
+
+/* ============================================================================
+ * GREETING HERO SPACING, MIDPOINT UPGRADE PLAN & SNOWMAN GREETING BUBBLE
+ * ============================================================================ */
+.meta-hero-empty-state.dpn-winter-greeting {
+  padding: 0 20px !important;
+  justify-content: flex-start !important;
+}
+
+.dpn-hero-top-spacer {
+  flex: 1 1 0%;
+  min-height: 20px;
+  width: 100%;
+  pointer-events: none;
+}
+
+.dpn-hero-center-stack {
+  flex: 0 0 auto;
+  width: 100%;
+  max-width: 740px;
+  margin: 0 auto;
+  position: relative;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+/* Generous, breathable, visually appealing gap between greeting heading & chat input */
+.dpn-winter-greeting .dpn-hero-center-stack .meta-hero-header-wrap {
+  margin-bottom: clamp(64px, 8.8vh, 92px) !important;
+  gap: 12px !important;
+}
+
+.dpn-winter-greeting .dpn-hero-center-stack .meta-hero-heading {
+  font-size: clamp(24px, 3.2vw, 32px) !important;
+  font-weight: 700 !important;
+  letter-spacing: -0.026em !important;
+  line-height: 1.35 !important;
+  max-width: 650px !important;
+  text-wrap: balance;
+  text-shadow: 0 2px 18px rgba(255, 255, 255, 0.85);
+}
+
+[data-theme='dark'] .dpn-winter-greeting .dpn-hero-center-stack .meta-hero-heading {
+  text-shadow: 0 4px 24px rgba(0, 0, 0, 0.45);
+}
+
+/* Exact mathematical midpoint between text input bottom & bottom of screen */
+.dpn-hero-bottom-zone {
+  flex: 1 1 0%;
+  min-height: 64px;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  z-index: 7;
+}
+
+.dpn-hero-upgrade-pill:hover {
+  transform: translateY(-2px) scale(1.02);
+}
+
+.dpn-hero-upgrade-pill:active {
+  transform: scale(0.96);
+}
+
+[data-theme='dark'] .dpn-hero-upgrade-pill:not(.is-vip) {
+  background: rgba(30, 41, 59, 0.78) !important;
+  color: #f8fafc !important;
+  border-color: rgba(255, 255, 255, 0.18) !important;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.16) !important;
+}
+
+/* Sleek side-floating Liquid Glass speech bubble beside the waving 3D snowman in greetings
+   so it points straight from his smiling face and never collides with the big heading! */
+.dpn-winter-greeting .dpn-snowman-pop {
+  right: calc(100% + 6px) !important;
+  bottom: 15px !important;
+  padding: 9px 14px !important;
+  border-radius: 18px !important;
+  font-size: 13px !important;
+  line-height: 1.4 !important;
+  max-width: min(255px, calc(100vw - 108px)) !important;
+  transform-origin: 100% 70% !important;
+}
+
+.dpn-winter-greeting .dpn-snowman-pop::after {
+  right: -6px !important;
+  bottom: 13px !important;
+  width: 11px !important;
+  height: 11px !important;
+  transform: rotate(-45deg) !important;
+  border-radius: 0 0 3px 0 !important;
+}
+
+@media (max-width: 768px) {
+  .meta-hero-empty-state.dpn-winter-greeting {
+    padding: 0 14px !important;
+  }
+  .dpn-winter-greeting .dpn-hero-center-stack .meta-hero-header-wrap {
+    margin-bottom: clamp(56px, 7.8vh, 76px) !important;
+  }
+  .dpn-winter-greeting .dpn-snowman-pop {
+    bottom: 12px !important;
+    padding: 8px 12px !important;
+    font-size: 12.5px !important;
+    max-width: min(230px, calc(100vw - 96px)) !important;
+  }
+}
