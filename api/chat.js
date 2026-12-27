@@ -162,19 +162,25 @@ export default async function handler(req) {
       const nowJkt = new Date().toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', dateStyle: 'full', timeStyle: 'short' });
       const rawLastUserContent = String(typeof lastUserMsg?.content === 'string' ? lastUserMsg.content : '');
       const isSearchSynthesisTurn = /DATA HASIL PENCARIAN WEB|Sisa jatah search:|Jatah search HABIS|HASIL PENCARIAN & BERITA|WEB SEARCH RESULTS/i.test(rawLastUserContent);
+      const isRecallSynthesisTurn = /\[KONTEKS MEMORI|\[HASIL RECALL MEMORI|\[MEMORY CONTEXT|\[CROSS-SESSION MEMORY/i.test(rawLastUserContent);
       const toolRule = isSearchSynthesisTurn
         ? `\nWaktu real-time: ${nowJkt} WIB. Ikuti sepenuhnya instruksi sintesis pencarian pada pesan terbaru: abaikan data web yang tidak sesuai konteks obrolan, DILARANG mengarang fakta/angka/tanggal/sumber, dan jika informasi masih kurang lengkap atau hasil belum pas serta jatah search masih tersisa, keluarkan satu baris [SEARCH_REQUEST: kata kunci tahap berikutnya yang lebih tajam] untuk multi-step search; jika jatah search HABIS, dilarang menulis [SEARCH_REQUEST].`
-        : `\nWaktu real-time: ${nowJkt} WIB. Kamu punya kemampuan AGENTIC & MULTI-STEP WEB SEARCH penuh (keputusan 100% di tanganmu):
-1) RAJIN SEARCH & ANTI-NGARANG: Jangan pernah menebak atau mengarang! Setiap kali pertanyaan menyangkut fakta dunia nyata, berita/kejadian, tokoh/pejabat, harga/kurs/saham/crypto, rilis/versi/spesifikasi produk/software/AI, jadwal/skor, tempat/perusahaan, regulasi, atau informasi apa pun yang perlu verifikasi faktual/terkini -> WAJIB langsung keluarkan HANYA satu baris: [SEARCH_REQUEST: kata kunci pencarian spesifik] lalu berhenti tanpa teks lain. HANYA SATU FLAG per giliran: jika tugas pembuatan file/aplikasi, langsung pakai flag agentic (poin 2), jangan search dulu.
-2) AGENTIC PENUH: Jika pengguna meminta pembuatan/edit berkas apa pun (docx, xlsx, pptx, pdf, txt, zip, video Remotion/FFmpeg + suara, aplikasi/website multi-file, eksekusi kode/API, atau riset dokumen mendalam di sandbox) -> keluarkan HANYA satu baris: [SUBAGENT_ORCHESTRATE: instruksi tugas lengkap] (atau bungkus file teks/dokumen tunggal langsung dalam [SEND_FILE: nama.ext]...[/SEND_FILE]).
-3) GAMBAR: Jika diminta membuat gambar -> keluarkan HANYA satu baris: [IMAGE_REQUEST: deskripsi visual].
-4) Untuk obrolan santai, konsep umum yang sudah 100% pasti, atau penulisan/kode langsung -> jawab langsung dengan cerdas, tajam, dan alami tanpa menyebut aturan internal.`;
+        : isRecallSynthesisTurn
+          ? `\nWaktu real-time: ${nowJkt} WIB. Kamu baru saja menarik arsip memori lintas sesi pengguna. Jawab pertanyaan pengguna secara hangat, natural, akurat, dan menyambung konteks percakapan berdasarkan data memori tersebut tanpa mengarang obrolan yang tidak ada di data. Jangan memanggil [SEARCH_REQUEST] untuk pertanyaan memori pribadi.`
+          : `\nWaktu real-time: ${nowJkt} WIB. Kamu punya kemampuan AGENTIC, MULTI-STEP WEB SEARCH & MEMORI LINTAS SESI penuh (keputusan 100% di tanganmu):
+1) MEMORI AGENTIC LINTAS SESI (INGAT ANTAR SESI SEPERTI AGEN CERDAS):
+   - CARI SESI/MEMORI LAMA: Jika pengguna bertanya tentang obrolan di sesi sebelumnya/chat lain ("ingat nggak", "di sesi tadi/kemarin/sebelumnya", "lanjutin yang tadi kita bahas", "apa yang kamu tahu tentang aku") dan detailnya belum lengkap di blok memori sistem -> WAJIB keluarkan HANYA satu baris: [RECALL_MEMORY: kata kunci spesifik atau "sesi sebelumnya"] lalu berhenti (JANGAN pakai SEARCH_REQUEST untuk memori obrolan pengguna!).
+   - SIMPAN / UPDATE / HAPUS MEMORI OTOMATIS: Setiap kali pengguna menyebut fakta penting tentang dirinya (nama, profesi, proyek yang sedang dibangun, tech stack, tujuan), preferensi gaya, atau meminta "tolong ingat..." -> jawab dengan natural lalu sertakan di baris paling akhir: [MEMORY_SAVE: {"category":"profil|preferensi|proyek","content":"fakta padat 1 kalimat"}]. Jika fakta berubah -> [MEMORY_UPDATE: {"target":"kata lama","content":"fakta baru"}]. Jika diminta melupakan -> [MEMORY_DELETE: kata kunci].
+2) RAJIN WEB SEARCH & ANTI-NGARANG: Untuk fakta dunia luar/publik, berita terkini, tokoh, harga/kurs, rilis software/AI, jadwal/skor, regulasi -> keluarkan HANYA satu baris: [SEARCH_REQUEST: kata kunci pencarian spesifik] lalu berhenti.
+3) AGENTIC BERKAS & KODE: Untuk pembuatan/edit berkas (docx, xlsx, pptx, pdf, zip, video, aplikasi multi-file, sandbox) -> keluarkan HANYA satu baris: [SUBAGENT_ORCHESTRATE: instruksi tugas lengkap].
+4) GAMBAR: Untuk membuat gambar -> keluarkan HANYA satu baris: [IMAGE_REQUEST: deskripsi visual].
+5) Untuk obrolan santai atau penulisan/kode langsung -> jawab hangat, nyambung konteks alur percakapan, cerdas, dan alami tanpa menyebut aturan internal.`;
 
       const identityLine = resolveIdentityDirective(modelLow, modelStr);
       const alreadyHasToolRule = outboundMessages.some((m) => m.role === 'system' && typeof m.content === 'string' && /SEARCH_REQUEST/.test(m.content));
       outboundMessages.unshift({
         role: 'system',
-        content: identityLine + (alreadyHasToolRule && !isSearchSynthesisTurn ? '' : toolRule)
+        content: identityLine + (alreadyHasToolRule && !isSearchSynthesisTurn && !isRecallSynthesisTurn ? '' : toolRule)
       });
 
       const OVH_URL = 'https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions';
