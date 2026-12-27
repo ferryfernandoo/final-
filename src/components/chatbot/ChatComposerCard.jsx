@@ -12,13 +12,12 @@ const PRIMARY_MODEL_IDS = [
 
 const noop = () => { };
 
-// Orang-orangan salju: klik untuk memunculkan kata-kata
-const MESSAGES = {
+// Orang-orangan salju 3D: di layar greetings melambai terus & berganti sapaan tiap 5 detik
+const CHAT_MESSAGES_FALLBACK = {
   id: [
     'Halo! Aku kedinginan, ajak aku ngobrol dong ⛄',
     'Semangat ya hari ini. Kamu pasti bisa! ✨',
     'Jangan lupa minum air. Aku sih takut yang hangat 😄',
-    'Selamat Natal dan tahun baru! 🎄',
     'Capek? Istirahat sebentar juga bagian dari kerja.',
     'Ada ide? Ketik saja di bawah, kita kerjakan bareng.',
     'Pelan-pelan juga tidak apa-apa, asal jalan terus ❄️'
@@ -27,59 +26,273 @@ const MESSAGES = {
     'Hi! It is chilly out here, chat with me ⛄',
     'You have got this today ✨',
     'Drink some water. I avoid anything warm 😄',
-    'Merry Christmas and happy new year! 🎄',
     'Tired? A short break counts as work too.',
     'Got an idea? Type it below and we will build it.',
     'Slow is fine, as long as you keep going ❄️'
   ],
-  zh: ['你好！外面好冷，陪我聊聊吧 ⛄', '今天也要加油 ✨', '记得喝水哦 😄', '圣诞快乐，新年快乐！🎄', '累了就休息一下。', '有想法就在下面输入吧。', '慢一点没关系 ❄️']
+  zh: ['你好！外面好冷，陪我聊聊吧 ⛄', '今天也要加油 ✨', '记得喝水哦 😄', '累了就休息一下。', '有想法就在下面输入吧。', '慢一点没关系 ❄️']
 };
 
-const WinterSnowman = ({ userLanguage = 'id' }) => {
+const buildSnowmanGreetingPool = (lang = 'id', excludeText = '') => {
+  const now = new Date();
+  const hour = now.getHours();
+  const hh = String(now.getHours()).padStart(2, '0');
+  const mm = String(now.getMinutes()).padStart(2, '0');
+  const timeId = hh + '.' + mm;
+  const timeColon = hh + ':' + mm;
+
+  let rawName = '';
+  try {
+    rawName = (localStorage.getItem('deepernova_user_name') || '').trim();
+  } catch (_e) { }
+  const cleanName = rawName && !/^(guest|tamu|teman|user|pengguna)$/i.test(rawName) ? rawName : '';
+  const callId = cleanName ? ', ' + cleanName : '';
+  const callEn = cleanName ? ', ' + cleanName : '';
+  const callZh = cleanName ? '，' + cleanName : '';
+
+  let list = [];
+  if (lang === 'en') {
+    let timePool = [];
+    if (hour >= 0 && hour < 4) {
+      timePool = [
+        'Still awake at ' + timeColon + callEn + '? I am right here with you!',
+        'Late-night session at ' + timeColon + ' — what are we building?'
+      ];
+    } else if (hour >= 4 && hour < 6) {
+      timePool = [
+        'Up early at ' + timeColon + callEn + '! Ready for a fresh start?',
+        'Quiet early morning — how are you feeling today?'
+      ];
+    } else if (hour >= 6 && hour < 12) {
+      timePool = [
+        'Good morning' + callEn + '! How are you doing today?',
+        'It is ' + timeColon + ' — what should we tackle first?'
+      ];
+    } else if (hour >= 12 && hour < 18) {
+      timePool = [
+        'Good afternoon' + callEn + '! How is your day going so far?',
+        'Already ' + timeColon + ' — want to brainstorm or finish a task?'
+      ];
+    } else {
+      timePool = [
+        'Good evening' + callEn + '! How was your day today?',
+        'It is ' + timeColon + ' — winding down or working on an idea?'
+      ];
+    }
+    list = [
+      'Hello' + callEn + '! 👋',
+      'How are you doing today' + callEn + '?',
+      timePool[0],
+      'Got something on your mind? Just type it below ✨',
+      timePool[1],
+      'Hi there! Ready to chat or build whenever you are ⛄'
+    ];
+  } else if (lang === 'zh') {
+    const period = hour < 5 ? '深夜好' : hour < 12 ? '早上好' : hour < 18 ? '下午好' : '晚上好';
+    list = [
+      '你好' + callZh + '！👋',
+      '今天过得怎么样' + callZh + '？',
+      period + callZh + '！现在 ' + timeColon + '，想聊点什么？',
+      '有新想法或任务吗？随时在下面输入吧 ✨',
+      '嗨！我一直在这儿陪你聊天哦 ⛄'
+    ];
+  } else {
+    let timePool = [];
+    if (hour >= 4 && hour < 6) {
+      timePool = [
+        'Selamat subuh' + callId + '! Pagi-pagi udah semangat nih',
+        'Udah jam ' + timeId + ' subuh, mau mulai dari mana hari ini?',
+        'Suasana subuh masih adem nih, enaknya diskusi santai ✨'
+      ];
+    } else if (hour >= 6 && hour < 11) {
+      timePool = [
+        'Selamat pagi' + callId + '! Gimana kabarnya pagi ini?',
+        'Udah pukul ' + timeId + ' pagi nih, mau garap apa kita?',
+        'Pagi yang segar' + callId + '! Siap produktif bareng hari ini?'
+      ];
+    } else if (hour >= 11 && hour < 15) {
+      timePool = [
+        'Selamat siang' + callId + '! Gimana harimu sejauh ini?',
+        'Jam ' + timeId + ' siang nih, masih aman semangat fokusnya?',
+        'Siang' + callId + '! Ada kerjaan atau ide yang mau diberesin?'
+      ];
+    } else if (hour >= 15 && hour < 18) {
+      timePool = [
+        'Selamat sore' + callId + '! Apa kabar sore ini?',
+        'Udah pukul ' + timeId + ' sore nih, lagi santai atau lanjut kerja?',
+        'Sore-sore gini enaknya ngobrol atau beresin tugas nih?'
+      ];
+    } else if (hour >= 18 && hour < 20) {
+      timePool = [
+        'Selamat petang' + callId + '! Gimana kabarmu sore ini?',
+        'Udah jam ' + timeId + ' petang nih, lagi santai atau masih garap sesuatu?',
+        'Menjelang malam gini enaknya bahas ide seru apa ya?'
+      ];
+    } else if (hour >= 20 && hour < 24) {
+      timePool = [
+        'Selamat malam' + callId + '! Gimana harimu tadi?',
+        'Udah pukul ' + timeId + ' malam nih, mau ngobrol santai dulu?',
+        'Malam' + callId + '! Lagi rehat atau masih gas tipis-tipis nih?'
+      ];
+    } else {
+      timePool = [
+        'Halo' + callId + '! Jam ' + timeId + ' masih melek aja nih 😄',
+        'Belum ngantuk pukul ' + timeId + '? Sini aku temenin ngobrol!',
+        'Mode ngalong aktif nih, lagi seru garap apa malam ini?'
+      ];
+    }
+
+    list = [
+      'Halo' + callId + '! 👋',
+      'Apa kabar hari ini' + callId + '?',
+      timePool[0],
+      'Ada yang mau diobrolin atau dikerjain bareng? ✨',
+      timePool[1],
+      'Hai' + callId + '! Ketik aja di bawah kalau butuh bantuan ya ⛄',
+      timePool[2]
+    ];
+  }
+
+  const cleanExclude = (excludeText || '').trim().toLowerCase();
+  const filtered = list.filter((msg) => msg && msg.trim().toLowerCase() !== cleanExclude);
+  return filtered.length > 0 ? filtered : list;
+};
+
+const WinterSnowman = ({ userLanguage = 'id', isGreetingHero = false, heroHeadingText = '' }) => {
   const [popup, setPopup] = useState(null); // { text, key, closing }
-  const last = useRef(-1);
+  const [jumpKey, setJumpKey] = useState(0);
+  const [pulseKey, setPulseKey] = useState(0);
+  const idxRef = useRef(-1);
   const timers = useRef([]);
+  const intervalRef = useRef(null);
   const rootRef = useRef(null);
+  const headingRef = useRef(heroHeadingText);
 
-  const clearTimers = () => { timers.current.forEach(clearTimeout); timers.current = []; };
+  useEffect(() => {
+    headingRef.current = heroHeadingText;
+  }, [heroHeadingText]);
 
-  const close = () => {
+  const clearTimers = useCallback(() => {
+    timers.current.forEach(clearTimeout);
+    timers.current = [];
+  }, []);
+
+  const pickNextGreeting = useCallback(() => {
+    const pool = isGreetingHero
+      ? buildSnowmanGreetingPool(userLanguage, headingRef.current)
+      : (CHAT_MESSAGES_FALLBACK[userLanguage] || CHAT_MESSAGES_FALLBACK.id);
+    const nextIdx = (idxRef.current + 1) % pool.length;
+    idxRef.current = nextIdx;
+    return pool[nextIdx];
+  }, [isGreetingHero, userLanguage]);
+
+  const close = useCallback(() => {
     clearTimers();
     setPopup((p) => (p ? { ...p, closing: true } : p));
     timers.current.push(setTimeout(() => setPopup(null), 220));
-  };
+  }, [clearTimers]);
+
+  // Di layar greetings: otomatis menyapa & ganti kata-kata setiap 5 detik sekali
+  useEffect(() => {
+    if (!isGreetingHero) {
+      if (intervalRef.current) {
+        clearInterval(intervalRef.current);
+        intervalRef.current = null;
+      }
+      return undefined;
+    }
+
+    const showNextAuto = (isInitial = false) => {
+      clearTimers();
+      if (isInitial) {
+        const text = pickNextGreeting();
+        const nowKey = Date.now();
+        setPopup({ text, key: nowKey, closing: false });
+        setPulseKey(nowKey);
+        return;
+      }
+      setPopup((prev) => (prev ? { ...prev, closing: true } : prev));
+      timers.current.push(setTimeout(() => {
+        const text = pickNextGreeting();
+        const nowKey = Date.now();
+        setPopup({ text, key: nowKey, closing: false });
+        setPulseKey(nowKey);
+      }, 210));
+    };
+
+    const initTimer = setTimeout(() => showNextAuto(true), 420);
+    intervalRef.current = setInterval(() => showNextAuto(false), 5000);
+
+    return () => {
+      clearTimeout(initTimer);
+      if (intervalRef.current) {
+        clearInterval(intervalRef.current);
+        intervalRef.current = null;
+      }
+      clearTimers();
+    };
+  }, [isGreetingHero, userLanguage, pickNextGreeting, clearTimers]);
 
   const talk = (e) => {
     e.stopPropagation();
-    const list = MESSAGES[userLanguage] || MESSAGES.id;
-    let i = Math.floor(Math.random() * list.length);
-    if (i === last.current) i = (i + 1) % list.length;
-    last.current = i;
     clearTimers();
-    setPopup({ text: list[i], key: Date.now(), closing: false });
-    timers.current.push(setTimeout(close, 4500));
+    const text = pickNextGreeting();
+    const nowKey = Date.now();
+    setPopup({ text, key: nowKey, closing: false });
+    setJumpKey(nowKey);
+
+    if (isGreetingHero) {
+      // Reset 5-second timer so clicked message stays a full 5s before next rotation
+      if (intervalRef.current) clearInterval(intervalRef.current);
+      intervalRef.current = setInterval(() => {
+        clearTimers();
+        setPopup((prev) => (prev ? { ...prev, closing: true } : prev));
+        timers.current.push(setTimeout(() => {
+          const nextText = pickNextGreeting();
+          const k = Date.now();
+          setPopup({ text: nextText, key: k, closing: false });
+          setPulseKey(k);
+        }, 210));
+      }, 5000);
+    } else {
+      timers.current.push(setTimeout(close, 4500));
+    }
   };
 
   useEffect(() => {
+    if (isGreetingHero) return undefined;
     const onOutside = (e) => { if (rootRef.current && !rootRef.current.contains(e.target)) close(); };
     document.addEventListener('pointerdown', onOutside);
     return () => { document.removeEventListener('pointerdown', onOutside); clearTimers(); };
-  }, []);
+  }, [isGreetingHero, close, clearTimers]);
 
   return (
     <div className="dpn-snowman" ref={rootRef}>
       {popup && (
-        <div key={popup.key} className={`dpn-snowman-pop ${popup.closing ? 'closing' : ''}`} role="status" onClick={close}>
+        <div
+          key={popup.key}
+          className={'dpn-snowman-pop' + (popup.closing ? ' closing' : '')}
+          role="status"
+          onClick={isGreetingHero ? talk : close}
+        >
           {popup.text}
         </div>
       )}
-      <button type="button" className="dpn-snowman-btn" onClick={talk} aria-label={userLanguage === 'id' ? 'Sapa orang-orangan salju' : 'Say hi to the snowman'}>
-        <Snowman3D triggerKey={popup?.key || 0} />
+      <button
+        type="button"
+        className="dpn-snowman-btn"
+        onClick={talk}
+        aria-label={userLanguage === 'id' ? 'Sapa orang-orangan salju' : 'Say hi to the snowman'}
+      >
+        <Snowman3D
+          triggerKey={jumpKey}
+          pulseKey={pulseKey}
+          continuousWave={isGreetingHero}
+        />
       </button>
     </div>
   );
 };
-
 
 const ChatComposerCard = ({
   extraClassName = '',
@@ -123,6 +336,8 @@ const ChatComposerCard = ({
   setAttachmentQueueMinimized = noop,
   enableDragDrop = false,
   syncHeroRef = false,
+  isGreetingHero = false,
+  heroHeadingText = '',
   showStopWhenLoading = false,
   onAfterFocus = null,
 }) => {
@@ -479,7 +694,7 @@ const ChatComposerCard = ({
         aria-hidden="true"
         draggable="false"
       />
-      <WinterSnowman userLanguage={userLanguage} />
+      <WinterSnowman userLanguage={userLanguage} isGreetingHero={Boolean(isGreetingHero || syncHeroRef)} heroHeadingText={heroHeadingText} />
       {hasAttachments && attachmentQueueMinimized && (
         <button
           type="button"
