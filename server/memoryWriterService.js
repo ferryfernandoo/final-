@@ -82,133 +82,89 @@ function isQuestion(text) {
   return false;
 }
 
+function isNoisyTranscriptBullet(point = '') {
+  const s = String(point || '').trim();
+  if (!s || s.length < 4) return true;
+  if (/^(?:user|ai|assistant)\s+prompted\s*:/i.test(s)) return true;
+  if (/tidak\s+menemukan\s+catatan|tidak\s+memiliki\s+akses|arsip\s+sesi\s+yang\s+tersedia/i.test(s)) return true;
+  return false;
+}
+
 export async function updateGlobalMemory(userId, recentMessages, currentMemory = '') {
   try {
-    // Build conversation context from recent messages
-    const conversationText = recentMessages
+    // Keep only clean durable facts from existing memory (strip legacy raw "User prompted:" / "AI prompted:" noise)
+    const existingCleanPoints = parseBulletPoints(currentMemory).filter((p) => !isNoisyTranscriptBullet(p));
+
+    // Build conversation context from recent messages (focus on user statements)
+    const conversationText = (Array.isArray(recentMessages) ? recentMessages : [])
+      .slice(-8)
       .map((msg, idx) => {
         const role = msg.role === 'user' ? 'User' : 'AI';
         const text = typeof msg.content === 'string' ? msg.content : '';
-        return `${idx + 1}. ${role}: ${text.substring(0, 200)}`;
+        return `${idx + 1}. ${role}: ${text.substring(0, 260)}`;
       })
       .join('\n');
 
-    // Build prompt for qwen-flash to manage memory dynamically
-    const systemPrompt = `You are a memory manager for Deepernova AI, an AI assistant. Your job is to keep the user's long-term global memory accurate, relevant, and sharp.
+    // ChatGPT Saved Memories / Claude User Profile prompt (durable facts ONLY; full chat archive is already in SQLite FTS5!)
+    const systemPrompt = `You are a durable user-profile memory manager for DeeperNova AI (like ChatGPT Saved Memories & Claude Profile).
+Your job is to extract ONLY durable, long-term personal facts about the user (name/nickname, profession/role, company, ongoing projects, tech stack, preferences, communication style, or explicit "remember this" requests).
 
-Current Global Memory:
-${currentMemory || '(empty)'}
+Current Durable Profile Memory:
+${existingCleanPoints.length > 0 ? existingCleanPoints.map((p) => `- ${p}`).join('\n') : '(empty)'}
 
-Task:
-Analyze the recent conversation and update the user's global memory. You must return the COMPLETE list of updated memory points.
-In this memory list, you must record user queries, topics, and prompts from the recent conversation so Deepernova AI can read them as references in other rooms.
+STRICT RULES:
+1. NEVER write "User prompted: ..." or "AI prompted: ..." or raw chat logs (all past chat transcripts are indexed separately in the database).
+2. NEVER record one-off questions, temporary queries, or AI refusals ("tidak menemukan catatan", etc.).
+3. PRESERVE all existing valid profile facts; only add NEW durable facts or update changed facts.
+4. Start each bullet with "- ". Keep each point short (max 18 words) and factual.
+5. If no new durable user facts appear in the conversation, return the exact Current Durable Profile Memory unchanged (or NONE if empty).
+6. Output ONLY the bullet points, no preamble or markdown code fences.`;
 
-You can and must:
-1. RECORD user prompts/queries, formatted as: "- User prompted: "[concise summary of prompt]""
-2. WRITE new important facts about the user (e.g. preferences, name, work, interests).
-3. MODIFY/REPLACE existing points if information has changed.
-4. DELETE points that are outdated or incorrect.
-
-Guidelines:
-- Return the COMPLETE updated list of bullet points representing the user's global memory.
-- Start each line with "- ".
-- Keep each point very concise, sharp, and factual.
-- If there are no updates or changes needed, output the exact current memory unchanged.
-- Output ONLY the bullet points. Do not include introductory text, explanations, or code blocks.`;
-
-    const userPrompt = `Recent conversation:\n${conversationText}\n\nProvide the complete updated global memory bullet points.`;
+    const userPrompt = `Recent conversation:\n${conversationText}\n\nReturn updated durable profile bullet points ONLY:`;
 
     const apiUrl = process.env.DEEPERNOVA_API_URL || 'http://127.0.0.1:8000/v1/chat/completions';
     const modelName = 'deepernova-smart-0.5b';
 
-    // Call Native GPU LLM for memory writing
-    const response = await fetch(apiUrl, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: modelName,
-        messages: [
-          {
-            role: 'system',
-            content: systemPrompt
-          },
-          {
-            role: 'user',
-            content: userPrompt
-          }
-        ],
-        temperature: 0.2,
-        max_tokens: 400,
-      }),
-    });
-
-    if (!response.ok) {
-      const errorText = await response.text();
-      throw new Error(`Deepernova API error: ${response.status} ${errorText.substring(0, 200)}`);
-    }
-
-    const data = await response.json();
-    const updatedMemoryText = data.choices?.[0]?.message?.content || '';
-    let points = parseBulletPoints(updatedMemoryText);
-    
-    // Fallback if AI response was empty but we still want to keep existing memory
-    if (points.length === 0 && currentMemory) {
-      points = parseBulletPoints(currentMemory);
-    }
-
-    // Programmatically record user prompts from recentMessages to ensure they are always logged
-    const userPrompts = recentMessages
-      .filter(msg => msg.role === 'user')
-      .map(msg => typeof msg.content === 'string' ? msg.content : '')
-      .filter(txt => txt.trim().length > 0);
-
-    const existingLower = new Set(points.map(p => p.toLowerCase()));
-
-    for (const prompt of userPrompts) {
-      const cleanPrompt = prompt.replace(/\r?\n/g, ' ').trim();
-      if (!cleanPrompt) continue;
-      
-      // 1. Only record questions
-      if (!isQuestion(cleanPrompt)) {
-        continue;
-      }
-
-      // 2. Limit to 200 words to save tokens
-      const wordCount = cleanPrompt.split(/\s+/).filter(Boolean).length;
-      if (wordCount > 200) {
-        console.log(`[MEMORY_WRITER] Skipping prompt recording because it has ${wordCount} words (limit is 200) to save tokens.`);
-        continue;
-      }
-
-      // Get a concise slice of the prompt for memory
-      const slicedPrompt = cleanPrompt.length > 80 ? cleanPrompt.substring(0, 80) + '...' : cleanPrompt;
-      const promptPoint = `User prompted: "${slicedPrompt}"`;
-      
-      let isDuplicate = false;
-      const promptLower = slicedPrompt.toLowerCase();
-      for (const existing of existingLower) {
-        if (existing.includes(promptLower) || promptLower.includes(existing)) {
-          isDuplicate = true;
-          break;
+    let newCleanPoints = [];
+    try {
+      const response = await fetch(apiUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: modelName,
+          messages: [
+            { role: 'system', content: systemPrompt },
+            { role: 'user', content: userPrompt }
+          ],
+          temperature: 0.15,
+          max_tokens: 320,
+        }),
+      });
+      if (response.ok) {
+        const data = await response.json();
+        const rawOut = String(data.choices?.[0]?.message?.content || '').trim();
+        if (rawOut && !/^none$/i.test(rawOut)) {
+          newCleanPoints = parseBulletPoints(rawOut).filter(
+            (p) => !isNoisyTranscriptBullet(p) && !isQuestion(p) && p.length <= 160
+          );
         }
       }
-      
-      if (!isDuplicate) {
-        points.push(promptPoint);
-        existingLower.add(promptPoint.toLowerCase());
-      }
+    } catch (llmErr) {
+      console.warn('[MEMORY_WRITER] Local LLM fallback skipped:', llmErr.message);
     }
 
-    if (points.length === 0) {
-      console.log(`[MEMORY_WRITER] No memory points, retaining current memory for user ${userId}`);
-      return currentMemory.trim();
+    // Merge deterministically so existing durable memories are NEVER wiped by a weak model response
+    const mergedText = mergeMemoryPoints(
+      existingCleanPoints.map((p) => `- ${p}`).join('\n'),
+      newCleanPoints
+    );
+    const finalPoints = parseBulletPoints(mergedText).slice(-40);
+    if (finalPoints.length === 0) {
+      return existingCleanPoints.map((p) => `- ${p}`).join('\n');
     }
 
-    const formattedMemory = points.map((point) => `- ${point}`).join('\n');
-    console.log(`[MEMORY_WRITER] Memory updated for user ${userId}. Total points: ${points.length}`);
-
+    const formattedMemory = finalPoints.map((point) => `- ${point}`).join('\n');
+    console.log(`[MEMORY_WRITER] Durable profile memory updated for user ${userId}. Total points: ${finalPoints.length}`);
     return formattedMemory.trim();
   } catch (error) {
     console.error('[MEMORY_WRITER] Error updating global memory:', error.message);

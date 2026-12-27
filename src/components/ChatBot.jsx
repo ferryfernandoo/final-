@@ -8789,15 +8789,17 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
         })
       );
 
-      // 5) Execute cross-session & core memory lookup asynchronously
+      // 5) Execute full-account cross-session SQLite DB + local vault memory lookup asynchronously
       (async () => {
         try {
-          await new Promise((r) => setTimeout(r, 320));
-          const recallResult = memoryService.recallMemory(recallQuery, {
+          await new Promise((r) => setTimeout(r, 220));
+          const recallResult = await memoryService.recallMemoryWithServer(recallQuery, {
             currentConversationId,
             conversations,
+            isAuthenticated,
+            isGuest,
             language: userLanguage,
-            limit: 6
+            limit: 8
           });
 
           console.log(`[ChatBot] 🧠 Recalled ${recallResult.results.length} memories for "${recallQuery}"`);

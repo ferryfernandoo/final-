@@ -14,7 +14,7 @@ const MIRROR_KEY = 'dpn_global_memory_mirror_v2';
 const MIRROR_TS_KEY = 'dpn_global_memory_updated_v2';
 
 const MAX_MEMORIES = 100;
-const MAX_EPISODIC_SESSIONS = 35;
+const MAX_EPISODIC_SESSIONS = 60;
 const MAX_TURNS_PER_SESSION = 14;
 const MEMORY_TTL = 180 * 24 * 60 * 60 * 1000; // 180 days
 
@@ -164,24 +164,137 @@ class MemoryService {
   }
 
   /**
-   * Hydrate global memories from Cloud Backend once per session for authenticated users
-   * Merges non-destructively so offline/local facts are never lost.
+   * Hydrate global memories AND full-account episodic sessions from Cloud Account SQLite DB
+   * once per session for authenticated users — works seamlessly across phones, laptops & browsers!
    */
   async hydrateFromCloudIfNeeded(isAuthenticated = false, isGuest = true) {
-    if (this._cloudHydrated || !isAuthenticated || isGuest || !API_BASE_URL) return;
-    this._cloudHydrated = true;
+    if (this._cloudHydrated || this._cloudHydrating || !isAuthenticated || isGuest || typeof API_BASE_URL !== 'string') return;
+    this._cloudHydrating = true;
     try {
-      const res = await fetch(`${API_BASE_URL}/api/memory/global`, {
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' }
-      });
-      if (!res.ok) return;
-      const data = await res.json();
-      const cloudText = String(data?.globalMemory || '').trim();
-      if (cloudText) {
-        this.mergeReadableMemoryLines(cloudText);
+      const [globalRes, sessionsRes] = await Promise.allSettled([
+        fetch(`${API_BASE_URL}/api/memory/global`, {
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' }
+        }).then((r) => (r.ok ? r.json() : null)),
+        fetch(`${API_BASE_URL}/api/memory/account-sessions?limit=60`, {
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' }
+        }).then((r) => (r.ok ? r.json() : null))
+      ]);
+
+      let hydratedAny = false;
+      if (globalRes.status === 'fulfilled' && globalRes.value) {
+        hydratedAny = true;
+        const cloudText = String(globalRes.value?.globalMemory || '').trim();
+        if (cloudText) {
+          this.mergeReadableMemoryLines(cloudText);
+        }
+      }
+
+      if (sessionsRes.status === 'fulfilled' && Array.isArray(sessionsRes.value?.sessions)) {
+        hydratedAny = true;
+        const mapById = new Map();
+        for (const s of this.episodicSessions) {
+          if (s?.id) mapById.set(String(s.id), s);
+        }
+        for (const srv of sessionsRes.value.sessions) {
+          if (!srv?.id || this.isPrivateId(srv.id)) continue;
+          const sid = String(srv.id);
+          const turns = Array.isArray(srv.turns) ? srv.turns : [];
+          const existing = mapById.get(sid);
+          if (!existing || turns.length >= (existing.turns?.length || 0)) {
+            const title = srv.title || 'Obrolan';
+            const cappedTurns = turns.slice(-MAX_TURNS_PER_SESSION);
+            const combinedSample = `${title} ${cappedTurns.map((t) => `${t.u || ''} ${t.a || ''}`).join(' ')}`;
+            const tags = this.extractKeywords(combinedSample).slice(0, 14);
+            mapById.set(sid, {
+              id: sid,
+              title,
+              updatedAt: srv.updatedAtMs || Date.now(),
+              tags,
+              stems: [...new Set(tags.map(stemWord))],
+              turns: cappedTurns
+            });
+          }
+        }
+        this.episodicSessions = Array.from(mapById.values())
+          .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
+          .slice(0, MAX_EPISODIC_SESSIONS);
+        this.saveEpisodicSessions();
+      }
+      if (hydratedAny) {
+        this._cloudHydrated = true;
       }
     } catch (_e) { }
+    finally {
+      this._cloudHydrating = false;
+    }
+  }
+
+  /**
+   * Full-Account Cross-Session Recall (Local Vault + Full SQLite Account Database!)
+   * Searches ALL 70+/hundreds of account sessions in `server/deepernova.db` via FTS5.
+   */
+  async recallMemoryWithServer(query = '', options = {}) {
+    const localRes = this.recallMemory(query, options);
+    const {
+      currentConversationId = null,
+      isAuthenticated = false,
+      isGuest = true,
+      language = 'id',
+      limit = 8
+    } = options;
+
+    if (!isAuthenticated || isGuest || typeof API_BASE_URL !== 'string') {
+      return localRes;
+    }
+
+    try {
+      const resp = await fetch(`${API_BASE_URL}/api/memory/recall-account`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          query: String(query || '').trim(),
+          excludeSessionId: currentConversationId || null,
+          limit
+        })
+      });
+      if (!resp.ok) return localRes;
+      const srv = await resp.json();
+      if (!srv?.success || !Array.isArray(srv.results) || srv.results.length === 0) {
+        return localRes;
+      }
+
+      const merged = [];
+      const seen = new Set();
+      const pushUnique = (item) => {
+        if (!item?.content) return;
+        const sig = item.content.toLowerCase().replace(/\s+/g, ' ').slice(0, 72);
+        if (seen.has(sig)) return;
+        seen.add(sig);
+        merged.push(item);
+      };
+      // Prioritize full-account SQLite DB matches first, then local episodic/core vault
+      for (const r of srv.results) pushUnique(r);
+      for (const r of (localRes.results || [])) pushUnique(r);
+
+      const finalResults = merged.slice(0, Math.max(limit, 8));
+      const formattedParts = [];
+      if (srv.formattedContext) formattedParts.push(srv.formattedContext);
+      if (localRes.formattedContext && (!srv.formattedContext || localRes.results.length > 0)) {
+        formattedParts.push(localRes.formattedContext);
+      }
+
+      return {
+        ...localRes,
+        results: finalResults,
+        totalAccountSessions: srv.totalSessions || 0,
+        formattedContext: formattedParts.join('\n\n') || (language === 'id' ? 'Tidak ada memori terkait.' : 'No related memories found.')
+      };
+    } catch (_e) {
+      return localRes;
+    }
   }
 
   exportReadableMemoryText() {

@@ -6,6 +6,7 @@ import JSZip from 'jszip';
 import agentSandboxService, { DEFAULT_SKILL_MD, extractSequentialActions, getRelevantDeliverables, patchFile, grepSearch, rollbackFile, trimObservation, killSessionProcesses } from '../services/agentSandboxService.js';
 import agentScreenshotService from '../services/agentScreenshotService.js';
 import agentMemoryService from '../services/agentMemoryService.js';
+import accountMemoryService from '../services/accountMemoryService.js';
 import crypto from 'crypto';
 import db, { agentSessionDb, agentMessageDb } from '../database.js';
 import {
@@ -796,6 +797,7 @@ async function executeActionItem(action, sessionId, addStep, updateLastStep, emi
     taskMode = 'build_and_deliver',
     isPlanMode = false,
     userId = 'guest_agent_user',
+    authenticatedUserId = null,
     language = 'id',
     chatSessionId = null,
     history = [],
@@ -1115,10 +1117,23 @@ async function executeActionItem(action, sessionId, addStep, updateLastStep, emi
     }
   } else if (action.type === 'memory_search') {
     const query = action.query || '';
-    addStep('read', `Cari Memori: ${query}`, 'Menelusuri memori konteks lintas sesi pengguna...', 'running');
+    addStep('read', `Cari Memori: ${query}`, 'Menelusuri memori konteks lintas sesi & database akun pengguna...', 'running');
     try {
-      const memText = agentMemoryService.buildCrossSessionContext(userId, sessionId) || 'Belum ada memori tersimpan yang relevan.';
-      updateLastStep('completed', 'Konteks memori lintas sesi dimuat.');
+      const memParts = [];
+      const wsMem = agentMemoryService.buildCrossSessionContext(userId, sessionId);
+      if (wsMem) memParts.push(wsMem);
+      if (authenticatedUserId) {
+        const accRes = accountMemoryService.searchAccountMemory({
+          userId: authenticatedUserId,
+          query,
+          excludeSessionId: chatSessionId || sessionId,
+          limit: 8,
+          language
+        });
+        if (accRes?.formattedContext) memParts.push(accRes.formattedContext);
+      }
+      const memText = memParts.join('\n\n') || 'Belum ada memori tersimpan yang relevan.';
+      updateLastStep('completed', 'Konteks memori lintas sesi & arsip akun dimuat.');
       observation = `Hasil penelusuran memori lintas sesi:\n${memText}`;
     } catch (memErr) {
       updateLastStep('failed', memErr.message);
@@ -1980,6 +1995,7 @@ export async function executeAutonomousAgentRun({
   effort = 'high',
   language = 'id',
   userId = 'guest_agent_user',
+  authenticatedUserId = null,
   customInstructions = '',
   autoVerify = true,
   enableWebSearch = true,
@@ -2073,8 +2089,19 @@ export async function executeAutonomousAgentRun({
     const existingFileMap = new Map(existingFiles.map(f => [f.path, f]));
     const fileListText = existingFiles.map(f => `- ${f.path} (${(f.size / 1024).toFixed(1)} KB)`).join('\n') || '(Belum ada berkas)';
 
-    // Retrieve Cross-Session Persistent Memory for this user
-    const crossSessionMemoryText = agentMemoryService.buildCrossSessionContext(userId, sessionId);
+    // Retrieve Cross-Session Persistent Memory for this user (Workspace + Full SQLite Account History!)
+    const wsCrossMem = agentMemoryService.buildCrossSessionContext(userId, sessionId);
+    const accCrossMem = (authenticatedUserId && !String(chatSessionId || sessionId || '').startsWith('private_'))
+      ? accountMemoryService.buildServerAccountMemoryPrompt({
+          userId: authenticatedUserId,
+          query: prompt,
+          currentSessionId: chatSessionId || sessionId,
+          language,
+          maxMatched: 5,
+          maxRecentSessions: 8
+        })
+      : '';
+    const crossSessionMemoryText = [wsCrossMem, accCrossMem].filter(Boolean).join('\n\n');
 
     updateLastStep('completed', `Workspace sandbox siap (${existingFiles.length} berkas terdeteksi).`);
 
@@ -2825,6 +2852,7 @@ ${upfrontSearchContext ? `\n\n${upfrontSearchContext}\n(Panggil <browse_web> ata
               taskMode,
               isPlanMode,
               userId,
+              authenticatedUserId,
               language,
               chatSessionId: chatSessionId || sessionId,
               history,
@@ -3773,6 +3801,9 @@ router.post('/run', async (req, res) => {
     enableWebSearch = true
   } = req.body;
   const userId = getUserId(req);
+  const authenticatedUserId = (req.isAuthenticated && req.isAuthenticated() && req.user?.id)
+    ? String(req.user.id)
+    : (req.session?.userId ? String(req.session.userId) : null);
 
   if (!sessionId || !prompt) {
     return res.status(400).json({ success: false, error: 'sessionId dan prompt diperlukan' });
@@ -3794,6 +3825,7 @@ router.post('/run', async (req, res) => {
     effort,
     language,
     userId,
+    authenticatedUserId,
     customInstructions,
     autoVerify,
     enableWebSearch,

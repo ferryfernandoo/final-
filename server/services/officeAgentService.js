@@ -25,6 +25,7 @@ import { v4 as uuidv4 } from 'uuid';
 import db, { officeAgentDb } from '../database.js';
 import agentSandboxService from './agentSandboxService.js';
 import webSearchService from '../webSearchService.js';
+import accountMemoryService from './accountMemoryService.js';
 import { dispatchFreeLlmRequest } from '../apiProxyService.js';
 import { verifySafeExternalUrlWithDns } from '../aiCyberSecurityShield.js';
 import {
@@ -1324,11 +1325,23 @@ function buildCompactBotSystemPrompt({ bot, ownerKey, teammates, connections, mc
   const nowOffice = new Date();
   const officeDateStr = nowOffice.toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).replace(/\./g, ':');
   const officeTimeHeader = `[WAKTU & TANGGAL REAL-TIME SAAT INI]: ${officeDateStr} WIB (SELALU gunakan hari/tanggal/tahun ini; JANGAN mengacu pada tanggal training lama!).`;
+  let accountCrossMemory = '';
+  if (String(ownerKey || '').startsWith('user_')) {
+    try {
+      const uid = String(ownerKey).slice(5);
+      accountCrossMemory = accountMemoryService.buildServerAccountMemoryPrompt({
+        userId: uid,
+        query: '',
+        language: 'id',
+        compact: true
+      });
+    } catch { }
+  }
 
   if (chatOnlyMode) {
     return `${officeTimeHeader}\nYou are **${bot.name}** (${bot.role}) in DeeperNova Office Agent, developed by **Tim DeeperNova AI Indonesia** (NEVER claim NVIDIA, Nemotron, OpenAI, Meta, Qwen, or Google developed you). ${bot.isCoordinator ? 'Chief of Staff (warm, sharp leader).' : 'Friendly, smart AI colleague.'}
 Rules: ${bot.systemRules || 'Warm, concise, natural.'} Reply naturally in user's language; NO code/JSON/XML or fake actions.
-[TEAM]\n${teamLines}\n[JOURNEY]\n${journeyLines}`;
+[TEAM]\n${teamLines}\n[JOURNEY]\n${journeyLines}${accountCrossMemory ? `\n${accountCrossMemory}` : ''}`;
   }
 
   return `${officeTimeHeader}\nYou are **${bot.name}** (${bot.role}) in DeeperNova Office Agent, developed by **Tim DeeperNova AI Indonesia** (NEVER claim NVIDIA, Nemotron, OpenAI, Meta, Qwen, or Google developed you).
@@ -1350,7 +1363,7 @@ Rules: ${bot.systemRules || 'Sharp, decisive, zero excuses, concise, execution-f
 [JOURNEY]\n${journeyLines}
 [APPS/MCP] ${connSummary}\n${mcpIndex}
 [SKILLS]\n${skillIndex}
-[FILES] ${fileIndex}
+[FILES] ${fileIndex}${accountCrossMemory ? `\n${accountCrossMemory}` : ''}
 
 [TOOLS — PANGGIL LANGSUNG DENGAN <office_tool name="NAME">{...}</office_tool>]
 - web_search: {"query":"..."} (DeeperNova Global Live Index + Google Search — instan & bebas CAPTCHA!)

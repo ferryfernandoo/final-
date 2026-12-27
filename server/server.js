@@ -47,6 +47,7 @@ import {
 } from './services/cloudSearchBackupService.js';
 import roomWorkspaceService from './services/roomWorkspaceService.js';
 import sessionContextIndexService from './services/sessionContextIndexService.js';
+import accountMemoryService from './services/accountMemoryService.js';
 import {
   apiProxyService,
   getEffectiveFreeLlmKeys,
@@ -3605,8 +3606,8 @@ initChatJobService({
   humanizeError
 });
 
-// Shared helper to prepare messages (vision, personality, language, anti-hallucination, context window)
-function prepareServerChatMessages(reqBody, rawMessages) {
+// Shared helper to prepare messages (vision, personality, language, anti-hallucination, context window, full-account ChatGPT+Claude memory)
+function prepareServerChatMessages(reqBody, rawMessages, callerUserId = null) {
   let messages = JSON.parse(JSON.stringify(Array.isArray(rawMessages) ? rawMessages : []));
   const normalizeContent = (content) => {
     if (typeof content === 'string') return content;
@@ -3735,7 +3736,13 @@ function prepareServerChatMessages(reqBody, rawMessages) {
     'llm7-turbo': 'Turbo Peak Flash',
     'nemotron-3-nano-omni-reasoning': 'NVIDIA Nemotron 3 Nano Omni 30B',
     'qwen3.8-27b': 'Qwen 3.8 27B',
-    'gpt-oss-120b': 'OpenAI GPT-OSS 120B'
+    'gpt-oss-120b': 'OpenAI GPT-OSS 120B',
+    'qwen3.5-397b': 'Qwen 3.5 397B Flagship',
+    'deepseek-v4.1-flash': 'DeepSeek V4.1 Flash',
+    'gemma-4-26b': 'Google Gemma 4 26B A4B',
+    'particle-1': 'Particle-1 Reasoning',
+    'flint-v1.1': 'Flint v1.1 Deep',
+    'intellect-4': 'Prime Intellect-4'
   };
   const currentModelLabel = HONEST_MODEL_NAMES[reqModelLower] || requestedModel || 'NVIDIA Nemotron 3.5 Lightning';
 
@@ -3827,6 +3834,29 @@ function prepareServerChatMessages(reqBody, rawMessages) {
   // Current-session indexed turn metadata map (0 tokens on short rooms; infinite recall on long rooms!)
   if (sessionMeta.olderIndexPrompt) {
     finalSystemPrompt += `\n\n${sessionMeta.olderIndexPrompt}`;
+  }
+
+  // Full-Account Cross-Session Memory Engine (ChatGPT Reference Chat History + Claude recent_chats & conversation_search)
+  const isPrivateRoom = Boolean(reqBody?.isPrivate || (roomId && String(roomId).startsWith('private_')));
+  if (callerUserId && !isPrivateRoom && !isSearchConclusion) {
+    try {
+      const accountMemBlock = accountMemoryService.buildServerAccountMemoryPrompt({
+        userId: callerUserId,
+        currentSessionId: roomId,
+        query: userQuery,
+        language: reqLanguage
+      });
+      if (accountMemBlock) {
+        finalSystemPrompt += `\n\n${accountMemBlock}`;
+      }
+      accountMemoryService.autoExtractAccountFacts({
+        userId: callerUserId,
+        sessionId: roomId,
+        userText: userQuery
+      });
+    } catch (accMemErr) {
+      console.warn('[AccountMemory] Prompt inject warning:', accMemErr.message);
+    }
   }
 
   // Pure verbatim multi-turn history (latest 16 messages = 8 full turns WITHOUT [Chat #N] prefix pollution so LLM follows context naturally!)
@@ -3937,7 +3967,7 @@ app.post('/api/chat/jobs/start', express.json({ limit: '50mb' }), (req, res) => 
       });
     }
 
-    const prep = prepareServerChatMessages(body, body.messages);
+    const prep = prepareServerChatMessages(body, body.messages, callerUserId);
     const job = startChatJob({
       userId: callerUserId,
       deviceId,
@@ -4196,7 +4226,10 @@ app.post(['/api/chat', '/api/upstream/chat', '/api/subagent/orchestrate'], async
       const rawPromptMsg = req.body.rawUserPrompt || req.body.taskDescription || (Array.isArray(req.body.messages) ? req.body.messages.filter(m => m.role === 'user').map(m => (typeof m.content === 'string' ? m.content : '')).join('\n') : '');
       const chatRoomId = req.body.conversationId || req.body.sessionId || req.body.sandboxSessionId || `chat_${Date.now()}`;
       const sandboxSessionId = roomWorkspaceService.getRoomSandboxId(chatRoomId);
-      const userId = (req.isAuthenticated && req.isAuthenticated() && req.user?.id) || req.user?.id || req.headers['x-device-id'] || req.body.deviceId || 'chatbot_guest';
+      const authenticatedUserId = (req.isAuthenticated && req.isAuthenticated() && req.user?.id)
+        ? String(req.user.id)
+        : (req.session?.userId ? String(req.session.userId) : null);
+      const userId = authenticatedUserId || req.user?.id || req.headers['x-device-id'] || req.body.deviceId || 'chatbot_guest';
       const attachedFiles = Array.isArray(req.body.attachedFiles) ? req.body.attachedFiles : [];
 
       if (attachedFiles.length > 0) {
@@ -4242,6 +4275,7 @@ app.post(['/api/chat', '/api/upstream/chat', '/api/subagent/orchestrate'], async
           effort: req.body.effort || 'high',
           language: req.body.language || 'id',
           userId,
+          authenticatedUserId,
           deferDeltaUntilDone: true,
           onEvent: emitChatbotSubAgentEvent,
           onCloseRegister: (_cb) => {
@@ -4481,7 +4515,42 @@ app.post(['/api/chat', '/api/upstream/chat', '/api/subagent/orchestrate'], async
       directMemoryAnswer = `Sebelumnya kita sedang membahas tentang: "${lastTopic}". Apakah ada yang ingin diperdalam dari topik tersebut?`;
     }
 
-    if (directMemoryAnswer && !isSubAgentStage) {
+    // Skip rigid 1-sentence regex shortcut for authenticated users so the LLM answers naturally using FULL ChatGPT+Claude Account DB Memory!
+    const chatAuthUserId = (req.isAuthenticated && req.isAuthenticated() && req.user?.id)
+      ? req.user.id
+      : (req.user?.id || req.session?.userId || null);
+    const chatRoomIdForMem = req.body?.sessionId || req.body?.conversationId || null;
+    const isPrivateChatReq = Boolean(req.body?.isPrivate || (chatRoomIdForMem && String(chatRoomIdForMem).startsWith('private_')));
+
+    if (chatAuthUserId && !isPrivateChatReq && !isSubAgentStage) {
+      try {
+        const accountMemBlock = accountMemoryService.buildServerAccountMemoryPrompt({
+          userId: chatAuthUserId,
+          currentSessionId: chatRoomIdForMem,
+          query: userQuery,
+          language: req.body?.language || 'id'
+        });
+        if (accountMemBlock) {
+          const sysIdx = messages.findIndex((m) => m && m.role === 'system');
+          if (sysIdx !== -1 && typeof messages[sysIdx].content === 'string') {
+            if (!messages[sysIdx].content.includes('MEMORI LINTAS SESI DATABASE AKUN')) {
+              messages[sysIdx] = { ...messages[sysIdx], content: `${messages[sysIdx].content}\n\n${accountMemBlock}` };
+            }
+          } else {
+            messages.unshift({ role: 'system', content: accountMemBlock });
+          }
+        }
+        accountMemoryService.autoExtractAccountFacts({
+          userId: chatAuthUserId,
+          sessionId: chatRoomIdForMem,
+          userText: userQuery
+        });
+      } catch (e) {
+        console.warn('[AccountMemory] /api/chat inject warning:', e.message);
+      }
+    }
+
+    if (directMemoryAnswer && !isSubAgentStage && !chatAuthUserId) {
       console.log('[CHATBOT MEMORY] Direct context memory match answered instantly!');
       if (shouldStream) {
         res.setHeader('Content-Type', 'text/event-stream');
@@ -6376,6 +6445,50 @@ app.delete('/api/memory/:memoryId', (req, res) => {
   } catch (err) {
     console.error('Error deleting memory:', err);
     res.status(500).json({ error: 'Failed to delete memory' });
+  }
+});
+
+// GET /api/memory/account-sessions - Full-Account Cross-Session Episodic Directory (Claude recent_chats + cross-device sync)
+app.get('/api/memory/account-sessions', (req, res) => {
+  try {
+    if (!(req.isAuthenticated && req.isAuthenticated() && req.user?.id)) {
+      return res.status(401).json({ success: false, error: 'Unauthorized' });
+    }
+    const excludeSessionId = req.query?.excludeSessionId ? String(req.query.excludeSessionId) : null;
+    const limit = Math.min(50, Math.max(5, parseInt(req.query?.limit, 10) || 35));
+    const sessions = accountMemoryService.listAccountEpisodicSessions(req.user.id, { excludeSessionId, limit });
+    return res.json({ success: true, count: sessions.length, sessions });
+  } catch (err) {
+    console.error('[AccountMemory] GET /api/memory/account-sessions error:', err);
+    return res.status(500).json({ success: false, error: 'Failed to load account sessions memory' });
+  }
+});
+
+// POST /api/memory/recall-account - Full-Account SQLite FTS5 Cross-Session Recall (ChatGPT Reference Chat History + Claude conversation_search)
+app.post('/api/memory/recall-account', express.json(), (req, res) => {
+  try {
+    if (!(req.isAuthenticated && req.isAuthenticated() && req.user?.id)) {
+      return res.status(401).json({ success: false, error: 'Unauthorized' });
+    }
+    const query = String(req.body?.query || '').trim();
+    const excludeSessionId = req.body?.excludeSessionId ? String(req.body.excludeSessionId) : null;
+    const limit = Math.min(16, Math.max(2, parseInt(req.body?.limit, 10) || 8));
+    const recall = accountMemoryService.searchAccountMemory({
+      userId: req.user.id,
+      query,
+      excludeSessionId,
+      limit
+    });
+    return res.json({
+      success: true,
+      query,
+      totalSessions: recall.totalSessions,
+      results: recall.results,
+      formattedContext: recall.formattedContext
+    });
+  } catch (err) {
+    console.error('[AccountMemory] POST /api/memory/recall-account error:', err);
+    return res.status(500).json({ success: false, error: 'Failed to search account memory' });
   }
 });
 
@@ -8642,6 +8755,11 @@ app.get([
 const httpServer = app.listen(PORT, '127.0.0.1', () => {
   console.log(`🚀 File Generation Server running on http://127.0.0.1:${PORT} (Loopback-Isolated Fortress)`);
   console.log(`📁 Temp directory: ${tempDir}`);
+  try {
+    accountMemoryService.initAccountMemoryIndex();
+  } catch (e) {
+    console.warn('[AccountMemory] Startup index warning:', e.message);
+  }
   try {
     startOfficeRoutineScheduler();
   } catch (e) {
