@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { API_BASE_URL } from '../apiConfig';
 import { downloadText } from '../services/universalDownloadService';
+import { memoryService } from '../services/memoryService';
 import './GlobalMemorySettings.css';
 
 /**
@@ -20,38 +21,41 @@ export default function GlobalMemorySettings({ isOpen, onClose, isAuthenticated,
   const loadMemory = async () => {
     try {
       setError(null);
-      
-      // For guests or if authenticated fails, use localStorage
+      const summary = memoryService.getSummary();
+      const localReadable = memoryService.exportReadableMemoryText();
+
       if (isGuest || !isAuthenticated) {
-        const stored = localStorage.getItem('guest_global_memory');
-        const timestamp = localStorage.getItem('guest_global_memory_updated');
-        setMemory(stored || '');
-        setLastUpdated(timestamp);
-        setMessageCount(0);
+        setMemory(localReadable || '');
+        setLastUpdated(memoryService.getLastUpdatedTimestamp());
+        setMessageCount(summary.totalIndexedSessions || 0);
         return;
       }
-      
-      // For authenticated users, try API
+
       const res = await fetch(`${API_BASE_URL}/api/memory/global`, {
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' }
       });
 
-      if (!res.ok) {
-        throw new Error(`Gagal memuat memori: ${res.status}`);
+      if (res.ok) {
+        const data = await res.json();
+        if (data.globalMemory && String(data.globalMemory).trim()) {
+          memoryService.mergeReadableMemoryLines(data.globalMemory);
+        }
+        const mergedReadable = memoryService.exportReadableMemoryText() || data.globalMemory || '';
+        setMemory(mergedReadable);
+        setLastUpdated(data.lastUpdatedAt || memoryService.getLastUpdatedTimestamp());
+        setMessageCount(Math.max(data.messageCount || 0, summary.totalIndexedSessions || 0));
+        return;
       }
 
-      const data = await res.json();
-      setMemory(data.globalMemory || '');
-      setLastUpdated(data.lastUpdatedAt);
-      setMessageCount(data.messageCount || 0);
-    } catch (err) {
-      setError(err.message);
-      console.error('Error loading global memory:', err);
-      
-      // Fallback to localStorage on error
-      const stored = localStorage.getItem('guest_global_memory');
-      setMemory(stored || '');
+      setMemory(localReadable || '');
+      setLastUpdated(memoryService.getLastUpdatedTimestamp());
+      setMessageCount(summary.totalIndexedSessions || 0);
+    } catch (_err) {
+      const summary = memoryService.getSummary();
+      setMemory(memoryService.exportReadableMemoryText() || '');
+      setLastUpdated(memoryService.getLastUpdatedTimestamp());
+      setMessageCount(summary.totalIndexedSessions || 0);
     }
   };
 
@@ -59,42 +63,35 @@ export default function GlobalMemorySettings({ isOpen, onClose, isAuthenticated,
     try {
       setIsSaving(true);
       setError(null);
+      memoryService.importReadableMemoryText(memory);
+      const normalizedText = memoryService.exportReadableMemoryText() || memory;
+      const nowIso = new Date().toISOString();
 
-      // For guests, save to localStorage
-      if (isGuest || !isAuthenticated) {
-        localStorage.setItem('guest_global_memory', memory);
-        localStorage.setItem('guest_global_memory_updated', new Date().toISOString());
-        setLastUpdated(new Date().toISOString());
-        setIsEditing(false);
-        console.log('[GLOBAL_MEMORY] Saved to localStorage successfully');
-        return;
+      if (!isGuest && isAuthenticated) {
+        try {
+          const res = await fetch(`${API_BASE_URL}/api/memory/global`, {
+            method: 'PUT',
+            credentials: 'include',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ globalMemory: normalizedText })
+          });
+          if (res.ok) {
+            const data = await res.json();
+            setLastUpdated(data.lastUpdatedAt || nowIso);
+          } else {
+            setLastUpdated(nowIso);
+          }
+        } catch (_apiErr) {
+          setLastUpdated(nowIso);
+        }
+      } else {
+        setLastUpdated(nowIso);
       }
 
-      // For authenticated users, save to API
-      const res = await fetch(`${API_BASE_URL}/api/memory/global`, {
-        method: 'PUT',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ globalMemory: memory })
-      });
-
-      if (!res.ok) {
-        throw new Error(`Gagal menyimpan memori: ${res.status}`);
-      }
-
-      const data = await res.json();
-      setMemory(data.globalMemory);
-      setLastUpdated(data.lastUpdatedAt);
-      setMessageCount(data.messageCount || 0);
+      setMemory(normalizedText);
       setIsEditing(false);
-      console.log('[GLOBAL_MEMORY] Saved successfully');
     } catch (err) {
       setError(err.message);
-      console.error('Error saving global memory:', err);
-      
-      // Fallback to localStorage on error
-      localStorage.setItem('guest_global_memory', memory);
-      localStorage.setItem('guest_global_memory_updated', new Date().toISOString());
       setIsEditing(false);
     } finally {
       setIsSaving(false);
@@ -118,8 +115,7 @@ export default function GlobalMemorySettings({ isOpen, onClose, isAuthenticated,
 
       // For guests, delete from localStorage
       if (isGuest || !isAuthenticated) {
-        localStorage.removeItem('guest_global_memory');
-        localStorage.removeItem('guest_global_memory_updated');
+        memoryService.clearMemories();
         setMemory('');
         setLastUpdated(null);
         setMessageCount(0);
@@ -140,6 +136,7 @@ export default function GlobalMemorySettings({ isOpen, onClose, isAuthenticated,
       }
 
       const data = await res.json();
+      memoryService.clearMemories();
       setMemory(data.globalMemory || '');
       setLastUpdated(data.lastUpdatedAt);
       setMessageCount(data.messageCount || 0);

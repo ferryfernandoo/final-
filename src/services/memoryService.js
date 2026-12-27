@@ -1,607 +1,785 @@
 /**
- * Sophisticated Memory System for Context Awareness
- * - Stores user preferences and important facts across conversations
- * - Uses semantic search to retrieve relevant memories
- * - Token-efficient (500-800 tokens budgeted)
- * - Cross-room memory references with timestamps
+ * DeeperNova Agentic Cross-Session Memory Engine v2
+ * Inspired by ChatGPT Cross-Chat Memory, Claude Past-Chats Search & Qwen Agentic Memory:
+ *  - Tier 1: Durable Core User Memory Vault (profile, preferences, projects, facts) — ~150 tokens max
+ *  - Tier 2: Episodic Cross-Session Index (Session A, B, C...) searched on-demand via BM25 + stemmer + temporal radar
+ *  - Dual persistence: Dedicated localStorage vault (immune to legacy chat purgers) + Cloud Backend sync (/api/memory)
  */
 
 import { API_BASE_URL } from '../apiConfig.js';
 
-const MEMORY_KEY = 'deepernova_memory_system';
-const MAX_MEMORIES = 100;
-const MEMORY_TTL = 30 * 24 * 60 * 60 * 1000; // 30 days
+const VAULT_KEY = 'dpn_agentic_memory_vault_v2';
+const EPISODIC_KEY = 'dpn_episodic_sessions_v2';
+const MIRROR_KEY = 'dpn_global_memory_mirror_v2';
+const MIRROR_TS_KEY = 'dpn_global_memory_updated_v2';
 
-/**
- * Memory structure:
- * {
- *   id: string,
- *   type: 'preference' | 'fact' | 'pattern' | 'context',
- *   content: string,
- *   conversationId: string,
- *   timestamp: number,
- *   weight: number (0-1), // importance score
- *   tags: string[], // keywords for search
- *   accessCount: number,
- *   embedding: number[] // simple semantic embedding
- * }
- */
+const MAX_MEMORIES = 100;
+const MAX_EPISODIC_SESSIONS = 35;
+const MAX_TURNS_PER_SESSION = 14;
+const MEMORY_TTL = 180 * 24 * 60 * 60 * 1000; // 180 days
+
+const STOP_WORDS = new Set([
+  'the', 'a', 'an', 'and', 'or', 'but', 'is', 'are', 'was', 'were', 'be', 'been', 'being',
+  'have', 'has', 'had', 'do', 'does', 'did', 'will', 'would', 'could', 'should', 'may',
+  'might', 'must', 'can', 'this', 'that', 'these', 'those', 'with', 'from', 'into', 'about',
+  'what', 'when', 'where', 'which', 'who', 'whom', 'how', 'why', 'just', 'like', 'please',
+  'dari', 'ke', 'di', 'yang', 'dan', 'atau', 'untuk', 'dengan', 'adalah', 'itu', 'ini',
+  'saya', 'anda', 'mereka', 'kami', 'kita', 'aku', 'kamu', 'dia', 'bro', 'bang', 'kak',
+  'dong', 'deh', 'sih', 'kok', 'kan', 'nih', 'yah', 'aja', 'saja', 'juga', 'bisa', 'mau',
+  'udah', 'sudah', 'belum', 'lagi', 'kalau', 'kalo', 'misal', 'misalnya', 'gitu', 'loh',
+  'tolong', 'coba', 'buat', 'bikin', 'ada', 'enggak', 'tidak', 'nggak', 'gak', 'apa', 'gimana'
+]);
+
+const TEMPORAL_META_REGEX = /\b(sesi\s+(?:sebelumnya|tadi|kemarin|awal|pertama|kedua|lain|sebelah|[a-z0-9]+)|chat\s+(?:sebelumnya|tadi|kemarin|terakhir|lama|sebelah)|obrolan\s+(?:sebelumnya|tadi|kemarin|terakhir|kita)|percakapan\s+(?:sebelumnya|tadi|terakhir)|yang\s+(?:tadi|kemarin|barusan|pernah)\s+(?:kita\s+)?(?:bahas|obrolin|bicarakan|kerjakan|buat)|barusan\s+kita|lanjutin\s+(?:yang\s+)?tadi|previous\s+(?:session|chat|conversation)|last\s+(?:session|chat|conversation)|earlier\s+chat|all_memory|^all$|^semua$|semua\s+memori|apa\s+(?:saja\s+)?yang\s+kamu\s+(?:ingat|tahu)\s+tentang\s+(?:aku|saya))\b/i;
+
+const CROSS_SESSION_CUE_REGEX = /\b(ingat|inget|masih\s+ingat|remember|recall|sesi|chat\s+tadi|chat\s+sebelumnya|chat\s+kemarin|chat\s+sebelah|obrolan\s+tadi|obrolan\s+sebelumnya|pernah\s+bahas|lanjutin|melanjutkan|kemarin\s+kita|tadi\s+kita|tentang\s+aku|tentang\s+saya|profilku|projectku|proyekku)\b/i;
+
+function stemWord(word) {
+  let w = String(word || '').toLowerCase().trim();
+  if (w.length <= 3) return w;
+  w = w.replace(/(?:nya|lah|kah|pun)$/i, '');
+  if (w.length > 5) w = w.replace(/(?:kan|ing|tion|ment)$/i, '');
+  if (w.length > 5) w = w.replace(/^(?:meng|meny|mem|men|ber|ter|per)/i, '');
+  else if (w.length > 4) w = w.replace(/^(?:me|di|ke|se|pe)/i, '');
+  if (w.length > 4 && w.endsWith('s') && !w.endsWith('ss')) w = w.slice(0, -1);
+  return w.length >= 2 ? w : word.toLowerCase();
+}
+
+function compactText(raw, maxLen = 240) {
+  if (!raw || typeof raw !== 'string') return '';
+  const noCode = raw
+    .replace(/```[\s\S]*?```/g, ' [kode] ')
+    .replace(/\[(?:SEARCH_REQUEST|RECALL_MEMORY|MEMORY_SAVE|MEMORY_UPDATE|MEMORY_DELETE|SUBAGENT_ORCHESTRATE|IMAGE_REQUEST):[\s\S]*?\]/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (noCode.length <= maxLen) return noCode;
+  return noCode.slice(0, maxLen - 1).trim() + '…';
+}
+
+function formatRelativeTime(ts, lang = 'id') {
+  if (!ts) return '';
+  const timeNum = typeof ts === 'number' ? ts : new Date(ts).getTime();
+  if (!timeNum || Number.isNaN(timeNum)) return '';
+  const diffMin = Math.max(0, Math.floor((Date.now() - timeNum) / 60000));
+  if (lang === 'en') {
+    if (diffMin < 2) return 'just now';
+    if (diffMin < 60) return `${diffMin}m ago`;
+    const diffHr = Math.floor(diffMin / 60);
+    if (diffHr < 24) return `${diffHr}h ago`;
+    const diffDay = Math.floor(diffHr / 24);
+    if (diffDay === 1) return 'yesterday';
+    if (diffDay < 7) return `${diffDay}d ago`;
+    return new Date(timeNum).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  }
+  if (diffMin < 2) return 'baru saja';
+  if (diffMin < 60) return `${diffMin} mnt lalu`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr} jam lalu`;
+  const diffDay = Math.floor(diffHr / 24);
+  if (diffDay === 1) return 'kemarin';
+  if (diffDay < 7) return `${diffDay} hari lalu`;
+  return new Date(timeNum).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' });
+}
 
 class MemoryService {
   constructor() {
     this.memories = this.loadMemories();
+    this.episodicSessions = this.loadEpisodicSessions();
+    this.liveConversations = [];
+    this._cloudHydrated = false;
+    this._lastSyncSig = '';
   }
 
-  /**
-   * Disabled localStorage memories: purge any stale browser-local memory so
-   * invisible local tokens NEVER pollute cloud chat context.
-   */
+  isPrivateId(convId, convObj = null) {
+    return Boolean(convObj?.isPrivate || String(convId || '').startsWith('private_'));
+  }
+
   loadMemories() {
-    if (typeof localStorage !== 'undefined') {
-      try { localStorage.removeItem(MEMORY_KEY); } catch (_e) { }
-    }
+    if (typeof localStorage === 'undefined') return [];
+    try {
+      const raw = localStorage.getItem(VAULT_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          const cutoff = Date.now() - MEMORY_TTL;
+          return parsed.filter((m) => m && typeof m.content === 'string' && m.content.trim() && (m.timestamp || Date.now()) >= cutoff);
+        }
+      }
+      // Migrate any existing mirror or legacy guest_global_memory if vault was empty
+      const mirror = localStorage.getItem(MIRROR_KEY) || localStorage.getItem('guest_global_memory') || '';
+      if (mirror.trim()) {
+        const migrated = [];
+        mirror.split('\n').map((l) => l.trim().replace(/^[-*•]\s*/, '')).filter((l) => l.length > 3).forEach((line, i) => {
+          const kw = this.extractKeywords(line);
+          migrated.push({
+            id: `mem_mig_${Date.now()}_${i}`,
+            type: 'preference',
+            content: line,
+            conversationId: null,
+            timestamp: Date.now() - i * 1000,
+            weight: 0.9,
+            tags: kw,
+            stems: kw.map(stemWord),
+            accessCount: 1,
+            embedding: this.createEmbedding(line, kw)
+          });
+        });
+        if (migrated.length > 0) {
+          localStorage.setItem(VAULT_KEY, JSON.stringify(migrated));
+          return migrated;
+        }
+      }
+    } catch (_e) { }
     return [];
   }
 
-  /**
-   * Disabled localStorage memories: 100% Cloud Memory only.
-   */
   saveMemories() {
+    if (typeof localStorage === 'undefined') return;
+    try {
+      localStorage.setItem(VAULT_KEY, JSON.stringify(this.memories.slice(0, MAX_MEMORIES)));
+      const readable = this.exportReadableMemoryText();
+      localStorage.setItem(MIRROR_KEY, readable);
+      localStorage.setItem(MIRROR_TS_KEY, new Date().toISOString());
+    } catch (_e) { }
+  }
+
+  loadEpisodicSessions() {
+    if (typeof localStorage === 'undefined') return [];
+    try {
+      const raw = localStorage.getItem(EPISODIC_KEY);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (_e) {
+      return [];
+    }
+  }
+
+  saveEpisodicSessions() {
+    if (typeof localStorage === 'undefined') return;
+    try {
+      const capped = this.episodicSessions.slice(0, MAX_EPISODIC_SESSIONS);
+      localStorage.setItem(EPISODIC_KEY, JSON.stringify(capped));
+    } catch (_e) { }
+  }
+
+  /**
+   * Hydrate global memories from Cloud Backend once per session for authenticated users
+   * Merges non-destructively so offline/local facts are never lost.
+   */
+  async hydrateFromCloudIfNeeded(isAuthenticated = false, isGuest = true) {
+    if (this._cloudHydrated || !isAuthenticated || isGuest || !API_BASE_URL) return;
+    this._cloudHydrated = true;
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/memory/global`, {
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' }
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      const cloudText = String(data?.globalMemory || '').trim();
+      if (cloudText) {
+        this.mergeReadableMemoryLines(cloudText);
+      }
+    } catch (_e) { }
+  }
+
+  exportReadableMemoryText() {
+    const core = this.memories
+      .filter((m) => m && m.content && m.type !== 'summary' && m.type !== 'file_content')
+      .sort((a, b) => (b.weight || 0.7) - (a.weight || 0.7) || (b.timestamp || 0) - (a.timestamp || 0));
+    return core.map((m) => `- [${m.type || 'fakta'}] ${m.content.trim()}`).join('\n');
+  }
+
+  getLastUpdatedTimestamp() {
     if (typeof localStorage !== 'undefined') {
-      try { localStorage.removeItem(MEMORY_KEY); } catch (_e) { }
+      const ts = localStorage.getItem(MIRROR_TS_KEY);
+      if (ts) return ts;
     }
+    if (this.memories.length > 0) {
+      const maxTs = Math.max(...this.memories.map((m) => m.timestamp || 0));
+      if (maxTs > 0) return new Date(maxTs).toISOString();
+    }
+    return null;
   }
 
-  /**
-   * Extract keywords from text (simple tokenization)
-   */
-  extractKeywords(text) {
-    // Ensure text is a string
-    if (!text || typeof text !== 'string') {
-      return [];
-    }
-    
-    const words = text
-      .toLowerCase()
-      .match(/\b\w{3,}\b/g) || [];
-    
-    // Filter common words
-    const stopWords = new Set([
-      'the', 'a', 'an', 'and', 'or', 'but', 'is', 'are', 'was', 'were',
-      'be', 'been', 'being', 'have', 'has', 'had', 'do', 'does', 'did',
-      'will', 'would', 'could', 'should', 'may', 'might', 'must', 'can',
-      'dari', 'ke', 'di', 'yang', 'dan', 'atau', 'untuk', 'dengan', 'adalah',
-      'saya', 'anda', 'mereka', 'kami', 'kita', 'aku', 'kamu', 'dia'
-    ]);
-    
-    return [...new Set(words.filter(w => !stopWords.has(w)))];
-  }
-
-  /**
-   * Simple embedding using keyword frequency
-   * Returns vector of top keywords with frequency scores
-   */
-  createEmbedding(text, keywords) {
-    // Ensure text is a string
-    if (!text || typeof text !== 'string') {
-      return [];
-    }
-    
-    const freq = {};
-    const words = text.toLowerCase().match(/\b\w+\b/g) || [];
-    
-    words.forEach(w => {
-      freq[w] = (freq[w] || 0) + 1;
-    });
-    
-    return keywords
-      .slice(0, 20)
-      .map(k => freq[k] || 0)
-      .map(f => f / (words.length || 1));
-  }
-
-  /**
-   * Calculate cosine similarity between two embeddings
-   */
-  cosineSimilarity(emb1, emb2) {
-    const maxLen = Math.max(emb1.length, emb2.length);
-    const a = [...emb1, ...Array(maxLen - emb1.length).fill(0)];
-    const b = [...emb2, ...Array(maxLen - emb2.length).fill(0)];
-    
-    let dotProduct = 0;
-    let normA = 0;
-    let normB = 0;
-    
-    for (let i = 0; i < maxLen; i++) {
-      dotProduct += a[i] * b[i];
-      normA += a[i] * a[i];
-      normB += b[i] * b[i];
-    }
-    
-    const denominator = Math.sqrt(normA) * Math.sqrt(normB);
-    return denominator === 0 ? 0 : dotProduct / denominator;
-  }
-
-  /**
-   * Extract important information from a conversation
-   * Returns array of potential memories to store
-   */
-  extractMemories(messages, conversationId, _language = 'en') {
-    const extracted = [];
-    if (!Array.isArray(messages)) return extracted;
-    
-    messages.forEach((msg) => {
-      const isUser = (msg.sender === 'user' || msg.role === 'user');
-      const text = (msg.text || msg.content || '').trim();
-      
-      if (isUser && text.length >= 3) {
-        const keywords = this.extractKeywords(text);
-        
-        // 1. Identitas & Nama Pengguna (Sangat Prioritas)
-        const nameMatch = text.match(/\b(?:namaku|nama saya|nama ku|panggil aku|panggil saya|aku adalah|saya adalah)\s+([A-Za-z0-9_]+(?:\s+[A-Za-z0-9_]+)?)(?:\s+(?:dan|yang|saat|di|\.|\,)|$)/i) || text.match(/\b(?:namaku|nama saya|nama ku|panggil aku|panggil saya)\s+([A-Za-z0-9_]+)/i);
-        if (nameMatch) {
-          extracted.push({
-            type: 'fact',
-            content: 'Nama pengguna: ' + nameMatch[1].trim(),
-            weight: 1.0,
-            keywords: ['nama', 'pengguna', ...keywords]
-          });
-        }
+  mergeReadableMemoryLines(rawText = '') {
+    if (!rawText || typeof rawText !== 'string') return;
+    const lines = rawText.split('\n').map((l) => l.trim().replace(/^[-*•]\s*/, '')).filter((l) => l.length > 2);
+    let changed = false;
+    lines.forEach((line) => {
+      const tagMatch = line.match(/^\[([a-zA-Z_]+)\]\s*(.+)$/);
+      const category = tagMatch ? tagMatch[1].toLowerCase() : 'preference';
+      const cleanLine = (tagMatch ? tagMatch[2] : line).trim();
+      if (!cleanLine) return;
+      const exists = this.memories.some((m) => m.content && m.content.trim().toLowerCase() === cleanLine.toLowerCase());
+      if (!exists) {
+        const kw = this.extractKeywords(cleanLine);
+        this.memories.push({
+          id: `mem_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+          type: category,
+          content: cleanLine,
+          conversationId: null,
+          timestamp: Date.now(),
+          weight: 0.92,
+          tags: kw,
+          stems: kw.map(stemWord),
+          accessCount: 1,
+          embedding: this.createEmbedding(cleanLine, kw)
+        });
+        changed = true;
       }
     });
-    
+    if (changed) {
+      this.memories = this.deduplicateMemories();
+      this.saveMemories();
+    }
+  }
+
+  /**
+   * Replace structured vault from user's manual edit in GlobalMemorySettings Hub
+   */
+  importReadableMemoryText(rawText = '') {
+    const clean = String(rawText || '').trim();
+    const keepSystem = this.memories.filter((m) => m && (m.type === 'file_content' || m.type === 'summary'));
+    if (!clean) {
+      this.memories = keepSystem;
+      this.saveMemories();
+      return;
+    }
+    const rebuilt = [];
+    clean.split('\n').map((l) => l.trim().replace(/^[-*•]\s*/, '')).filter((l) => l.length > 2).forEach((line, idx) => {
+      const tagMatch = line.match(/^\[([a-zA-Z_]+)\]\s*(.+)$/);
+      const category = tagMatch ? tagMatch[1].toLowerCase() : 'preference';
+      const content = (tagMatch ? tagMatch[2] : line).trim();
+      if (!content) return;
+      const kw = this.extractKeywords(content);
+      rebuilt.push({
+        id: `mem_usr_${Date.now()}_${idx}`,
+        type: category,
+        content,
+        conversationId: null,
+        timestamp: Date.now() - idx * 10,
+        weight: 0.96,
+        tags: kw,
+        stems: kw.map(stemWord),
+        accessCount: 1,
+        embedding: this.createEmbedding(content, kw)
+      });
+    });
+    this.memories = [...rebuilt, ...keepSystem];
+    this.saveMemories();
+  }
+
+  /**
+   * Index all non-private sessions from React conversations state into Tier-2 Episodic Archive
+   */
+  syncConversationsIndex(conversations = []) {
+    if (!Array.isArray(conversations)) return;
+    this.liveConversations = conversations;
+
+    const publicConvs = conversations.filter((c) => c && c.id && !this.isPrivateId(c.id, c) && Array.isArray(c.messages) && c.messages.length > 0);
+    if (publicConvs.length === 0) return;
+
+    const sig = publicConvs.map((c) => `${c.id}:${(c.messages || []).length}:${c.title || ''}`).join('|');
+    if (sig === this._lastSyncSig) return;
+    this._lastSyncSig = sig;
+
+    const byId = new Map();
+    for (const old of this.episodicSessions) {
+      if (old && old.id) byId.set(old.id, old);
+    }
+
+    for (const conv of publicConvs) {
+      const msgs = (conv.messages || []).filter((m) => m && (m.text || m.content) && !m.isStreaming && !m.isSearching);
+      if (msgs.length === 0) continue;
+
+      const turns = [];
+      let pendingUser = null;
+      for (const m of msgs) {
+        const rawTxt = typeof m.text === 'string' ? m.text : (typeof m.content === 'string' ? m.content : '');
+        if (!rawTxt.trim()) continue;
+        const isUser = m.sender === 'user' || m.role === 'user';
+        if (isUser) {
+          if (pendingUser) {
+            turns.push({ u: compactText(pendingUser.txt, 220), a: '', ts: pendingUser.ts });
+          }
+          pendingUser = { txt: rawTxt, ts: m.timestamp ? new Date(m.timestamp).getTime() : Date.now() };
+        } else if (pendingUser) {
+          turns.push({
+            u: compactText(pendingUser.txt, 220),
+            a: compactText(rawTxt, 280),
+            ts: pendingUser.ts
+          });
+          pendingUser = null;
+        }
+      }
+      if (pendingUser) {
+        turns.push({ u: compactText(pendingUser.txt, 220), a: '', ts: pendingUser.ts });
+      }
+      if (turns.length === 0) continue;
+
+      const recentTurns = turns.slice(-MAX_TURNS_PER_SESSION);
+      const firstUserTxt = turns[0]?.u || 'Obrolan AI';
+      const title = (conv.title && !/^(new chat|obrolan baru|percakapan baru)$/i.test(String(conv.title).trim()))
+        ? String(conv.title).trim().slice(0, 60)
+        : firstUserTxt.slice(0, 48);
+
+      const combinedSample = `${title} ${recentTurns.map((t) => `${t.u} ${t.a}`).join(' ')}`;
+      const tags = this.extractKeywords(combinedSample).slice(0, 14);
+      const lastTs = conv.updatedAt
+        ? new Date(conv.updatedAt).getTime()
+        : (recentTurns[recentTurns.length - 1]?.ts || Date.now());
+
+      byId.set(conv.id, {
+        id: conv.id,
+        title,
+        updatedAt: Number.isNaN(lastTs) ? Date.now() : lastTs,
+        tags,
+        stems: [...new Set(tags.map(stemWord))],
+        turns: recentTurns
+      });
+    }
+
+    this.episodicSessions = [...byId.values()]
+      .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
+      .slice(0, MAX_EPISODIC_SESSIONS);
+
+    this.saveEpisodicSessions();
+  }
+
+  /**
+   * Called immediately when a chat turn finishes:
+   * 1) Updates episodic session index immediately so switching to a new session 1s later already knows this turn
+   * 2) Zero-token fallback capture if user explicitly said "tolong ingat..." and model forgot [MEMORY_SAVE]
+   */
+  ingestCompletedTurn(userText = '', botText = '', conversationId = null, sessionTitle = '', language = 'id', modelEmittedMemoryTag = false) {
+    if (!userText || this.isPrivateId(conversationId)) return null;
+
+    // 1. Update episodic turn immediately
+    const uClean = compactText(userText, 220);
+    const aClean = compactText(botText, 280);
+    if (conversationId && uClean) {
+      let sess = this.episodicSessions.find((s) => s.id === conversationId);
+      const now = Date.now();
+      if (!sess) {
+        const title = (sessionTitle && !/^(new chat|obrolan baru|percakapan baru)$/i.test(sessionTitle.trim()))
+          ? sessionTitle.trim().slice(0, 60)
+          : uClean.slice(0, 48);
+        const tags = this.extractKeywords(`${title} ${uClean} ${aClean}`).slice(0, 14);
+        sess = {
+          id: conversationId,
+          title,
+          updatedAt: now,
+          tags,
+          stems: [...new Set(tags.map(stemWord))],
+          turns: [{ u: uClean, a: aClean, ts: now }]
+        };
+        this.episodicSessions.unshift(sess);
+      } else {
+        const lastT = sess.turns[sess.turns.length - 1];
+        if (lastT && lastT.u === uClean) {
+          lastT.a = aClean || lastT.a;
+        } else {
+          sess.turns.push({ u: uClean, a: aClean, ts: now });
+          if (sess.turns.length > MAX_TURNS_PER_SESSION) {
+            sess.turns = sess.turns.slice(-MAX_TURNS_PER_SESSION);
+          }
+        }
+        sess.updatedAt = now;
+        const mergedTags = this.extractKeywords(`${sess.title} ${sess.turns.map((t) => `${t.u} ${t.a}`).join(' ')}`).slice(0, 14);
+        sess.tags = mergedTags;
+        sess.stems = [...new Set(mergedTags.map(stemWord))];
+      }
+      this.episodicSessions.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+      this.saveEpisodicSessions();
+    }
+
+    // 2. Zero-token explicit user memory fallback if model didn't emit [MEMORY_SAVE]
+    if (!modelEmittedMemoryTag) {
+      return this.autoCaptureExplicitMemory(userText, conversationId, language);
+    }
+    return null;
+  }
+
+  autoCaptureExplicitMemory(userText = '', conversationId = null, language = 'id') {
+    if (!userText || typeof userText !== 'string' || userText.length > 500) return null;
+    const t = userText.trim();
+
+    // Explicit "ingat ya / tolong ingat / jangan lupa / remember that"
+    const explicitRemember = t.match(/(?:tolong\s+)?(?:ingat(?:-ingat)?|catat|simpan\s+di\s+memori|jangan\s+lupa|remember(?:\s+that)?)\s*(?:ya|bahwa|kalau|kalo|:)?\s+(.{6,220})/i);
+    if (explicitRemember && explicitRemember[1]) {
+      // Skip questions like "ingat nggak kemarin..."
+      if (!/\b(nggak|enggak|tidak|gak|apa|gimana|kan\?|ya\?)\b/i.test(t) && !t.endsWith('?')) {
+        const fact = explicitRemember[1].replace(/[.!]+$/, '').trim();
+        if (fact.length >= 5) {
+          return this.addMemory({ type: 'fact', content: fact, weight: 0.96 }, conversationId, language);
+        }
+      }
+    }
+
+    // Explicit identity / name
+    const nameMatch = t.match(/\b(?:namaku|nama\s+saya|panggil\s+aku|panggil\s+saya|my\s+name\s+is|call\s+me)\s+([A-Za-z][A-Za-z0-9_ -]{1,32})(?:[.,!]|$)/i);
+    if (nameMatch && nameMatch[1]) {
+      const nameVal = nameMatch[1].trim();
+      return this.updateMemory('nama pengguna', `Nama pengguna: ${nameVal}`, 'fact', conversationId);
+    }
+
+    // Explicit preference ("aku lebih suka...", "jangan pakai...", "selalu gunakan...")
+    const prefMatch = t.match(/\b(?:aku\s+lebih\s+suka|saya\s+lebih\s+suka|aku\s+suka\s+kalau|tolong\s+selalu\s+pakai|jangan\s+pernah\s+pakai|i\s+prefer|always\s+use)\s+(.{5,160})/i);
+    if (prefMatch && prefMatch[1] && !t.endsWith('?')) {
+      const pref = prefMatch[0].replace(/[.!]+$/, '').trim();
+      return this.addMemory({ type: 'preference', content: pref, weight: 0.92 }, conversationId, language);
+    }
+
+    return null;
+  }
+
+  extractKeywords(text) {
+    if (!text || typeof text !== 'string') return [];
+    const words = text.toLowerCase().match(/[a-z0-9_\u00C0-\u024F]{3,}/g) || [];
+    return [...new Set(words.filter((w) => !STOP_WORDS.has(w)))];
+  }
+
+  createEmbedding(text, keywords) {
+    if (!text || typeof text !== 'string') return [];
+    const freq = {};
+    const words = text.toLowerCase().match(/[a-z0-9_]+/g) || [];
+    words.forEach((w) => { freq[w] = (freq[w] || 0) + 1; });
+    return (keywords || []).slice(0, 20).map((k) => (freq[k] || 0) / (words.length || 1));
+  }
+
+  cosineSimilarity(emb1 = [], emb2 = []) {
+    const maxLen = Math.max(emb1.length, emb2.length);
+    if (maxLen === 0) return 0;
+    let dot = 0, nA = 0, nB = 0;
+    for (let i = 0; i < maxLen; i++) {
+      const a = emb1[i] || 0, b = emb2[i] || 0;
+      dot += a * b; nA += a * a; nB += b * b;
+    }
+    const den = Math.sqrt(nA) * Math.sqrt(nB);
+    return den === 0 ? 0 : dot / den;
+  }
+
+  scoreTextRelevance(query, candidateText, candidateStems = []) {
+    if (!query || !candidateText) return 0;
+    const qLow = query.toLowerCase().trim();
+    const cLow = candidateText.toLowerCase();
+
+    let score = 0;
+    if (qLow.length >= 4 && cLow.includes(qLow)) {
+      score += 0.85;
+    }
+
+    const qKeywords = this.extractKeywords(qLow);
+    if (qKeywords.length === 0) return score;
+    const qStems = qKeywords.map(stemWord);
+    const targetStems = candidateStems.length > 0
+      ? new Set(candidateStems)
+      : new Set(this.extractKeywords(cLow).map(stemWord));
+
+    let hits = 0;
+    for (let i = 0; i < qKeywords.length; i++) {
+      const kw = qKeywords[i];
+      const st = qStems[i];
+      if (cLow.includes(kw)) hits += 1.0;
+      else if (targetStems.has(st)) hits += 0.82;
+    }
+
+    // Bi-gram phrase bonus
+    if (qKeywords.length >= 2) {
+      for (let i = 0; i < qKeywords.length - 1; i++) {
+        const bigram = `${qKeywords[i]} ${qKeywords[i + 1]}`;
+        if (cLow.includes(bigram)) score += 0.35;
+      }
+    }
+
+    score += (hits / qKeywords.length) * 0.78;
+    return score;
+  }
+
+  extractMemories(messages, conversationId, language = 'id') {
+    const extracted = [];
+    if (!Array.isArray(messages)) return extracted;
+    messages.forEach((m) => {
+      const isUser = m && (m.sender === 'user' || m.role === 'user');
+      const text = typeof m?.text === 'string' ? m.text : '';
+      if (isUser && text.length >= 4) {
+        const hit = this.autoCaptureExplicitMemory(text, conversationId, language);
+        if (hit) extracted.push(hit);
+      }
+    });
     return extracted;
   }
 
-  /**
-   * Add a new memory
-   */
-  addMemory(memory, conversationId, currentLanguage = 'en') {
-    let content = memory.content;
-    if (memory.type === 'file_content' && typeof content === 'string') {
-      content = content.slice(0, 200000);
+  addMemory(memory, conversationId, currentLanguage = 'id') {
+    let content = memory?.content;
+    if (!content || typeof content !== 'string') return null;
+    if (memory.type === 'file_content') {
+      content = content.slice(0, 120000);
+    } else {
+      content = content.trim();
     }
     const keywords = memory.keywords || this.extractKeywords(content);
+    const stems = [...new Set(keywords.map(stemWord))];
     const embedding = this.createEmbedding(content, keywords);
-    
+
     const newMemory = {
-      id: `mem_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
-      type: memory.type || 'context',
-      content: content,
+      id: `mem_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`,
+      type: memory.type || 'preference',
+      content,
       conversationId,
       timestamp: Date.now(),
-      weight: memory.weight || 0.7,
+      weight: memory.weight || 0.85,
       tags: keywords,
-      accessCount: 0,
+      stems,
+      accessCount: 1,
       embedding,
       language: currentLanguage,
       metadata: memory.metadata || null,
-      sources: memory.sources || null,
+      sources: memory.sources || null
     };
-    
-    this.memories.push(newMemory);
-    
-    // Remove duplicates (same content or very similar)
+
+    this.memories.unshift(newMemory);
     this.memories = this.deduplicateMemories();
-    
-    // Keep memory size manageable
     if (this.memories.length > MAX_MEMORIES) {
-      this.memories.sort((a, b) => (b.weight * b.accessCount) - (a.weight * a.accessCount));
+      this.memories.sort((a, b) => ((b.weight || 0.7) - (a.weight || 0.7)) || ((b.timestamp || 0) - (a.timestamp || 0)));
       this.memories = this.memories.slice(0, MAX_MEMORIES);
     }
-    
     this.saveMemories();
     return newMemory;
   }
 
-  /**
-   * Remove duplicate or very similar memories
-   */
   deduplicateMemories() {
     const unique = [];
-    
-    this.memories.forEach((mem) => {
-      let isDuplicate = false;
-      
+    for (const mem of this.memories) {
+      if (!mem || typeof mem.content !== 'string' || !mem.content.trim()) continue;
+      if (mem.type === 'file_content') {
+        unique.push(mem);
+        continue;
+      }
+      const norm = mem.content.trim().toLowerCase();
+      let dupIdx = -1;
       for (let i = 0; i < unique.length; i++) {
-        const sim = this.cosineSimilarity(mem.embedding, unique[i].embedding);
-        // If similarity too high (>0.8) or exact same content, mark as duplicate
-        if (sim > 0.8 || mem.content === unique[i].content) {
-          // Keep the one with higher weight
-          if (mem.weight > unique[i].weight) {
-            unique.splice(i, 1);
-          } else {
-            isDuplicate = true;
-          }
-          break;
+        if (unique[i].type === 'file_content') continue;
+        const uNorm = unique[i].content.trim().toLowerCase();
+        if (norm === uNorm) { dupIdx = i; break; }
+        const sA = new Set(mem.stems || this.extractKeywords(norm).map(stemWord));
+        const sB = new Set(unique[i].stems || this.extractKeywords(uNorm).map(stemWord));
+        if (sA.size >= 3 && sB.size >= 3) {
+          let inter = 0;
+          sA.forEach((x) => { if (sB.has(x)) inter++; });
+          const jaccard = inter / (sA.size + sB.size - inter);
+          if (jaccard > 0.82) { dupIdx = i; break; }
         }
       }
-      
-      if (!isDuplicate) {
+      if (dupIdx === -1) {
         unique.push(mem);
+      } else if ((mem.timestamp || 0) > (unique[dupIdx].timestamp || 0)) {
+        unique[dupIdx] = { ...mem, weight: Math.max(mem.weight || 0.8, unique[dupIdx].weight || 0.8) };
       }
-    });
-    
+    }
     return unique;
   }
 
-  /**
-   * Search memories by topic using semantic similarity
-   * Returns top N most relevant memories
-   */
-  searchMemories(query, limit = 5, currentConversationId = null, includeCurrentConversation = false) {
-    if (this.memories.length === 0) return [];
-    
-    const queryKeywords = this.extractKeywords(query);
-    const queryEmbedding = this.createEmbedding(query, queryKeywords);
-    
-    // Score each memory
+  searchMemories(query, limit = 5, currentConversationId = null, includeCurrentConversation = true) {
+    if (!query || this.memories.length === 0) return [];
     const scored = this.memories
-      .filter(m => includeCurrentConversation ? true : (m.conversationId !== currentConversationId))
-      .map(mem => {
-        // Semantic similarity
-        const semantic = this.cosineSimilarity(queryEmbedding, mem.embedding);
-        
-        // Keyword overlap
-        const keywordOverlap = queryKeywords.filter(k => mem.tags.includes(k)).length;
-        const keywordScore = keywordOverlap / Math.max(queryKeywords.length, mem.tags.length);
-        
-        // Combined score
-        const score = (semantic * 0.6) + (keywordScore * 0.4);
-        
-        // Boost by recency and weight
-        const recencyBoost = Math.max(0, 1 - (Date.now() - mem.timestamp) / MEMORY_TTL);
-        const finalScore = (score * 0.7) + (mem.weight * 0.2) + (recencyBoost * 0.1);
-        
-        return { memory: mem, score: finalScore };
+      .filter((m) => m && m.type !== 'file_content' && (includeCurrentConversation ? true : m.conversationId !== currentConversationId))
+      .map((mem) => {
+        const rel = this.scoreTextRelevance(query, mem.content, mem.stems || []);
+        const recency = Math.max(0, 1 - (Date.now() - (mem.timestamp || Date.now())) / MEMORY_TTL);
+        const finalScore = rel * 0.78 + (mem.weight || 0.7) * 0.14 + recency * 0.08;
+        return { memory: mem, rel, score: finalScore };
       })
-      .filter(item => item.score > 0.2) // Threshold
+      .filter((x) => x.rel >= 0.24)
       .sort((a, b) => b.score - a.score)
       .slice(0, limit);
-    
-    // Update access count
-    scored.forEach(item => {
-      item.memory.accessCount += 1;
-    });
-    
-    this.saveMemories();
-    
-    return scored.map(item => item.memory);
+
+    scored.forEach((item) => { item.memory.accessCount = (item.memory.accessCount || 0) + 1; });
+    if (scored.length > 0) this.saveMemories();
+    return scored.map((x) => ({ ...x.memory, score: x.score }));
   }
 
   /**
-   * Create a short summary for a block of conversation messages
+   * Search across ALL other conversation sessions (Session A, Session B, Session C...)
+   * Combines live React conversations + persisted episodic session digests!
    */
-  createConversationSummaryBlock(messages, blockIndex = 0, language = 'en') {
-    const userTexts = messages
-      .filter(msg => msg.sender === 'user' && msg.text)
-      .map(msg => msg.text.trim())
-      .join(' ');
-    const aiTexts = messages
-      .filter(msg => msg.sender !== 'user' && msg.text)
-      .map(msg => msg.text.trim())
-      .join(' ');
-    
-    const trimmedUser = userTexts.split(/[.?!]\s*/)[0].trim();
-    const trimmedAi = aiTexts.split(/[.?!]\s*/).filter(Boolean).slice(-1)[0] || '';
-    const keywords = this.extractKeywords(`${userTexts} ${aiTexts}`).slice(0, 6);
-    const topic = keywords.length ? keywords.join(', ') : (language === 'id' ? 'topik penting' : 'important topic');
-    const userSummary = trimmedUser.length > 120 ? `${trimmedUser.substring(0, 117)}...` : trimmedUser;
-    const aiSummary = trimmedAi.length > 120 ? `${trimmedAi.substring(0, 117)}...` : trimmedAi;
-    
-    if (!userSummary && !aiSummary) return null;
-    
-    if (language === 'id') {
-      return `Ringkasan 10 chat #${blockIndex + 1}: User menanyakan "${userSummary || 'topik percakapan'}". Deepernova AI menjawab dengan fokus pada ${topic}.`;
-    }
-    return `Summary of 10 chats #${blockIndex + 1}: User asked "${userSummary || 'the topic'}". Deepernova AI answered focusing on ${topic}.`;
-  }
+  searchPastSessions(query = '', options = {}) {
+    const {
+      currentConversationId = null,
+      conversations = null,
+      language = 'id',
+      limit = 5,
+      forceRecentOnMeta = true
+    } = options;
 
-  /**
-   * Save chunk summaries into memory for the current conversation
-   */
-  processConversationSummaries(messages, conversationId, language = 'en') {
-    if (!conversationId || !messages || !messages.length) return 0;
-
-    const textMessages = messages.filter(msg => msg.text && msg.sender);
-    if (textMessages.length < 10) return 0;
-
-    const blockCount = Math.floor(textMessages.length / 10);
-    let savedCount = 0;
-
-    for (let i = 0; i < blockCount; i++) {
-      const blockMessages = textMessages.slice(i * 10, (i + 1) * 10);
-      if (blockMessages.length < 8) continue;
-
-      const summaryText = this.createConversationSummaryBlock(blockMessages, i, language);
-      if (!summaryText) continue;
-
-      const alreadySaved = this.memories.some(mem => mem.conversationId === conversationId && mem.type === 'summary' && mem.content === summaryText);
-      if (alreadySaved) continue;
-
-      this.addMemory({
-        type: 'summary',
-        content: summaryText,
-        weight: 0.95,
-        keywords: this.extractKeywords(summaryText),
-      }, conversationId, language);
-
-      savedCount += 1;
+    if (Array.isArray(conversations) && conversations.length > 0) {
+      this.syncConversationsIndex(conversations);
     }
 
-    return savedCount;
-  }
+    const otherSessions = this.episodicSessions.filter(
+      (s) => s && s.id && s.id !== currentConversationId && !this.isPrivateId(s.id)
+    );
+    if (otherSessions.length === 0) return [];
 
-  /**
-   * Get conversation summaries for current conversation
-   */
-  getConversationSummaries(conversationId, limit = 3) {
-    if (!conversationId) return [];
+    const trimmed = String(query || '').trim();
+    const isMetaTemporal = !trimmed || TEMPORAL_META_REGEX.test(trimmed);
 
-    return this.memories
-      .filter(mem => mem.conversationId === conversationId && mem.type === 'summary')
-      .sort((a, b) => b.timestamp - a.timestamp)
-      .slice(0, limit);
-  }
+    const results = [];
 
-  /**
-   * Get formatted summary context for current conversation
-   */
-  getConversationSummaryContext(conversationId, language = 'en', limit = 3) {
-    const summaries = this.getConversationSummaries(conversationId, limit);
-    if (summaries.length === 0) return '';
+    for (const sess of otherSessions) {
+      const relTime = formatRelativeTime(sess.updatedAt, language);
+      const titleScore = trimmed ? this.scoreTextRelevance(trimmed, sess.title || '', sess.stems || []) : 0;
 
-    let context = language === 'id'
-      ? '\n📌 RINGKASAN CHAT SEBELUMNYA:\n'
-      : '\n📌 PREVIOUS CHAT SUMMARIES:\n';
+      // Score individual Q&A turns within this session
+      const turns = Array.isArray(sess.turns) ? sess.turns : [];
+      for (let ti = turns.length - 1; ti >= 0; ti--) {
+        const turn = turns[ti];
+        const turnText = `${turn.u || ''} ${turn.a || ''}`.trim();
+        if (!turnText) continue;
 
-    summaries.forEach(mem => {
-      const summaryText = mem.content.substring(0, 120) + (mem.content.length > 120 ? '...' : '');
-      context += `• ${summaryText}\n`;
-    });
+        const turnRel = trimmed ? this.scoreTextRelevance(trimmed, turnText) : 0;
+        const combinedRel = Math.max(turnRel, titleScore * 0.75);
+        const recencyBonus = Math.max(0, 1 - (Date.now() - (turn.ts || sess.updatedAt || Date.now())) / (14 * 86400000)) * 0.18;
 
-    return context;
-  }
+        if (combinedRel >= 0.25) {
+          results.push({
+            id: `ep_${sess.id}_${ti}`,
+            type: 'episodic_session',
+            sessionId: sess.id,
+            sessionTitle: sess.title,
+            relativeTime: relTime,
+            timestamp: turn.ts || sess.updatedAt,
+            score: combinedRel + recencyBonus,
+            content: `[Sesi "${sess.title}" • ${relTime}] User: "${turn.u}"${turn.a ? ` → AI: "${turn.a}"` : ''}`
+          });
+        }
+      }
+    }
 
-  /**
-   * Get memory context for current conversation
-   * Returns relevant memories formatted for prompt, including prior search results
-   */
-  getMemoryContext(currentQuery, currentConversationId, language = 'en') {
-    const relevantMemories = this.searchMemories(currentQuery, 5, currentConversationId, true);
-    
-    if (relevantMemories.length === 0) return '';
-    
-    // Group by type
-    const byType = {};
-    relevantMemories.forEach(mem => {
-      if (!byType[mem.type]) byType[mem.type] = [];
-      byType[mem.type].push(mem);
-    });
-    
-    // Format for prompt (token-efficient)
-    let context = language === 'id' 
-      ? `\n📚 MEMORI KONTEKS DARI CHAT SEBELUMNYA:\n`
-      : `\n📚 RELEVANT CONTEXT FROM PREVIOUS CHATS:\n`;
-    
-    Object.entries(byType).forEach(([type, mems]) => {
-      const typeLabel = {
-        preference: language === 'id' ? 'Preferensi Pengguna' : 'User Preferences',
-        fact: language === 'id' ? 'Fakta Penting' : 'Important Facts',
-        pattern: language === 'id' ? 'Pola/Kebiasaan' : 'Patterns/Habits',
-        summary: language === 'id' ? 'Ringkasan Obrolan' : 'Chat Summaries',
-        context: language === 'id' ? 'Konteks Lainnya' : 'Other Context',
-        search: language === 'id' ? 'Hasil Pencarian Web' : 'Search Results'
-      }[type] || type;
-      
-      context += `\n[${typeLabel}]\n`;
-      
-      mems.slice(0, 2).forEach(mem => {
-        const date = new Date(mem.timestamp).toLocaleDateString(language === 'id' ? 'id-ID' : 'en-US');
-        const summary = mem.content.substring(0, 80) + (mem.content.length > 80 ? '...' : '');
-        context += `• ${summary} (${date})\n`;
+    // If user asked a temporal/meta question ("tadi di sesi sebelumnya kita bahas apa?", "semua", etc.)
+    // OR keyword search had sparse hits on a meta query, include chronological recent session digests!
+    if ((isMetaTemporal && forceRecentOnMeta) || (results.length === 0 && isMetaTemporal)) {
+      otherSessions.slice(0, Math.min(4, limit)).forEach((sess, idx) => {
+        const relTime = formatRelativeTime(sess.updatedAt, language);
+        const turns = Array.isArray(sess.turns) ? sess.turns : [];
+        const latestTurns = turns.slice(-2).map((t) => `User: "${t.u}"${t.a ? ` → AI: "${compactText(t.a, 180)}"` : ''}`).join(' | ');
+        const summaryLine = `[Sesi "${sess.title}" • ${relTime}] ${latestTurns}`;
+        if (!results.some((r) => r.sessionId === sess.id)) {
+          results.push({
+            id: `ep_recent_${sess.id}`,
+            type: 'episodic_session',
+            sessionId: sess.id,
+            sessionTitle: sess.title,
+            relativeTime: relTime,
+            timestamp: sess.updatedAt,
+            score: 0.95 - idx * 0.08,
+            content: summaryLine
+          });
+        }
       });
-    });
-    
-    return context;
-  }
-
-  /**
-   * Extract and store memories from a completed conversation
-   */
-  processConversation(messages, conversationId, language = 'en') {
-    const extracted = this.extractMemories(messages, conversationId, language);
-    
-    extracted.forEach(mem => {
-      this.addMemory(mem, conversationId, language);
-    });
-    
-    const summaryCount = this.processConversationSummaries(messages, conversationId, language);
-    if (summaryCount > 0) {
-      console.log(`[MemoryService] Saved ${summaryCount} chat summary memory blocks for conversation ${conversationId}`);
     }
-    
-    return extracted.length + summaryCount;
+
+    results.sort((a, b) => b.score - a.score || (b.timestamp || 0) - (a.timestamp || 0));
+
+    // Cap max 2 turns from the exact same session so multiple sessions get represented
+    const perSessionCount = {};
+    const balanced = [];
+    for (const r of results) {
+      const c = perSessionCount[r.sessionId] || 0;
+      if (c >= 2) continue;
+      perSessionCount[r.sessionId] = c + 1;
+      balanced.push(r);
+      if (balanced.length >= limit) break;
+    }
+    return balanced;
   }
 
   /**
-   * Get cross-room knowledge context (from other conversations)
-   * Helps AI understand context from other rooms for more natural responses
-   */
-  getCrossRoomContext(currentConversationId, language = 'en', limit = 5) {
-    // Get memories from OTHER conversations (not current one)
-    // Prioritize 'preference' and 'fact' types as they describe the user/important context
-    const otherRoomMemories = this.memories
-      .filter(mem => mem.conversationId && mem.conversationId !== currentConversationId)
-      .sort((a, b) => {
-        // Priority: preference and fact types first (user identity), then by weight, then by recency
-        const typeScore = {
-          preference: 3,
-          fact: 2,
-          pattern: 1,
-          context: 0
-        };
-        const scoreA = typeScore[a.type] || 0;
-        const scoreB = typeScore[b.type] || 0;
-        
-        if (scoreA !== scoreB) return scoreB - scoreA;
-        if (a.weight !== b.weight) return b.weight - a.weight;
-        return b.timestamp - a.timestamp;
-      })
-      .slice(0, limit);
-    
-    if (otherRoomMemories.length === 0) return '';
-    
-    // Format cross-room knowledge - emphasize user profiling
-    let context = language === 'id'
-      ? `\n🌐 TENTANG ANDA (DARI CHAT SEBELUMNYA):\n`
-      : `\n🌐 ABOUT YOU (FROM PREVIOUS CHATS):\n`;
-    
-    otherRoomMemories.forEach(mem => {
-      const type = {
-        preference: language === 'id' ? 'Preferensi' : 'Preference',
-        fact: language === 'id' ? 'Fakta' : 'Fact',
-        pattern: language === 'id' ? 'Pola' : 'Pattern',
-        context: language === 'id' ? 'Konteks' : 'Context'
-      }[mem.type] || mem.type;
-      
-      const summary = mem.content.substring(0, 60) + (mem.content.length > 60 ? '...' : '');
-      context += `• [${type}] ${summary}\n`;
-    });
-    
-    return context;
-  }
-
-  /**
-   * Get all memories summary
-   */
-  getSummary() {
-    const byType = {};
-    this.memories.forEach(mem => {
-      byType[mem.type] = (byType[mem.type] || 0) + 1;
-    });
-    
-    return {
-      totalMemories: this.memories.length,
-      byType,
-      oldestMemory: this.memories.length > 0 ? Math.min(...this.memories.map(m => m.timestamp)) : null,
-      newestMemory: this.memories.length > 0 ? Math.max(...this.memories.map(m => m.timestamp)) : null
-    };
-  }
-
-  /**
-   * On-demand recall memory across structured memories and global memory text
-   * Returns matched items with relevance scores and summary for prompt injection
+   * Agentic On-Demand Cross-Session & Core Memory Recall
+   * Searches: 1) Core Memory Vault, 2) Global Memory Mirror, 3) All Past Conversation Sessions (Session A, B, C...)
    */
   recallMemory(query = '', options = {}) {
     const {
       currentConversationId = null,
+      conversations = null,
       globalMemoryText = '',
       language = 'id',
       limit = 6
     } = options;
 
-    if (!query || typeof query !== 'string' || !query.trim()) {
-      return {
-        query: '',
-        results: [],
-        formattedContext: language === 'id' ? 'Tidak ada kata kunci recall yang diberikan.' : 'No recall keywords provided.'
-      };
-    }
+    const trimmedQuery = String(query || '').trim() || 'semua';
+    const isRecallAll = TEMPORAL_META_REGEX.test(trimmedQuery);
 
-    const trimmedQuery = query.trim();
-    const isRecallAll = /^all$|^semua$|^all_memory$/i.test(trimmedQuery);
-    const queryKeywords = isRecallAll ? [] : this.extractKeywords(trimmedQuery);
+    // 1. Core structured memory matches
+    const structuredMatches = isRecallAll
+      ? this.memories.filter((m) => m && m.type !== 'file_content').slice(0, 8).map((m) => ({ ...m, score: 0.9, source: 'vault' }))
+      : this.searchMemories(trimmedQuery, limit, currentConversationId, true).map((m) => ({ ...m, source: 'vault' }));
 
-    // 1. Search structured memory items
-    let structuredMatches = [];
-    if (isRecallAll) {
-      structuredMatches = [...this.memories].slice(0, 20);
-    } else {
-      structuredMatches = this.searchMemories(trimmedQuery, limit, currentConversationId, true);
-    }
-
-    // 2. Search global memory text lines if available
-    let globalMatches = [];
-    const textToSearch = globalMemoryText || (typeof localStorage !== 'undefined' ? (localStorage.getItem('guest_global_memory') || '') : '');
-    
-    if (textToSearch && textToSearch.trim()) {
-      const lines = textToSearch.split('\n').map(l => l.trim()).filter(l => l.length > 2);
-      lines.forEach((line, index) => {
-        if (isRecallAll) {
+    // 2. Global memory text lines
+    const globalMatches = [];
+    const mirrorText = globalMemoryText || (typeof localStorage !== 'undefined' ? (localStorage.getItem(MIRROR_KEY) || '') : '');
+    if (mirrorText && mirrorText.trim()) {
+      mirrorText.split('\n').map((l) => l.trim().replace(/^[-*•]\s*/, '')).filter((l) => l.length > 2).forEach((line, idx) => {
+        const cleanLine = line.replace(/^\[[a-zA-Z_]+\]\s*/, '');
+        const sc = isRecallAll ? 0.85 : this.scoreTextRelevance(trimmedQuery, cleanLine);
+        if (sc >= 0.25) {
           globalMatches.push({
-            id: `global_${index}`,
-            type: 'pengetahuan_global',
-            content: line.replace(/^[-*•]\s*/, ''),
+            id: `glob_${idx}`,
+            type: 'profil_global',
+            content: cleanLine,
             timestamp: Date.now(),
-            weight: 0.9,
-            score: 1.0,
-            source: 'global_memory'
-          });
-          return;
-        }
-
-        const lineLower = line.toLowerCase();
-        let matchScore = 0;
-        
-        // Exact substring match
-        if (lineLower.includes(trimmedQuery.toLowerCase())) {
-          matchScore += 0.8;
-        }
-        
-        // Keyword matches
-        queryKeywords.forEach(kw => {
-          if (lineLower.includes(kw.toLowerCase())) {
-            matchScore += 0.3;
-          }
-        });
-
-        if (matchScore > 0.2) {
-          globalMatches.push({
-            id: `global_${index}`,
-            type: 'pengetahuan_global',
-            content: line.replace(/^[-*•]\s*/, ''),
-            timestamp: Date.now(),
-            weight: 0.9,
-            score: matchScore,
+            score: sc,
             source: 'global_memory'
           });
         }
       });
     }
 
-    // Combine and deduplicate
-    const combined = [...structuredMatches.map(m => ({ ...m, source: 'structured' })), ...globalMatches];
-    const seen = new Set();
-    const deduplicated = [];
-
-    combined.sort((a, b) => (b.score || b.weight || 0) - (a.score || a.weight || 0));
-
-    combined.forEach(item => {
-      const normalizedContent = item.content.trim().toLowerCase();
-      if (!seen.has(normalizedContent)) {
-        seen.add(normalizedContent);
-        deduplicated.push(item);
-      }
+    // 3. Cross-Session Episodic Search (Session A, Session B, Session C...)
+    const episodicMatches = this.searchPastSessions(trimmedQuery, {
+      currentConversationId,
+      conversations,
+      language,
+      limit: Math.max(4, limit),
+      forceRecentOnMeta: true
     });
 
-    const topResults = deduplicated.slice(0, limit);
+    // Combine, deduplicate, and rank
+    const combined = [...episodicMatches, ...structuredMatches, ...globalMatches];
+    combined.sort((a, b) => (b.score || 0) - (a.score || 0));
+
+    const seen = new Set();
+    const topResults = [];
+    for (const item of combined) {
+      if (!item || !item.content) continue;
+      const key = item.content.trim().toLowerCase().slice(0, 140);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      topResults.push(item);
+      if (topResults.length >= limit) break;
+    }
 
     if (topResults.length === 0) {
       return {
         query: trimmedQuery,
         results: [],
-        formattedContext: ''
+        formattedContext: language === 'id'
+          ? `\n🧠 [HASIL PENCARIAN MEMORI LINTAS SESI - "${trimmedQuery}"]: Belum ditemukan catatan atau obrolan sesi sebelumnya yang cocok.\n`
+          : `\n🧠 [CROSS-SESSION MEMORY RESULTS - "${trimmedQuery}"]: No matching past session or saved memory found yet.\n`
       };
     }
 
     let formatted = language === 'id'
-      ? `\n🧠 [HASIL RECALL MEMORY - Kata Kunci: "${trimmedQuery}"]:\n`
-      : `\n🧠 [RECALL MEMORY RESULTS - Keywords: "${trimmedQuery}"]:\n`;
+      ? `\n🧠 [HASIL RECALL MEMORI & OBROLAN LINTAS SESI — Kata Kunci: "${trimmedQuery}"]:\n`
+      : `\n🧠 [CROSS-SESSION MEMORY & PAST CHATS RECALL — Query: "${trimmedQuery}"]:\n`;
 
     topResults.forEach((item, idx) => {
-      const snippet = item.content.length > 300 ? item.content.substring(0, 297) + '...' : item.content;
-      formatted += `${idx + 1}. ${snippet}\n`;
+      const tag = item.type === 'episodic_session'
+        ? (language === 'id' ? 'Arsip Sesi' : 'Past Session')
+        : (language === 'id' ? 'Memori Inti' : 'Core Memory');
+      formatted += `${idx + 1}. [${tag}] ${compactText(item.content, 340)}\n`;
     });
 
     return {
@@ -612,301 +790,282 @@ class MemoryService {
   }
 
   /**
-   * Delete memory by ID, keyword, or clear all
+   * Ultra-Token-Efficient Prompt Builder (~180-260 tokens normal, +220 tokens only when cross-session query detected):
+   * 1) Core User Profile (top 8 concise facts/preferences)
+   * 2) Recent Past Sessions Radar (compact 4-line index of Session A, B, C titles & topics — ~65 tokens!)
+   * 3) Zero-latency proactive cross-session recall ONLY when user references past sessions/topics
+   * 4) Crisp 4-line Agentic Memory Protocol ([RECALL_MEMORY], [MEMORY_SAVE], [MEMORY_UPDATE], [MEMORY_DELETE])
    */
-  deleteMemory(targetKeywordOrId) {
-    if (!targetKeywordOrId || typeof targetKeywordOrId !== 'string') {
-      return { success: false, count: 0, deleted: [] };
+  buildSmartPromptMemoryBlock(currentQuery = '', currentConversationId = null, language = 'id', options = {}) {
+    const { globalMemory = '', conversations = null } = options;
+    if (this.isPrivateId(currentConversationId)) return '';
+
+    if (Array.isArray(conversations) && conversations.length > 0) {
+      this.syncConversationsIndex(conversations);
+    }
+    if (globalMemory && globalMemory.trim()) {
+      this.mergeReadableMemoryLines(globalMemory);
     }
 
-    const trimmed = targetKeywordOrId.trim();
-    if (trimmed.toLowerCase() === 'all' || trimmed.toLowerCase() === 'semua') {
-      const allCount = this.memories.length;
-      this.clearMemories();
-      return { success: true, count: allCount, deleted: ['all'] };
-    }
+    const parts = [];
 
-    const lowerTarget = trimmed.toLowerCase();
-    const toDelete = [];
-    const remaining = [];
+    // A) Core User Profile (~120 tokens max)
+    const profileBlock = this.getActiveMemoryProfile(language, 8);
+    if (profileBlock) parts.push(profileBlock.trim());
 
-    this.memories.forEach(mem => {
-      const isIdMatch = mem.id === trimmed;
-      const isContentMatch = typeof mem.content === 'string' && mem.content.toLowerCase().includes(lowerTarget);
-      const isTagMatch = Array.isArray(mem.tags) && mem.tags.some(t => t.toLowerCase() === lowerTarget);
+    // B) Compact Cross-Session Radar (Table of Contents of recent OTHER sessions — ~65 tokens!)
+    const otherSessions = this.episodicSessions
+      .filter((s) => s && s.id && s.id !== currentConversationId && !this.isPrivateId(s.id))
+      .slice(0, 5);
 
-      if (isIdMatch || isContentMatch || isTagMatch) {
-        toDelete.push(mem);
-      } else {
-        remaining.push(mem);
-      }
-    });
-
-    this.memories = remaining;
-    this.saveMemories();
-
-    // Clean matching lines from guest_global_memory in localStorage as well
-    if (typeof localStorage !== 'undefined') {
-      try {
-        const storedGlobal = localStorage.getItem('guest_global_memory');
-        if (storedGlobal) {
-          const filteredLines = storedGlobal
-            .split('\n')
-            .filter(line => !line.toLowerCase().includes(lowerTarget))
-            .join('\n');
-          localStorage.setItem('guest_global_memory', filteredLines);
-          localStorage.setItem('guest_global_memory_updated', new Date().toISOString());
-        }
-      } catch (e) {
-        console.warn('[MemoryService] Local storage global memory update warning:', e);
-      }
-    }
-
-    return {
-      success: toDelete.length > 0,
-      count: toDelete.length,
-      deleted: toDelete
-    };
-  }
-
-  /**
-   * Update existing memory or create if not found
-   */
-  updateMemory(targetKeyword, newContent, category = 'preference', conversationId = null) {
-    if (!newContent || typeof newContent !== 'string') {
-      return { success: false, memory: null };
-    }
-
-    const lowerTarget = (targetKeyword || '').trim().toLowerCase();
-    let foundIndex = -1;
-
-    if (lowerTarget) {
-      foundIndex = this.memories.findIndex(mem => {
-        const contentMatch = typeof mem.content === 'string' && mem.content.toLowerCase().includes(lowerTarget);
-        const tagMatch = Array.isArray(mem.tags) && mem.tags.some(t => t.toLowerCase() === lowerTarget);
-        return contentMatch || tagMatch;
+    if (otherSessions.length > 0) {
+      const radarHeader = language === 'id'
+        ? '[RADAR ARSIP SESI SEBELUMNYA (LINTAS SESI)]:'
+        : '[PREVIOUS CHAT SESSIONS RADAR (CROSS-SESSION INDEX)]:';
+      const radarLines = otherSessions.map((s) => {
+        const rel = formatRelativeTime(s.updatedAt, language);
+        const topTags = (s.tags || []).slice(0, 4).join(', ');
+        return `• Sesi "${s.title}" (${rel})${topTags ? ` — topik: ${topTags}` : ''}`;
       });
+      parts.push(`${radarHeader}\n${radarLines.join('\n')}`);
     }
 
-    if (foundIndex !== -1) {
-      const oldMem = this.memories[foundIndex];
-      const updatedMem = {
-        ...oldMem,
-        content: newContent.trim(),
-        type: category || oldMem.type || 'preference',
-        timestamp: Date.now(),
-        weight: Math.max(oldMem.weight || 0.7, 0.9),
-        tags: this.extractKeywords(newContent)
-      };
-      this.memories[foundIndex] = updatedMem;
-      this.saveMemories();
-      return { success: true, updated: true, memory: updatedMem };
+    // C) Proactive Zero-Latency Cross-Session Pre-Recall (ONLY when query asks about past chats or matches strongly!)
+    const q = String(currentQuery || '').trim();
+    const isSynthesisTurn = /\[KONTEKS MEMORI|\[HASIL RECALL MEMORI|DATA HASIL PENCARIAN WEB/i.test(q);
+    if (q && !isSynthesisTurn && otherSessions.length > 0) {
+      const hasExplicitCue = CROSS_SESSION_CUE_REGEX.test(q) || TEMPORAL_META_REGEX.test(q);
+      const preHits = this.searchPastSessions(q, {
+        currentConversationId,
+        language,
+        limit: 3,
+        forceRecentOnMeta: hasExplicitCue
+      });
+      const strongMatch = preHits.length > 0 && (hasExplicitCue || preHits[0].score >= 0.56);
+      if (strongMatch) {
+        const preHeader = language === 'id'
+          ? '[CUPLIKAN OTOMATIS DARI SESI SEBELUMNYA YANG RELEVAN]:'
+          : '[AUTO-RETRIEVED RELEVANT SNIPPETS FROM PAST SESSIONS]:';
+        parts.push(`${preHeader}\n${preHits.map((h) => `• ${compactText(h.content, 280)}`).join('\n')}`);
+      }
     }
 
-    // If not found, add as a fresh memory
-    const newMem = this.addMemory({
-      content: newContent.trim(),
-      type: category || 'preference',
-      weight: 0.95
-    }, conversationId);
+    // D) Crisp Agentic Memory Tool Protocol (~90 tokens)
+    if (!isSynthesisTurn) {
+      const protocol = language === 'id'
+        ? `[PROTOKOL MEMORI AGENTIC LINTAS SESI (HEMAT TOKEN)]:
+- SIMPAN OTOMATIS: Jika pengguna menyebut fakta penting tentang dirinya (nama, pekerjaan, proyek, stack, tujuan), kebiasaan, preferensi gaya, atau meminta "ingat ini", jawab secara alami lalu sertakan di akhir jawaban: [MEMORY_SAVE: {"category":"profil|preferensi|proyek","content":"fakta padat 1 kalimat"}].
+- UPDATE / HAPUS: Jika informasi/preferensi pengguna berubah -> [MEMORY_UPDATE: {"target":"kata lama","content":"fakta baru"}]. Jika diminta melupakan sesuatu -> [MEMORY_DELETE: kata kunci].
+- CARI MEMORI & SESI LAMA: Jika pengguna menanyakan obrolan dari sesi lain/sebelumnya ("ingat nggak", "di chat tadi/kemarin", "lanjutin proyek tadi") dan detail lengkapnya belum tercantum di atas, keluarkan HANYA satu baris: [RECALL_MEMORY: kata kunci spesifik] lalu berhenti agar sistem menarik arsip sesi terkait.`
+        : `[CROSS-SESSION AGENTIC MEMORY PROTOCOL]:
+- AUTO-SAVE: When the user shares durable personal facts, projects, preferences, or asks to remember something, reply naturally and append: [MEMORY_SAVE: {"category":"profile|preference|project","content":"concise 1-line fact"}].
+- UPDATE / FORGET: When facts change -> [MEMORY_UPDATE: {"target":"old keyword","content":"updated fact"}]. When asked to forget -> [MEMORY_DELETE: keyword].
+- SEARCH PAST SESSIONS: When the user references an earlier chat/session and full details are not yet shown above, output ONLY one line: [RECALL_MEMORY: specific keywords] and stop to retrieve past session context.`;
+      parts.push(protocol);
+    }
 
-    return { success: true, created: true, memory: newMem };
+    return parts.join('\n\n');
   }
 
-  /**
-   * Get active user memory profile formatted for zero-latency prompt injection
-   */
-  getActiveMemoryProfile(language = 'id', limit = 10) {
+  getActiveMemoryProfile(language = 'id', limit = 8) {
     const activeItems = [];
     const seenContent = new Set();
 
-    // 1. Structured memories: ONLY keep explicit user identity/facts or explicit preferences
-    // NEVER include conversation summaries or casual context which causes topic confusion across sessions
     const prioritized = [...this.memories]
-      .filter(mem => mem && mem.type !== 'summary' && mem.type !== 'context')
+      .filter((mem) => mem && mem.type !== 'summary' && mem.type !== 'context' && mem.type !== 'file_content')
       .sort((a, b) => {
-        const typeRank = { preference: 4, fact: 3, pattern: 2 };
-        const rankA = typeRank[a.type] || 0;
-        const rankB = typeRank[b.type] || 0;
+        const typeRank = { profil: 5, fact: 5, fakta: 5, proyek: 4, project: 4, preference: 4, preferensi: 4, pattern: 2 };
+        const rankA = typeRank[String(a.type || '').toLowerCase()] || 1;
+        const rankB = typeRank[String(b.type || '').toLowerCase()] || 1;
         if (rankA !== rankB) return rankB - rankA;
-        return (b.weight || 0.5) - (a.weight || 0.5);
+        return (b.weight || 0.5) - (a.weight || 0.5) || (b.timestamp || 0) - (a.timestamp || 0);
       });
 
-    prioritized.forEach(mem => {
-      if (!mem || !mem.content || typeof mem.content !== 'string') return;
-      const normalized = mem.content.trim().toLowerCase();
-      if (!seenContent.has(normalized)) {
+    prioritized.forEach((mem) => {
+      if (!mem?.content || typeof mem.content !== 'string') return;
+      const clean = compactText(mem.content, 130);
+      const normalized = clean.toLowerCase();
+      if (clean && !seenContent.has(normalized)) {
         seenContent.add(normalized);
-        activeItems.push({
-          type: mem.type || 'preference',
-          content: mem.content.trim()
-        });
+        activeItems.push({ type: mem.type || 'preference', content: clean });
       }
     });
-
-    // 2. Also incorporate guest_global_memory if present in localStorage
-    if (typeof localStorage !== 'undefined') {
-      try {
-        const storedGlobal = localStorage.getItem('guest_global_memory');
-        if (storedGlobal && storedGlobal.trim()) {
-          const lines = storedGlobal.split('\n').map(l => l.trim().replace(/^[-*•]\s*/, '')).filter(l => l.length > 3);
-          lines.forEach(line => {
-            const normalized = line.toLowerCase();
-            if (!seenContent.has(normalized)) {
-              seenContent.add(normalized);
-              activeItems.push({
-                type: 'global',
-                content: line
-              });
-            }
-          });
-        }
-      } catch (e) {}
-    }
 
     const topItems = activeItems.slice(0, limit);
     if (topItems.length === 0) return '';
 
     const labelMap = {
       preference: language === 'id' ? 'Preferensi' : 'Preference',
-      fact: language === 'id' ? 'Fakta Pengguna' : 'User Fact',
+      preferensi: language === 'id' ? 'Preferensi' : 'Preference',
+      fact: language === 'id' ? 'Profil' : 'Fact',
+      fakta: language === 'id' ? 'Profil' : 'Fact',
+      profil: language === 'id' ? 'Profil' : 'Profile',
+      profile: language === 'id' ? 'Profil' : 'Profile',
+      proyek: language === 'id' ? 'Proyek' : 'Project',
+      project: language === 'id' ? 'Proyek' : 'Project',
       pattern: language === 'id' ? 'Kebiasaan' : 'Habit',
-      context: language === 'id' ? 'Konteks' : 'Context',
-      global: language === 'id' ? 'Profil' : 'Profile'
+      global: language === 'id' ? 'Catatan' : 'Note'
     };
 
     let profile = language === 'id'
-      ? '\n\n[PROFIL MEMORI PENGGUNA (DIINGAT SECARA OTOMATIS)]:\n'
-      : '\n\n[ACTIVE USER MEMORY PROFILE (AUTOMATICALLY RECALLED)]:\n';
+      ? '[PROFIL MEMORI JANGKA PANJANG PENGGUNA]:\n'
+      : '[USER LONG-TERM MEMORY PROFILE]:\n';
 
-    topItems.forEach(item => {
-      const tag = labelMap[item.type] || labelMap.preference;
+    topItems.forEach((item) => {
+      const tag = labelMap[String(item.type || '').toLowerCase()] || (language === 'id' ? 'Memori' : 'Memory');
       profile += `• [${tag}] ${item.content}\n`;
     });
 
-    profile += language === 'id'
-      ? '*(Gunakan informasi profil di atas secara alami untuk menyesuaikan jawaban Anda tanpa perlu konfirmasi ulang kecuali diminta.)*\n'
-      : '*(Use the profile above naturally to personalize your answers without asking again unless requested.)*\n';
-
-    return profile;
+    return profile.trim();
   }
 
-  /**
-   * Execute autonomous AI memory action (save, update, delete, recall)
-   */
+  // Legacy helper methods preserved for 100% compatibility across codebase
+  processConversationSummaries() { return 0; }
+  getConversationSummaries() { return []; }
+  getConversationSummaryContext() { return ''; }
+
+  getMemoryContext(currentQuery, currentConversationId, language = 'id') {
+    return this.buildSmartPromptMemoryBlock(currentQuery, currentConversationId, language);
+  }
+
+  processConversation(messages, conversationId, language = 'id') {
+    const extracted = this.extractMemories(messages, conversationId, language);
+    return extracted.length;
+  }
+
+  getCrossRoomContext(currentConversationId, language = 'id', limit = 5) {
+    const hits = this.searchPastSessions('', { currentConversationId, language, limit, forceRecentOnMeta: true });
+    if (hits.length === 0) return '';
+    const hdr = language === 'id' ? '\n🌐 RINGKASAN LINTAS SESI SEBELUMNYA:\n' : '\n🌐 PREVIOUS SESSIONS OVERVIEW:\n';
+    return hdr + hits.map((h) => `• ${compactText(h.content, 160)}`).join('\n') + '\n';
+  }
+
+  getSummary() {
+    const byType = {};
+    this.memories.forEach((mem) => { byType[mem.type] = (byType[mem.type] || 0) + 1; });
+    return {
+      totalMemories: this.memories.length,
+      totalIndexedSessions: this.episodicSessions.length,
+      byType,
+      oldestMemory: this.memories.length > 0 ? Math.min(...this.memories.map((m) => m.timestamp || Date.now())) : null,
+      newestMemory: this.memories.length > 0 ? Math.max(...this.memories.map((m) => m.timestamp || Date.now())) : null
+    };
+  }
+
+  deleteMemory(targetKeywordOrId) {
+    if (!targetKeywordOrId || typeof targetKeywordOrId !== 'string') {
+      return { success: false, count: 0, deleted: [] };
+    }
+    const trimmed = targetKeywordOrId.trim();
+    if (/^(all|semua)$/i.test(trimmed)) {
+      const allCount = this.memories.length;
+      this.clearMemories();
+      return { success: true, count: allCount, deleted: ['all'] };
+    }
+    const lowerTarget = trimmed.toLowerCase();
+    const toDelete = [];
+    const remaining = [];
+    this.memories.forEach((mem) => {
+      const isIdMatch = mem.id === trimmed;
+      const isContentMatch = typeof mem.content === 'string' && mem.content.toLowerCase().includes(lowerTarget);
+      const isTagMatch = Array.isArray(mem.tags) && mem.tags.some((t) => t.toLowerCase() === lowerTarget);
+      if (isIdMatch || isContentMatch || isTagMatch) toDelete.push(mem);
+      else remaining.push(mem);
+    });
+    this.memories = remaining;
+    this.saveMemories();
+    return { success: toDelete.length > 0, count: toDelete.length, deleted: toDelete };
+  }
+
+  updateMemory(targetKeyword, newContent, category = 'preference', conversationId = null) {
+    if (!newContent || typeof newContent !== 'string') return { success: false, memory: null };
+    const lowerTarget = (targetKeyword || '').trim().toLowerCase();
+    let foundIndex = -1;
+    if (lowerTarget) {
+      foundIndex = this.memories.findIndex((mem) => {
+        if (mem.type === 'file_content') return false;
+        const contentMatch = typeof mem.content === 'string' && mem.content.toLowerCase().includes(lowerTarget);
+        const tagMatch = Array.isArray(mem.tags) && mem.tags.some((t) => t.toLowerCase() === lowerTarget);
+        return contentMatch || tagMatch;
+      });
+    }
+    if (foundIndex !== -1) {
+      const oldMem = this.memories[foundIndex];
+      const kw = this.extractKeywords(newContent);
+      const updatedMem = {
+        ...oldMem,
+        content: newContent.trim(),
+        type: category || oldMem.type || 'preference',
+        timestamp: Date.now(),
+        weight: Math.max(oldMem.weight || 0.85, 0.94),
+        tags: kw,
+        stems: kw.map(stemWord)
+      };
+      this.memories[foundIndex] = updatedMem;
+      this.saveMemories();
+      return { success: true, updated: true, memory: updatedMem };
+    }
+    const newMem = this.addMemory({ content: newContent.trim(), type: category || 'preference', weight: 0.95 }, conversationId);
+    return { success: true, created: true, memory: newMem };
+  }
+
+  async syncCloudGlobalMirror(isAuthenticated = false, isGuest = true) {
+    if (!isAuthenticated || isGuest || !API_BASE_URL) return;
+    try {
+      await fetch(`${API_BASE_URL}/api/memory/global`, {
+        method: 'PUT',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ globalMemory: this.exportReadableMemoryText() })
+      });
+    } catch (_e) { }
+  }
+
   async executeAction(actionPayload = {}, options = {}) {
     const { action, content, target, category = 'preference', query } = actionPayload;
-    const { isAuthenticated = false, isGuest = true, conversationId = null, language = 'id' } = options;
+    const { isAuthenticated = false, isGuest = true, conversationId = null, conversations = null, language = 'id' } = options;
 
     if (!action) return { success: false, error: 'No action specified' };
-
     const cleanAction = String(action).toLowerCase().trim();
 
     try {
-      // 1. SAVE / WRITE
       if (cleanAction === 'save' || cleanAction === 'write') {
         const textContent = (content || target || query || '').trim();
         if (!textContent) return { success: false, error: 'Empty content' };
-
-        const mem = this.addMemory({
-          type: category || 'preference',
-          content: textContent,
-          weight: 0.95
-        }, conversationId, language);
-
-        // Sync to guest_global_memory in localStorage
-        if (typeof localStorage !== 'undefined') {
-          try {
-            const prev = localStorage.getItem('guest_global_memory') || '';
-            const lines = prev.split('\n').filter(l => l.trim().length > 0);
-            if (!lines.some(l => l.toLowerCase().includes(textContent.toLowerCase()))) {
-              lines.push(`- ${textContent}`);
-              localStorage.setItem('guest_global_memory', lines.join('\n'));
-              localStorage.setItem('guest_global_memory_updated', new Date().toISOString());
-            }
-          } catch (e) {}
-        }
-
-        // Sync to backend if authenticated account
-        if (isAuthenticated && !isGuest && API_BASE_URL) {
-          try {
-            fetch(`${API_BASE_URL}/api/memory`, {
-              method: 'POST',
-              credentials: 'include',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                summary: textContent,
-                category: category || 'preference',
-                sourceSessionId: conversationId
-              })
-            }).catch(() => {});
-          } catch (e) {}
-        }
-
+        const mem = this.addMemory({ type: category || 'preference', content: textContent, weight: 0.95 }, conversationId, language);
+        this.syncCloudGlobalMirror(isAuthenticated, isGuest);
         return {
           success: true,
           action: 'save',
           content: textContent,
           category,
-          displayMessage: language === 'id' ? `Memori disimpan: "${textContent}"` : `Memory saved: "${textContent}"`,
+          displayMessage: language === 'id' ? `Memori disimpan: "${compactText(textContent, 72)}"` : `Memory saved: "${compactText(textContent, 72)}"`,
           memory: mem
         };
       }
 
-      // 2. UPDATE
       if (cleanAction === 'update') {
         const targetWord = (target || '').trim();
         const textContent = (content || '').trim();
         if (!textContent) return { success: false, error: 'Empty new content' };
-
         const updateRes = this.updateMemory(targetWord, textContent, category, conversationId);
-
-        // Sync to backend if authenticated
-        if (isAuthenticated && !isGuest && API_BASE_URL) {
-          try {
-            fetch(`${API_BASE_URL}/api/memory/global`, {
-              method: 'PUT',
-              credentials: 'include',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                globalMemory: this.memories.map(m => `- ${m.content}`).join('\n')
-              })
-            }).catch(() => {});
-          } catch (e) {}
-        }
-
+        this.syncCloudGlobalMirror(isAuthenticated, isGuest);
         return {
           success: true,
           action: 'update',
           target: targetWord,
           content: textContent,
           category,
-          displayMessage: language === 'id' ? `Memori diperbarui: "${textContent}"` : `Memory updated: "${textContent}"`,
+          displayMessage: language === 'id' ? `Memori diperbarui: "${compactText(textContent, 72)}"` : `Memory updated: "${compactText(textContent, 72)}"`,
           memory: updateRes.memory
         };
       }
 
-      // 3. DELETE / FORGET
       if (cleanAction === 'delete' || cleanAction === 'forget') {
         const targetWord = (target || content || query || '').trim();
         if (!targetWord) return { success: false, error: 'Empty delete target' };
-
         const deleteRes = this.deleteMemory(targetWord);
-
-        // Sync to backend if authenticated
-        if (isAuthenticated && !isGuest && API_BASE_URL) {
-          try {
-            fetch(`${API_BASE_URL}/api/memory/global`, {
-              method: 'PUT',
-              credentials: 'include',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                globalMemory: this.memories.map(m => `- ${m.content}`).join('\n')
-              })
-            }).catch(() => {});
-          } catch (e) {}
-        }
-
+        this.syncCloudGlobalMirror(isAuthenticated, isGuest);
         return {
           success: true,
           action: 'delete',
@@ -916,22 +1075,23 @@ class MemoryService {
         };
       }
 
-      // 4. RECALL / SEARCH
       if (cleanAction === 'recall' || cleanAction === 'search') {
-        const searchQuery = (query || target || content || '').trim();
+        const searchQuery = (query || target || content || 'semua').trim();
         const recallRes = this.recallMemory(searchQuery, {
           currentConversationId: conversationId,
+          conversations,
           language,
-          limit: 5
+          limit: 6
         });
-
         return {
           success: true,
           action: 'recall',
           query: searchQuery,
           results: recallRes.results,
           context: recallRes.formattedContext,
-          displayMessage: language === 'id' ? `Mengingat kembali: "${searchQuery}" (${recallRes.results.length} catatan)` : `Recalled: "${searchQuery}" (${recallRes.results.length} items)`
+          displayMessage: language === 'id'
+            ? `Mengingat lintas sesi: "${searchQuery}" (${recallRes.results.length} ingatan)`
+            : `Cross-session recall: "${searchQuery}" (${recallRes.results.length} items)`
         };
       }
 
@@ -942,18 +1102,22 @@ class MemoryService {
     }
   }
 
-  /**
-   * Clear all memories
-   */
   clearMemories() {
     this.memories = [];
+    this.episodicSessions = [];
+    this._lastSyncSig = '';
     if (typeof localStorage !== 'undefined') {
-      localStorage.removeItem(MEMORY_KEY);
-      localStorage.removeItem('guest_global_memory');
+      try {
+        localStorage.removeItem(VAULT_KEY);
+        localStorage.removeItem(EPISODIC_KEY);
+        localStorage.removeItem(MIRROR_KEY);
+        localStorage.removeItem(MIRROR_TS_KEY);
+        localStorage.removeItem('deepernova_memory_system');
+        localStorage.removeItem('guest_global_memory');
+      } catch (_e) { }
     }
   }
 }
 
-// Export singleton instance
 export const memoryService = new MemoryService();
 export default MemoryService;
