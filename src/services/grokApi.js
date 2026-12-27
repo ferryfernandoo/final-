@@ -569,7 +569,11 @@ export const buildBackendChatPayload = ({
   if (isFlashModel) {
     let memoryBlock = '';
     if (!isPrivateSession) {
-      if (memoryService && typeof memoryService.getActiveMemoryProfile === 'function') {
+      if (memoryService && typeof memoryService.buildSmartPromptMemoryBlock === 'function') {
+        try {
+          memoryBlock = memoryService.buildSmartPromptMemoryBlock(cleanTextMessage, conversationId, language, { globalMemory });
+        } catch (e) { }
+      } else if (memoryService && typeof memoryService.getActiveMemoryProfile === 'function') {
         try {
           memoryBlock = memoryService.getActiveMemoryProfile(language, 6);
         } catch (e) { }
@@ -867,7 +871,7 @@ export const sendMessageToGrok = async (message, conversationHistory = [], langu
 
     // Instant synchronous memory access from local storage
     try {
-      globalMemory = localStorage.getItem('guest_global_memory') || '';
+      globalMemory = localStorage.getItem('dpn_global_memory_mirror_v2') || localStorage.getItem('guest_global_memory') || '';
     } catch (e) { }
 
     // Background non-blocking RAG index load
@@ -1309,7 +1313,7 @@ export const startServerChatJob = async ({
   let globalMemory = '';
   if (!isPrivateSession) {
     try {
-      globalMemory = localStorage.getItem('guest_global_memory') || '';
+      globalMemory = localStorage.getItem('dpn_global_memory_mirror_v2') || localStorage.getItem('guest_global_memory') || '';
     } catch (_) { }
  
   }
