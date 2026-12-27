@@ -1394,3 +1394,169 @@ html .message.user.dpn-fx-ghost .message-content {
     padding-top: 24px !important;
   }
 }
+
+/* ============================================================================
+ * REDESIGNED KLAUS / PIXAR NORDIC PINE FOREST IN GREETING
+ * ============================================================================ */
+.dpn-winter-greeting .dpn-winter-forest {
+  z-index: 1 !important;
+  bottom: 0 !important;
+  height: 260px !important;
+}
+
+.dpn-winter-greeting .dpn-winter-forest span.dpn-svg-pine-wrap {
+  display: block !important;
+  left: auto !important;
+  right: auto !important;
+  transform: none !important;
+  filter: drop-shadow(0 12px 22px rgba(8, 44, 35, 0.16)) !important;
+}
+
+.dpn-winter-greeting .dpn-winter-forest span.dpn-svg-pine-wrap.is-flipped {
+  transform: scaleX(-1) !important;
+}
+
+/* Left Natural Pine Cluster */
+.dpn-winter-greeting .dpn-winter-forest span.dpn-svg-pine-wrap.is-edge-left {
+  left: -2.4% !important;
+  bottom: 2px !important;
+  width: 158px !important;
+  height: 242px !important;
+  opacity: 0.98 !important;
+  z-index: 4 !important;
+}
+
+.dpn-winter-greeting .dpn-winter-forest span.dpn-svg-pine-wrap.is-hero-left {
+  left: 3.8% !important;
+  bottom: 10px !important;
+  width: 142px !important;
+  height: 214px !important;
+  opacity: 0.97 !important;
+  z-index: 3 !important;
+}
+
+.dpn-winter-greeting .dpn-winter-forest span.dpn-svg-pine-wrap.is-mid-left {
+  left: 10.8% !important;
+  bottom: 20px !important;
+  width: 114px !important;
+  height: 176px !important;
+  opacity: 0.88 !important;
+  z-index: 2 !important;
+}
+
+.dpn-winter-greeting .dpn-winter-forest span.dpn-svg-pine-wrap.is-far-left {
+  left: 17.5% !important;
+  bottom: 32px !important;
+  width: 88px !important;
+  height: 136px !important;
+  opacity: 0.52 !important;
+  z-index: 1 !important;
+  filter: none !important;
+}
+
+/* Right Natural Pine Cluster */
+.dpn-winter-greeting .dpn-winter-forest span.dpn-svg-pine-wrap.is-far-right {
+  right: 17.8% !important;
+  bottom: 32px !important;
+  width: 86px !important;
+  height: 132px !important;
+  opacity: 0.48 !important;
+  z-index: 1 !important;
+  filter: none !important;
+}
+
+.dpn-winter-greeting .dpn-winter-forest span.dpn-svg-pine-wrap.is-mid-right {
+  right: 10.8% !important;
+  bottom: 19px !important;
+  width: 116px !important;
+  height: 180px !important;
+  opacity: 0.90 !important;
+  z-index: 2 !important;
+}
+
+.dpn-winter-greeting .dpn-winter-forest span.dpn-svg-pine-wrap.is-hero-right {
+  right: 3.8% !important;
+  bottom: 10px !important;
+  width: 138px !important;
+  height: 206px !important;
+  opacity: 0.96 !important;
+  z-index: 3 !important;
+}
+
+.dpn-winter-greeting .dpn-winter-forest span.dpn-svg-pine-wrap.is-edge-right {
+  right: -2.4% !important;
+  bottom: 2px !important;
+  width: 162px !important;
+  height: 248px !important;
+  opacity: 0.98 !important;
+  z-index: 4 !important;
+}
+
+/* Pillowy Foreground Snowbank Lip Tucking Tree Roots Seamlessly */
+.dpn-winter-snowdrift-front {
+  position: absolute;
+  left: -10%;
+  right: -10%;
+  bottom: -30px;
+  height: 60px;
+  border-radius: 50% 50% 0 0 / 100% 100% 0 0;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.98) 0%, rgba(235, 245, 254, 0.96) 100%);
+  box-shadow: 0 -6px 22px rgba(125, 178, 214, 0.20);
+  pointer-events: none;
+  z-index: 2;
+}
+
+[data-theme='dark'] .dpn-winter-greeting .dpn-winter-forest span.dpn-svg-pine-wrap {
+  filter: drop-shadow(0 12px 26px rgba(0, 0, 0, 0.52)) !important;
+}
+
+[data-theme='dark'] .dpn-winter-greeting .dpn-winter-forest span.dpn-svg-pine-wrap.is-far-left,
+[data-theme='dark'] .dpn-winter-greeting .dpn-winter-forest span.dpn-svg-pine-wrap.is-far-right {
+  opacity: 0.32 !important;
+  filter: brightness(0.72) !important;
+}
+
+[data-theme='dark'] .dpn-winter-snowdrift-front {
+  background: linear-gradient(180deg, rgba(42, 68, 102, 0.82) 0%, rgba(12, 22, 40, 0.98) 100%);
+  box-shadow: 0 -8px 26px rgba(56, 189, 248, 0.12);
+}
+
+@media (max-width: 920px) {
+  .dpn-winter-greeting .dpn-winter-forest {
+    height: 175px !important;
+  }
+  .dpn-winter-greeting .dpn-winter-forest span.dpn-svg-pine-wrap.is-far-left,
+  .dpn-winter-greeting .dpn-winter-forest span.dpn-svg-pine-wrap.is-far-right,
+  .dpn-winter-greeting .dpn-winter-forest span.dpn-svg-pine-wrap.is-mid-left,
+  .dpn-winter-greeting .dpn-winter-forest span.dpn-svg-pine-wrap.is-mid-right {
+    display: none !important;
+  }
+  .dpn-winter-greeting .dpn-winter-forest span.dpn-svg-pine-wrap.is-edge-left {
+    left: -5% !important;
+    bottom: 0 !important;
+    width: 108px !important;
+    height: 165px !important;
+  }
+  .dpn-winter-greeting .dpn-winter-forest span.dpn-svg-pine-wrap.is-hero-left {
+    left: 6% !important;
+    bottom: 6px !important;
+    width: 94px !important;
+    height: 142px !important;
+  }
+  .dpn-winter-greeting .dpn-winter-forest span.dpn-svg-pine-wrap.is-hero-right {
+    right: 6% !important;
+    bottom: 6px !important;
+    width: 92px !important;
+    height: 138px !important;
+  }
+  .dpn-winter-greeting .dpn-winter-forest span.dpn-svg-pine-wrap.is-edge-right {
+    right: -5% !important;
+    bottom: 0 !important;
+    width: 110px !important;
+    height: 168px !important;
+  }
+  .dpn-winter-snowdrift-front {
+    height: 44px;
+    bottom: -22px;
+  }
+}
