@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { DEEPERNOVA_MODELS } from './chatConstants';
+import Snowman3D from './Snowman3D';
 
 const PRIMARY_MODEL_IDS = [
   'nemotron-3.5-super-vl',
@@ -73,7 +74,7 @@ const WinterSnowman = ({ userLanguage = 'id' }) => {
         </div>
       )}
       <button type="button" className="dpn-snowman-btn" onClick={talk} aria-label={userLanguage === 'id' ? 'Sapa orang-orangan salju' : 'Say hi to the snowman'}>
-        <img key={popup?.key || 'idle'} src="/assets/winter/mini-snowman.svg" className={popup ? 'jump' : ''} alt="" draggable="false" />
+        <Snowman3D triggerKey={popup?.key || 0} />
       </button>
     </div>
   );
