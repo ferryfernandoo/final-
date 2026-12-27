@@ -145,15 +145,15 @@ export const ChatEmptyHero = React.memo(({
       <div className="dpn-winter-forest" aria-hidden="true">
         {[
           { src: '/assets/winter/nordic-spruce.svg', cls: 'is-edge-left' },
-          { src: '/assets/winter/christmas-pine.svg', cls: 'is-hero-left' },
+          { src: '/assets/winter/noble-fir.svg', cls: 'is-hero-left' },
           { src: '/assets/winter/nordic-spruce.svg', cls: 'is-mid-left is-flipped' },
           { src: '/assets/winter/misty-pine.svg', cls: 'is-far-left' },
           { src: '/assets/winter/misty-pine.svg', cls: 'is-far-right is-flipped' },
           { src: '/assets/winter/nordic-spruce.svg', cls: 'is-mid-right' },
-          { src: '/assets/winter/christmas-pine.svg', cls: 'is-hero-right' },
+          { src: '/assets/winter/noble-fir.svg', cls: 'is-hero-right' },
           { src: '/assets/winter/nordic-spruce.svg', cls: 'is-edge-right is-flipped' }
         ].map((tree, i) => (
-          <span className={dpn-svg-pine-wrap ${tree.cls}} key={i}>
+          <span className={"dpn-svg-pine-wrap " + tree.cls} key={i}>
             <img src={tree.src} alt="" draggable="false" />
           </span>
         ))}
