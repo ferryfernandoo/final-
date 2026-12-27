@@ -3579,6 +3579,17 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
     return conversations.find(c => c.id === currentConversationId);
   }, [conversations, currentConversationId]);
 
+  // Sync all non-private sessions into Tier-2 Episodic Cross-Session Memory Index
+  useEffect(() => {
+    memoryService.syncConversationsIndex(conversations);
+  }, [conversations]);
+
+  useEffect(() => {
+    if (isAuthenticated && !isGuest) {
+      memoryService.hydrateFromCloudIfNeeded(isAuthenticated, isGuest);
+    }
+  }, [isAuthenticated, isGuest]);
+
   const activeConvTitle = useMemo(() => {
     if (isPrivateChat) {
       return userLanguage === 'zh' ? '🔒 隐私对话' : '🔒 Private Chat';
@@ -6862,6 +6873,7 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
         let directDisplayed = '';
         let directFinished = false;
         let directNeedsServerTool = false;
+        let aiDecidedRecallQuery = null;
         let directTimer = null;
         const flushDirectTick = () => {
           if (abortController.signal.aborted) {
@@ -6894,14 +6906,16 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
         const extractToolFlag = (rawStr) => {
           const t = String(rawStr || '').trimStart().replace(/^[`"'*]+/, '').trimStart();
           const isTool = /^\[(?:SEARCH_REQUEST|EXECUTE_SEARCH|SEARCH_WEB|GOOGLE_SEARCH|WEB_SEARCH|SEARCH|IMAGE_REQUEST|SUBAGENT_ORCHESTRATE|ACTIVATE_SUBAGENT|SUBAGENT_REQUEST|BROWSER_AGENT|RECALL_MEMORY|SEARCH_MEMORY|SEARCH_SESSION|REMINDER_REQUEST|READ_SKILL|READ_HELP):/i.test(t);
-          if (!isTool) return { isTool: false, searchQuery: null, subAgentTask: null, isImage: false };
+          if (!isTool) return { isTool: false, searchQuery: null, subAgentTask: null, recallQuery: null, isImage: false };
           const sq = t.match(/^\[(?:SEARCH_REQUEST|EXECUTE_SEARCH|SEARCH_WEB|GOOGLE_SEARCH|WEB_SEARCH|SEARCH):\s*([^\]\n]+)\]/i);
           const sa = t.match(/^\[(?:SUBAGENT_ORCHESTRATE|ACTIVATE_SUBAGENT|SUBAGENT_REQUEST):\s*([\s\S]+?)\]/i);
+          const rm = t.match(/^\[(?:RECALL_MEMORY|SEARCH_MEMORY|SEARCH_SESSION):\s*([^\]\n]+)\]/i);
           const im = /^\[IMAGE_REQUEST:\s*([^\]\n]+)\]/i.test(t);
           return {
             isTool: true,
             searchQuery: sq && sq[1] ? sq[1].trim() : null,
             subAgentTask: sa && sa[1] ? sa[1].trim() : null,
+            recallQuery: rm && rm[1] ? rm[1].trim() : null,
             isImage: im
           };
         };
@@ -6915,6 +6929,7 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
                 if (!aiDecidedSearchQuery && recheck.searchQuery) aiDecidedSearchQuery = recheck.searchQuery;
                 if (!aiDecidedSubAgentTask && recheck.subAgentTask) aiDecidedSubAgentTask = recheck.subAgentTask;
                 if (!aiDecidedImageRequest && recheck.isImage) aiDecidedImageRequest = true;
+                if (!aiDecidedRecallQuery && recheck.recallQuery) aiDecidedRecallQuery = recheck.recallQuery;
                 return;
               }
               const flagCheck = extractToolFlag(directAccumulated);
@@ -6925,6 +6940,7 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
                 if (flagCheck.searchQuery) aiDecidedSearchQuery = flagCheck.searchQuery;
                 if (flagCheck.subAgentTask) aiDecidedSubAgentTask = flagCheck.subAgentTask;
                 if (flagCheck.isImage) aiDecidedImageRequest = true;
+                if (flagCheck.recallQuery) aiDecidedRecallQuery = flagCheck.recallQuery;
                 if (directTimer) { clearInterval(directTimer); directTimer = null; }
                 typingTimerRef.current = null;
                 return;
@@ -6947,6 +6963,7 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
           if (!aiDecidedSearchQuery && finalFlag.searchQuery) aiDecidedSearchQuery = finalFlag.searchQuery;
           if (!aiDecidedSubAgentTask && finalFlag.subAgentTask) aiDecidedSubAgentTask = finalFlag.subAgentTask;
           if (!aiDecidedImageRequest && finalFlag.isImage) aiDecidedImageRequest = true;
+          if (!aiDecidedRecallQuery && finalFlag.recallQuery) aiDecidedRecallQuery = finalFlag.recallQuery;
         }
         const cleanedDirectFinal = directNeedsServerTool ? '' : cleanResponseText(directAccumulated);
         if (cleanedDirectFinal && cleanedDirectFinal.trim()) {
@@ -6961,6 +6978,37 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
           if (directTimer) { clearInterval(directTimer); directTimer = null; }
           typingTimerRef.current = null;
           finishStreaming(placeholderId, cleanedDirectFinal, directStreamRes?.usage || null);
+          if (!isPrivateTurn) {
+            const hasExplicitTag = /\[(MEMORY_SAVE|MEMORY_UPDATE|MEMORY_DELETE|MEMORY_RECALL):/i.test(directAccumulated);
+            triggerMemoryActionsIfNeeded(placeholderId, directAccumulated);
+            const autoSaved = memoryService.ingestCompletedTurn(
+              fullMessage,
+              cleanedDirectFinal,
+              streamingConversationId,
+              activeConv?.title || '',
+              userLanguage,
+              hasExplicitTag
+            );
+            const savedMem = autoSaved?.memory || (autoSaved?.id ? autoSaved : null);
+            if (savedMem && savedMem.content) {
+              const autoKey = `${placeholderId}_AUTO_${savedMem.id}`;
+              setMessages((prev) => prev.map((m) => (
+                m.id === placeholderId
+                  ? {
+                    ...m,
+                    memoryActions: [...(m.memoryActions || []), {
+                      id: autoKey,
+                      type: autoSaved?.updated ? 'update' : 'save',
+                      label: userLanguage === 'id' ? `Memori disimpan: "${savedMem.content.slice(0, 70)}"` : `Memory saved: "${savedMem.content.slice(0, 70)}"`,
+                      category: savedMem.type || 'profil',
+                      detail: savedMem.content,
+                      timestamp: Date.now()
+                    }]
+                  }
+                  : m
+              )));
+            }
+          }
           triggerInlineImageIfNeeded(placeholderId, directAccumulated);
           if (!isPrivateTurn && streamingConversationId) {
             setTimeout(() => generateChatTitle(streamingConversationId), 250);
@@ -6977,6 +7025,11 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
         if (aiDecidedSearchQuery) {
           currentConversationHistoryRef.current = updatedConversationHistory;
           triggerWebSearchIfNeeded(placeholderId, `[SEARCH_REQUEST: ${aiDecidedSearchQuery}]`);
+          return;
+        }
+        if (aiDecidedRecallQuery && !isPrivateTurn) {
+          currentConversationHistoryRef.current = updatedConversationHistory;
+          triggerRecallMemoryIfNeeded(placeholderId, `[RECALL_MEMORY: ${aiDecidedRecallQuery}]`);
           return;
         }
       } catch (directErr) {
@@ -8679,7 +8732,7 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
   // ============================================================
   const triggerRecallMemoryIfNeeded = (messageId, text) => {
     if (!text) return;
-    const recallRequestMatch = text.match(/\[RECALL_MEMORY:\s*(.+?)\]/);
+    const recallRequestMatch = text.match(/\[(?:RECALL_MEMORY|SEARCH_MEMORY|SEARCH_SESSION):\s*(.+?)\]/i);
     if (recallRequestMatch && recallRequestMatch[1]) {
       const recallQuery = recallRequestMatch[1].trim();
 
@@ -8736,13 +8789,13 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
         })
       );
 
-      // 5) Execute recall memory lookup asynchronously
+      // 5) Execute cross-session & core memory lookup asynchronously
       (async () => {
         try {
-          const guestGlobalMemory = '';
+          await new Promise((r) => setTimeout(r, 320));
           const recallResult = memoryService.recallMemory(recallQuery, {
             currentConversationId,
-            globalMemoryText: guestGlobalMemory,
+            conversations,
             language: userLanguage,
             limit: 6
           });
@@ -8775,9 +8828,24 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
                     ? { ...s, isRecalling: false, snippet: snippetSummary }
                     : s
                 );
+                const pillId = `${messageId}_RECALL_${recallQuery}`;
+                const prevActions = msg.memoryActions || [];
+                const nextActions = prevActions.some((a) => a.id === pillId)
+                  ? prevActions
+                  : [...prevActions, {
+                    id: pillId,
+                    type: 'recall',
+                    label: userLanguage === 'id'
+                      ? `Mengingat lintas sesi: "${recallQuery}" (${recallResult.results.length} ingatan)`
+                      : `Recalled across sessions: "${recallQuery}" (${recallResult.results.length} items)`,
+                    category: userLanguage === 'id' ? 'lintas sesi' : 'cross-session',
+                    detail: recallQuery,
+                    timestamp: Date.now()
+                  }];
                 return {
                   ...msg,
-                  memoryRecallSteps: updatedSteps
+                  memoryRecallSteps: updatedSteps,
+                  memoryActions: nextActions
                 };
               }
               return msg;
@@ -8804,11 +8872,17 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
             `2. ${isMaxStepsReached ? 'DO NOT trigger [RECALL_MEMORY] anymore.' : 'If additional keywords are needed, you MAY output [RECALL_MEMORY: new keywords]. Otherwise, IMMEDIATELY PROVIDE YOUR COMPLETE FINAL ANSWER without recall tags.'}\n` +
             `3. Provide a clear, comprehensive, and polite answer.`;
 
-          const historyWithRecall = messages.map(msg =>
-            msg.id === messageId
-              ? { ...msg, text: `[RECALL_MEMORY: ${recallQuery}]`, sender: 'bot' }
-              : msg
-          );
+          const baseRecallHistory = (Array.isArray(currentConversationHistoryRef.current) && currentConversationHistoryRef.current.length > 0)
+            ? currentConversationHistoryRef.current
+            : messages;
+          const hasTargetMsg = baseRecallHistory.some((msg) => msg.id === messageId);
+          const historyWithRecall = hasTargetMsg
+            ? baseRecallHistory.map((msg) => (
+              msg.id === messageId
+                ? { ...msg, text: `[RECALL_MEMORY: ${recallQuery}]`, sender: 'bot' }
+                : msg
+            ))
+            : [...baseRecallHistory, { id: messageId, text: `[RECALL_MEMORY: ${recallQuery}]`, sender: 'bot' }];
 
           const newAbortController = new AbortController();
           abortControllerRef.current = newAbortController;
@@ -8981,7 +9055,12 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
             return updated;
           });
 
+          if (!isPrivateSession(currentConversationId)) {
+            triggerMemoryActionsIfNeeded(messageId, rawRecallText);
+          }
           isRecallAbortedRef.current = false;
+          isProcessingRef.current = false;
+          setLoading(false);
           setIsSendGenerating(false);
           isSendGeneratingRef.current = false;
           setConvLoading(false);
