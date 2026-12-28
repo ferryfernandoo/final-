@@ -1,6 +1,6 @@
 export const config = { runtime: 'edge' };
 
-const FALLBACK_BACKEND_URL = process.env.PUBLIC_BACKEND_URL || 'https://380e7ce99de8ab.app.lhr.life';
+const FALLBACK_BACKEND_URL = process.env.PUBLIC_BACKEND_URL || 'https://fb0e9ec3a59a2c.app.lhr.life';
 
 export default async function handler(req) {
   if (req.method === 'OPTIONS') {
