@@ -6,12 +6,16 @@
 // deepernova-rust-controller in ~300ms (no 25s Vercel rebuild wait!).
 // ============================================================
 
+const TUNNEL_GIST_ID = '6ba3a43b802d2b1aa3c13b60952e3195';
+const TUNNEL_GIST_API_URL = `https://api.github.com/gists/${TUNNEL_GIST_ID}`;
 const TUNNEL_GIST_RAW_URL =
-  'https://gist.githubusercontent.com/ferryfernandoo/6ba3a43b802d2b1aa3c13b60952e3195/raw/deepernova_tunnel.json';
+  `https://gist.githubusercontent.com/ferryfernandoo/${TUNNEL_GIST_ID}/raw/deepernova_tunnel.json`;
 
 let _cachedOrigin = '';
 let _cachedAtMs = 0;
+let _lastApiRefreshMs = 0;
 const CACHE_TTL_MS = 12_000;
+const API_REFRESH_COOLDOWN_MS = 8_000;
 
 function isAllowedTunnelOrigin(rawUrl = '') {
   try {
@@ -36,6 +40,39 @@ export async function getLiveTunnelOrigin(fallbackOrigin = '', forceRefresh = fa
   }
 
   if (forceRefresh || !_cachedOrigin) {
+    // 1. Primary: Real-time GitHub Gist REST API (0s CDN cache! Instant tunnel rotation visibility!)
+    if (now - _lastApiRefreshMs >= API_REFRESH_COOLDOWN_MS) {
+      _lastApiRefreshMs = now;
+      try {
+        const apiResp = await fetch(TUNNEL_GIST_API_URL, {
+          method: 'GET',
+          cache: 'no-store',
+          headers: {
+            Accept: 'application/vnd.github+json',
+            'User-Agent': 'deepernova-edge'
+          }
+        });
+        if (apiResp.ok) {
+          const gistData = await apiResp.json();
+          const contentRaw = String(gistData?.files?.['deepernova_tunnel.json']?.content || '')
+            .replace(/^\uFEFF/, '')
+            .trim();
+          if (contentRaw) {
+            const parsed = JSON.parse(contentRaw);
+            const candidate = String(parsed?.backendUrl || parsed?.backend || '').replace(/\/+$/, '');
+            if (isAllowedTunnelOrigin(candidate)) {
+              _cachedOrigin = candidate;
+              _cachedAtMs = now;
+              return _cachedOrigin;
+            }
+          }
+        }
+      } catch {
+        // Fall through to raw URL fallback
+      }
+    }
+
+    // 2. Secondary: Raw Gist CDN URL (zero API rate limit)
     try {
       const resp = await fetch(`${TUNNEL_GIST_RAW_URL}?t=${now}`, {
         method: 'GET',

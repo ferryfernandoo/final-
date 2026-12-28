@@ -1,4 +1,4 @@
-import { fetchWithLiveTunnel } from '../_tunnel.js';
+import { fetchWithLiveTunnel } from './_tunnel.js';
 
 const FALLBACK_SEARCH_URL = 'https://eac3456647e776.app.lhr.life';
 

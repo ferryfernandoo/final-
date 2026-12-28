@@ -263,15 +263,7 @@
     },
     {
       "destination": "/api/auth/me",
-      "source": "/api/auth/me"
-    },
-    {
-      "destination": "/api/auth/me",
       "source": "/auth/me"
-    },
-    {
-      "destination": "/api/conversations",
-      "source": "/api/conversations"
     },
     {
       "destination": "/api/conversations",
