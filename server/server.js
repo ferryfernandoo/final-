@@ -5933,7 +5933,8 @@ app.get('/api/conversations', (req, res) => {
         }
       }
 
-      const conversations = sessions.map(session => {
+      const conversations = sessions.map((session, sessionIdx) => {
+        const isRecentFullRoom = sessionIdx < 8;
         const rawMessages = session.messagesJson ? JSON.parse(session.messagesJson).filter(m => m.id) : [];
         const sessionImages = imagesBySessionMap.get(session.id) || [];
 
@@ -5941,11 +5942,27 @@ app.get('/api/conversations', (req, res) => {
           .map(msg => {
             const processedMsg = { ...msg, isStreaming: false, isThinking: false, isSearching: false };
             if (msg.searchSourcesJson) {
-              try { processedMsg.searchSources = JSON.parse(msg.searchSourcesJson); } catch (_e) { processedMsg.searchSources = []; }
+              try {
+                const parsedSrc = JSON.parse(msg.searchSourcesJson);
+                if (Array.isArray(parsedSrc)) {
+                  // Keep full sources on newest 8 rooms; compact older rooms to slash initial payload by ~70%!
+                  processedMsg.searchSources = isRecentFullRoom
+                    ? parsedSrc.slice(0, 10)
+                    : parsedSrc.slice(0, 6).map((s) => ({
+                      title: s.title,
+                      link: s.link || s.url,
+                      url: s.url || s.link,
+                      domain: s.domain,
+                      thumbnail: s.thumbnail
+                    }));
+                }
+              } catch (_e) { processedMsg.searchSources = []; }
               delete processedMsg.searchSourcesJson;
             }
             if (msg.searchImagesJson) {
-              try { processedMsg.searchImages = JSON.parse(msg.searchImagesJson); } catch (_e) { processedMsg.searchImages = []; }
+              if (isRecentFullRoom) {
+                try { processedMsg.searchImages = JSON.parse(msg.searchImagesJson).slice(0, 6); } catch (_e) { processedMsg.searchImages = []; }
+              }
               delete processedMsg.searchImagesJson;
             }
             if (msg.metadataJson) {
@@ -5956,6 +5973,9 @@ app.get('/api/conversations', (req, res) => {
                   if (parsedMeta.downloadUrl) processedMsg.downloadUrl = parsedMeta.downloadUrl;
                   if (parsedMeta.fileName) processedMsg.fileName = parsedMeta.fileName;
                   if (parsedMeta.downloadSummary) processedMsg.downloadSummary = parsedMeta.downloadSummary;
+                  if (Array.isArray(parsedMeta.memoryActions) && parsedMeta.memoryActions.length > 0) {
+                    processedMsg.memoryActions = parsedMeta.memoryActions;
+                  }
                 }
               } catch (_e) { }
               delete processedMsg.metadataJson;

@@ -730,21 +730,16 @@ async fn refresh_all_tunnels(state: &Arc<ControllerState>) -> Result<TunnelState
     }
 
     let root = state.root_dir.clone();
-    // Spawn only 2 tunnels (Backend :3001 & Search :4000) to stay within localhost.run's 2-tunnel/IP cap
-    // and prevent subdomain collisions / 502 "No tunnel here" evictions. Order DTE rides on Backend/_dte/.
-    let (b_res, s_res) = tokio::join!(
-        spawn_cloudflared_tunnel(&root, 3001, "Backend"),
-        spawn_cloudflared_tunnel(&root, 4000, "Search"),
-    );
-
-    let (b_url, b_child) = b_res?;
-    let (s_url, s_child) = s_res?;
+    // Single UNIFIED tunnel on port :3001 (Rust Core Edge routes Backend :3002, Office :3006,
+    // Search :4000, and DTE /_dte/). Eliminates localhost.run 2-tunnel subdomain collisions & halves CF 429 load!
+    let (b_url, b_child) = spawn_cloudflared_tunnel(&root, 3001, "Unified").await?;
+    let s_url = b_url.clone();
     let d_url = b_url.clone();
 
     {
         let mut tc = state.tunnel_children.write().await;
         tc.backend = Some(b_child);
-        tc.search = Some(s_child);
+        tc.search = None;
         tc.dte = None;
     }
 
@@ -959,10 +954,9 @@ async fn main() {
                 let (has_managed, all_children_alive) = {
                     let mut tc = tunnel_state.tunnel_children.write().await;
                     let b_managed = tc.backend.is_some();
-                    let s_managed = tc.search.is_some();
-                    if b_managed && s_managed {
+                    if b_managed {
                         let b_alive = tc.backend.as_mut().map(|c| matches!(c.try_wait(), Ok(None))).unwrap_or(false);
-                        let s_alive = tc.search.as_mut().map(|c| matches!(c.try_wait(), Ok(None))).unwrap_or(false);
+                        let s_alive = tc.search.as_mut().map(|c| matches!(c.try_wait(), Ok(None))).unwrap_or(true);
                         let d_alive = tc.dte.as_mut().map(|c| matches!(c.try_wait(), Ok(None))).unwrap_or(true);
                         (true, b_alive && s_alive && d_alive)
                     } else {
@@ -973,44 +967,24 @@ async fn main() {
                 if has_managed {
                     if !all_children_alive {
                         consecutive_lhr_fails = 0;
-                        println!("🦀 [Orchestrator] A managed cloudflared/ssh tunnel process exited -> refreshing tunnels...");
+                        println!("🦀 [Orchestrator] Managed tunnel process exited -> refreshing unified tunnel...");
                         let _ = refresh_all_tunnels(&tunnel_state).await;
-                    } else if cur.backend_url.contains(".lhr.life")
-                        || cur.search_url.contains(".lhr.life")
-                        || cur.dte_url.contains(".lhr.life")
-                    {
-                        // localhost.run (*.lhr.life) drops server-side (HTTP 502 "This tunnel isn't connected")
-                        // while ssh.exe stays alive. Heal immediately on failure and upgrade back to Cloudflare when available.
-                        let b_ok = if cur.backend_url.contains(".lhr.life") {
-                            check_url_alive(&client, &format!("{}/health", cur.backend_url)).await
-                        } else {
-                            true
-                        };
-                        let s_ok = if cur.search_url.contains(".lhr.life") {
-                            check_url_alive(&client, &format!("{}/api/crawler/status", cur.search_url)).await
-                        } else {
-                            true
-                        };
-                        let dte_probe_path = if cur.dte_url == cur.backend_url { "/_dte/api/ping" } else { "/api/ping" };
-                        let d_ok = if cur.dte_url.contains(".lhr.life") {
-                            check_url_alive(&client, &format!("{}{}", cur.dte_url, dte_probe_path)).await
-                        } else {
-                            true
-                        };
+                    } else if cur.backend_url.contains(".lhr.life") {
+                        // Require 3 consecutive probe failures before rotating (stops 1-hiccup Vercel rebuild storms!)
+                        let b_ok = check_url_alive(&client, &format!("{}/health", cur.backend_url)).await;
                         let age_secs = now_epoch_secs().saturating_sub(cur.updated_at);
-                        if !b_ok || !s_ok || !d_ok {
+                        if !b_ok {
                             consecutive_lhr_fails += 1;
-                            if consecutive_lhr_fails >= 1 {
+                            println!("🦀 [Orchestrator] *.lhr.life health hiccup ({}/3)...", consecutive_lhr_fails);
+                            if consecutive_lhr_fails >= 3 {
                                 consecutive_lhr_fails = 0;
-                                println!(
-                                    "🦀 [Orchestrator] Managed *.lhr.life tunnel drop (b={}, s={}, d={}) -> refreshing tunnels immediately...",
-                                    b_ok, s_ok, d_ok
-                                );
+                                println!("🦀 [Orchestrator] Unified *.lhr.life tunnel confirmed down (3x) -> refreshing...");
                                 let _ = refresh_all_tunnels(&tunnel_state).await;
                             }
-                        } else if age_secs >= 600 {
+                        } else if age_secs >= 1800 {
+                            // Try upgrading back to Cloudflare every 30 min (not 10m!) to respect CF 429 cooldown
                             consecutive_lhr_fails = 0;
-                            println!("🦀 [Orchestrator] Upgrading *.lhr.life fallback tunnels back to Cloudflare...");
+                            println!("🦀 [Orchestrator] Upgrading *.lhr.life tunnel back to Cloudflare...");
                             let _ = refresh_all_tunnels(&tunnel_state).await;
                         } else {
                             consecutive_lhr_fails = 0;

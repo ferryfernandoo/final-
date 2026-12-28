@@ -159,10 +159,23 @@ class ConversationPersistenceService {
       },
     });
     try {
-      let response = await attemptFetch();
-      if (response.status >= 500) {
-        await new Promise((r) => setTimeout(r, 700));
-        response = await attemptFetch();
+      let response = null;
+      const retryDelays = [450, 950, 1600];
+      for (let attempt = 0; attempt <= retryDelays.length; attempt++) {
+        try {
+          response = await attemptFetch();
+          if (response.status >= 500 && attempt < retryDelays.length) {
+            await new Promise((r) => setTimeout(r, retryDelays[attempt]));
+            continue;
+          }
+          break;
+        } catch (netErr) {
+          if (attempt < retryDelays.length) {
+            await new Promise((r) => setTimeout(r, retryDelays[attempt]));
+            continue;
+          }
+          throw netErr;
+        }
       }
 
       if (!response.ok) {

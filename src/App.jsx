@@ -449,7 +449,7 @@ function App() {
 
       try {
         const authCtrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-        const authTimeout = authCtrl ? setTimeout(() => authCtrl.abort(), 4500) : null;
+        const authTimeout = authCtrl ? setTimeout(() => authCtrl.abort(), 10000) : null;
         const response = await fetch(`${API_BASE_URL}/auth/me`, {
           credentials: 'include',
           signal: authCtrl?.signal

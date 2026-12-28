@@ -25,6 +25,7 @@ struct CoreEdgeState {
     client: reqwest::Client,
     worker_base: String,
     office_base: String,
+    search_base: String,
     gateway_base: String,
     gpu_llm_base: String,
     worker_port: u16,
@@ -417,8 +418,39 @@ async fn proxy_to_worker(
         .path_and_query()
         .map(|pq| pq.as_str())
         .unwrap_or("/");
+    let is_search_route = path_and_query == "/api/search"
+        || path_and_query.starts_with("/api/search?")
+        || path_and_query.starts_with("/api/v1/search")
+        || path_and_query.starts_with("/api/v1/images")
+        || path_and_query.starts_with("/api/v1/news")
+        || path_and_query.starts_with("/api/v1/health")
+        || path_and_query.starts_with("/api/v1/crawler")
+        || path_and_query.starts_with("/api/crawler")
+        || path_and_query.starts_with("/api/suggestions/trending")
+        || path_and_query.starts_with("/api/images/crawl")
+        || path_and_query.starts_with("/api/images/recent")
+        || path_and_query.starts_with("/api/images/stats")
+        || path_and_query.starts_with("/api/tunnel/info")
+        || path_and_query.starts_with("/api/ai/")
+        || path_and_query == "/api/news"
+        || path_and_query.starts_with("/api/news/")
+        || path_and_query.starts_with("/api/news?")
+        || path_and_query == "/api/tokoh"
+        || path_and_query.starts_with("/api/tokoh/")
+        || path_and_query.starts_with("/api/tokoh?")
+        || path_and_query == "/api/geo"
+        || path_and_query.starts_with("/api/geo/")
+        || path_and_query.starts_with("/api/geo?")
+        || path_and_query == "/api/crawl"
+        || path_and_query.starts_with("/api/crawl/")
+        || path_and_query == "/api/economics"
+        || path_and_query.starts_with("/api/economics/")
+        || path_and_query.starts_with("/api/proxy-image");
+
     let upstream_base = if path_and_query.starts_with("/api/office-agent") {
         &state.office_base
+    } else if is_search_route {
+        &state.search_base
     } else {
         &state.worker_base
     };
@@ -515,6 +547,11 @@ async fn main() {
         .trim_end_matches('/')
         .to_string();
 
+    let search_base = env::var("RUST_SEARCH_URL")
+        .unwrap_or_else(|_| "http://127.0.0.1:4000".to_string())
+        .trim_end_matches('/')
+        .to_string();
+
     let gateway_base = env::var("RUST_GATEWAY_URL")
         .unwrap_or_else(|_| "http://127.0.0.1:3005".to_string())
         .trim_end_matches('/')
@@ -547,6 +584,7 @@ async fn main() {
         client,
         worker_base: worker_base.clone(),
         office_base,
+        search_base,
         gateway_base,
         gpu_llm_base,
         worker_port,
