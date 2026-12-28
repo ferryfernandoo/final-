@@ -142,15 +142,15 @@
   ],
   "rewrites": [
     {
-      "destination": "https://a07aa0695646f7.app.lhr.life/api/chat/jobs/start",
+      "destination": "https://380e7ce99de8ab.app.lhr.life/api/chat/jobs/start",
       "source": "/api/chat/jobs/start"
     },
     {
-      "destination": "https://a07aa0695646f7.app.lhr.life/api/chat/jobs/active",
+      "destination": "https://380e7ce99de8ab.app.lhr.life/api/chat/jobs/active",
       "source": "/api/chat/jobs/active"
     },
     {
-      "destination": "https://a07aa0695646f7.app.lhr.life/api/chat/jobs/sync",
+      "destination": "https://380e7ce99de8ab.app.lhr.life/api/chat/jobs/sync",
       "source": "/api/chat/jobs/sync"
     },
     {
@@ -158,11 +158,11 @@
       "source": "/api/chat/jobs/:jobId/stream"
     },
     {
-      "destination": "https://a07aa0695646f7.app.lhr.life/api/chat/jobs/stream/:sessionId",
+      "destination": "https://380e7ce99de8ab.app.lhr.life/api/chat/jobs/stream/:sessionId",
       "source": "/api/chat/jobs/stream/:sessionId"
     },
     {
-      "destination": "https://a07aa0695646f7.app.lhr.life/api/chat/jobs/:jobId",
+      "destination": "https://380e7ce99de8ab.app.lhr.life/api/chat/jobs/:jobId",
       "source": "/api/chat/jobs/:jobId"
     },
     {
@@ -174,7 +174,7 @@
       "source": "/api/subagent/orchestrate"
     },
     {
-      "destination": "https://a07aa0695646f7.app.lhr.life/api/chat/stop",
+      "destination": "https://380e7ce99de8ab.app.lhr.life/api/chat/stop",
       "source": "/api/chat/stop"
     },
     {
@@ -254,23 +254,23 @@
       "source": "/api/status"
     },
     {
-      "destination": "https://a07aa0695646f7.app.lhr.life/api/agent",
+      "destination": "https://380e7ce99de8ab.app.lhr.life/api/agent",
       "source": "/api/agent"
     },
     {
-      "destination": "https://a07aa0695646f7.app.lhr.life/api/agent/:path*",
+      "destination": "https://380e7ce99de8ab.app.lhr.life/api/agent/:path*",
       "source": "/api/agent/:path*"
     },
     {
-      "destination": "https://a07aa0695646f7.app.lhr.life/api/auth/me",
+      "destination": "https://380e7ce99de8ab.app.lhr.life/api/auth/me",
       "source": "/api/auth/me"
     },
     {
-      "destination": "https://a07aa0695646f7.app.lhr.life/api/conversations",
+      "destination": "https://380e7ce99de8ab.app.lhr.life/api/conversations",
       "source": "/api/conversations"
     },
     {
-      "destination": "https://a07aa0695646f7.app.lhr.life/api/conversations/:path*",
+      "destination": "https://380e7ce99de8ab.app.lhr.life/api/conversations/:path*",
       "source": "/api/conversations/:path*"
     },
     {
@@ -342,47 +342,47 @@
       "source": "/dte/:path*"
     },
     {
-      "destination": "https://a07aa0695646f7.app.lhr.life/_dte/api/ping",
+      "destination": "https://380e7ce99de8ab.app.lhr.life/_dte/api/ping",
       "source": "/api/ping"
     },
     {
-      "destination": "https://a07aa0695646f7.app.lhr.life/_dte/api/ping",
+      "destination": "https://380e7ce99de8ab.app.lhr.life/_dte/api/ping",
       "source": "/api/dte/ping"
     },
     {
-      "destination": "https://a07aa0695646f7.app.lhr.life/_dte/api/auth/:path*",
+      "destination": "https://380e7ce99de8ab.app.lhr.life/_dte/api/auth/:path*",
       "source": "/api/auth/:path*"
     },
     {
-      "destination": "https://a07aa0695646f7.app.lhr.life/_dte/api/items",
+      "destination": "https://380e7ce99de8ab.app.lhr.life/_dte/api/items",
       "source": "/api/items"
     },
     {
-      "destination": "https://a07aa0695646f7.app.lhr.life/_dte/api/items/:path*",
+      "destination": "https://380e7ce99de8ab.app.lhr.life/_dte/api/items/:path*",
       "source": "/api/items/:path*"
     },
     {
-      "destination": "https://a07aa0695646f7.app.lhr.life/_dte/api/admin",
+      "destination": "https://380e7ce99de8ab.app.lhr.life/_dte/api/admin",
       "source": "/api/admin"
     },
     {
-      "destination": "https://a07aa0695646f7.app.lhr.life/_dte/api/admin/:path*",
+      "destination": "https://380e7ce99de8ab.app.lhr.life/_dte/api/admin/:path*",
       "source": "/api/admin/:path*"
     },
     {
-      "destination": "https://a07aa0695646f7.app.lhr.life/_dte/api/requests",
+      "destination": "https://380e7ce99de8ab.app.lhr.life/_dte/api/requests",
       "source": "/api/requests"
     },
     {
-      "destination": "https://a07aa0695646f7.app.lhr.life/_dte/api/requests/:path*",
+      "destination": "https://380e7ce99de8ab.app.lhr.life/_dte/api/requests/:path*",
       "source": "/api/requests/:path*"
     },
     {
-      "destination": "https://a07aa0695646f7.app.lhr.life/_dte/api/:path*",
+      "destination": "https://380e7ce99de8ab.app.lhr.life/_dte/api/:path*",
       "source": "/api/dte/:path*"
     },
     {
-      "destination": "https://a07aa0695646f7.app.lhr.life/_dte/uploads/:path*",
+      "destination": "https://380e7ce99de8ab.app.lhr.life/_dte/uploads/:path*",
       "source": "/uploads/:path*"
     },
     {
@@ -434,27 +434,27 @@
       "source": "/api/proxy-image"
     },
     {
-      "destination": "https://a07aa0695646f7.app.lhr.life/api/:path*",
+      "destination": "https://380e7ce99de8ab.app.lhr.life/api/:path*",
       "source": "/api/upstream/:path*"
     },
     {
-      "destination": "https://a07aa0695646f7.app.lhr.life/api/:path*",
+      "destination": "https://380e7ce99de8ab.app.lhr.life/api/:path*",
       "source": "/api/:path*"
     },
     {
-      "destination": "https://a07aa0695646f7.app.lhr.life/auth/:path*",
+      "destination": "https://380e7ce99de8ab.app.lhr.life/auth/:path*",
       "source": "/auth/:path*"
     },
     {
-      "destination": "https://a07aa0695646f7.app.lhr.life/v1/:path*",
+      "destination": "https://380e7ce99de8ab.app.lhr.life/v1/:path*",
       "source": "/v1/:path*"
     },
     {
-      "destination": "https://a07aa0695646f7.app.lhr.life/download/:path*",
+      "destination": "https://380e7ce99de8ab.app.lhr.life/download/:path*",
       "source": "/download/:path*"
     },
     {
-      "destination": "https://a07aa0695646f7.app.lhr.life/watermarked/:path*",
+      "destination": "https://380e7ce99de8ab.app.lhr.life/watermarked/:path*",
       "source": "/watermarked/:path*"
     },
     {
