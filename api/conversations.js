@@ -2,7 +2,7 @@ import { fetchWithLiveTunnel } from './_tunnel.js';
 
 export const config = { runtime: 'edge' };
 
-const BACKEND_ORIGIN = 'https://c5bd0ebae2a07d.app.lhr.life';
+const BACKEND_ORIGIN = 'https://eac3456647e776.app.lhr.life';
 
 export default async function handler(req) {
   if (req.method === 'OPTIONS') {

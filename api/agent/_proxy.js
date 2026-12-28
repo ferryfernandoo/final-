@@ -2,7 +2,7 @@ import { fetchWithLiveTunnel } from '../_tunnel.js';
 
 const FALLBACK_BACKEND_URL =
   (typeof globalThis !== 'undefined' && globalThis.process?.env?.PUBLIC_BACKEND_URL) ||
-  'https://c5bd0ebae2a07d.app.lhr.life';
+  'https://eac3456647e776.app.lhr.life';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',

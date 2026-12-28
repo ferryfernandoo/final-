@@ -1,6 +1,6 @@
 import { fetchWithLiveTunnel } from '../../_tunnel.js';
 
-const FALLBACK_BACKEND_URL = 'https://c5bd0ebae2a07d.app.lhr.life';
+const FALLBACK_BACKEND_URL = 'https://eac3456647e776.app.lhr.life';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
