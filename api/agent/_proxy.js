@@ -1,3 +1,5 @@
+import { fetchWithLiveTunnel } from '../_tunnel.js';
+
 const FALLBACK_BACKEND_URL =
   (typeof globalThis !== 'undefined' && globalThis.process?.env?.PUBLIC_BACKEND_URL) ||
   'https://c5bd0ebae2a07d.app.lhr.life';
@@ -11,7 +13,7 @@ const CORS_HEADERS = {
 
 /**
  * Transparently proxy all /api/agent/* requests to the live Express sandbox server
- * so session history, file writes, downloads, ZIP archives, code execution, and HTML previews share one filesystem.
+ * with zero-redeploy Gist tunnel failover so session history, files, and previews stay online during rotations.
  */
 export async function proxyAgentBackend(req, defaultSubPath = '') {
   if (req.method === 'OPTIONS') {
@@ -39,59 +41,41 @@ export async function proxyAgentBackend(req, defaultSubPath = '') {
   const hasBody = !['GET', 'HEAD', 'OPTIONS'].includes(req.method.toUpperCase());
   const bodyBuffer = hasBody ? await req.arrayBuffer().catch(() => null) : null;
 
-  const candidateBases = [
-    FALLBACK_BACKEND_URL.replace(/\/$/, '') + '/api',
-    new URL('/api/upstream', incomingUrl.origin).toString().replace(/\/$/, ''),
-  ];
-
   let lastErr = null;
-  for (const base of candidateBases) {
-    const targetUrl = `${base}${subPath}${incomingUrl.search}`;
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try {
-        const upstreamResp = await fetch(targetUrl, {
-          method: req.method,
-          headers: forwardHeaders,
-          body: bodyBuffer && bodyBuffer.byteLength > 0 ? bodyBuffer : undefined,
-        });
+  try {
+    const upstreamResp = await fetchWithLiveTunnel(
+      `/api${subPath}${incomingUrl.search}`,
+      {
+        method: req.method,
+        headers: forwardHeaders,
+        body: bodyBuffer && bodyBuffer.byteLength > 0 ? bodyBuffer : undefined,
+      },
+      FALLBACK_BACKEND_URL
+    );
 
-        if (upstreamResp.status >= 502) {
-          lastErr = new Error(`Upstream HTTP ${upstreamResp.status}`);
-          if (attempt === 0) {
-            await new Promise((r) => setTimeout(r, 300));
-            continue;
-          }
-          break;
-        }
-
-        const respHeaders = new Headers(CORS_HEADERS);
-        const passThroughKeys = [
-          'content-type',
-          'content-disposition',
-          'content-length',
-          'cache-control',
-          'x-content-type-options',
-        ];
-        for (const h of passThroughKeys) {
-          const val = upstreamResp.headers.get(h);
-          if (val) respHeaders.set(h, val);
-        }
-
-        if (!respHeaders.has('cache-control')) {
-          respHeaders.set('cache-control', 'no-cache, no-transform');
-        }
-
-        return new Response(upstreamResp.body, {
-          status: upstreamResp.status,
-          headers: respHeaders,
-        });
-      } catch (err) {
-        lastErr = err;
-        if (attempt === 0) {
-          await new Promise((r) => setTimeout(r, 300));
-        }
-      }
+    const respHeaders = new Headers(CORS_HEADERS);
+    const passThroughKeys = [
+      'content-type',
+      'content-disposition',
+      'content-length',
+      'cache-control',
+      'x-content-type-options',
+    ];
+    for (const h of passThroughKeys) {
+      const val = upstreamResp.headers.get(h);
+      if (val) respHeaders.set(h, val);
     }
+
+    if (!respHeaders.has('cache-control')) {
+      respHeaders.set('cache-control', 'no-cache, no-transform');
+    }
+
+    return new Response(upstreamResp.body, {
+      status: upstreamResp.status,
+      headers: respHeaders,
+    });
+  } catch (err) {
+    lastErr = err;
   }
 
   return new Response(

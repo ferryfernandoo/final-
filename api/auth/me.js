@@ -1,3 +1,5 @@
+import { fetchWithLiveTunnel } from '../_tunnel.js';
+
 export const config = { runtime: 'edge' };
 
 const BACKEND_ORIGIN = 'https://c5bd0ebae2a07d.app.lhr.life';
@@ -5,15 +7,19 @@ const BACKEND_ORIGIN = 'https://c5bd0ebae2a07d.app.lhr.life';
 export default async function handler(req) {
   try {
     const cookie = req.headers.get('cookie') || '';
-    const upstreamResp = await fetch(`${BACKEND_ORIGIN}/auth/me`, {
-      method: 'GET',
-      headers: {
-        ...(cookie ? { cookie } : {}),
-        'accept': 'application/json',
-        'user-agent': req.headers.get('user-agent') || 'Mozilla/5.0'
+    const upstreamResp = await fetchWithLiveTunnel(
+      '/auth/me',
+      {
+        method: 'GET',
+        headers: {
+          ...(cookie ? { cookie } : {}),
+          'accept': 'application/json',
+          'user-agent': req.headers.get('user-agent') || 'Mozilla/5.0'
+        },
+        redirect: 'manual'
       },
-      redirect: 'manual'
-    });
+      BACKEND_ORIGIN
+    );
 
     const bodyText = await upstreamResp.text();
     const headers = new Headers({

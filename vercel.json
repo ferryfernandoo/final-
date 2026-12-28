@@ -262,15 +262,19 @@
       "source": "/api/agent/:path*"
     },
     {
-      "destination": "https://c5bd0ebae2a07d.app.lhr.life/api/auth/me",
+      "destination": "/api/auth/me",
       "source": "/api/auth/me"
     },
     {
-      "destination": "https://c5bd0ebae2a07d.app.lhr.life/api/conversations",
+      "destination": "/api/auth/me",
+      "source": "/auth/me"
+    },
+    {
+      "destination": "/api/conversations",
       "source": "/api/conversations"
     },
     {
-      "destination": "https://c5bd0ebae2a07d.app.lhr.life/api/conversations/:path*",
+      "destination": "/api/conversations",
       "source": "/api/conversations/:path*"
     },
     {

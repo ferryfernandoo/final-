@@ -1,3 +1,5 @@
+import { fetchWithLiveTunnel } from '../_tunnel.js';
+
 const FALLBACK_SEARCH_URL = 'https://c5bd0ebae2a07d.app.lhr.life';
 
 export const config = {
@@ -5,18 +7,15 @@ export const config = {
 };
 
 export default async function handler(req) {
-  const incomingUrl = new URL(req.url);
-  const candidates = [
-    new URL('/api/v1/health', incomingUrl.origin).toString(),
-    `${FALLBACK_SEARCH_URL}/api/status`
-  ];
-
-  // Try live Search Engine & Crawler /api/status directly first
   try {
-    const resp = await fetch(candidates[1], {
-      method: 'GET',
-      headers: { Accept: 'application/json' }
-    });
+    const resp = await fetchWithLiveTunnel(
+      '/api/status',
+      {
+        method: 'GET',
+        headers: { Accept: 'application/json' }
+      },
+      FALLBACK_SEARCH_URL
+    );
     if (resp.ok) {
       const bodyText = await resp.text();
       return new Response(bodyText, {
@@ -45,4 +44,3 @@ export default async function handler(req) {
     }
   });
 }
-

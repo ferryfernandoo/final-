@@ -524,6 +524,35 @@ fn replace_all_tunnel_urls(content: &str, new_url: &str) -> String {
 }
 
 fn sync_configs_and_push(root_dir: &StdPath, backend_url: &str, search_url: &str, dte_url: &str) {
+    // 0. INSTANT ZERO-REDEPLOY LIVE TUNNEL UPDATE (<300ms!) via unlisted GitHub Gist
+    // Vercel Edge functions (api/_tunnel.js) read this immediately on any 502/503 without waiting for a 25s rebuild!
+    let gist_payload = json!({
+        "backendUrl": backend_url,
+        "searchUrl": search_url,
+        "dteUrl": dte_url,
+        "updatedAt": now_epoch_secs()
+    });
+    let tmp_gist_path = std::env::temp_dir().join("deepernova_tunnel.json");
+    if fs::write(&tmp_gist_path, serde_json::to_string(&gist_payload).unwrap_or_default()).is_ok() {
+        let gh_status = std::process::Command::new("gh")
+            .args([
+                "gist",
+                "edit",
+                "6ba3a43b802d2b1aa3c13b60952e3195",
+                "-f",
+                "deepernova_tunnel.json",
+                &tmp_gist_path.to_string_lossy(),
+            ])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+        if matches!(gh_status, Ok(s) if s.success()) {
+            println!("🦀 [Orchestrator] Live Gist tunnel registry updated instantly (<300ms): {}", backend_url);
+        } else {
+            eprintln!("🦀 [Orchestrator] Gist tunnel registry update warning (continuing git push)");
+        }
+    }
+
     // 1. active_tunnel.json
     let active_json = json!({
         "backend": backend_url,
@@ -610,6 +639,7 @@ fn sync_configs_and_push(root_dir: &StdPath, backend_url: &str, search_url: &str
         "api/chat/jobs/_proxy.js",
         "api/subagent/orchestrate.js",
         "api/auth/me.js",
+        "api/conversations.js",
         "api/chat/stop.js",
     ];
     for rel in backend_files {
@@ -643,6 +673,7 @@ fn sync_configs_and_push(root_dir: &StdPath, backend_url: &str, search_url: &str
             "api/subagent/orchestrate.js",
             "api/status.js",
             "api/auth/me.js",
+            "api/conversations.js",
             "api/chat/stop.js",
         ])
         .current_dir(&root_str)

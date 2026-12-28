@@ -2527,6 +2527,36 @@ const ChatBot = ({ onLogout, onLoginRequest, user, isAuthenticated, isGuest, onN
           }, 0);
         }
 
+        // Re-try loading cloud history quietly if the tunnel blinked on initial entry (NEVER leave logged-in user with empty sidebar!)
+        if (isAuthenticated && !isGuest && cleanedLoaded.length === 0) {
+          let retryAttempt = 0;
+          const scheduleRetryLoad = () => {
+            if (retryAttempt >= 3) return;
+            retryAttempt++;
+            setTimeout(async () => {
+              try {
+                const retryData = await ConversationPersistenceService.loadConversations(isAuthenticated, isGuest);
+                if (Array.isArray(retryData) && retryData.length > 0) {
+                  const valid = retryData.filter(c => c && c.id && Array.isArray(c.messages) && c.messages.length > 0);
+                  if (valid.length > 0) {
+                    valid.sort((a, b) => parseConvTimestamp(b) - parseConvTimestamp(a));
+                    setConversations((prev) => {
+                      const keepActive = prev.filter(c => String(c.id) === String(currentConversationIdRef.current));
+                      const merged = [...keepActive, ...valid.filter(c => !keepActive.some(k => String(k.id) === String(c.id)))];
+                      return merged;
+                    });
+                    return;
+                  }
+                }
+                scheduleRetryLoad();
+              } catch {
+                scheduleRetryLoad();
+              }
+            }, 1800 * retryAttempt);
+          };
+          scheduleRetryLoad();
+        }
+
         setActiveImageFollowUps([]);
         setUploadedImages([]);
         setUploadedFiles([]);
