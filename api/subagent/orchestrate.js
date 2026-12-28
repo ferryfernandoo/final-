@@ -1,4 +1,4 @@
-const FALLBACK_BACKEND_URL = 'https://poly-payday-number-arise.trycloudflare.com';
+const FALLBACK_BACKEND_URL = 'https://d856e4177d8f8b.app.lhr.life';
 
 export const config = {
   runtime: 'edge',

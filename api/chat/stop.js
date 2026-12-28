@@ -1,6 +1,6 @@
 export const config = { runtime: 'edge' };
 
-const FALLBACK_BACKEND_URL = process.env.PUBLIC_BACKEND_URL || 'https://poly-payday-number-arise.trycloudflare.com';
+const FALLBACK_BACKEND_URL = process.env.PUBLIC_BACKEND_URL || 'https://d856e4177d8f8b.app.lhr.life';
 
 export default async function handler(req) {
   if (req.method === 'OPTIONS') {
