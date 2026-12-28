@@ -1,4 +1,4 @@
-const FALLBACK_BACKEND_URL = 'https://fb0e9ec3a59a2c.app.lhr.life';
+const FALLBACK_BACKEND_URL = 'https://7e650c41f14b84.app.lhr.life';
 
 export const config = {
   runtime: 'edge',
