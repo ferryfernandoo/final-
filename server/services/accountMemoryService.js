@@ -29,7 +29,13 @@ const STOP_WORDS = new Set([
   'udah', 'sudah', 'belum', 'lagi', 'kalau', 'kalo', 'misal', 'misalnya', 'gitu', 'loh',
   'tolong', 'coba', 'buat', 'bikin', 'ada', 'enggak', 'tidak', 'nggak', 'gak', 'ga', 'gk', 'apa', 'gimana',
   'ingat', 'inget', 'tau', 'tahu', 'bahas', 'obrolan', 'chat', 'sesi', 'kemarin', 'tadi', 'sebelumnya',
-  'pernah', 'tentang', 'semua', 'daftar', 'list', 'cek', 'cari', 'carikan', 'nanya', 'tanya', 'bertanya', 'ngobrol'
+  'pernah', 'tentang', 'semua', 'daftar', 'list', 'cek', 'cari', 'carikan', 'nanya', 'tanya', 'bertanya', 'ngobrol',
+  'halo', 'hallo', 'hai', 'hey', 'hi', 'hello', 'selamat', 'pagi', 'siang', 'sore', 'malam', 'petang',
+  'terima', 'kasih', 'makasih', 'thanks', 'thank', 'oke', 'okay', 'sip', 'siap', 'baik', 'bagus', 'keren',
+  'mantap', 'haha', 'hahaha', 'wkwk', 'wkwkwk', 'iya', 'yaa', 'yaudah', 'gapapa', 'sama', 'sangat', 'banget',
+  'lebih', 'sedang', 'cuma', 'hanya', 'tapi', 'namun', 'karena', 'jika', 'bila', 'supaya', 'agar', 'harus',
+  'boleh', 'ingin', 'perlu', 'punya', 'pakai', 'pake', 'jadi', 'akan', 'telah', 'lagi', 'bgt', 'dong', 'nih',
+  'good', 'morning', 'afternoon', 'evening', 'night', 'bye', 'dadah', 'pamit'
 ]);
 
 const TEMPORAL_OR_META_REGEX = /\b(ingat|inget|masih\s+ingat|remember|recall|sesi\s+(?:sebelumnya|tadi|kemarin|lain|awal|terakhir|lama|kita)|chat\s+(?:sebelumnya|tadi|kemarin|terakhir|lama|lain|kita)|obrolan\s+(?:sebelumnya|tadi|kemarin|terakhir|lama|kita)|percakapan\s+(?:sebelumnya|tadi|kemarin|terakhir|lama)|yang\s+(?:tadi|kemarin|pernah|barusan)\s+(?:kita\s+)?(?:bahas|obrolin|bicarakan|kerjakan|buat)|kemarin\s+kita|minggu\s+lalu|bulan\s+lalu|lanjutin\s+(?:yang\s+)?(?:tadi|kemarin)|tentang\s+(?:aku|saya)|profilku|siapa\s+(?:aku|saya)|proyekku|projectku|apa\s+aja\s+yang\s+(?:pernah|sudah)\s+kita|semua\s+(?:sesi|obrolan|chat|memori)|previous\s+(?:session|chat|conversation)|last\s+(?:session|chat)|what\s+do\s+you\s+(?:know|remember)\s+about\s+me)\b/i;
@@ -278,7 +284,8 @@ export function listAccountEpisodicSessions(userId, { excludeSessionId = null, l
  * user_global_memory & memory_long_term strictly for `userId`!
  */
 export function searchAccountMemory({ userId, query = '', excludeSessionId = null, limit = 8 } = {}) {
-  if (!userId) return { results: [], totalSessions: 0, formattedContext: '' };
+  const t0 = performance.now();
+  if (!userId) return { results: [], totalSessions: 0, durationMs: 0, tool: 'conversation_search', isMetaOrTemporal: false, formattedContext: '' };
   initAccountMemoryIndex();
 
   const uid = String(userId);
@@ -480,21 +487,33 @@ export function searchAccountMemory({ userId, query = '', excludeSessionId = nul
     );
   }
 
+  const durationMs = Math.max(1, Math.round(performance.now() - t0));
+  const hasKeywordMatch = finalExchanges.some((ex) => ex.source === 'account_chat_db' && ex.score >= 55);
+  const toolName = (isMetaOrTemporal && !hasKeywordMatch) ? 'recent_chats' : 'conversation_search';
+
   return {
     totalSessions,
+    durationMs,
+    tool: toolName,
+    isMetaOrTemporal,
+    hasKeywordMatch,
     results: [
       ...durableHits.slice(0, 5).map((d) => ({
         type: d.category,
         source: 'account_profile',
         content: d.content,
+        dateWib: d.dateWib || '',
         score: d.score
       })),
       ...finalExchanges.map((ex) => ({
         type: 'session_exchange',
         source: 'account_db',
+        matchOrigin: ex.source || 'account_chat_db',
         sessionId: ex.sessionId,
         sessionTitle: ex.sessionTitle,
         dateWib: ex.dateWib,
+        userSnippet: ex.userText,
+        aiSnippet: ex.aiText || '',
         content: `[Sesi "${ex.sessionTitle}" • ${ex.dateWib}] User: ${ex.userText}${ex.aiText ? ` | AI: ${ex.aiText}` : ''}`,
         score: ex.score
       }))
@@ -504,16 +523,17 @@ export function searchAccountMemory({ userId, query = '', excludeSessionId = nul
 }
 
 /**
- * Build token-frugal, high-recall ChatGPT + Claude Account Memory Block
- * injected automatically on EVERY authenticated turn in /api/chat, /api/upstream/chat, & Office Agent!
+ * Build token-frugal, high-recall ChatGPT + Claude Account Memory Block AND structured Claude tool trace
+ * (emits `conversation_search` / `recent_chats` card metadata whenever past chats were genuinely consulted!)
  */
-export function buildServerAccountMemoryPrompt({ userId, currentSessionId = null, query = '', language = 'id', compact = false } = {}) {
-  if (!userId) return '';
-  if (currentSessionId && String(currentSessionId).startsWith('private_')) return '';
+export function buildServerAccountMemoryWithTrace({ userId, currentSessionId = null, query = '', language = 'id', compact = false } = {}) {
+  if (!userId) return { promptBlock: '', searchEvent: null };
+  if (currentSessionId && String(currentSessionId).startsWith('private_')) return { promptBlock: '', searchEvent: null };
   initAccountMemoryIndex();
 
   const uid = String(userId);
   const sections = [];
+  let searchEvent = null;
 
   // 1. Tier 1: Core Global Memory Profile (ChatGPT Saved Memories / Claude User Profile)
   try {
@@ -542,12 +562,13 @@ export function buildServerAccountMemoryPrompt({ userId, currentSessionId = null
     );
   }
 
-  // 3. Tier 3: Automatic Proactive Cross-Session Deep Recall (ChatGPT Reference Chat History!)
-  const hasQuery = String(query || '').trim().length >= 3;
+  // 3. Tier 3: Automatic Proactive Cross-Session Deep Recall (ChatGPT Reference Chat History + Claude conversation_search!)
+  const cleanQ = String(query || '').trim();
+  const hasQuery = cleanQ.length >= 3;
   if (hasQuery) {
     const recall = searchAccountMemory({
       userId: uid,
-      query,
+      query: cleanQ,
       excludeSessionId: currentSessionId,
       limit: compact ? 4 : 7
     });
@@ -565,26 +586,81 @@ export function buildServerAccountMemoryPrompt({ userId, currentSessionId = null
         chatHits.slice(0, compact ? 3 : 6).map((h, i) => `${i + 1}. ${h.content}`).join('\n')
       );
     }
+
+    // Surface Claude-style "Searched past chats" / "Checked recent chats" disclosure card ONLY when
+    // the query genuinely triggered cross-session recall (meta/temporal memory cue OR strong FTS5 keyword match in another session!)
+    const strongDbHits = chatHits.filter((h) => h.matchOrigin === 'account_chat_db' && (h.score || 0) >= 62);
+    if (recall.isMetaOrTemporal || strongDbHits.length > 0) {
+      const displayHits = (strongDbHits.length > 0 ? strongDbHits : chatHits).slice(0, 5);
+      // Deduplicate displayed session cards by sessionId so Claude's citation list stays crisp
+      const seenSess = new Set();
+      const uniqueMatches = [];
+      for (const h of displayHits) {
+        const sid = h.sessionId || h.sessionTitle || Math.random().toString(36);
+        if (seenSess.has(sid)) continue;
+        seenSess.add(sid);
+        uniqueMatches.push({
+          sessionId: h.sessionId || null,
+          title: h.sessionTitle || 'Obrolan',
+          dateWib: h.dateWib || '',
+          userSnippet: h.userSnippet || '',
+          aiSnippet: h.aiSnippet || '',
+          source: h.source || 'account_db',
+          score: h.score || 0
+        });
+      }
+      const shortQ = cleanQ.length > 72 ? `${cleanQ.slice(0, 71)}…` : cleanQ;
+      const toolLabel = recall.tool === 'recent_chats'
+        ? (language === 'en'
+          ? `Checked recent chats${uniqueMatches.length ? ` · ${uniqueMatches.length} chats` : ''}`
+          : `Memeriksa obrolan terbaru${uniqueMatches.length ? ` · ${uniqueMatches.length} sesi` : ''}`)
+        : (language === 'en'
+          ? `Searched past chats${uniqueMatches.length ? ` · ${uniqueMatches.length} found` : ''}`
+          : `Mencari di arsip obrolan${uniqueMatches.length ? ` · ${uniqueMatches.length} sesi ditemukan` : ''}`);
+
+      searchEvent = {
+        id: `srv_mem_search_${Date.now()}_${crypto.randomBytes(2).toString('hex')}`,
+        type: 'recall',
+        tool: recall.tool,
+        status: 'done',
+        label: toolLabel,
+        query: shortQ,
+        totalSessions: recall.totalSessions || totalSessions,
+        durationMs: recall.durationMs || 5,
+        matches: uniqueMatches,
+        timestamp: Date.now()
+      };
+    }
   }
 
-  if (sections.length === 0) return '';
+  if (sections.length === 0) return { promptBlock: '', searchEvent };
 
   const directive = language === 'en'
     ? 'ACCOUNT MEMORY RULE: You have full access to the user\'s saved account memories and past chat sessions above. Answer questions about previous sessions, projects, preferences, or past discussions accurately and naturally using these facts (NEVER claim "I cannot remember previous chats"). If you need to dig deeper into older sessions not shown above, output ONLY: [RECALL_MEMORY: specific keywords].'
     : 'ATURAN MEMORI AKUN (GAYA CHATGPT & CLAUDE): Kamu memiliki akses penuh ke seluruh riwayat sesi obrolan dan memori tersimpan akun pengguna di atas. Jika pengguna bertanya tentang obrolan sebelumnya, proyek, preferensi, atau riwayat sesi mana pun -> jawab langsung secara akurat, hangat, dan natural berdasarkan data nyata di atas (DILARANG bilang "saya tidak bisa mengingat sesi sebelumnya"). Jika detail spesifik dari sesi sangat lama belum muncul di cuplikan atas, keluarkan HANYA satu baris: [RECALL_MEMORY: kata kunci spesifik] untuk pencarian arsip penuh database akun!';
 
-  return `\n=== 🧠 MEMORI LINTAS SESI DATABASE AKUN ===\n${sections.join('\n\n')}\n\n${directive}\n=== AKHIR MEMORI AKUN ===`;
+  return {
+    promptBlock: `\n=== 🧠 MEMORI LINTAS SESI DATABASE AKUN ===\n${sections.join('\n\n')}\n\n${directive}\n=== AKHIR MEMORI AKUN ===`,
+    searchEvent
+  };
+}
+
+/**
+ * Backwards-compatible prompt-only wrapper
+ */
+export function buildServerAccountMemoryPrompt(opts = {}) {
+  return buildServerAccountMemoryWithTrace(opts).promptBlock;
 }
 
 /**
  * Zero-latency deterministic auto-extractor for durable user facts
- * (persists straight to `memory_long_term` in deepernova.db with dedup!)
+ * (persists straight to `memory_long_term` in deepernova.db with dedup & returns Claude-style write trace events!)
  */
-export function autoExtractAccountFacts({ userId, sessionId = null, userText = '' } = {}) {
-  if (!userId || !userText) return 0;
-  if (sessionId && String(sessionId).startsWith('private_')) return 0;
+export function autoExtractAccountFacts({ userId, sessionId = null, userText = '', language = 'id' } = {}) {
+  if (!userId || !userText) return { savedCount: 0, events: [] };
+  if (sessionId && String(sessionId).startsWith('private_')) return { savedCount: 0, events: [] };
   const text = String(userText || '').trim();
-  if (text.length < 8 || text.length > 1200) return 0;
+  if (text.length < 8 || text.length > 1200) return { savedCount: 0, events: [] };
 
   const patterns = [
     { cat: 'profil', re: /\b(?:nama\s+(?:saya|aku|gue)|panggil\s+(?:saya|aku|gue)|my\s+name\s+is)\s+(?:adalah\s+)?([A-Za-z][A-Za-z0-9 .'-]{1,40})/i },
@@ -594,6 +670,7 @@ export function autoExtractAccountFacts({ userId, sessionId = null, userText = '
   ];
 
   let savedCount = 0;
+  const events = [];
   try {
     const existing = (memoryDb.findByUser(String(userId), 60) || []).map((m) => String(m.summary || '').toLowerCase());
     for (const p of patterns) {
@@ -606,17 +683,46 @@ export function autoExtractAccountFacts({ userId, sessionId = null, userText = '
           memoryDb.create(id, String(userId), fact, p.cat, sessionId ? String(sessionId) : null);
           existing.push(lowFact);
           savedCount++;
+          events.push({
+            id: `srv_mem_write_${id}`,
+            memoryId: id,
+            type: 'save',
+            tool: 'memory_user_edits',
+            operation: 'create',
+            status: 'done',
+            label: language === 'en' ? 'Updated memory' : 'Memori diperbarui',
+            category: p.cat,
+            detail: fact,
+            content: fact,
+            previousContent: null,
+            timestamp: Date.now()
+          });
         }
       }
     }
   } catch { }
-  return savedCount;
+  return { savedCount, events };
+}
+
+/**
+ * Undo / delete a specific saved memory fact strictly owned by `userId`
+ */
+export function deleteAccountFact(userId, factId) {
+  if (!userId || !factId) return false;
+  try {
+    const res = db.prepare('DELETE FROM memory_long_term WHERE id = ? AND userId = ?').run(String(factId), String(userId));
+    return Number(res?.changes || 0) > 0;
+  } catch {
+    return false;
+  }
 }
 
 export default {
   initAccountMemoryIndex,
   listAccountEpisodicSessions,
   searchAccountMemory,
+  buildServerAccountMemoryWithTrace,
   buildServerAccountMemoryPrompt,
-  autoExtractAccountFacts
+  autoExtractAccountFacts,
+  deleteAccountFact
 };

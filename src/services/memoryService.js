@@ -236,6 +236,7 @@ class MemoryService {
    * Searches ALL 70+/hundreds of account sessions in `server/deepernova.db` via FTS5.
    */
   async recallMemoryWithServer(query = '', options = {}) {
+    const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
     const localRes = this.recallMemory(query, options);
     const {
       currentConversationId = null,
@@ -245,8 +246,49 @@ class MemoryService {
       limit = 8
     } = options;
 
+    const toMatchesList = (items = []) => {
+      const seenSess = new Set();
+      const out = [];
+      for (const r of items) {
+        if (!r) continue;
+        if (r.sessionId || r.sessionTitle || r.source === 'account_db' || r.source === 'episodic') {
+          const sid = String(r.sessionId || r.sessionTitle || r.content || '').slice(0, 64);
+          if (seenSess.has(sid)) continue;
+          seenSess.add(sid);
+          out.push({
+            sessionId: r.sessionId || null,
+            title: r.sessionTitle || r.title || (language === 'en' ? 'Past conversation' : 'Obrolan lama'),
+            dateWib: r.dateWib || r.relativeTime || '',
+            userSnippet: r.userSnippet || r.userText || r.content || '',
+            aiSnippet: r.aiSnippet || r.aiText || '',
+            source: r.source || 'account_db',
+            score: r.score || 0
+          });
+        } else if (r.content) {
+          out.push({
+            sessionId: null,
+            title: language === 'en' ? 'Saved memory' : 'Memori tersimpan',
+            dateWib: r.dateWib || '',
+            userSnippet: r.content,
+            aiSnippet: '',
+            source: 'account_profile',
+            score: r.score || 0
+          });
+        }
+        if (out.length >= 6) break;
+      }
+      return out;
+    };
+
     if (!isAuthenticated || isGuest || typeof API_BASE_URL !== 'string') {
-      return localRes;
+      const elapsed = Math.max(1, Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0));
+      return {
+        ...localRes,
+        tool: TEMPORAL_META_REGEX.test(String(query || '')) ? 'recent_chats' : 'conversation_search',
+        durationMs: elapsed,
+        totalAccountSessions: this.episodicSessions.length,
+        matches: toMatchesList(localRes.results || [])
+      };
     }
 
     try {
@@ -260,10 +302,26 @@ class MemoryService {
           limit
         })
       });
-      if (!resp.ok) return localRes;
+      if (!resp.ok) {
+        const elapsed = Math.max(1, Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0));
+        return {
+          ...localRes,
+          tool: TEMPORAL_META_REGEX.test(String(query || '')) ? 'recent_chats' : 'conversation_search',
+          durationMs: elapsed,
+          totalAccountSessions: this.episodicSessions.length,
+          matches: toMatchesList(localRes.results || [])
+        };
+      }
       const srv = await resp.json();
+      const elapsed = Math.max(1, Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0));
       if (!srv?.success || !Array.isArray(srv.results) || srv.results.length === 0) {
-        return localRes;
+        return {
+          ...localRes,
+          tool: srv?.tool || (TEMPORAL_META_REGEX.test(String(query || '')) ? 'recent_chats' : 'conversation_search'),
+          durationMs: srv?.durationMs || elapsed,
+          totalAccountSessions: srv?.totalSessions || this.episodicSessions.length,
+          matches: toMatchesList(localRes.results || [])
+        };
       }
 
       const merged = [];
@@ -289,11 +347,21 @@ class MemoryService {
       return {
         ...localRes,
         results: finalResults,
-        totalAccountSessions: srv.totalSessions || 0,
+        matches: toMatchesList(finalResults),
+        tool: srv.tool || 'conversation_search',
+        durationMs: srv.durationMs || elapsed,
+        totalAccountSessions: srv.totalSessions || this.episodicSessions.length,
         formattedContext: formattedParts.join('\n\n') || (language === 'id' ? 'Tidak ada memori terkait.' : 'No related memories found.')
       };
     } catch (_e) {
-      return localRes;
+      const elapsed = Math.max(1, Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0));
+      return {
+        ...localRes,
+        tool: TEMPORAL_META_REGEX.test(String(query || '')) ? 'recent_chats' : 'conversation_search',
+        durationMs: elapsed,
+        totalAccountSessions: this.episodicSessions.length,
+        matches: toMatchesList(localRes.results || [])
+      };
     }
   }
 
@@ -1116,14 +1184,14 @@ class MemoryService {
       };
       this.memories[foundIndex] = updatedMem;
       this.saveMemories();
-      return { success: true, updated: true, memory: updatedMem };
+      return { success: true, updated: true, previousContent: oldMem.content || '', memory: updatedMem };
     }
     const newMem = this.addMemory({ content: newContent.trim(), type: category || 'preference', weight: 0.95 }, conversationId);
-    return { success: true, created: true, memory: newMem };
+    return { success: true, created: true, previousContent: '', memory: newMem };
   }
 
   async syncCloudGlobalMirror(isAuthenticated = false, isGuest = true) {
-    if (!isAuthenticated || isGuest || !API_BASE_URL) return;
+    if (!isAuthenticated || isGuest || typeof API_BASE_URL !== 'string') return;
     try {
       await fetch(`${API_BASE_URL}/api/memory/global`, {
         method: 'PUT',
@@ -1132,6 +1200,47 @@ class MemoryService {
         body: JSON.stringify({ globalMemory: this.exportReadableMemoryText() })
       });
     } catch (_e) { }
+  }
+
+  /**
+   * Claude-style 1-click Undo for a saved memory entry (reverts both local vault & SQLite account DB!)
+   */
+  async undoMemoryAction(action = {}, { isAuthenticated = false, isGuest = true } = {}) {
+    try {
+      const targetText = String(action?.content || action?.detail || '').trim();
+      const memoryId = action?.memoryId || null;
+
+      if (memoryId) {
+        const beforeLen = this.memories.length;
+        this.memories = this.memories.filter((m) => m && m.id !== memoryId);
+        if (this.memories.length !== beforeLen) {
+          this.saveMemories();
+        }
+      }
+      if (targetText) {
+        const low = targetText.toLowerCase();
+        const beforeLen = this.memories.length;
+        this.memories = this.memories.filter(
+          (m) => !(m?.content && (m.content.toLowerCase() === low || m.content.toLowerCase().includes(low.slice(0, 40))))
+        );
+        if (this.memories.length !== beforeLen) {
+          this.saveMemories();
+        }
+      }
+
+      if (isAuthenticated && !isGuest && typeof API_BASE_URL === 'string') {
+        await this.syncCloudGlobalMirror(isAuthenticated, isGuest);
+        if (memoryId && String(memoryId).startsWith('mem_acc_')) {
+          await fetch(`${API_BASE_URL}/api/memory/fact/${encodeURIComponent(memoryId)}`, {
+            method: 'DELETE',
+            credentials: 'include'
+          }).catch(() => {});
+        }
+      }
+      return { success: true };
+    } catch (err) {
+      return { success: false, error: err.message };
+    }
   }
 
   async executeAction(actionPayload = {}, options = {}) {
@@ -1150,9 +1259,13 @@ class MemoryService {
         return {
           success: true,
           action: 'save',
+          tool: 'memory_user_edits',
+          operation: 'create',
+          memoryId: mem?.id || null,
           content: textContent,
+          previousContent: null,
           category,
-          displayMessage: language === 'id' ? `Memori disimpan: "${compactText(textContent, 72)}"` : `Memory saved: "${compactText(textContent, 72)}"`,
+          displayMessage: language === 'id' ? 'Memori diperbarui' : 'Updated memory',
           memory: mem
         };
       }
@@ -1166,10 +1279,14 @@ class MemoryService {
         return {
           success: true,
           action: 'update',
+          tool: 'memory_user_edits',
+          operation: 'str_replace',
+          memoryId: updateRes.memory?.id || null,
           target: targetWord,
           content: textContent,
+          previousContent: updateRes.previousContent || targetWord || '',
           category,
-          displayMessage: language === 'id' ? `Memori diperbarui: "${compactText(textContent, 72)}"` : `Memory updated: "${compactText(textContent, 72)}"`,
+          displayMessage: language === 'id' ? 'Memori diperbarui' : 'Updated memory',
           memory: updateRes.memory
         };
       }
@@ -1182,9 +1299,13 @@ class MemoryService {
         return {
           success: true,
           action: 'delete',
+          tool: 'memory_user_edits',
+          operation: 'delete',
           target: targetWord,
+          content: targetWord,
+          previousContent: targetWord,
           count: deleteRes.count,
-          displayMessage: language === 'id' ? `Memori dihapus: "${targetWord}"` : `Memory removed: "${targetWord}"`
+          displayMessage: language === 'id' ? 'Dihapus dari memori' : 'Removed from memory'
         };
       }
 

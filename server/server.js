@@ -3837,23 +3837,31 @@ function prepareServerChatMessages(reqBody, rawMessages, callerUserId = null) {
   }
 
   // Full-Account Cross-Session Memory Engine (ChatGPT Reference Chat History + Claude recent_chats & conversation_search)
+  const memoryActions = [];
   const isPrivateRoom = Boolean(reqBody?.isPrivate || (roomId && String(roomId).startsWith('private_')));
   if (callerUserId && !isPrivateRoom && !isSearchConclusion) {
     try {
-      const accountMemBlock = accountMemoryService.buildServerAccountMemoryPrompt({
+      const memTrace = accountMemoryService.buildServerAccountMemoryWithTrace({
         userId: callerUserId,
         currentSessionId: roomId,
         query: userQuery,
         language: reqLanguage
       });
-      if (accountMemBlock) {
-        finalSystemPrompt += `\n\n${accountMemBlock}`;
+      if (memTrace.promptBlock) {
+        finalSystemPrompt += `\n\n${memTrace.promptBlock}`;
       }
-      accountMemoryService.autoExtractAccountFacts({
+      if (memTrace.searchEvent) {
+        memoryActions.push(memTrace.searchEvent);
+      }
+      const extractRes = accountMemoryService.autoExtractAccountFacts({
         userId: callerUserId,
         sessionId: roomId,
-        userText: userQuery
+        userText: userQuery,
+        language: reqLanguage
       });
+      if (extractRes && Array.isArray(extractRes.events) && extractRes.events.length > 0) {
+        memoryActions.push(...extractRes.events);
+      }
     } catch (accMemErr) {
       console.warn('[AccountMemory] Prompt inject warning:', accMemErr.message);
     }
@@ -3925,7 +3933,8 @@ function prepareServerChatMessages(reqBody, rawMessages, callerUserId = null) {
     userQuery,
     hasImagesInPayload,
     isSearchConclusion,
-    isGrok46Request
+    isGrok46Request,
+    memoryActions
   };
 }
 
@@ -3985,6 +3994,7 @@ app.post('/api/chat/jobs/start', express.json({ limit: '50mb' }), (req, res) => 
       browserAgentMode: body.browserAgentMode || 'auto',
       searchQuery: body.searchQuery || null,
       subAgentTask: body.subAgentTask || null,
+      memoryActions: prep.memoryActions || [],
       hasImages: prep.hasImagesInPayload,
       isPrivate: Boolean(body.isPrivate || String(body.sessionId || body.conversationId || '').startsWith('private_')),
       temperature: body.temperature ?? 0.5,
@@ -3997,7 +4007,8 @@ app.post('/api/chat/jobs/start', express.json({ limit: '50mb' }), (req, res) => 
       sessionId: job.sessionId,
       userMessageId: job.userMessageId,
       assistantMessageId: job.assistantMessageId,
-      status: job.status
+      status: job.status,
+      memoryActions: job.memoryActions || []
     });
   } catch (err) {
     console.error('[ChatJobStart] Error:', err);
@@ -6455,7 +6466,7 @@ app.get('/api/memory/account-sessions', (req, res) => {
       return res.status(401).json({ success: false, error: 'Unauthorized' });
     }
     const excludeSessionId = req.query?.excludeSessionId ? String(req.query.excludeSessionId) : null;
-    const limit = Math.min(50, Math.max(5, parseInt(req.query?.limit, 10) || 35));
+    const limit = Math.min(60, Math.max(5, parseInt(req.query?.limit, 10) || 35));
     const sessions = accountMemoryService.listAccountEpisodicSessions(req.user.id, { excludeSessionId, limit });
     return res.json({ success: true, count: sessions.length, sessions });
   } catch (err) {
@@ -6482,6 +6493,8 @@ app.post('/api/memory/recall-account', express.json(), (req, res) => {
     return res.json({
       success: true,
       query,
+      tool: recall.tool || 'conversation_search',
+      durationMs: recall.durationMs || 5,
       totalSessions: recall.totalSessions,
       results: recall.results,
       formattedContext: recall.formattedContext
@@ -6489,6 +6502,24 @@ app.post('/api/memory/recall-account', express.json(), (req, res) => {
   } catch (err) {
     console.error('[AccountMemory] POST /api/memory/recall-account error:', err);
     return res.status(500).json({ success: false, error: 'Failed to search account memory' });
+  }
+});
+
+// DELETE /api/memory/fact/:factId - Claude-style 1-click Undo for saved account memory fact (strictly scoped to req.user.id)
+app.delete('/api/memory/fact/:factId', (req, res) => {
+  try {
+    if (!(req.isAuthenticated && req.isAuthenticated() && req.user?.id)) {
+      return res.status(401).json({ success: false, error: 'Unauthorized' });
+    }
+    const factId = String(req.params?.factId || '').trim();
+    if (!factId) {
+      return res.status(400).json({ success: false, error: 'factId is required' });
+    }
+    const deleted = accountMemoryService.deleteAccountFact(req.user.id, factId);
+    return res.json({ success: true, deleted, factId });
+  } catch (err) {
+    console.error('[AccountMemory] DELETE /api/memory/fact error:', err);
+    return res.status(500).json({ success: false, error: 'Failed to delete account memory fact' });
   }
 });
 

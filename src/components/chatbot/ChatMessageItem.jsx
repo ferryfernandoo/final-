@@ -19,6 +19,7 @@ import {
 import { FormattedMessageBody } from './ChatMessageFormatter';
 import SmoothWaitingStatus from './SmoothWaitingStatus';
 import { extractDeliverableFilesFromText, InlineDeliverableFileList } from './InlineDeliverableFileCard';
+import { ClaudeMemoryActivityGroup } from './ClaudeMemoryCard';
 import { downloadFromUrl } from '../../services/universalDownloadService';
 
 const SubAgentOrchestratorCard = lazy(() => import('./SubAgentOrchestratorCard'));
@@ -51,7 +52,10 @@ const ChatMessageItemComponent = ({
   onMessageFeedback,
   onCopyMessage,
   onTtsToggle,
-  onSubAgentAction
+  onSubAgentAction,
+  onOpenPastSession,
+  onOpenGlobalMemory,
+  onUndoMemoryAction
 }) => {
   const isUser = message.sender === 'user';
   const isBot = message.sender === 'bot' || message.role === 'assistant';
@@ -207,33 +211,16 @@ const ChatMessageItemComponent = ({
               </>
             )}
 
-            {message.memoryActions && message.memoryActions.length > 0 && (
-              <div className="claude-memory-actions-container">
-                {message.memoryActions.map((action, aIdx) => (
-                  <div key={`mem_act_${aIdx}_${action.id || aIdx}`} className={`claude-memory-pill pill-${action.type || 'save'}`}>
-                    <span className="memory-pill-icon">
-                      {action.type === 'save' && '🧠'}
-                      {action.type === 'update' && '📝'}
-                      {action.type === 'delete' && '🗑️'}
-                      {action.type === 'recall' && '🔍'}
-                    </span>
-                    <span className="memory-pill-label">{action.label}</span>
-                    {action.category && (
-                      <span className="memory-pill-badge">{action.category}</span>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {message.isRecallingMemory && (
-              <div className="recall-memory-simple-indicator">
-                <span className="recall-memory-pulse-icon">🧠</span>
-                <span className="recall-memory-text shiny-text">
-                  {userLanguage === 'id' ? 'Cek memori mendalam' : 'Recalling memory'}
-                  <span className="moving-dots"><span>.</span><span>.</span><span>.</span></span>
-                </span>
-              </div>
+            {((message.memoryActions && message.memoryActions.length > 0) || message.isRecallingMemory) && (
+              <ClaudeMemoryActivityGroup
+                memoryActions={message.memoryActions}
+                isRecallingMemory={Boolean(message.isRecallingMemory)}
+                memoryRecallQuery={message.memoryRecallQuery || ''}
+                userLanguage={userLanguage}
+                onOpenPastSession={onOpenPastSession}
+                onOpenGlobalMemory={onOpenGlobalMemory}
+                onUndoMemoryAction={onUndoMemoryAction ? (act) => onUndoMemoryAction(message.id, act) : undefined}
+              />
             )}
 
             {Array.isArray(message.browserPages) && message.browserPages.length > 0 && (
@@ -644,6 +631,7 @@ const areMessageItemPropsEqual = (prev, next) => {
       prev.message?.isThinking !== next.message?.isThinking ||
       prev.message?.isSearching !== next.message?.isSearching ||
       prev.message?.isRecallingMemory !== next.message?.isRecallingMemory ||
+      prev.message?.memoryRecallQuery !== next.message?.memoryRecallQuery ||
       prev.message?.isReasoning !== next.message?.isReasoning ||
       prev.message?.reasoningText !== next.message?.reasoningText ||
       prev.message?.reasoningDuration !== next.message?.reasoningDuration ||

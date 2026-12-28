@@ -2369,6 +2369,9 @@ const ChatBot = ({ onLogout, onLoginRequest, user, isAuthenticated, isGuest, onN
         searchSteps: Array.isArray(job.searchSteps) && job.searchSteps.length > 0
           ? job.searchSteps
           : (existingBotIdx >= 0 ? msgs[existingBotIdx].searchSteps : []),
+        memoryActions: Array.isArray(job.memoryActions) && job.memoryActions.length > 0
+          ? job.memoryActions
+          : (existingBotIdx >= 0 ? (msgs[existingBotIdx].memoryActions || []) : []),
         subAgentData: job.subAgentData || (existingBotIdx >= 0 ? msgs[existingBotIdx].subAgentData : null),
         isStreaming: isRunningJob && job.status !== 'searching',
         isSearching: job.status === 'searching',
@@ -5958,12 +5961,42 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
     abortControllersMapRef.current.set(sessionId, subController);
     activeJobSubscriptionsRef.current.set(jobId, { controller: subController, sessionId });
 
+    const mergeMemoryActionsList = (prevList, incomingList) => {
+      const prevArr = Array.isArray(prevList) ? prevList : [];
+      const incArr = Array.isArray(incomingList) ? incomingList : [];
+      if (incArr.length === 0) return prevArr;
+      const merged = [...prevArr];
+      for (const act of incArr) {
+        if (!act) continue;
+        const key = act.id || `${act.type}_${act.detail || act.query || ''}`;
+        const existingIdx = merged.findIndex(m => (m?.id || `${m?.type}_${m?.detail || m?.query || ''}`) === key);
+        if (existingIdx >= 0) {
+          // Keep undone flag if user already clicked Undo locally
+          merged[existingIdx] = {
+            ...merged[existingIdx],
+            ...act,
+            ...(merged[existingIdx]?.undone ? { undone: true } : {})
+          };
+        } else {
+          merged.push(act);
+        }
+      }
+      return merged;
+    };
+
     const syncUiBotPatch = (patch, patchOpts = {}) => {
+      const applyPatch = (m) => {
+        const next = { ...m, ...patch };
+        if (Array.isArray(patch.memoryActions)) {
+          next.memoryActions = mergeMemoryActionsList(m.memoryActions, patch.memoryActions);
+        }
+        return next;
+      };
       if (currentConversationIdRef.current === sessionId) {
         setMessages((prev) => {
           const exists = prev.some(m => String(m.id) === String(assistantMessageId));
           if (!exists) return prev;
-          return prev.map(m => (String(m.id) === String(assistantMessageId) ? { ...m, ...patch } : m));
+          return prev.map(m => (String(m.id) === String(assistantMessageId) ? applyPatch(m) : m));
         });
       }
       // PERF: Never clone entire conversations array & trigger sidebar/storage effects on every 30fps typing frame!
@@ -5976,7 +6009,7 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
           if (!hasBot) return c;
           return {
             ...c,
-            messages: msgs.map(m => (String(m.id) === String(assistantMessageId) ? { ...m, ...patch } : m)),
+            messages: msgs.map(m => (String(m.id) === String(assistantMessageId) ? applyPatch(m) : m)),
             updatedAt: new Date().toISOString()
           };
         })
@@ -6028,7 +6061,7 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
       forgetPendingJob(jobId);
       clearLoadingPhaseTimers();
 
-      const { finalJob, cleanedFinal, finalText, finalSources, finalImages, finalSteps, finalBrowserPages, createdReminder } = ctx;
+      const { finalJob, cleanedFinal, finalText, finalSources, finalImages, finalSteps, finalBrowserPages, finalMemoryActions, createdReminder } = ctx;
       if (finalSources.length > 0 && currentConversationIdRef.current === sessionId) {
         setFoundSources(finalSources);
       }
@@ -6064,6 +6097,7 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
         searchImages: finalImages,
         searchSteps: finalSteps,
         browserPages: finalBrowserPages || [],
+        ...(Array.isArray(finalMemoryActions) && finalMemoryActions.length > 0 ? { memoryActions: finalMemoryActions } : {}),
         ...(finalSubAgentData ? { subAgentData: finalSubAgentData } : {}),
         ...(createdReminder ? { reminder: createdReminder } : {})
       });
@@ -6214,6 +6248,9 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
             if (snap.subAgentData) {
               latestSubAgentData = snap.subAgentData;
               activeAgentPhaseRef.current = 'agentic';
+            }
+            if (Array.isArray(snap.memoryActions) && snap.memoryActions.length > 0) {
+              syncUiBotPatch({ memoryActions: snap.memoryActions });
             }
 
             isSearchingActive = snap.status === 'searching';
@@ -6366,6 +6403,7 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
             const finalImages = Array.isArray(finalJob?.searchImages) ? finalJob.searchImages : latestSearchMeta.searchImages;
             const finalSteps = Array.isArray(finalJob?.searchSteps) ? finalJob.searchSteps : latestSearchMeta.searchSteps;
             const finalBrowserPages = Array.isArray(finalJob?.browserPages) ? finalJob.browserPages : latestSearchMeta.browserPages;
+            const finalMemoryActions = Array.isArray(finalJob?.memoryActions) ? finalJob.memoryActions : [];
 
             let createdReminder = null;
             const reminderMatch = finalText.match(/\[REMINDER_REQUEST:\s*(\{[\s\S]*?\})\]/);
@@ -6405,6 +6443,7 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
               finalImages,
               finalSteps,
               finalBrowserPages,
+              finalMemoryActions,
               createdReminder
             };
 
@@ -6996,12 +7035,18 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
                 m.id === placeholderId
                   ? {
                     ...m,
-                    memoryActions: [...(m.memoryActions || []), {
+                    memoryActions: [...(m.memoryActions || []).filter((a) => a.id !== autoKey), {
                       id: autoKey,
+                      memoryId: savedMem.id || null,
                       type: autoSaved?.updated ? 'update' : 'save',
-                      label: userLanguage === 'id' ? `Memori disimpan: "${savedMem.content.slice(0, 70)}"` : `Memory saved: "${savedMem.content.slice(0, 70)}"`,
+                      tool: 'memory_user_edits',
+                      operation: autoSaved?.updated ? 'str_replace' : 'create',
+                      status: 'done',
+                      label: userLanguage === 'id' ? 'Memori diperbarui' : 'Updated memory',
                       category: savedMem.type || 'profil',
                       detail: savedMem.content,
+                      content: savedMem.content,
+                      previousContent: autoSaved?.previousContent || null,
                       timestamp: Date.now()
                     }]
                   }
@@ -7100,6 +7145,15 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
           startedAt: Date.now()
         });
 
+        const initialServerMemActions = Array.isArray(startRes?.memoryActions) ? startRes.memoryActions : [];
+        if (initialServerMemActions.length > 0 && currentConversationIdRef.current === resolvedSessionId) {
+          setMessages((prev) => prev.map((m) => (
+            m.id === placeholderId
+              ? { ...m, memoryActions: [...(m.memoryActions || []).filter((a) => !initialServerMemActions.some((s) => s.id === a.id)), ...initialServerMemActions] }
+              : m
+          )));
+        }
+
         const initialBotForState = upfrontSearchQuery
           ? {
             ...botMessage,
@@ -7109,9 +7163,13 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
             searchQuery: upfrontSearchQuery,
             searchResults: null,
             searchSources: [],
-            searchSteps: [{ query: upfrontSearchQuery, isSearching: true, sources: [], images: [] }]
+            searchSteps: [{ query: upfrontSearchQuery, isSearching: true, sources: [], images: [] }],
+            ...(initialServerMemActions.length > 0 ? { memoryActions: initialServerMemActions } : {})
           }
-          : botMessage;
+          : {
+            ...botMessage,
+            ...(initialServerMemActions.length > 0 ? { memoryActions: initialServerMemActions } : {})
+          };
         const nextMsgsForConv = [...updatedConversationHistory, initialBotForState];
         const firstUser = nextMsgsForConv.find(m => m.sender === 'user' || m.role === 'user');
         const fallbackTitle = firstUser ? (firstUser.text || firstUser.content || '').slice(0, 32) : 'Obrolan AI';
@@ -8690,8 +8748,37 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
 
       parsedPayload.action = actionName;
 
+      // 1) Immediately show live Claude-style "Updating memory…" / "Saving to memory…" shimmer disclosure
+      const pendingLabel = actionName === 'delete'
+        ? (userLanguage === 'en' ? 'Removing from memory…' : 'Menghapus dari memori…')
+        : (actionName === 'update'
+          ? (userLanguage === 'en' ? 'Updating memory…' : 'Memperbarui memori…')
+          : (userLanguage === 'en' ? 'Saving to memory…' : 'Menyimpan ke memori…'));
+      const pendingText = String(parsedPayload.content || parsedPayload.target || parsedPayload.query || '').trim();
+      setMessages(prev => prev.map(msg => {
+        if (msg.id !== messageId) return msg;
+        const existingActions = msg.memoryActions || [];
+        if (existingActions.some(a => a.id === actionKey)) return msg;
+        return {
+          ...msg,
+          memoryActions: [...existingActions, {
+            id: actionKey,
+            type: actionName,
+            tool: 'memory_user_edits',
+            operation: actionName === 'delete' ? 'delete' : (actionName === 'update' ? 'str_replace' : 'create'),
+            status: 'running',
+            label: pendingLabel,
+            category: parsedPayload.category || 'preferensi',
+            detail: pendingText,
+            content: pendingText,
+            timestamp: Date.now()
+          }]
+        };
+      }));
+
       (async () => {
         try {
+          await new Promise((r) => setTimeout(r, 240));
           const result = await memoryService.executeAction(parsedPayload, {
             isAuthenticated,
             isGuest,
@@ -8701,31 +8788,65 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
 
           if (result && result.success) {
             setMessages(prev => prev.map(msg => {
-              if (msg.id === messageId) {
-                const existingActions = msg.memoryActions || [];
-                if (!existingActions.some(a => a.id === actionKey)) {
-                  return {
-                    ...msg,
-                    memoryActions: [...existingActions, {
-                      id: actionKey,
-                      type: actionName,
-                      label: result.displayMessage,
-                      category: result.category || parsedPayload.category,
-                      detail: result.content || result.target || result.query,
-                      timestamp: Date.now()
-                    }]
-                  };
-                }
-              }
-              return msg;
+              if (msg.id !== messageId) return msg;
+              const existingActions = msg.memoryActions || [];
+              const completedAction = {
+                id: actionKey,
+                memoryId: result.memoryId || result.memory?.id || null,
+                type: actionName,
+                tool: result.tool || 'memory_user_edits',
+                operation: result.operation || (actionName === 'delete' ? 'delete' : (actionName === 'update' ? 'str_replace' : 'create')),
+                status: 'done',
+                label: result.displayMessage,
+                category: result.category || parsedPayload.category,
+                detail: result.content || result.target || result.query,
+                content: result.content || result.target || result.query,
+                previousContent: result.previousContent || null,
+                timestamp: Date.now()
+              };
+              const hasExisting = existingActions.some(a => a.id === actionKey);
+              return {
+                ...msg,
+                memoryActions: hasExisting
+                  ? existingActions.map(a => (a.id === actionKey ? completedAction : a))
+                  : [...existingActions, completedAction]
+              };
             }));
+          } else {
+            setMessages(prev => prev.map(msg => (
+              msg.id === messageId
+                ? { ...msg, memoryActions: (msg.memoryActions || []).filter(a => a.id !== actionKey) }
+                : msg
+            )));
           }
         } catch (err) {
           console.warn('[ChatBot] Autonomous memory action error:', err);
+          setMessages(prev => prev.map(msg => (
+            msg.id === messageId
+              ? { ...msg, memoryActions: (msg.memoryActions || []).filter(a => a.id !== actionKey) }
+              : msg
+          )));
         }
       })();
     }
   };
+
+  // Claude-style 1-click Undo handler for saved/updated memory entries
+  const handleUndoMemoryAction = useCallback(async (messageId, action) => {
+    if (!action) return;
+    const res = await memoryService.undoMemoryAction(action, { isAuthenticated, isGuest });
+    if (res?.success) {
+      setMessages(prev => prev.map(msg => {
+        if (msg.id !== messageId) return msg;
+        return {
+          ...msg,
+          memoryActions: (msg.memoryActions || []).map(a => (
+            a.id === action.id ? { ...a, undone: true } : a
+          ))
+        };
+      }));
+    }
+  }, [isAuthenticated, isGuest]);
 
   // ============================================================
   // 🧠 RECALL MEMORY & MULTI-STEP REASONING HANDLER
@@ -8763,7 +8884,8 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
         statusUpdateIntervalRef.current = null;
       }
 
-      // 4) Update message state
+      // 4) Update message state with live Claude-style "Searching past chats…" card
+      const livePillId = `${messageId}_RECALL_${recallQuery}`;
       setMessages((prev) =>
         prev.map((msg) => {
           if (msg.id === messageId) {
@@ -8776,13 +8898,25 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
                 snippet: null
               });
             }
+            const prevActions = msg.memoryActions || [];
+            const nextActions = prevActions.some((a) => a.id === livePillId)
+              ? prevActions
+              : [...prevActions, {
+                id: livePillId,
+                type: 'recall',
+                tool: 'conversation_search',
+                status: 'running',
+                query: recallQuery,
+                timestamp: Date.now()
+              }];
             return {
               ...msg,
               text: cleanedStreamingText || msg.text || '',
               isStreaming: false,
               isRecallingMemory: true,
               memoryRecallQuery: recallQuery,
-              memoryRecallSteps: initialSteps
+              memoryRecallSteps: initialSteps,
+              memoryActions: nextActions
             };
           }
           return msg;
@@ -8820,7 +8954,17 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
             context: recallResult.formattedContext
           });
 
-          // Update step state in UI
+          // Update step state & morph live Claude search card in-place from running -> done with clickable past-chat matches
+          const matchedCards = Array.isArray(recallResult.matches) ? recallResult.matches : [];
+          const recallTool = recallResult.tool || 'conversation_search';
+          const completedLabel = recallTool === 'recent_chats'
+            ? (userLanguage === 'en'
+              ? `Checked recent chats${matchedCards.length ? ` · ${matchedCards.length} chats` : ''}`
+              : `Memeriksa obrolan terbaru${matchedCards.length ? ` · ${matchedCards.length} sesi` : ''}`)
+            : (userLanguage === 'en'
+              ? `Searched past chats${matchedCards.length ? ` · ${matchedCards.length} found` : ''}`
+              : `Mencari di arsip obrolan${matchedCards.length ? ` · ${matchedCards.length} sesi ditemukan` : ''}`);
+
           setMessages((prev) =>
             prev.map((msg) => {
               if (msg.id === messageId) {
@@ -8830,22 +8974,27 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
                     ? { ...s, isRecalling: false, snippet: snippetSummary }
                     : s
                 );
-                const pillId = `${messageId}_RECALL_${recallQuery}`;
+                const completedAction = {
+                  id: livePillId,
+                  type: 'recall',
+                  tool: recallTool,
+                  status: 'done',
+                  label: completedLabel,
+                  query: recallQuery,
+                  totalSessions: recallResult.totalAccountSessions || conversations.length || 0,
+                  durationMs: recallResult.durationMs || 8,
+                  matches: matchedCards,
+                  snippet: snippetSummary,
+                  detail: recallQuery,
+                  timestamp: Date.now()
+                };
                 const prevActions = msg.memoryActions || [];
-                const nextActions = prevActions.some((a) => a.id === pillId)
-                  ? prevActions
-                  : [...prevActions, {
-                    id: pillId,
-                    type: 'recall',
-                    label: userLanguage === 'id'
-                      ? `Mengingat lintas sesi: "${recallQuery}" (${recallResult.results.length} ingatan)`
-                      : `Recalled across sessions: "${recallQuery}" (${recallResult.results.length} items)`,
-                    category: userLanguage === 'id' ? 'lintas sesi' : 'cross-session',
-                    detail: recallQuery,
-                    timestamp: Date.now()
-                  }];
+                const nextActions = prevActions.some((a) => a.id === livePillId)
+                  ? prevActions.map((a) => (a.id === livePillId ? completedAction : a))
+                  : [...prevActions, completedAction];
                 return {
                   ...msg,
+                  isRecallingMemory: false,
                   memoryRecallSteps: updatedSteps,
                   memoryActions: nextActions
                 };
@@ -9782,6 +9931,9 @@ Bungkus hasil modifikasi final Anda di dalam tag [CONTENT_START] dan [CONTENT_EN
           onCopyMessage={handleCopyMessage}
           onTtsToggle={handleTtsToggle}
           onSubAgentAction={handleSubAgentAction}
+          onOpenPastSession={switchConversation}
+          onOpenGlobalMemory={() => setShowGlobalMemorySettings(true)}
+          onUndoMemoryAction={handleUndoMemoryAction}
         />
       );
     });
