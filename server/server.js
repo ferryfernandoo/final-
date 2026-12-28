@@ -5647,7 +5647,21 @@ app.get('/api/sessions/:sessionId', (req, res) => {
     return res.status(404).json({ error: 'Session not found' });
   }
 
-  const messages = messageDb.findBySessionId(req.params.sessionId);
+  const rawMessages = messageDb.findBySessionId(req.params.sessionId);
+  const messages = rawMessages.map((m) => {
+    let parsedMeta = null;
+    if (m.metadata && typeof m.metadata === 'string') {
+      try { parsedMeta = JSON.parse(m.metadata); } catch { parsedMeta = null; }
+    } else if (m.metadata && typeof m.metadata === 'object') {
+      parsedMeta = m.metadata;
+    }
+    return {
+      ...m,
+      ...(Array.isArray(parsedMeta?.memoryActions) && parsedMeta.memoryActions.length > 0
+        ? { memoryActions: parsedMeta.memoryActions }
+        : {})
+    };
+  });
   res.json({ success: true, session, messages });
 });
 
@@ -6520,6 +6534,75 @@ app.delete('/api/memory/fact/:factId', (req, res) => {
   } catch (err) {
     console.error('[AccountMemory] DELETE /api/memory/fact error:', err);
     return res.status(500).json({ success: false, error: 'Failed to delete account memory fact' });
+  }
+});
+
+// GET /api/memory/hub - Structured Claude Memory Hub (/memories virtual files + FTS5 stats)
+app.get('/api/memory/hub', (req, res) => {
+  try {
+    if (!(req.isAuthenticated && req.isAuthenticated() && req.user?.id)) {
+      return res.status(401).json({ success: false, error: 'Unauthorized' });
+    }
+    const hub = accountMemoryService.getAccountMemoryHub(req.user.id);
+    return res.json({ success: true, ...hub });
+  } catch (err) {
+    console.error('[AccountMemory] GET /api/memory/hub error:', err);
+    return res.status(500).json({ success: false, error: 'Failed to load memory hub' });
+  }
+});
+
+// POST /api/memory/facts - Create durable fact (`memory_user_edits` create)
+app.post('/api/memory/facts', express.json(), (req, res) => {
+  try {
+    if (!(req.isAuthenticated && req.isAuthenticated() && req.user?.id)) {
+      return res.status(401).json({ success: false, error: 'Unauthorized' });
+    }
+    const content = String(req.body?.content || '').trim();
+    const category = String(req.body?.category || 'preferensi').trim();
+    if (content.length < 3) {
+      return res.status(400).json({ success: false, error: 'Isi memori terlalu pendek (minimal 3 karakter).' });
+    }
+    const fact = accountMemoryService.createAccountFact({ userId: req.user.id, category, content });
+    return res.json({ success: true, fact });
+  } catch (err) {
+    console.error('[AccountMemory] POST /api/memory/facts error:', err);
+    return res.status(500).json({ success: false, error: 'Failed to create memory fact' });
+  }
+});
+
+// PUT /api/memory/fact/:factId - Edit durable fact (`memory_20250818` str_replace)
+app.put('/api/memory/fact/:factId', express.json(), (req, res) => {
+  try {
+    if (!(req.isAuthenticated && req.isAuthenticated() && req.user?.id)) {
+      return res.status(401).json({ success: false, error: 'Unauthorized' });
+    }
+    const factId = String(req.params?.factId || '').trim();
+    const updated = accountMemoryService.updateAccountFact(req.user.id, factId, {
+      content: req.body?.content,
+      category: req.body?.category
+    });
+    if (!updated) {
+      return res.status(404).json({ success: false, error: 'Memory fact not found' });
+    }
+    return res.json({ success: true, fact: updated });
+  } catch (err) {
+    console.error('[AccountMemory] PUT /api/memory/fact error:', err);
+    return res.status(500).json({ success: false, error: 'Failed to update memory fact' });
+  }
+});
+
+// POST /api/memory/consolidate - Claude "Dreaming" background memory consolidation & dedup
+app.post('/api/memory/consolidate', (req, res) => {
+  try {
+    if (!(req.isAuthenticated && req.isAuthenticated() && req.user?.id)) {
+      return res.status(401).json({ success: false, error: 'Unauthorized' });
+    }
+    const report = accountMemoryService.consolidateAccountMemory(req.user.id);
+    const hub = accountMemoryService.getAccountMemoryHub(req.user.id);
+    return res.json({ success: true, report, hub });
+  } catch (err) {
+    console.error('[AccountMemory] POST /api/memory/consolidate error:', err);
+    return res.status(500).json({ success: false, error: 'Failed to consolidate memory' });
   }
 });
 

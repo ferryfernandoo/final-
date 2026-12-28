@@ -1540,9 +1540,20 @@ function persistCompletionToChatTables(job) {
 
     if (persistedAssistantText && persistedAssistantText.trim()) {
       const botCreatedAtMs = Math.max(Date.now(), userCreatedAtMs + 10);
+      let existingMeta = {};
+      try {
+        const oldRow = deps.db.prepare('SELECT metadata FROM chat_messages WHERE id = ?').get(String(job.assistantMessageId));
+        if (oldRow?.metadata) existingMeta = JSON.parse(oldRow.metadata) || {};
+      } catch { }
+      const nextMetaObj = {
+        ...existingMeta,
+        ...(Array.isArray(job.memoryActions) && job.memoryActions.length > 0 ? { memoryActions: job.memoryActions.slice(0, 20) } : {})
+      };
+      const metaJson = Object.keys(nextMetaObj).length > 0 ? JSON.stringify(nextMetaObj) : null;
+
       deps.db.prepare(`
-        INSERT OR REPLACE INTO chat_messages (id, sessionId, userId, role, content, personality, searchQuery, searchSources, searchImages, createdAt)
-        VALUES (?, ?, ?, 'assistant', ?, ?, ?, ?, ?, ?)
+        INSERT OR REPLACE INTO chat_messages (id, sessionId, userId, role, content, personality, searchQuery, searchSources, searchImages, metadata, createdAt)
+        VALUES (?, ?, ?, 'assistant', ?, ?, ?, ?, ?, ?, ?)
       `).run(
         String(job.assistantMessageId),
         String(job.sessionId),
@@ -1552,6 +1563,7 @@ function persistCompletionToChatTables(job) {
         job.searchQuery || null,
         job.searchSources?.length > 0 ? JSON.stringify(job.searchSources) : null,
         job.searchImages?.length > 0 ? JSON.stringify(job.searchImages) : null,
+        metaJson,
         new Date(botCreatedAtMs).toISOString()
       );
 
@@ -2032,6 +2044,14 @@ function detectAgentRevisionOrCodeFixIntent(job, preparedMessages = []) {
 async function executeJobInBackground(job, params) {
   const signal = job.abortController.signal;
   try {
+    // Emit any server-side Claude Memory Search / Write trace cards immediately on SSE stream open
+    if (Array.isArray(job.memoryActions) && job.memoryActions.length > 0) {
+      broadcastJobEvent(job, 'status', {
+        status: job.status,
+        phaseDetail: job.phaseDetail,
+        memoryActions: job.memoryActions
+      });
+    }
     const promptUrls = extractUrlsFromText(job.userPrompt || '');
     const isSubAgentModelAllowed = !String(job.model || '').toLowerCase().includes('grok-4.6');
     const canRunSubAgent = isSubAgentModelAllowed && typeof deps.executeAutonomousAgentRun === 'function';

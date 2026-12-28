@@ -177,6 +177,55 @@ const clipInline = (txt = '', max = 56) => {
   return s.length <= max ? s : `${s.slice(0, max - 1).trim()}…`;
 };
 
+const getVirtualMemoryPathClient = (category = 'preferensi') => {
+  const c = String(category || 'preferensi').toLowerCase().trim();
+  if (/profil|profile|nama|identit|bio/.test(c)) return '/memories/profil.md';
+  if (/proyek|project|berkas|file|app|aplikasi|startup|code/.test(c)) return '/memories/proyek.md';
+  if (/pekerjaan|work|job|karier|career|role|perusahaan/.test(c)) return '/memories/pekerjaan.md';
+  if (/pref|gaya|style|bahasa|language|format|rule|aturan/.test(c)) return '/memories/preferensi.md';
+  return '/memories/catatan.md';
+};
+
+const HIGHLIGHT_STOP_WORDS = new Set([
+  'yang', 'dan', 'atau', 'untuk', 'dengan', 'adalah', 'itu', 'ini', 'saya', 'aku', 'kamu', 'kita',
+  'apa', 'pernah', 'nanya', 'tanya', 'tentang', 'dari', 'ke', 'di', 'ga', 'gak', 'nggak', 'tidak',
+  'the', 'and', 'for', 'with', 'about', 'what', 'did', 'you', 'that', 'this', 'from'
+]);
+
+const renderHighlightedText = (text = '', query = '') => {
+  const safeText = String(text || '');
+  const terms = Array.from(new Set(
+    String(query || '')
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}_-]+/gu, ' ')
+      .split(/\s+/)
+      .filter((w) => w.length >= 3 && !HIGHLIGHT_STOP_WORDS.has(w))
+  )).slice(0, 6);
+  if (terms.length === 0) return safeText;
+  const escaped = terms.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  const re = new RegExp(`(${escaped.join('|')})`, 'gi');
+  const parts = safeText.split(re);
+  if (parts.length <= 1) return safeText;
+  return parts.map((part, idx) =>
+    idx % 2 === 1
+      ? <mark key={`hl_${idx}`} className="claude-mem-hl">{part}</mark>
+      : <React.Fragment key={`tx_${idx}`}>{part}</React.Fragment>
+  );
+};
+
+const IconCopy = () => (
+  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
+    <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
+  </svg>
+);
+
+const IconCheck = () => (
+  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M20 6 9 17l-5-5" />
+  </svg>
+);
+
 const getActionPresentation = (action, lang = 'id') => {
   const isEn = lang === 'en';
   const type = String(action?.type || 'save').toLowerCase();
@@ -281,11 +330,26 @@ const ClaudeMemoryCardItem = ({
 }) => {
   const [expanded, setExpanded] = useState(false);
   const [undoBusy, setUndoBusy] = useState(false);
+  const [copied, setCopied] = useState(false);
   const isEn = userLanguage === 'en';
   const pres = getActionPresentation(action, userLanguage);
   const matches = Array.isArray(action?.matches) ? action.matches : [];
   const isSearch = pres.kind === 'recall';
+  const virtualPath = action?.path || (!isSearch ? getVirtualMemoryPathClient(action?.category) : '');
   const canUndo = !isSearch && !pres.isRunning && !action?.undone && (pres.kind === 'save' || pres.kind === 'update') && typeof onUndoMemoryAction === 'function';
+
+  const handleCopy = async (e) => {
+    e.stopPropagation();
+    const copyVal = isSearch
+      ? matches.map((m) => `${m.title || 'Sesi'} (${m.dateWib || ''}): ${m.userSnippet || ''}`).join('\n')
+      : String(action?.content || action?.detail || '');
+    if (!copyVal) return;
+    try {
+      await navigator.clipboard?.writeText(copyVal);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1600);
+    } catch { }
+  };
 
   const handleUndo = async (e) => {
     e.stopPropagation();
@@ -369,6 +433,9 @@ const ClaudeMemoryCardItem = ({
                     {pres.operation ? (
                       <code className="claude-mem-op-tag">{pres.operation}</code>
                     ) : null}
+                    {virtualPath ? (
+                      <code className="claude-mem-path-tag">{virtualPath}</code>
+                    ) : null}
                     {action?.category ? (
                       <span className="claude-mem-meta-stat">{action.category}</span>
                     ) : null}
@@ -415,12 +482,12 @@ const ClaudeMemoryCardItem = ({
                           </div>
                           {m.userSnippet ? (
                             <p className="claude-mem-match-excerpt">
-                              {clipInline(m.userSnippet, 145)}
+                              {renderHighlightedText(clipInline(m.userSnippet, 145), action?.query)}
                             </p>
                           ) : null}
                           {m.aiSnippet ? (
                             <p className="claude-mem-match-excerpt is-ai">
-                              ↳ {clipInline(m.aiSnippet, 130)}
+                              ↳ {renderHighlightedText(clipInline(m.aiSnippet, 130), action?.query)}
                             </p>
                           ) : null}
                         </Tag>
@@ -460,8 +527,18 @@ const ClaudeMemoryCardItem = ({
                 </div>
               )}
 
-              {/* Footer Actions (Claude "Manage memory" + "Undo") */}
+              {/* Footer Actions (Copy + Claude "Manage memory" + "Undo") */}
               <div className="claude-mem-footer">
+                {(matches.length > 0 || action?.content || action?.detail) && (
+                  <button
+                    type="button"
+                    className={`claude-mem-footer-btn${copied ? ' is-copied' : ''}`}
+                    onClick={handleCopy}
+                  >
+                    {copied ? <IconCheck /> : <IconCopy />}
+                    <span>{copied ? (isEn ? 'Copied' : 'Disalin') : (isEn ? 'Copy' : 'Salin')}</span>
+                  </button>
+                )}
                 {typeof onOpenGlobalMemory === 'function' && (
                   <button type="button" className="claude-mem-footer-btn" onClick={handleOpenMemoryHub}>
                     <IconSliders />

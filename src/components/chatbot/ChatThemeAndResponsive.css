@@ -382,7 +382,8 @@
 }
 
 .claude-mem-tool-tag,
-.claude-mem-op-tag {
+.claude-mem-op-tag,
+.claude-mem-path-tag {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 10.5px;
   padding: 1.5px 6px;
@@ -391,10 +392,43 @@
   color: #44403c;
 }
 
+.claude-mem-path-tag {
+  background: rgba(16, 185, 129, 0.09);
+  color: #047857;
+}
+
 [data-theme="dark"] .claude-mem-tool-tag,
 [data-theme="dark"] .claude-mem-op-tag {
   background: rgba(255, 255, 255, 0.08);
   color: #e7e5e4;
+}
+
+[data-theme="dark"] .claude-mem-path-tag {
+  background: rgba(52, 211, 153, 0.14);
+  color: #6ee7b7;
+}
+
+.claude-mem-hl {
+  background: rgba(250, 204, 21, 0.34);
+  color: inherit;
+  border-radius: 3px;
+  padding: 0 2px;
+  font-weight: 600;
+}
+
+[data-theme="dark"] .claude-mem-hl {
+  background: rgba(250, 204, 21, 0.25);
+  color: #fef08a;
+}
+
+.claude-mem-footer-btn.is-copied {
+  border-color: rgba(16, 185, 129, 0.38);
+  color: #059669;
+}
+
+[data-theme="dark"] .claude-mem-footer-btn.is-copied {
+  border-color: rgba(52, 211, 153, 0.42);
+  color: #6ee7b7;
 }
 
 .claude-mem-meta-query {

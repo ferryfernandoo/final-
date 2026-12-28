@@ -298,6 +298,9 @@ class ConversationPersistenceService {
         ...(Array.isArray(m.searchImages) && m.searchImages.length > 0
           ? { searchImages: m.searchImages.slice(0, 8) }
           : {}),
+        ...(Array.isArray(m.memoryActions) && m.memoryActions.length > 0
+          ? { memoryActions: m.memoryActions.slice(0, 16) }
+          : {}),
         ...(m.subAgentData ? { subAgentData: m.subAgentData } : {}),
         ...(m.downloadUrl ? { downloadUrl: m.downloadUrl } : {}),
         ...(m.fileName ? { fileName: m.fileName } : {}),

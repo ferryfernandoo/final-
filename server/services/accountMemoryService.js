@@ -689,6 +689,7 @@ export function autoExtractAccountFacts({ userId, sessionId = null, userText = '
             type: 'save',
             tool: 'memory_user_edits',
             operation: 'create',
+            path: getVirtualMemoryPath(p.cat),
             status: 'done',
             label: language === 'en' ? 'Updated memory' : 'Memori diperbarui',
             category: p.cat,
@@ -702,6 +703,221 @@ export function autoExtractAccountFacts({ userId, sessionId = null, userText = '
     }
   } catch { }
   return { savedCount, events };
+}
+
+export function getVirtualMemoryPath(category = 'preferensi') {
+  const c = String(category || 'preferensi').toLowerCase().trim();
+  if (/profil|profile|nama|identit|bio/.test(c)) return '/memories/profil.md';
+  if (/proyek|project|berkas|file|app|aplikasi|startup|code/.test(c)) return '/memories/proyek.md';
+  if (/pekerjaan|work|job|karier|career|role|perusahaan/.test(c)) return '/memories/pekerjaan.md';
+  if (/pref|gaya|style|bahasa|language|format|rule|aturan/.test(c)) return '/memories/preferensi.md';
+  return '/memories/catatan.md';
+}
+
+function normalizeFactCategory(category = 'preferensi') {
+  const c = String(category || 'preferensi').toLowerCase().trim();
+  if (/profil|profile|nama|identit|bio/.test(c)) return 'profil';
+  if (/proyek|project|berkas|file|app|aplikasi|startup|code/.test(c)) return 'proyek';
+  if (/pekerjaan|work|job|karier|career|role|perusahaan/.test(c)) return 'pekerjaan';
+  if (/pref|gaya|style|bahasa|language|format|rule|aturan/.test(c)) return 'preferensi';
+  return 'catatan';
+}
+
+function isNoisyFactSummary(raw = '') {
+  const s = String(raw || '').trim();
+  if (s.length < 6) return true;
+  if (/^(?:user|ai|assistant)\s+prompted\s*:/i.test(s)) return true;
+  if (/^conclusion\s*:\s*(?:.{0,22})$/i.test(s)) return true;
+  if (/tidak\s+menemukan\s+catatan|tidak\s+memiliki\s+akses|arsip\s+sesi\s+yang\s+tersedia/i.test(s)) return true;
+  if (/^conclusion\s*:\s*(?:jowo|ku tinggi|tinggi\*\*)/i.test(s)) return true;
+  return false;
+}
+
+/**
+ * Full Claude Memory Hub payload (`memory_20250818` virtual /memories directory + live SQLite FTS5 stats)
+ */
+export function getAccountMemoryHub(userId) {
+  if (!userId) return { stats: {}, files: [], facts: [], globalMemory: '', lastUpdatedAt: null };
+  initAccountMemoryIndex();
+  const uid = String(userId);
+
+  const totalSessions = db.prepare("SELECT COUNT(*) AS c FROM chat_sessions WHERE userId = ? AND id NOT LIKE 'private_%'").get(uid)?.c || 0;
+  const totalMessages = db.prepare("SELECT COUNT(*) AS c FROM chat_messages WHERE userId = ? AND sessionId NOT LIKE 'private_%'").get(uid)?.c || 0;
+  let ftsIndexed = 0;
+  try {
+    ftsIndexed = db.prepare("SELECT COUNT(*) AS c FROM fts_account_chat_messages WHERE user_id = ?").get(uid)?.c || 0;
+  } catch { }
+
+  const rawRows = db.prepare(`
+    SELECT id, summary, category, sourceSessionId, createdAt, updatedAt
+    FROM memory_long_term
+    WHERE userId = ?
+    ORDER BY COALESCE(updatedAt, createdAt) DESC
+    LIMIT 300
+  `).all(uid);
+
+  const facts = [];
+  const fileBuckets = new Map();
+  for (const r of rawRows) {
+    const cleanText = cleanSnippet(r.summary || '', 240);
+    if (!cleanText || cleanText.length < 4) continue;
+    const cat = normalizeFactCategory(r.category || 'catatan');
+    const vPath = getVirtualMemoryPath(cat);
+    const entry = {
+      id: r.id,
+      content: cleanText,
+      category: cat,
+      rawCategory: r.category || cat,
+      path: vPath,
+      sourceSessionId: r.sourceSessionId || null,
+      isNoisy: isNoisyFactSummary(r.summary || ''),
+      createdAt: r.createdAt || null,
+      updatedAt: r.updatedAt || r.createdAt || null,
+      dateWib: formatWibDate(r.updatedAt || r.createdAt)
+    };
+    facts.push(entry);
+    fileBuckets.set(vPath, (fileBuckets.get(vPath) || 0) + 1);
+  }
+
+  const allPaths = ['/memories/profil.md', '/memories/proyek.md', '/memories/pekerjaan.md', '/memories/preferensi.md', '/memories/catatan.md'];
+  const files = allPaths.map((p) => ({
+    path: p,
+    category: p.replace('/memories/', '').replace('.md', ''),
+    count: fileBuckets.get(p) || 0
+  }));
+
+  const gm = globalMemoryDb.get(uid);
+  const totalFacts = db.prepare('SELECT COUNT(*) AS c FROM memory_long_term WHERE userId = ?').get(uid)?.c || 0;
+
+  return {
+    stats: {
+      totalSessions,
+      totalMessages,
+      ftsIndexed,
+      totalFacts,
+      noisyFacts: facts.filter((f) => f.isNoisy).length
+    },
+    files,
+    facts: facts.slice(0, 120),
+    globalMemory: String(gm?.globalMemory || '').trim(),
+    lastUpdatedAt: gm?.lastUpdatedAt || null
+  };
+}
+
+/**
+ * Create a durable fact in `/memories/<category>.md` (`memory_user_edits` create)
+ */
+export function createAccountFact({ userId, category = 'preferensi', content = '', sessionId = null } = {}) {
+  const uid = String(userId || '').trim();
+  const clean = cleanSnippet(content || '', 260);
+  if (!uid || clean.length < 3) return null;
+  const cat = normalizeFactCategory(category);
+  const id = `mem_acc_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
+  memoryDb.create(id, uid, clean, cat, sessionId ? String(sessionId) : null);
+  return {
+    id,
+    content: clean,
+    category: cat,
+    path: getVirtualMemoryPath(cat),
+    sourceSessionId: sessionId || null,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+    dateWib: formatWibDate(Date.now())
+  };
+}
+
+/**
+ * Update an existing durable fact strictly owned by `userId` (`memory_20250818` str_replace)
+ */
+export function updateAccountFact(userId, factId, { content, category } = {}) {
+  const uid = String(userId || '').trim();
+  const fid = String(factId || '').trim();
+  if (!uid || !fid) return null;
+  const row = db.prepare('SELECT * FROM memory_long_term WHERE id = ? AND userId = ?').get(fid, uid);
+  if (!row) return null;
+  const nextContent = typeof content === 'string' && content.trim() ? cleanSnippet(content.trim(), 260) : row.summary;
+  const nextCat = category ? normalizeFactCategory(category) : normalizeFactCategory(row.category);
+  db.prepare(`
+    UPDATE memory_long_term
+    SET summary = ?, category = ?, updatedAt = CURRENT_TIMESTAMP
+    WHERE id = ? AND userId = ?
+  `).run(nextContent, nextCat, fid, uid);
+  return {
+    id: fid,
+    previousContent: row.summary,
+    content: nextContent,
+    category: nextCat,
+    path: getVirtualMemoryPath(nextCat),
+    updatedAt: new Date().toISOString(),
+    dateWib: formatWibDate(Date.now())
+  };
+}
+
+/**
+ * Claude "Dreaming" Background Consolidation:
+ * Strips noisy legacy logs ("User prompted:", refusals, tiny Conclusions fragments),
+ * deduplicates near-identical facts, normalizes categories, and cleans `user_global_memory`.
+ */
+export function consolidateAccountMemory(userId) {
+  const t0 = performance.now();
+  if (!userId) return { removedCount: 0, keptCount: 0, cleanedProfile: false, durationMs: 0 };
+  const uid = String(userId);
+  const rows = db.prepare(`
+    SELECT id, summary, category, createdAt
+    FROM memory_long_term
+    WHERE userId = ?
+    ORDER BY COALESCE(updatedAt, createdAt) DESC
+  `).all(uid);
+
+  const seenSig = new Set();
+  const toDelete = [];
+  const toNormalize = [];
+
+  for (const r of rows) {
+    const raw = String(r.summary || '').trim();
+    const cleaned = cleanSnippet(raw.replace(/^Conclusion:\s*/i, ''), 240);
+    const sig = cleaned.toLowerCase().replace(/[^a-z0-9\u00C0-\u024F]+/g, ' ').trim().slice(0, 56);
+
+    if (isNoisyFactSummary(raw) || cleaned.length < 10 || !sig || seenSig.has(sig)) {
+      toDelete.push(r.id);
+      continue;
+    }
+    seenSig.add(sig);
+
+    const normCat = normalizeFactCategory(r.category || 'catatan');
+    if (normCat !== r.category) {
+      toNormalize.push({ id: r.id, cat: normCat });
+    }
+  }
+
+  const tx = db.transaction(() => {
+    const delStmt = db.prepare('DELETE FROM memory_long_term WHERE id = ? AND userId = ?');
+    for (const id of toDelete) delStmt.run(id, uid);
+    const updStmt = db.prepare('UPDATE memory_long_term SET category = ?, updatedAt = CURRENT_TIMESTAMP WHERE id = ? AND userId = ?');
+    for (const item of toNormalize) updStmt.run(item.cat, item.id, uid);
+  });
+  tx();
+
+  let cleanedProfile = false;
+  try {
+    const gm = globalMemoryDb.get(uid);
+    if (gm?.globalMemory) {
+      const sanitized = sanitizeGlobalProfileText(gm.globalMemory);
+      if (sanitized !== String(gm.globalMemory).trim()) {
+        globalMemoryDb.update(uid, sanitized);
+        cleanedProfile = true;
+      }
+    }
+  } catch { }
+
+  return {
+    totalBefore: rows.length,
+    removedCount: toDelete.length,
+    normalizedCount: toNormalize.length,
+    keptCount: rows.length - toDelete.length,
+    cleanedProfile,
+    durationMs: Math.max(1, Math.round(performance.now() - t0))
+  };
 }
 
 /**
@@ -724,5 +940,10 @@ export default {
   buildServerAccountMemoryWithTrace,
   buildServerAccountMemoryPrompt,
   autoExtractAccountFacts,
+  getVirtualMemoryPath,
+  getAccountMemoryHub,
+  createAccountFact,
+  updateAccountFact,
+  consolidateAccountMemory,
   deleteAccountFact
 };

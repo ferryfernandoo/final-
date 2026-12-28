@@ -805,6 +805,7 @@ export const messageDb = {
 };
 
 try { db.exec('ALTER TABLE chat_jobs ADD COLUMN browserPages TEXT'); } catch {}
+try { db.exec('ALTER TABLE chat_jobs ADD COLUMN memoryActions TEXT'); } catch {}
 try { db.exec('ALTER TABLE chat_jobs ADD COLUMN subAgentData TEXT'); } catch {}
 try { db.exec("ALTER TABLE chat_jobs ADD COLUMN browserAgentMode TEXT DEFAULT 'auto'"); } catch {}
 
@@ -825,6 +826,7 @@ function deserializeChatJob(row) {
     searchImages: parseJson(row.searchImages, []),
     searchSteps: parseJson(row.searchSteps, []),
     browserPages: parseJson(row.browserPages, []),
+    memoryActions: parseJson(row.memoryActions, []),
     subAgentData: parseJson(row.subAgentData, null),
     browserAgentMode: row.browserAgentMode || 'auto'
   };
@@ -839,10 +841,10 @@ export const chatJobDb = {
         id, userId, deviceId, sessionId, userMessageId, assistantMessageId,
         status, model, personality, language, isPrivate, userPrompt,
         text, reasoningText, reasoningDuration, searchQuery,
-        searchSources, searchImages, searchSteps, browserPages, subAgentData, browserAgentMode,
+        searchSources, searchImages, searchSteps, browserPages, memoryActions, subAgentData, browserAgentMode,
         error, createdAt, updatedAt
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
         status = excluded.status,
         text = excluded.text,
@@ -853,6 +855,7 @@ export const chatJobDb = {
         searchImages = excluded.searchImages,
         searchSteps = excluded.searchSteps,
         browserPages = excluded.browserPages,
+        memoryActions = excluded.memoryActions,
         subAgentData = excluded.subAgentData,
         browserAgentMode = excluded.browserAgentMode,
         error = excluded.error,
@@ -879,6 +882,7 @@ export const chatJobDb = {
       job.searchImages ? JSON.stringify(job.searchImages) : null,
       job.searchSteps ? JSON.stringify(job.searchSteps) : null,
       job.browserPages ? JSON.stringify(job.browserPages) : null,
+      Array.isArray(job.memoryActions) && job.memoryActions.length > 0 ? JSON.stringify(job.memoryActions) : null,
       job.subAgentData ? JSON.stringify(job.subAgentData) : null,
       job.browserAgentMode || 'auto',
       job.error || null,
