@@ -1,6 +1,6 @@
 export const config = { runtime: 'edge' };
 
-const FALLBACK_BACKEND_URL = process.env.PUBLIC_BACKEND_URL || 'https://96d86fe81de664.app.lhr.life';
+const FALLBACK_BACKEND_URL = process.env.PUBLIC_BACKEND_URL || 'https://supplier-investors-toxic-samba.trycloudflare.com';
 
 export default async function handler(req) {
   if (req.method === 'OPTIONS') {

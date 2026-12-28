@@ -1,6 +1,6 @@
 export const config = { runtime: 'edge' };
 
-const BACKEND_ORIGIN = 'https://96d86fe81de664.app.lhr.life';
+const BACKEND_ORIGIN = 'https://supplier-investors-toxic-samba.trycloudflare.com';
 
 export default async function handler(req) {
   try {

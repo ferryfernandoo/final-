@@ -1,15 +1,15 @@
 {
-  "aiUrl": "https://96d86fe81de664.app.lhr.life",
-  "backend": "https://96d86fe81de664.app.lhr.life",
+  "aiUrl": "https://supplier-investors-toxic-samba.trycloudflare.com",
+  "backend": "https://supplier-investors-toxic-samba.trycloudflare.com",
   "backendPort": 3001,
-  "backendUrl": "https://96d86fe81de664.app.lhr.life",
+  "backendUrl": "https://supplier-investors-toxic-samba.trycloudflare.com",
   "dtePort": 5173,
-  "dteUrl": "https://96d86fe81de664.app.lhr.life",
+  "dteUrl": "https://supplier-investors-toxic-samba.trycloudflare.com",
   "mode": "RUST_ORCHESTRATOR_LIVE",
-  "orderDte": "https://96d86fe81de664.app.lhr.life",
-  "search": "https://96d86fe81de664.app.lhr.life",
+  "orderDte": "https://supplier-investors-toxic-samba.trycloudflare.com",
+  "search": "https://75736d2ad75a9b.app.lhr.life",
   "searchEnginePort": 4000,
-  "searchEngineUrl": "https://96d86fe81de664.app.lhr.life",
+  "searchEngineUrl": "https://75736d2ad75a9b.app.lhr.life",
   "status": "LIVE",
-  "updatedAt": 1798467810
+  "updatedAt": 1798468121
 }
