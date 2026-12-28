@@ -1,4 +1,4 @@
-const FALLBACK_BACKEND_URL = 'https://supplier-investors-toxic-samba.trycloudflare.com';
+const FALLBACK_BACKEND_URL = 'https://c531c1214524eb.app.lhr.life';
 
 export const config = {
   runtime: 'edge',
