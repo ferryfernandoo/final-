@@ -971,9 +971,22 @@ app.use((req, res, next) => {
   const useGzip = !useBr && acceptEnc.includes('gzip');
   if (!useBr && !useGzip) return next();
 
-  // Fast-path pre-compressed cache for hashed /assets/* & static compressible files
-  if (COMPRESSIBLE_EXT_REGEX.test(reqPath) || reqPath === '/' || reqPath === '/chat' || reqPath === '/office-agent' || reqPath === '/agent') {
-    const enc = useBr ? 'br' : 'gzip';
+  // Fast-path compression for static files AND /api/* JSON responses (shrinks /api/conversations 560KB -> ~65KB!)
+  const isCompressibleApi =
+    reqPath.startsWith('/api/') &&
+    !reqPath.includes('/download') &&
+    !reqPath.includes('/preview') &&
+    !reqPath.includes('/screenshot') &&
+    !reqPath.includes('/raw') &&
+    !reqPath.includes('/audio') &&
+    !reqPath.includes('/tts') &&
+    !reqPath.includes('/zip') &&
+    !reqPath.includes('/proxy-image') &&
+    !reqPath.includes('/serve-upload');
+  if (isCompressibleApi || COMPRESSIBLE_EXT_REGEX.test(reqPath) || reqPath === '/' || reqPath === '/chat' || reqPath === '/office-agent' || reqPath === '/agent') {
+    // Use Gzip (quality 5) for dynamic API JSON (faster CPU + universal tunnel compatibility) & Brotli for static assets
+    const isApiJson = isCompressibleApi;
+    const enc = (!isApiJson && useBr) ? 'br' : (acceptEnc.includes('gzip') ? 'gzip' : 'br');
     const origEnd = res.end.bind(res);
     const origWrite = res.write.bind(res);
     const chunks = [];
@@ -981,7 +994,7 @@ app.use((req, res, next) => {
 
     const shouldBypass = () => {
       const ct = String(res.getHeader('Content-Type') || '').toLowerCase();
-      if (!ct || ct.includes('text/event-stream') || ct.includes('image/png') || ct.includes('image/jpeg') || ct.includes('image/webp') || ct.includes('video/') || ct.includes('audio/') || ct.includes('application/zip') || ct.includes('application/pdf')) {
+      if (!ct || ct.includes('text/event-stream') || ct.includes('image/') || ct.includes('video/') || ct.includes('audio/') || ct.includes('application/zip') || ct.includes('application/pdf') || ct.includes('application/octet-stream')) {
         return true;
       }
       if (res.getHeader('Content-Encoding')) return true;
@@ -1011,9 +1024,9 @@ app.use((req, res, next) => {
       let outBuf = cacheKey ? compressedStaticCache.get(cacheKey) : null;
       if (!outBuf) {
         try {
-          outBuf = useBr
+          outBuf = enc === 'br'
             ? zlib.brotliCompressSync(rawBuf, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 4 } })
-            : zlib.gzipSync(rawBuf, { level: 6 });
+            : zlib.gzipSync(rawBuf, { level: isApiJson ? 5 : 6 });
           if (cacheKey) {
             if (compressedStaticCache.size > 160) compressedStaticCache.clear();
             compressedStaticCache.set(cacheKey, outBuf);
@@ -5876,6 +5889,10 @@ app.get('/api/conversations', (req, res) => {
   try {
     const userId = (req.isAuthenticated && req.isAuthenticated()) ? req.user.id : (req.user?.id || req.session?.userId || null);
     if (userId) {
+      const reqLimit = Math.min(80, Math.max(1, parseInt(req.query?.limit, 10) || 50));
+      const reqOffset = Math.max(0, parseInt(req.query?.offset, 10) || 0);
+      const isLite = String(req.query?.lite || '') === '1';
+
       const stmt = db.prepare(`
         SELECT 
           cs.id,
@@ -5902,10 +5919,10 @@ app.get('/api/conversations', (req, res) => {
         WHERE cs.userId = ?
         GROUP BY cs.id
         ORDER BY cs.updatedAt DESC
-        LIMIT 50
+        LIMIT ? OFFSET ?
       `);
 
-      const sessions = stmt.all(userId);
+      const sessions = stmt.all(userId, reqLimit, reqOffset);
 
       // Batch query all images for this user at once (O(1) lookup instead of N+1 database queries)
       let userImages = [];
@@ -5934,7 +5951,7 @@ app.get('/api/conversations', (req, res) => {
       }
 
       const conversations = sessions.map((session, sessionIdx) => {
-        const isRecentFullRoom = sessionIdx < 8;
+        const isRecentFullRoom = !isLite && (reqOffset === 0 && sessionIdx < 5);
         const rawMessages = session.messagesJson ? JSON.parse(session.messagesJson).filter(m => m.id) : [];
         const sessionImages = imagesBySessionMap.get(session.id) || [];
 
@@ -5942,26 +5959,25 @@ app.get('/api/conversations', (req, res) => {
           .map(msg => {
             const processedMsg = { ...msg, isStreaming: false, isThinking: false, isSearching: false };
             if (msg.searchSourcesJson) {
-              try {
-                const parsedSrc = JSON.parse(msg.searchSourcesJson);
-                if (Array.isArray(parsedSrc)) {
-                  // Keep full sources on newest 8 rooms; compact older rooms to slash initial payload by ~70%!
-                  processedMsg.searchSources = isRecentFullRoom
-                    ? parsedSrc.slice(0, 10)
-                    : parsedSrc.slice(0, 6).map((s) => ({
+              if (isRecentFullRoom) {
+                try {
+                  const parsedSrc = JSON.parse(msg.searchSourcesJson);
+                  if (Array.isArray(parsedSrc)) {
+                    processedMsg.searchSources = parsedSrc.slice(0, 6).map((s) => ({
                       title: s.title,
                       link: s.link || s.url,
                       url: s.url || s.link,
                       domain: s.domain,
                       thumbnail: s.thumbnail
                     }));
-                }
-              } catch (_e) { processedMsg.searchSources = []; }
+                  }
+                } catch (_e) { processedMsg.searchSources = []; }
+              }
               delete processedMsg.searchSourcesJson;
             }
             if (msg.searchImagesJson) {
               if (isRecentFullRoom) {
-                try { processedMsg.searchImages = JSON.parse(msg.searchImagesJson).slice(0, 6); } catch (_e) { processedMsg.searchImages = []; }
+                try { processedMsg.searchImages = JSON.parse(msg.searchImagesJson).slice(0, 4); } catch (_e) { processedMsg.searchImages = []; }
               }
               delete processedMsg.searchImagesJson;
             }

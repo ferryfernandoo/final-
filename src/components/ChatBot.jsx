@@ -2471,9 +2471,31 @@ const ChatBot = ({ onLogout, onLoginRequest, user, isAuthenticated, isGuest, onN
         }
 
         const [loaded, serverJobs] = await Promise.all([
-          ConversationPersistenceService.loadConversations(isAuthenticated, isGuest),
+          ConversationPersistenceService.loadConversations(isAuthenticated, isGuest, { limit: 15, lite: true }),
           fetchActiveServerChatJobs().catch(() => [])
         ]);
+
+        // Stage 2: Silently fetch remaining older sessions (offset 15..50) in the background after Stage 1 renders instantly!
+        if (isAuthenticated && !isGuest && Array.isArray(loaded) && loaded.length >= 10) {
+          setTimeout(async () => {
+            try {
+              const older = await ConversationPersistenceService.loadConversations(isAuthenticated, isGuest, { limit: 35, offset: 15, lite: true });
+              if (Array.isArray(older) && older.length > 0) {
+                const validOlder = older.filter(c => c && c.id && Array.isArray(c.messages) && c.messages.length > 0);
+                if (validOlder.length > 0) {
+                  setConversations((prev) => {
+                    const seen = new Set(prev.map(c => String(c.id)));
+                    const additions = validOlder.filter(c => !seen.has(String(c.id)));
+                    if (additions.length === 0) return prev;
+                    const combined = [...prev, ...additions];
+                    combined.sort((a, b) => parseConvTimestamp(b) - parseConvTimestamp(a));
+                    return combined;
+                  });
+                }
+              }
+            } catch { }
+          }, 400);
+        }
 
         const jobMap = new Map();
         for (const j of (Array.isArray(serverJobs) ? serverJobs : [])) {

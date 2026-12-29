@@ -576,6 +576,9 @@ async fn main() {
         .connect_timeout(Duration::from_secs(10))
         .redirect(reqwest::redirect::Policy::none())
         .pool_max_idle_per_host(32)
+        .no_gzip()
+        .no_brotli()
+        .no_deflate()
         .build()
         .expect("Failed to build HTTP client");
 

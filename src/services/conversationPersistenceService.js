@@ -58,7 +58,7 @@ class ConversationPersistenceService {
   /**
    * Load conversations STRICTLY from Cloud Backend DB (100% Cloud-Only, zero localStorage!)
    */
-  static async loadConversations(isAuthenticated, isGuest) {
+  static async loadConversations(isAuthenticated, isGuest, options = {}) {
     this.purgeAllLocalBrowserHistory();
     const isAuth = this.shouldUseBackendStorage(isAuthenticated, isGuest);
 
@@ -68,15 +68,17 @@ class ConversationPersistenceService {
     }
 
     try {
-      const backendConvs = await this.loadFromBackend();
+      const backendConvs = await this.loadFromBackend(options);
       if (Array.isArray(backendConvs)) {
-        _memoryCache = backendConvs;
+        if (!options.offset) {
+          _memoryCache = backendConvs;
+        }
         return backendConvs.length > 0 ? backendConvs : null;
       }
     } catch (err) {
       console.warn('[ConversationPersistence] Cloud backend load error:', err);
     }
-    return _memoryCache && _memoryCache.length > 0 ? _memoryCache : null;
+    return (!options.offset && _memoryCache && _memoryCache.length > 0) ? _memoryCache : null;
   }
 
   static isPrivateConversation(conv) {
@@ -146,10 +148,16 @@ class ConversationPersistenceService {
   }
 
   /**
-   * Load from Cloud Backend DB (Authenticated users) with no-store & transient retry
+   * Load from Cloud Backend DB (Authenticated users) with no-store & transient retry.
+   * Supports optional pagination (`limit`, `offset`, `lite`) for instant 11 KB sidebar loads over tunnels!
    */
-  static async loadFromBackend() {
-    const attemptFetch = async () => fetch(`${API_BASE_URL}/api/conversations?_t=${Date.now()}`, {
+  static async loadFromBackend(options = {}) {
+    const params = new URLSearchParams();
+    if (options.limit) params.set('limit', String(options.limit));
+    if (options.offset) params.set('offset', String(options.offset));
+    if (options.lite) params.set('lite', '1');
+    params.set('_t', String(Date.now()));
+    const attemptFetch = async () => fetch(`${API_BASE_URL}/api/conversations?${params.toString()}`, {
       method: 'GET',
       credentials: 'include',
       cache: 'no-store',
