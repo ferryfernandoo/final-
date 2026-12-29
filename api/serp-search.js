@@ -2,7 +2,17 @@ export const config = {
   runtime: 'edge',
 };
 
-const SERPAPI_KEY = process.env.SERPAPI_KEY || ''; // SECURITY: env only, never hardcode
+const _serpCooldown = new Map();
+function getSerpApiKeys() {
+  const keys = Array.from(new Set([
+    process.env.SERPAPI_KEY,
+    process.env.SERPAPI_KEY_FALLBACK,
+    ...String(process.env.SERPAPI_KEYS || '').split(',')
+  ].map((k) => String(k || '').trim()).filter(Boolean)));
+  const now = Date.now();
+  const active = keys.filter((k) => (_serpCooldown.get(k) || 0) <= now);
+  return active.length > 0 ? active : keys;
+}
 
 function cleanText(str) {
   if (!str) return '';
@@ -216,31 +226,46 @@ export default async function handler(req) {
   let inlineImages = [];
   let answerBoxData = null;
 
-  // 1. First attempt: SerpAPI if key is active
-  try {
-    const hl = lang === 'zh' ? 'zh-cn' : (lang === 'en' ? 'en' : 'id');
-    const gl = lang === 'zh' ? 'cn' : (lang === 'en' ? 'us' : 'id');
-    const googleDomain = lang === 'id' ? 'google.co.id' : 'google.com';
+  // 1. First attempt: SerpAPI with instant multi-key failover if primary key is out of balance
+  const serpKeys = getSerpApiKeys();
+  for (let i = 0; i < serpKeys.length; i++) {
+    const apiKey = serpKeys[i];
+    try {
+      const hl = lang === 'zh' ? 'zh-cn' : (lang === 'en' ? 'en' : 'id');
+      const gl = lang === 'zh' ? 'cn' : (lang === 'en' ? 'us' : 'id');
+      const googleDomain = lang === 'id' ? 'google.co.id' : 'google.com';
 
-    const serpUrl = new URL('https://serpapi.com/search.json');
-    serpUrl.searchParams.set('engine', 'google');
-    serpUrl.searchParams.set('q', query);
-    serpUrl.searchParams.set('hl', hl);
-    serpUrl.searchParams.set('gl', gl);
-    serpUrl.searchParams.set('google_domain', googleDomain);
-    serpUrl.searchParams.set('num', String(Math.max(5, limit)));
-    serpUrl.searchParams.set('api_key', SERPAPI_KEY);
+      const serpUrl = new URL('https://serpapi.com/search.json');
+      serpUrl.searchParams.set('engine', 'google');
+      serpUrl.searchParams.set('q', query);
+      serpUrl.searchParams.set('hl', hl);
+      serpUrl.searchParams.set('gl', gl);
+      serpUrl.searchParams.set('google_domain', googleDomain);
+      serpUrl.searchParams.set('num', String(Math.max(5, limit)));
+      serpUrl.searchParams.set('api_key', apiKey);
 
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 2000);
-    const resp = await fetch(serpUrl.toString(), {
-      signal: controller.signal,
-      headers: { 'Accept': 'application/json' }
-    });
-    clearTimeout(timeout);
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 2000);
+      const resp = await fetch(serpUrl.toString(), {
+        signal: controller.signal,
+        headers: { 'Accept': 'application/json' }
+      });
+      clearTimeout(timeout);
 
-    if (resp.ok) {
+      if (!resp.ok) {
+        if (resp.status === 401 || resp.status === 402 || resp.status === 403 || resp.status === 429) {
+          _serpCooldown.set(apiKey, Date.now() + 30 * 60 * 1000);
+          continue;
+        }
+        break;
+      }
+
       const data = await resp.json();
+      if (data?.error && /run out of searches|balance|quota|credit|invalid api key/i.test(String(data.error))) {
+        _serpCooldown.set(apiKey, Date.now() + 30 * 60 * 1000);
+        continue;
+      }
+
       if (data.answer_box) {
         const ab = data.answer_box;
         answerBoxData = {
@@ -267,9 +292,10 @@ export default async function handler(req) {
           });
         }
       }
+      if (organicResults.length > 0 || answerBoxData) break;
+    } catch (_err) {
+      // Try next SerpAPI key on transient failure; fall back to RSS/Bing/Wiki after pool finishes
     }
-  } catch (err) {
-    // SerpAPI might fail or run out of quota, proceed to full Google News + Bing + Wiki hybrid
   }
 
   // 2. Fetch Direct Google News RSS, Bing, and Wikipedia in parallel

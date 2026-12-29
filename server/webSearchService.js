@@ -17,8 +17,71 @@ const __dirname = path.dirname(__filename);
 
 dotenv.config({ path: path.join(__dirname, '..', '.env') });
 
-const SERPAPI_KEY = process.env.SERPAPI_KEY || ''; // SECURITY: env only, never hardcode
 const SERPAPI_URL = 'https://serpapi.com/search.json';
+const SERPAPI_COOLDOWN_MS = 30 * 60 * 1000;
+const _serpApiKeyCooldownUntil = new Map();
+
+function getSerpApiKeys() {
+  const pool = [
+    process.env.SERPAPI_KEY,
+    process.env.SERPAPI_KEY_FALLBACK,
+    ...String(process.env.SERPAPI_KEYS || '').split(',')
+  ]
+    .map((k) => String(k || '').trim())
+    .filter(Boolean);
+  return Array.from(new Set(pool));
+}
+
+function getActiveSerpApiKeys() {
+  const now = Date.now();
+  const keys = getSerpApiKeys();
+  const active = keys.filter((k) => (_serpApiKeyCooldownUntil.get(k) || 0) <= now);
+  return active.length > 0 ? active : keys;
+}
+
+function isSerpApiBalanceOrAuthError(status = 0, bodyOrMsg = '') {
+  if (status === 401 || status === 402 || status === 403 || status === 429) return true;
+  return /run out of searches|out of balance|insufficient|credit|quota|limit exceeded|invalid api key|suspended/i.test(String(bodyOrMsg || ''));
+}
+
+async function fetchSerpApiJsonWithFailover(paramsBuilder, timeoutMs = 1600) {
+  const keys = getActiveSerpApiKeys();
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i];
+    const url = paramsBuilder(key);
+    const controller = new AbortController();
+    const tid = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const response = await fetch(url, {
+        signal: controller.signal,
+        headers: { 'Accept': 'application/json' }
+      });
+      clearTimeout(tid);
+      if (!response.ok) {
+        const errTxt = await response.text().catch(() => '');
+        if (isSerpApiBalanceOrAuthError(response.status, errTxt)) {
+          _serpApiKeyCooldownUntil.set(key, Date.now() + SERPAPI_COOLDOWN_MS);
+          console.warn(`[WebSearchService] SerpApi key #${i + 1} exhausted/HTTP ${response.status} -> failing over instantly!`);
+          continue;
+        }
+        return null;
+      }
+      const data = await response.json();
+      if (data?.error && isSerpApiBalanceOrAuthError(0, data.error)) {
+        _serpApiKeyCooldownUntil.set(key, Date.now() + SERPAPI_COOLDOWN_MS);
+        console.warn(`[WebSearchService] SerpApi key #${i + 1} out of balance ("${data.error}") -> failing over instantly!`);
+        continue;
+      }
+      return data;
+    } catch (_err) {
+      clearTimeout(tid);
+      // Try fallback key only if primary threw a connection/timeout error and another key exists
+      if (i + 1 < keys.length) continue;
+      return null;
+    }
+  }
+  return null;
+}
 const DEEPERNOVA_SEARCH_API_URL = process.env.DEEPERNOVA_SEARCH_API_URL || 'http://127.0.0.1:4000/api/v1';
 const DEEPERNOVA_SEARCH_API_KEY = process.env.DEEPERNOVA_SEARCH_API_KEY || ''; // SECURITY: env only
 
@@ -215,31 +278,25 @@ class WebSearchService {
    * Retrieves organic results, answer box, and knowledge graph
    */
   async _fetchSerpApi(query, maxResults = 8, language = 'id') {
-    if (!SERPAPI_KEY) return [];
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 1600);
+    if (getSerpApiKeys().length === 0) return [];
     try {
       const hl = language === 'zh' ? 'zh-cn' : (language === 'en' ? 'en' : 'id');
       const gl = language === 'zh' ? 'cn' : (language === 'en' ? 'us' : 'id');
       const googleDomain = language === 'id' ? 'google.co.id' : 'google.com';
 
-      const url = new URL(SERPAPI_URL);
-      url.searchParams.append('engine', 'google');
-      url.searchParams.append('q', query.trim());
-      url.searchParams.append('hl', hl);
-      url.searchParams.append('gl', gl);
-      url.searchParams.append('google_domain', googleDomain);
-      url.searchParams.append('num', String(Math.max(5, maxResults)));
-      url.searchParams.append('api_key', SERPAPI_KEY);
+      const data = await fetchSerpApiJsonWithFailover((apiKey) => {
+        const url = new URL(SERPAPI_URL);
+        url.searchParams.append('engine', 'google');
+        url.searchParams.append('q', query.trim());
+        url.searchParams.append('hl', hl);
+        url.searchParams.append('gl', gl);
+        url.searchParams.append('google_domain', googleDomain);
+        url.searchParams.append('num', String(Math.max(5, maxResults)));
+        url.searchParams.append('api_key', apiKey);
+        return url.toString();
+      }, 1600);
 
-      const response = await fetch(url.toString(), {
-        signal: controller.signal,
-        headers: { 'Accept': 'application/json' }
-      });
-      clearTimeout(timeoutId);
-
-      if (!response.ok) return [];
-      const data = await response.json();
+      if (!data) return [];
       const results = [];
 
       // 1. Direct Answer Box / Featured Snippet
@@ -789,21 +846,20 @@ class WebSearchService {
       }
     } catch (_e) { }
 
-    // 2. Fetch from SerpAPI Google Images if needed (<800ms)
-    if (images.length < limit && SERPAPI_KEY) {
+    // 2. Fetch from SerpAPI Google Images with instant key failover if needed (<800ms)
+    if (images.length < limit && getSerpApiKeys().length > 0) {
       try {
-        const url = new URL(SERPAPI_URL);
-        url.searchParams.append('engine', 'google_images');
-        url.searchParams.append('q', cleanQ);
-        url.searchParams.append('num', String(limit));
-        url.searchParams.append('api_key', SERPAPI_KEY);
-        const serpResp = await fetch(url.toString(), { signal: AbortSignal.timeout(2000) });
-        if (serpResp.ok) {
-          const serpJson = await serpResp.json();
-          if (Array.isArray(serpJson.images_results)) {
-            for (const item of serpJson.images_results) {
-              addImg(item.original || item.thumbnail, item.title, item.link);
-            }
+        const serpJson = await fetchSerpApiJsonWithFailover((apiKey) => {
+          const url = new URL(SERPAPI_URL);
+          url.searchParams.append('engine', 'google_images');
+          url.searchParams.append('q', cleanQ);
+          url.searchParams.append('num', String(limit));
+          url.searchParams.append('api_key', apiKey);
+          return url.toString();
+        }, 2000);
+        if (serpJson && Array.isArray(serpJson.images_results)) {
+          for (const item of serpJson.images_results) {
+            addImg(item.original || item.thumbnail, item.title, item.link);
           }
         }
       } catch (_e) { }

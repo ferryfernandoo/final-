@@ -15,10 +15,25 @@ export class ResearchService {
   }
 
   /**
-   * Get SerpAPI key lazily at runtime (not at module load time)
+   * Get ordered SerpAPI keys lazily at runtime (primary -> fallback -> comma-separated pool)
    */
+  getSerpApiKeys() {
+    const raw = [
+      process.env.SERPAPI_KEY,
+      process.env.SERPAPI_KEY_FALLBACK,
+      ...String(process.env.SERPAPI_KEYS || '').split(',')
+    ]
+      .map((k) => String(k || '').trim())
+      .filter(Boolean);
+    const unique = Array.from(new Set(raw));
+    if (!this._serpCooldown) this._serpCooldown = new Map();
+    const now = Date.now();
+    const active = unique.filter((k) => (this._serpCooldown.get(k) || 0) <= now);
+    return active.length > 0 ? active : unique;
+  }
+
   getSerpApiKey() {
-    return process.env.SERPAPI_KEY || '';
+    return this.getSerpApiKeys()[0] || '';
   }
 
   /**
@@ -142,52 +157,73 @@ export class ResearchService {
       }
     }
 
-    // 2. Fallback to SerpAPI if configured
-    const apiKey = this.getSerpApiKey();
+    // 2. Fallback to SerpAPI with automatic multi-key failover when primary runs out of balance
+    const apiKeys = this.getSerpApiKeys();
 
     // If no SERPAPI_KEY, return mock development data
-    if (!apiKey) {
+    if (apiKeys.length === 0) {
       console.warn('[ResearchService] Neither Deepernova nor SERPAPI_KEY responded, using mock data');
       return this.getMockSearchResults(query);
     }
 
     // Google AI Mode untuk research mendalam
     const engine = options.engine || 'google_ai_mode';
-    const searchParams = new URLSearchParams({
-      api_key: apiKey,
-      engine: engine,
-      q: query,
-      ...(options.device && { device: options.device }),
-      ...(options.gl && { gl: options.gl }), // Geo-location
-    });
+    let lastErr = null;
+    for (let i = 0; i < apiKeys.length; i++) {
+      const apiKey = apiKeys[i];
+      const searchParams = new URLSearchParams({
+        api_key: apiKey,
+        engine: engine,
+        q: query,
+        ...(options.device && { device: options.device }),
+        ...(options.gl && { gl: options.gl }), // Geo-location
+      });
 
-    const url = `${SERPAPI_BASE}?${searchParams}`;
+      const url = `${SERPAPI_BASE}?${searchParams}`;
 
-    try {
-      const response = await fetch(url);
-      if (!response.ok) throw new Error(`SerpAPI error: ${response.status}`);
+      try {
+        const response = await fetch(url);
+        if (!response.ok) {
+          const errTxt = await response.text().catch(() => '');
+          if (response.status === 401 || response.status === 402 || response.status === 403 || response.status === 429 || /run out of searches|balance|quota|credit|invalid api key/i.test(errTxt)) {
+            this._serpCooldown.set(apiKey, Date.now() + 30 * 60 * 1000);
+            console.warn(`[ResearchService] SerpApi key #${i + 1} exhausted/HTTP ${response.status} -> failing over!`);
+            lastErr = new Error(`SerpAPI error: ${response.status}`);
+            continue;
+          }
+          throw new Error(`SerpAPI error: ${response.status}`);
+        }
 
-      const data = await response.json();
+        const data = await response.json();
+        if (data?.error && /run out of searches|balance|quota|credit|invalid api key/i.test(String(data.error))) {
+          this._serpCooldown.set(apiKey, Date.now() + 30 * 60 * 1000);
+          console.warn(`[ResearchService] SerpApi key #${i + 1} out of balance -> failing over!`);
+          lastErr = new Error(`SerpAPI error: ${data.error}`);
+          continue;
+        }
 
-      // Extract meaningful sources
-      const sources = this.extractSources(data);
+        // Extract meaningful sources
+        const sources = this.extractSources(data);
 
-      return {
-        success: true,
-        query,
-        engine,
-        results: data,
-        sources,
-        textBlocks: data.text_blocks || [],
-        shoppingResults: data.shopping_results || [],
-        searchMetadata: data.search_metadata || {},
-        timestamp: new Date().toISOString(),
-        totalTime: data.search_metadata?.total_time_taken
-      };
-    } catch (error) {
-      console.error('SerpAPI search failed:', error.message);
-      throw error;
+        return {
+          success: true,
+          query,
+          engine,
+          results: data,
+          sources,
+          textBlocks: data.text_blocks || [],
+          shoppingResults: data.shopping_results || [],
+          searchMetadata: data.search_metadata || {},
+          timestamp: new Date().toISOString(),
+          totalTime: data.search_metadata?.total_time_taken
+        };
+      } catch (error) {
+        lastErr = error;
+        console.error(`SerpAPI search failed (key #${i + 1}):`, error.message);
+        if (i + 1 >= apiKeys.length) throw error;
+      }
     }
+    throw lastErr || new Error('All SerpAPI keys exhausted');
   }
 
   /**
