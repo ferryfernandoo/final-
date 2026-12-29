@@ -1,6 +1,10 @@
+import { fetchWithLiveTunnel } from './_tunnel.js';
+
 export const config = {
   runtime: 'edge',
 };
+
+const FALLBACK_BACKEND_URL = 'https://neo-retain-foto-manufacturing.trycloudflare.com';
 
 const _serpCooldown = new Map();
 function getSerpApiKeys() {
@@ -225,6 +229,28 @@ export default async function handler(req) {
   let organicResults = [];
   let inlineImages = [];
   let answerBoxData = null;
+
+  // 0. Server-side first: delegate to live Node backend (.env keeps both SerpApi keys strictly on server — zero keys needed on Vercel!)
+  try {
+    const serverResp = await fetchWithLiveTunnel(
+      `/api/serp-search?q=${encodeURIComponent(query)}&limit=${encodeURIComponent(String(limit))}&lang=${encodeURIComponent(lang)}`,
+      { method: 'GET', headers: { Accept: 'application/json' } },
+      FALLBACK_BACKEND_URL
+    );
+    if (serverResp.ok) {
+      const serverBody = await serverResp.text();
+      return new Response(serverBody, {
+        status: 200,
+        headers: {
+          'Content-Type': 'application/json; charset=utf-8',
+          'Cache-Control': 'no-store',
+          'Access-Control-Allow-Origin': '*'
+        }
+      });
+    }
+  } catch {
+    // Fall through cleanly to local Edge SerpAPI / RSS hybrid
+  }
 
   // 1. First attempt: SerpAPI with instant multi-key failover if primary key is out of balance
   const serpKeys = getSerpApiKeys();
