@@ -1,4 +1,4 @@
-const FALLBACK_BACKEND_URL = 'https://eac3456647e776.app.lhr.life';
+const FALLBACK_BACKEND_URL = 'https://neo-retain-foto-manufacturing.trycloudflare.com';
 
 export const config = {
   runtime: 'edge',
