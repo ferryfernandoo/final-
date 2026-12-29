@@ -245,7 +245,7 @@ export default async function handler(req) {
       serpUrl.searchParams.set('api_key', apiKey);
 
       const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 2000);
+      const timeout = setTimeout(() => controller.abort(), 3500);
       const resp = await fetch(serpUrl.toString(), {
         signal: controller.signal,
         headers: { 'Accept': 'application/json' }

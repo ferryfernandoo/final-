@@ -294,7 +294,7 @@ class WebSearchService {
         url.searchParams.append('num', String(Math.max(5, maxResults)));
         url.searchParams.append('api_key', apiKey);
         return url.toString();
-      }, 1600);
+      }, 3000);
 
       if (!data) return [];
       const results = [];
