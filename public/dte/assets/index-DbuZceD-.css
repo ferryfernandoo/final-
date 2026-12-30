@@ -32,3 +32,20 @@
 .admin-shell .recharts-default-tooltip *{color:#fff!important}
 .admin-shell .analytics-time-pills{display:flex;flex-wrap:wrap;gap:4px;box-shadow:none}
 .admin-shell .top-item-row{border:0!important;border-bottom:1px solid #eef0f4!important;border-radius:0!important;background:none!important;box-shadow:none!important}
+
+/* ===== Login simpel ===== */
+#dte-new-account-banner{display:none!important}
+.main-content:has(form){background:#fff}
+.main-content form{margin:0}
+.main-content div:has(>div>form),.main-content div:has(>form){display:flex;flex-direction:column}
+.main-content div:has(>form)>div:last-child{order:-1;margin:0 0 20px!important;padding:12px 14px!important;background:#fffbeb!important;border:0!important;border-left:4px solid #d97706!important;border-radius:6px!important;box-shadow:none!important;text-align:left!important}
+.main-content div:has(>form)>div:last-child>div{font-size:.95rem!important;font-weight:700!important;letter-spacing:0!important}
+.main-content div:has(>form)>div:last-child>p{font-size:.86rem!important;font-weight:500!important;margin-bottom:8px!important}
+.main-content div:has(>form)>div:last-child>button{width:auto!important;padding:0!important;border:0!important;background:none!important;font-size:.88rem!important;text-decoration:underline}
+.main-content div:has(>div>form){border:0!important;box-shadow:none!important}
+.main-content div:has(>div>form)>div:first-child{background:none!important;padding:8px 24px 0!important}
+.main-content div:has(>div>form)>div:first-child *{color:#111827!important;text-shadow:none!important}
+.main-content div:has(>div>form)>div:first-child>div:last-child{display:none!important}
+.main-content div:has(>div>form)>div:first-child>div:first-child>div:first-child>div:first-child{background:url("https://cdn.jsdelivr.net/npm/lucide-static@0.469.0/icons/package.svg") center/28px no-repeat!important;border:0!important;box-shadow:none!important}
+.main-content div:has(>div>form)>div:first-child>div:first-child>div:first-child>div:first-child>*{display:none!important}
+.main-content .btn-modern-lg{border-radius:8px!important;box-shadow:none!important;background:#111827!important}
