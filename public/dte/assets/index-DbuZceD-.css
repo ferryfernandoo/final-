@@ -24,3 +24,11 @@
 .admin-shell :is(button,input,select,textarea):focus-visible{outline:2px solid #1d4ed8;outline-offset:2px}
 .admin-shell .table-compact-modern th{background:#fafafa!important;font-weight:600!important}
 @media (min-width:720px){.admin-shell .admin-kpi-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.admin-shell .recharts-cartesian-grid line{stroke:#eef0f4!important;stroke-dasharray:0}
+.admin-shell .recharts-cartesian-grid-vertical,.admin-shell .recharts-cartesian-axis-line,.admin-shell .recharts-cartesian-axis-tick-line{display:none}
+.admin-shell .recharts-cartesian-axis-tick text{fill:#6b7280!important;font-size:11px}
+.admin-shell .recharts-area-curve,.admin-shell .recharts-line-curve{stroke-width:2.5px;stroke-linecap:round}
+.admin-shell .recharts-default-tooltip{border:0!important;border-radius:8px;background:#111827!important;padding:8px 12px!important}
+.admin-shell .recharts-default-tooltip *{color:#fff!important}
+.admin-shell .analytics-time-pills{display:flex;flex-wrap:wrap;gap:4px;box-shadow:none}
+.admin-shell .top-item-row{border:0!important;border-bottom:1px solid #eef0f4!important;border-radius:0!important;background:none!important;box-shadow:none!important}
